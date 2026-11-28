@@ -367,9 +367,10 @@ other Pietatos on, and not while they're in a game, a video or the terminal.
 SELECT starts the band, with a bar counted in, and stops it. The d-pad's four and A, B, X and Y play the
 instrument marked on the page, and L and R pick another. A, B, X and Y follow the bar's chord, so they always
 fit; the d-pad's four are notes of the song. While you play an instrument, the Pietato leaves it to you. B is a
-note there, so HOME is the way back (START, then B, works too). START's card also has the song (Rock, Blues, Funk
-or Chill), the tempo and the volume. With others in the band it has Timing too: a TV or a Bluetooth speaker takes a
-moment with its sound, so if one Pietato sounds behind the rest, ◀ on Timing there plays it a little earlier.
+note there, so HOME is the way back (B on START's card just shuts the card). START's card also has the song (Rock,
+Blues, Funk or Chill), the tempo and the volume. With others in the band it has Timing too: a TV or a Bluetooth
+speaker takes a moment with its sound, so if one Pietato sounds behind the rest, ◀ on Timing there plays it a little
+earlier.
 
 Each player decides what to do with its next four bars: play its part, play busier or simpler, sit out, play a
 fill or take a solo. Dice decide that. With a [Bot](bot.md) set up and a decision model on its computer, the

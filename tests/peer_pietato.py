@@ -9,8 +9,9 @@ terminal's keys, go in the log too (another Pietato controlling this one: pilot.
 
 It prints READY <its web page's address> once it's answering; then takes a line at a time: state (what's on its
 screen, as JSON), press BUTTON (pressed, on its main loop), home (HOME on a picture, a PDF or some text: its menu),
-mediahome (...on a video or Now playing), play PATH|PATH (songs of its own, the first playing), pilot (Home > Control
-another Pietato: the other one picked), pilotpress BUTTON (a button of its own, while it controls the other one),
+mediahome (...on a video or Now playing), simhome (...on the Band's page: back to Apps), play PATH|PATH (songs of
+its own, the first playing), pilot (Home > Control another Pietato: the other one picked), pilotpress BUTTON (a
+button of its own, while it controls the other one),
 busy SECONDS (its main loop held up that long, as a slow Pi's is: answered at once),
 news WHAT WHY (its emulator says WHAT, then ends: netgone, say), gamenews WHAT WHY (...and plays on: watchjoined, say),
 game PATH|TITLE|SYSTEM (a game of its own, opened), send (its game, to the other one: its menu's Play on another
@@ -378,7 +379,7 @@ try:
             if not done_it.wait(10):
                 got.append(state_now())
             print(got[0], file=SAY, flush=True)
-        elif words[0] in ("press", "news", "gamenews", "game", "expire", "home", "mediahome", "send",
+        elif words[0] in ("press", "news", "gamenews", "game", "expire", "home", "mediahome", "simhome", "send",
                           "endgame", "play", "pilot", "pilotpress"):   # (on its main loop, as a button would be)
             done_it = threading.Event()
             rest = words[1].split() if len(words) > 1 else []
@@ -391,6 +392,8 @@ try:
                         m.file_home()
                     elif what == "mediahome":           # (HOME on a video or Now playing: its menu)
                         m.media_home()
+                    elif what == "simhome":             # (HOME on the Sequencer's pages or the Band's: back to Apps)
+                        m.sim_home()
                     elif what == "news" and m.game is not None:
                         m.game.net_news.append((rest[0], " ".join(rest[1:])))
                         m.game.ended = True

@@ -1108,7 +1108,8 @@ class BandScreen:
         s.bank = (0, 1, "")
         s.trouble = "" if g.sound_ok is not False else "No sound: " + (
             "something else has it" if "busy" in (g.sound_why or "").lower() else "it won't open")
-        s.own_hints = [("L R", "Instrument"), ("SELECT", "Stop" if p["on"] else "Start"), ("START", "Back, more")]
+        s.own_hints = [("L R", "Instrument"), ("SELECT", "Stop" if p["on"] else "Start"), ("START", "More"),
+                       ("HOME", "Back")]
 
         def until():
             at = self.band_bar()
@@ -1237,8 +1238,8 @@ class BandScreen:
 
     def press_band_card(self, s, name, repeat):
         """START's card: ▲▼ pick a row, ◀▶ change it; A on Ask your other Pietatos asks them to join; A (on another
-        row) or START goes on with the band, B goes back to Apps (here, where it isn't a sound); SELECT starts and
-        stops it."""
+        row), START or B shuts it, on with the band (HOME's the way back to Apps: sims.py's sim_home); SELECT starts
+        and stops it."""
         g = self.band_open()
         rows = self.band_rows()
         sel = self.sim_opts % len(rows)
@@ -1273,13 +1274,10 @@ class BandScreen:
             self.band_seat_step(-1 if name in ("l", "l2") else 1)
         elif name == "a" and key == "ask":
             self.band_invite_all()
-        elif name in ("a", "start"):
+        elif name in ("a", "start", "b"):
             self.band_card_shut()
         elif name == "select":
             self.band_toggle()
-        elif name == "b":
-            self.band_card_shut()
-            return "pass"                              # (back to Apps, as B goes back anywhere else)
         else:
             return None
         self.dirty = True
@@ -1288,10 +1286,10 @@ class BandScreen:
     def band_card_hints(self):
         g = self.band_open()
         rows = self.band_rows()
+        out = "Back to Apps" if g.lead else "Leave the band"
         if rows[self.sim_opts % len(rows)][0] == "ask":
-            return [("▲▼", "Choose"), ("A", "Ask them"), ("START", "Done"), ("B", "Back to Apps")]
-        return [("▲▼", "Choose"), ("◀▶", "Change"), ("A", "Done"),
-                ("B", "Back to Apps" if g.lead else "Leave the band")]
+            return [("▲▼", "Choose"), ("A", "Ask them"), ("B", "Close"), ("HOME", out)]
+        return [("▲▼", "Choose"), ("◀▶", "Change"), ("B", "Close"), ("HOME", out)]
 
     def band_card_key(self):
         g = self.band_open()

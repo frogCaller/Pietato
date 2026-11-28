@@ -615,7 +615,7 @@ check(f"its page: the four players ({[x[1] for x in s.seats]}), yours marked ({[
       and all(0 <= x0 < x1 <= 640 and 78 + STAGE.BandStage.top_px <= y0 < y1 <= 432 for x0, y0, x1, y1 in boxes.values())
       and boxes["up"][3] < boxes["left"][1] and boxes["left"][3] < boxes["down"][1] and boxes["right"][2] < boxes["y"][0]
       and s.pads["a"] == ("Am", "ready") and s.pads["down"][0] == "A4" and all(v[1] == "ready" for v in s.pads.values())
-      and m.sim_hints(s) == [("L R", "Instrument"), ("SELECT", "Start"), ("START", "Back, more")])
+      and m.sim_hints(s) == [("L R", "Instrument"), ("SELECT", "Start"), ("START", "More"), ("HOME", "Back")])
 t = time.monotonic()
 m.press("select")
 spin(0.2)
@@ -683,12 +683,13 @@ spin(0.1)
 rows = m.band_rows()
 hints = m.sim_hints(m.sim_game())
 m.press("up")
-check(f"START: its card ({[(r[1], r[2]) for r in rows]}), over the page, on the Song (A: {hints[2]}), with Ask your "
+check(f"START: its card ({[(r[1], r[2]) for r in rows]}), over the page, on the Song ({hints}), with Ask your "
       f"other Pietatos above it (A there: {m.sim_hints(m.sim_game())[1]}); the band plays on behind it",
       [r[0] for r in rows] == ["ask", "song", "tempo", "seat", "volume"]
       and rows[0][1:] == ("Ask your other Pietatos", None)
-      and rows[1][2] == "Rock" and rows[2][2] == "116" and hints[2] == ("A", "Done") and m.sim_opts == 0
-      and m.sim_hints(m.sim_game())[1] == ("A", "Ask them") and m.sim_hints(m.sim_game())[-1] == ("B", "Back to Apps")
+      and rows[1][2] == "Rock" and rows[2][2] == "116" and hints[2:] == [("B", "Close"), ("HOME", "Back to Apps")]
+      and m.sim_opts == 0 and m.sim_hints(m.sim_game())[1] == ("A", "Ask them")
+      and m.sim_hints(m.sim_game())[-1] == ("HOME", "Back to Apps")
       and flush() is not None)
 m.press("a")
 check(f"...A there, with none of your others on: it says so (\"{toasts[-1] if toasts else ''}\"), and the card stays",
@@ -735,11 +736,12 @@ check(f"...your buttons still play ({(mine.when(on[0]) - t) * 1000:.0f} ms after
       on and mine.when(on[0]) - t < 0.12)
 m.set_setting("band_song", "rock")
 m.set_setting("band_bpm_rock", 116)
+G = m.gig
+mark = len(mine.frames())
 m.press("start"); m.press("b")
 spin(0.3)
-check("START, then B: back to Apps, and its player's gone", m.view == "list" and m.tab_type() == "group"
-      and m.gig is None and until(lambda: players() == [], 4))
-m.press("a")
+check("START, then B: the card shuts, and it's on with the band (B there isn't a note, and doesn't leave)",
+      m.sim_opts is None and G.card is None and m.band_shown() and m.gig is G and not mine.onsets(since=mark, thr=300))
 spin(8, lambda: m.gig is not None and m.gig.loaded and len(m.gig.ready) == len(m.gig.loaded) and m.gig.sound_ok)
 home = m.sim_home()
 spin(0.3)
@@ -841,7 +843,7 @@ m.press("right")
 n_asked = len(Fake.asked)
 check(f"Who decides, ▶: {m.band_rows()[-1][2]} (kept), and nobody's asked any more",
       m.band_rows()[-1][2] == BS.DICE and m.setting("band_decides") == BS.DICE and m.band_decider(G) == "")
-m.press("b")
+m.sim_home()
 spin(0.4)
 os.remove(S + "/static/bot.txt")
 check("...back in Apps", m.gig is None and until(lambda: players() == [], 4) and len(Fake.asked) <= n_asked + 1)
@@ -1054,6 +1056,10 @@ check(f"START, A on Ask your other Pietatos: each of them asked ({asked}), the c
       f"(\"{ledes[-1]}\")", asked == sorted([KITCHEN, TV_URL]) and set(G.invites) == {KITCHEN, TV_URL}
       and all(b == {"kind": "invite", "token": G.token, "port": BS.BAND_PORT} for u, b in posted if u in asked)
       and G.invite_shown == 20 and ledes[-1] == "Asking kitchen and tv… 20 s" and m.sim_opts == 0)
+m.press("b")
+check("...B: the card shuts, back to the band, and they're still being asked", m.sim_opts is None and m.band_shown()
+      and m.gig is G and set(G.invites) == {KITCHEN, TV_URL})
+m.press("start"); m.press("up")
 m.press("a")
 check(f"...A again meanwhile: they've been asked already (\"{toasts[-1]}\")",
       toasts[-1] == "Your others are asked already" and len([b for u, b in posted if b["kind"] == "invite"]) == 2)
@@ -1085,7 +1091,7 @@ answers[TV_URL] = {"ok": True, "asked": True}
 m.press("a")
 spin(0.3)
 posted.clear()
-m.press("b")
+m.sim_home()
 spin(0.4)
 stops = sorted(u for u, b in posted if b.get("kind") == "stop")
 check(f"the band over while the TV's still being asked: it's told, as kitchen is ({stops})",
@@ -1203,9 +1209,14 @@ page, band = tv_band()
 check("SELECT on the TV: the band stops, for both", not G.plan["on"] and band["plan"]["on"] is False)
 tv_do("press start")
 tv_do("press b")
+spin(1.0)
+page, band = tv_band()
+check(f"START, then B on the TV: its card shuts, and it's still in the band ({page}, {band.get('mine')})",
+      page == "Band" and band.get("lead") is False and [x["name"] for x in G.members.values()] == ["tv"])
+tv_do("simhome")
 spin(4, lambda: not G.members)
 page, band = tv_band()
-check(f"START, then B on the TV: it's out of the band (\"{toasts[-1]}\"), and this one has all four again",
+check(f"HOME on the TV: it's out of the band (\"{toasts[-1]}\"), and this one has all four again",
       not G.members and G.mine == B.SEATS and toasts[-1] == "tv left the band" and not band)
 tv_do("press b")                                       # (the TV: back on its home screen)
 
@@ -1234,11 +1245,11 @@ spin(8, lambda: G.members)
 page, band = tv_band()
 check(f"...asked once more, and A: in again (it's on its {page} page)", bool(G.members) and page == "Band")
 m.press("start")                                       # (the card: shut)
-m.press("start"); m.press("b")
+m.sim_home()
 spin(4, lambda: m.gig is None and tv_band()[0] != "Band")
 page, band = tv_band()
 said = [json.loads(x).get("toast") for x in open(LOG).read().splitlines() if "toast" in x]
-check(f"START, then B here: the band's over, and the TV's back where it was (its {page} screen: \"{said[-1]}\")",
+check(f"HOME here: the band's over, and the TV's back where it was (its {page} screen: \"{said[-1]}\")",
       m.gig is None and page == "home" and not band and said[-1] == "den's band is over")
 try:
     tv.stdin.write("quit\n")
