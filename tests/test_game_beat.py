@@ -8,7 +8,8 @@ back (kept for next time); on a Pi Zero 2 W or a Pi 3 just the lofi art and back
 shown there; the whole screen the floor, what's playing at its top, how far through along its foot (not how many
 are cleared); its beats the ear's; GAME_FPS frames a second (Now playing's bars not drawn meanwhile, its ear kept),
 but no more than two thirds of the time spent drawing them; none while it's paused (the screen free to rest then); a
-station's too; none off Now playing. The zombies keep their distance from the dancer (KEEP), slowing as they come."""
+station's too; none off Now playing. The zombies keep their distance from the dancer (KEEP), slowing as they come,
+and come at a steady pace, not quicker on the beat."""
 import collections, io, math, os, shutil, sys, threading, types
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 try:
@@ -189,6 +190,20 @@ near.zombies = [zombie(340.0, 240.0, sp=30.0)]
 near.frame(640, 480, 0.05, (), False, ACC)
 check(f"a zombie that gets to the dancer is cleared all the same ({near.kills} cleared, {len(near.zombies)} left)",
       near.kills == 1 and not near.zombies)
+steady = BG.BeatGame("/m/steady.mp3", seed=8)
+steady.frame(640, 480, 0.0, (), False, ACC)
+steady.zombies = [zombie(60.0, 240.0, sp=46.0)]
+moves, t = [], 0.0
+for k in range(40):                                   # (twenty frames a second, a beat every half a second)
+    t = round(t + 0.05, 2)
+    if k % 10 == 0:
+        steady.beat_at = t                            # (a beat now: the floor's pulse at its height)
+    x0 = steady.zombies[0]["x"]
+    steady.frame(640, 480, t, (), False, ACC)
+    moves.append(steady.zombies[0]["x"] - x0)
+check(f"a zombie comes at a steady pace, on the beat and between beats alike ({min(moves):.2f} to {max(moves):.2f} "
+      f"px a frame), as quick as it used to come on average ({sum(moves) / 2.0:.1f} px a second)",
+      max(moves) - min(moves) < 0.01 and abs(sum(moves) / 2.0 - 46.0 * BG.PACE) < 1.0 and 0.8 <= BG.PACE <= 0.9)
 
 lost = BG.BeatGame("/m/lost.mp3", seed=4)
 lost.frame(640, 480, 0.0, (), False, ACC)

@@ -1,12 +1,12 @@
 """Game beat, for Now playing (SELECT there, after the lofi art): a dancer in the middle of a dance floor at night,
-moving to the beat. On its strong beats zombies (balls, each a soft colour, glowing brighter on the beat) drift in from
-the edges, slowing as they come and stopping short of the dancer (KEEP); on the others the dancer throws notes at the
-nearest, each its own colour and glowing: they arc through the air, flaring on the next beat, and land on the one
-after, clearing them. Nothing to do but watch: the dancer never falls (one that gets to it all the same is cleared).
-Its beats are the ones the ear finds in a song of yours (ear.py), or a station's bass rising (hear: its bars); the
-ring round the dancer is Now playing's bars. Drawn at a whole part of the screen's size (fewer than twice GAME_LINES
-up its shorter side) and enlarged, so a Pi 4 or 5 keeps up (not a Pi Zero 2 W or a Pi 3: screens/music.py's
-bars_here)."""
+moving to the beat. On its strong beats zombies (balls, each a soft colour, glowing brighter on the beat) drift in
+from the edges at a steady pace (PACE: not quicker on the beat), slowing as they come near and stopping short of the
+dancer (KEEP); on the others the dancer throws notes at the nearest, each its own colour and glowing: they arc
+through the air, flaring on the next beat, and land on the one after, clearing them. Nothing to do but watch: the
+dancer never falls (one that gets to it all the same is cleared). Its beats are the ones the ear finds in a song of
+yours (ear.py), or a station's bass rising (hear: its bars); the ring round the dancer is Now playing's bars. Drawn
+at a whole part of the screen's size (fewer than twice GAME_LINES up its shorter side) and enlarged, so a Pi 4 or 5
+keeps up (not a Pi Zero 2 W or a Pi 3: screens/music.py's bars_here)."""
 import bisect
 import collections
 import math
@@ -19,6 +19,8 @@ GAME_LINES = 360                 # drawn a whole part of the screen's size, fewe
 GAME_UNIT = 480                  # ...its sizes as on a screen this many pixels up its shorter side
 GAME_MOST = 30                   # zombies on the floor at once, at most
 KEEP = 64                        # ...and no nearer the dancer than this (their edge; slowing as they come)
+PACE = 0.85                      # ...their speed's part they come at, all the time (steady: as they came on average
+                                 # when they went quicker on each beat, at 120 to the minute)
 BITS_MOST = 80                   # bits flying from what's hit, at most
 SWING = 0.22                     # seconds the dancer takes to swing into its next pose on a beat (the web page's: a
                                  # tenth, two or three of a Pi's frames: a jump, not a move), at most
@@ -185,12 +187,11 @@ class BeatGame:
             self.beat_at, self.pose, self.last = t, (self.pose + 1) % 4, "fire"
         w, h = self.size
         cx, cy, u = w / 2, h / 2, self.u
-        pu = self.pulse(t)
         for z in list(self.zombies):
             dx, dy = cx - z["x"], cy - z["y"]
             d = math.hypot(dx, dy) or 1.0
             room = d - z["r"] - KEEP * u               # (how much nearer it may come: slower as it does, then still)
-            s = z["sp"] * (0.25 + 1.9 * pu) * max(0.0, min(1.0, room / (40 * u)))
+            s = z["sp"] * PACE * max(0.0, min(1.0, room / (40 * u)))
             go = min(s * dt, max(0.0, room))
             z["x"] += dx / d * go
             z["y"] += dy / d * go
