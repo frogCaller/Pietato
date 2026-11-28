@@ -8,7 +8,7 @@ import threading
 import time
 
 from ..theme import ACCENT, BG, BODY, LINE, MUTED, ROW, TEXT, WARN
-from ..config import ATTRACT_CHOICES, clean_name, edit_config
+from ..config import clean_name, edit_config
 from ..util import pictures_dir, save_picture
 from ..net import cam_address
 from ..screen import aplay_device
@@ -39,9 +39,6 @@ FACE_ONLY_ROAM = (0.36, 0.16)   # ...looking round the room, it goes this far fr
                                 # size: to either side; up or down)...
 FACE_ONLY_EDGE = 0.145          # ...and comes no nearer the screen's edges than this (of its size)
 FRIEND_MENU = (320, 44)         # the Bot page's X menu: its width, and each of its rows' height
-ATTRACT_SAYS = {"On": "Left idle, plugged in: it finds something to show you",   # Settings > Bot > Attract mode, as
-                "Games only": "Left idle, plugged in: it plays one of your games",   # it's changed
-                "Off": "Left idle: it waits for you"}
 FACE_CAN_DO = ("You can do things for them. When they ask you to play one of their games, their music or the radio, "
                "put something on to watch (a channel, cartoons, an old film), open an app, show their photos, or set a "
                "timer or a reminder, start your reply with what they'd say to you for it, in double square brackets, "
@@ -114,8 +111,8 @@ class BotScreen:
         return self.on_bot_page() and self.bot_mode() == "today"
 
     def on_face_page(self):
-        """The Bot's face is on screen (chatting, or with your day)."""
-        return self.on_bot_page() and self.bot_mode() in ("chat", "today")
+        """The Bot's face is on screen (chatting, or with your day; or left alone: screens/attract.py's)."""
+        return (self.on_bot_page() and self.bot_mode() in ("chat", "today")) or self.bored_face_up()
 
     def bot_face_only(self):
         """Settings > Bot > Just its face: its chat page is only its face, big, on the whole screen, with no words,
@@ -123,8 +120,8 @@ class BotScreen:
         return (self.friend.conf.get("face_only") or "off").strip().lower() in ("on", "yes", "1", "true")
 
     def on_face_only(self):
-        """The Bot's chat page is on screen as just its face."""
-        return self.on_friend_page() and self.bot_face_only()
+        """The Bot's chat page is on screen as just its face (or, left alone, its face is: screens/attract.py's)."""
+        return (self.on_friend_page() and self.bot_face_only()) or self.bored_face_up()
 
     def bot_colour(self):
         """Its Character's face colour, by name (up and down, on just its face, go from one to the next)."""
@@ -580,7 +577,7 @@ class BotScreen:
             return
         self.bot_warm()                                # (its voice ready by the time it answers)
         self.friend_scroll = 0
-        if self.active and self.view in ("home", "list") and not self.on_friend_page() and not self.learn:
+        if self.active and self.view in ("home", "list", "bored") and not self.on_friend_page() and not self.learn:
             self.set_setting("bot_mode", "chat")
             self.web_tab("Bot")
         self.dirty = True
@@ -1013,8 +1010,6 @@ class BotScreen:
             return "On" if self.bot_speaks() else "Off"
         if key == "f_face":
             return "On" if self.bot_face_only() else "Off"
-        if key == "attract":
-            return self.setting("attract") or ATTRACT_CHOICES[0]
         if key == "f_char":
             return self.char_summary()
         if key == "f_colour":
@@ -1112,12 +1107,6 @@ class BotScreen:
                 self.friend_set(face_only="off" if self.bot_face_only() else "on")
                 self.toast("Its chat page: just its face" if self.bot_face_only() else
                            "Its chat page: its face and your conversation", 3)
-            elif key == "attract" and name in ("left", "right", "a"):
-                cur = self.setting("attract")
-                i = ATTRACT_CHOICES.index(cur) if cur in ATTRACT_CHOICES else 0
-                new = ATTRACT_CHOICES[(i + (-1 if name == "left" else 1)) % len(ATTRACT_CHOICES)]
-                self.set_setting("attract", new)
-                self.toast(ATTRACT_SAYS[new], 3)
             elif key == "f_colour" and name in ("left", "right", "a"):
                 self.bot_colour_step(-1 if name == "left" else 1)
             elif key == "f_back" and name in ("left", "right", "a"):
@@ -1403,7 +1392,7 @@ class BotScreen:
         last = next((x for x in reversed(fr.log) if x["who"] == "friend"), None)
         if last and last.get("kind") != "alarm" and time.time() - last["t"] < FACE_MOOD_SECS:
             return MOODS.get(fr.face()[1], "idle")
-        return "idle" if fr.ready() or self.ears.on else "sleepy"
+        return "idle" if fr.ready() or self.ears.on or self.bored_face_up() else "sleepy"   # (left alone: awake)
 
     @staticmethod
     def face_box(face_at):

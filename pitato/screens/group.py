@@ -142,6 +142,8 @@ class GroupScreen:
                 return "in the terminal"
             if self.view == "home":
                 return "on the home screen"
+            if self.view == "bored":
+                return "left alone, showing its face"
             if self.view in ("photo", "pdf", "text"):
                 return {"photo": "showing a picture", "pdf": "showing a PDF", "text": "showing some text"}[self.view]
             if self.view == "list":

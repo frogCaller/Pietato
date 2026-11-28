@@ -283,7 +283,8 @@ def state_now():
                        "asking": [list(r) for r in m.whose["rows"]] if m.view == "whose" and m.whose else None,
                        "send": m.game_value("send") if run else "",
                        "note": m.together_note() if run else "",
-                       "invite": {"host": inv.get("host"), "title": (inv.get("ident") or {}).get("title"),
+                       "invite": {"host": inv.get("host"), "band": inv.get("band"),
+                                  "title": (inv.get("ident") or {}).get("title"),
                                   "link": inv.get("link"), "pick": inv.get("pick"),
                                   "games": [x["title"] for x in inv.get("games") or []]} if inv else None})
 

@@ -9,17 +9,20 @@ millisecond or two, on a card that keeps time, one that runs fast or slow, and w
 late is left out; a sound in a lane ends the one before it there; one player's sound can be taken out and the others'
 left; and it never clips. Then the app in media mode, on its own: in Apps, its page, SELECT counts a bar in and the
 whole band plays in time, the chord and the buttons going with the bar; your buttons play your instrument at once and
-it's yours while you do (the Pietato's own part on it stops, and comes back); L and R pick it; START's card (the
-song, the tempo: on from where it was, the volume; B there goes back, and its player's gone). Who decides: a decision
-model on your bot's computer (a stand-in here) is asked for each player's next four bars, and what it picks is played;
-one that answers late, or not at all, isn't waited for (the dice's pick stands). In another's band: asked in by one of
-your others (not by anyone else), this one opens its page, sets its clock against the other's, takes the plan and its
-instrument, plays in step with a clock five seconds from its own, says what it's doing, and goes back where it was
-when the band's over; in a game, it isn't asked in; START's card there has Timing (this one's sound a little earlier
-or later than the others': a TV's slow with it), and its next bars are played that much early. Last, two Pietatos
-for real: this one and another in a process of its own, each with a sound card of its own; opened here, the other
-joins and takes an instrument, both play in step, its own buttons change its instrument and stop the band for both,
-and leaving here sends it home."""
+it's yours while you do (the Pietato's own part on it stops, and comes back); L and R pick it; START's card (Ask your
+other Pietatos first, then the song, the tempo: on from where it was, the volume; B there goes back, and its player's
+gone). Who decides: a decision model on your bot's computer (a stand-in here) is asked for each player's next four
+bars, and what it picks is played; one that answers late, or not at all, isn't waited for (the dice's pick stands). In
+another's band: asked by one of your others (not by anyone else), this one shows the ask for twenty seconds; A, and
+it opens its page, sets its clock against the other's, takes the plan and its instrument, plays in step with a clock
+five seconds from its own, says what it's doing, and goes back where it was when the band's over; B, or no answer,
+and it says no thanks; in a game, it isn't asked; START's card there has Timing (this one's sound a little earlier
+or later than the others': a TV's slow with it), and its next bars are played that much early. Leading: your others
+aren't asked till START's card asks them, and who joined, said no, didn't answer or couldn't is said. Last, two
+Pietatos for real: this one and another in a process of its own, each with a sound card of its own; opened here,
+the other isn't asked till START's card asks it, then joins (A there) and takes an instrument, both play in step,
+its own buttons change its instrument and stop the band for both, it can let an ask go by or say no, and leaving
+here sends it home."""
 import json, os, shutil, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -678,10 +681,19 @@ check("L: back to the one before", m.gig.my == "keys" and m.sim_game().pads["dow
 m.press("start")
 spin(0.1)
 rows = m.band_rows()
-check(f"START: its card ({[(r[1], r[2]) for r in rows]}), over the page; the band plays on behind it",
-      [r[0] for r in rows] == ["song", "tempo", "seat", "volume"] and rows[0][2] == "Rock" and rows[1][2] == "116"
-      and m.sim_opts == 0 and m.sim_hints(m.sim_game())[-1] == ("B", "Back to Apps") and flush() is not None)
-m.press("down")
+hints = m.sim_hints(m.sim_game())
+m.press("up")
+check(f"START: its card ({[(r[1], r[2]) for r in rows]}), over the page, on the Song (A: {hints[2]}), with Ask your "
+      f"other Pietatos above it (A there: {m.sim_hints(m.sim_game())[1]}); the band plays on behind it",
+      [r[0] for r in rows] == ["ask", "song", "tempo", "seat", "volume"]
+      and rows[0][1:] == ("Ask your other Pietatos", None)
+      and rows[1][2] == "Rock" and rows[2][2] == "116" and hints[2] == ("A", "Done") and m.sim_opts == 0
+      and m.sim_hints(m.sim_game())[1] == ("A", "Ask them") and m.sim_hints(m.sim_game())[-1] == ("B", "Back to Apps")
+      and flush() is not None)
+m.press("a")
+check(f"...A there, with none of your others on: it says so (\"{toasts[-1] if toasts else ''}\"), and the card stays",
+      toasts[-1:] == ["None of your other Pietatos is on"] and m.sim_opts == 0 and not m.gig.invites)
+m.press("down"); m.press("down")
 at_was = m.band_bar()
 n_was = G.plan["n"]
 m.press("right"); m.press("right")
@@ -838,32 +850,61 @@ m.set_setting("band_decides", "")
 # ---- in another's band (the other one: a stand-in) ----------------------------------------------------------------------
 posted = []
 REAL_POST, REAL_OFFSET = BS.band_post, BS.clock_offset
-BS.band_post = lambda url, body, timeout=3.0: (posted.append((url, body)),            # (asked in by this one, it
-                                               None if body["kind"] == "start" else {"ok": True})[1]   # doesn't answer)
+BS.band_post = lambda url, body, timeout=3.0: (posted.append((url, body)), {"ok": True})[1]
 BS.clock_offset = lambda host, port, token, **k: (5.0, 0.001)      # (its clock: five seconds on from this one's)
 KITCHEN = "http://127.0.0.1:9"
 m.pie.heard[KITCHEN] = {"host": "kitchen", "seen": time.time() + 3600, "peer": True}
+m.web_ready = lambda: True                             # (media mode's up: the ask has a screen to go on)
 TOKEN = "k" * 22
+ASK = {"kind": "invite", "token": TOKEN, "port": BS.BAND_PORT, "from": "127.0.0.1"}
 m.go_home()
 spin(0.3)
-r1 = m.web_band({"kind": "start", "token": TOKEN, "port": BS.BAND_PORT, "from": "10.0.0.99"})
-r2 = m.web_band({"kind": "start", "token": "short", "from": "127.0.0.1"})
+r1 = m.web_band(dict(ASK, **{"from": "10.0.0.99"}))
+r2 = m.web_band(dict(ASK, token="short"))
 r3 = m.web_band({"kind": "plan", "token": TOKEN, "plan": {}, "seat": "bass", "from": "127.0.0.1"})
-check(f"asked into a band by something that isn't one of your Pietatos, or without a proper word for the band, or "
-      f"told a plan for one it isn't in: no ({r1['error']}; {r2['error']}; {r3['error']})",
-      r1 == {"ok": False, "error": "Not one of your Pietatos"} and not r2["ok"] and not r3["ok"] and m.gig is None
-      and m.view == "home")
+r4 = m.web_band({"kind": "start", "token": TOKEN, "port": BS.BAND_PORT, "members": 0, "from": "127.0.0.1"})
+check(f"asked to join a band by something that isn't one of your Pietatos, or without a proper word for the band, "
+      f"told a plan for one it isn't in, or told to join without being asked (as it used to be): no ({r1['error']}; "
+      f"{r2['error']}; {r3['error']}; {r4['error']})",
+      r1 == {"ok": False, "error": "Not one of your Pietatos"} and not r2["ok"] and not r3["ok"] and not r4["ok"]
+      and m.gig is None and m.view == "home" and m.invite is None)
 m.game = type("Game", (), {"attract": False, "ended": False})()
-r = m.web_band({"kind": "start", "token": TOKEN, "port": BS.BAND_PORT, "from": "127.0.0.1"})
+r = m.web_band(ASK)
 m.game = None
-check(f"in a game: it isn't asked in ({r})", r == {"ok": False, "error": "It's playing a game"} and m.gig is None)
-r = m.web_band({"kind": "start", "token": TOKEN, "port": BS.BAND_PORT, "members": 0, "from": "127.0.0.1"})
+check(f"in a game: it isn't asked ({r})", r == {"ok": False, "error": "It's playing a game"} and m.gig is None
+      and m.invite is None)
+t_asked = time.monotonic()
+r = m.web_band(ASK)
+drawn = []
+was_text = None
+_, d0 = m.canvas()
+Draw = type(d0)
+was_text, was_footer = Draw.text, m.footer
+hints = []
+Draw.text = lambda self, xy, words, *a, **k: (drawn.append(words), was_text(self, xy, words, *a, **k))[1]
+m.footer = lambda d, items, *a, **k: (hints.extend(items), was_footer(d, items, *a, **k))[1]
+m.dirty = True
+flush()
+Draw.text = was_text
+del m.footer
+again = m.web_band(dict(ASK, token="j" * 22))
+check(f"asked by one of yours, on its home screen: the ask's up ({r}), for {m.invite['until'] - t_asked:.0f} s "
+      f"(\"{' / '.join(w for w in drawn if 'kitchen' in w or 'No thanks' in w)}\"; {hints}), and nothing's joined "
+      f"yet; asked again meanwhile: no ({again.get('error')})", r == {"ok": True, "asked": True} and m.view == "invite"
+      and m.invite["band"] and 19.5 < m.invite["until"] - t_asked <= 20.5 and BS.BAND_INVITE_SECS == 20
+      and "kitchen asks you to join" in drawn and "kitchen's band" in drawn
+      and any(w.startswith("No thanks in 1") and w.endswith(" s") for w in drawn)
+      and hints == [("A", "Join"), ("B", "No thanks")] and m.gig is None
+      and again == {"ok": False, "error": "It's been asked already"})
+posted.clear()
+m.press("a")
 spin(0.5, lambda: m.gig is not None and m.gig.offset is not None)
 G = m.gig
-check(f"asked in by one of yours, on its home screen: in ({r}, \"{toasts[-1]}\"), its page up, its clock set against "
-      f"the other's ({G.offset} s on), nothing of its own to play till it's told", r == {"ok": True, "want": "keys"}
-      and m.band_shown() and not G.lead and G.leader == KITCHEN and G.leader_name == "kitchen" and G.offset == 5.0
-      and G.mine == () and toasts[-1] == "In kitchen's band" and G.was == ("home", m.tab) or G.was[0] == "home")
+check(f"A: in ({toasts[-1]}), the one asking told so ({[b for u, b in posted if b.get('kind') == 'join']}), its page "
+      f"up, its clock set against the other's ({G.offset} s on), nothing of its own to play till it's told",
+      m.band_shown() and not G.lead and G.leader == KITCHEN and G.leader_name == "kitchen" and G.offset == 5.0
+      and (KITCHEN, {"kind": "join", "token": TOKEN, "want": "keys"}) in posted and m.invite is None
+      and G.mine == () and toasts[-1] == "In kitchen's band" and G.was[0] == "home")
 spin(3, lambda: G.proc is not None and G.sound_ok)
 told.clear()
 bpm = 120
@@ -942,21 +983,113 @@ spin(0.5)
 check(f"the band's over: it says so (\"{toasts[-1]}\"), and it's back where it was (its home screen), its player gone",
       r == {"ok": True} and toasts[-1] == "kitchen's band is over" and m.view == "home" and m.gig is None
       and until(lambda: players() == [], 4))
-m.open_app(bi)                                         # opened here by yourself, then asked in: it stays on its page after
+# B, and no answer: no thanks, said to the one asking; and asked, then its band's over before it's answered
+posted.clear()
+m.web_band(ASK)
+m.press("b")
+spin(0.3)
+no_b = [b for u, b in posted if b.get("kind") == "no"]
+m.web_band(ASK)
+m.invite["until"] = time.monotonic() - 0.1             # (its twenty seconds are up)
+spin(0.3)
+no_late = [b for u, b in posted if b.get("kind") == "no"][len(no_b):]
+check(f"asked, and B: no thanks ({no_b}); asked, and no answer in time: no thanks too, and it's said why ({no_late}); "
+      f"back on its home screen each time, in nobody's band", no_b == [{"kind": "no", "token": TOKEN, "why": "no"}]
+      and no_late == [{"kind": "no", "token": TOKEN, "why": "late"}] and m.view == "home" and m.invite is None
+      and m.gig is None)
+m.web_band(ASK)
+r = m.web_band({"kind": "stop", "token": TOKEN, "from": "127.0.0.1"})
+spin(0.2)
+check(f"asked, then the one asking's band is over before it's answered: the ask goes (\"{toasts[-1]}\")",
+      r == {"ok": True} and m.invite is None and m.view == "home" and toasts[-1] == "kitchen's band is over"
+      and m.gig is None)
+m.open_app(bi)                                         # opened here by yourself, then asked: it stays on its page after
 spin(0.5)
-big = "z" * 22
-m.gig.token = "a" * 22
-r = m.web_band({"kind": "start", "token": big, "port": BS.BAND_PORT, "members": 0, "from": "127.0.0.1"})
-check(f"two that both started one, nobody in either yet: one gives way, by their bands' words ({r.get('error')})",
-      r["ok"] is False and r["band"] == {"token": "a" * 22} and m.gig.lead)
-r = m.web_band({"kind": "start", "token": big, "port": BS.BAND_PORT, "members": 2, "from": "127.0.0.1"})
+m.gig.members["http://127.0.0.1:8"] = {"name": "tv", "seat": "bass", "does": {}, "you": 0}
+r = m.web_band(ASK)
+del m.gig.members["http://127.0.0.1:8"]
+check(f"with others in a band of its own: it can't be asked ({r.get('error')})",
+      r == {"ok": False, "error": "It has a band of its own"} and m.invite is None and m.gig.lead)
+r = m.web_band(ASK)
+m.press("a")
 spin(0.3)
 G = m.gig
-check("...and into one that has others in it already", r["ok"] and not G.lead and G.token == big and G.was is None)
+check("...with nobody in it yet: asked, A, and it's in the other's, on the page it was on",
+      r == {"ok": True, "asked": True} and not G.lead and G.token == TOKEN and G.was is None and m.band_shown())
 G.heard = time.monotonic() - BS.BAND_GONE - 1
 spin(0.3)
 check("the one leading gone quiet: this one's on its own again, here, with all four",
-      m.band_shown() and m.gig.lead and m.gig.mine == B.SEATS and m.gig.token != big and not m.gig.plan["on"])
+      m.band_shown() and m.gig.lead and m.gig.mine == B.SEATS and m.gig.token != TOKEN and not m.gig.plan["on"])
+m.go_home()
+spin(0.4)
+
+# ---- leading: your others aren't asked till START's card asks them, and each answer's said --------------------------
+TV_URL = "http://127.0.0.2:8"
+m.pie.heard[TV_URL] = {"host": "tv", "seen": time.time() + 3600, "peer": True}
+answers = {KITCHEN: {"ok": True, "asked": True}, TV_URL: {"ok": True, "asked": True}}
+BS.band_post = lambda url, body, timeout=3.0: (posted.append((url, body)),
+                                               answers.get(url) if body["kind"] == "invite" else {"ok": True})[1]
+posted.clear()
+m.open_app(bi)
+spin(2.5)
+G = m.gig
+check(f"opened here, with two of your others on: neither's asked ({[b['kind'] for u, b in posted]})",
+      G.lead and not G.members and not G.invites and not [b for u, b in posted if b.get("kind") in ("invite", "start")])
+m.press("start")
+m.press("a")
+spin(0.3)
+check("START, then A (on the Song): the card shuts, and nobody's asked", m.sim_opts is None and not G.invites
+      and not [b for u, b in posted if b.get("kind") == "invite"])
+m.press("start")
+m.press("up")
+m.press("a")
+spin(0.3)
+asked = sorted(u for u, b in posted if b.get("kind") == "invite")
+ledes = []
+was_rows_card = m.rows_card
+m.rows_card = lambda title, lede, rows, press_a=True: (ledes.append(lede), was_rows_card(title, lede, rows, press_a))[1]
+m.band_opts_card(m.sim_game())
+del m.rows_card
+check(f"START, A on Ask your other Pietatos: each of them asked ({asked}), the card says so, counting down "
+      f"(\"{ledes[-1]}\")", asked == sorted([KITCHEN, TV_URL]) and set(G.invites) == {KITCHEN, TV_URL}
+      and all(b == {"kind": "invite", "token": G.token, "port": BS.BAND_PORT} for u, b in posted if u in asked)
+      and G.invite_shown == 20 and ledes[-1] == "Asking kitchen and tv… 20 s" and m.sim_opts == 0)
+m.press("a")
+check(f"...A again meanwhile: they've been asked already (\"{toasts[-1]}\")",
+      toasts[-1] == "Your others are asked already" and len([b for u, b in posted if b["kind"] == "invite"]) == 2)
+r = m.web_band({"kind": "join", "token": G.token, "want": "bass", "from": "127.0.0.1"})
+check(f"kitchen joins (A there): it's in, on the bass (\"{toasts[-1]}\"), and not being asked any more",
+      r == {"ok": True} and KITCHEN not in G.invites and G.members[KITCHEN]["seat"] == "bass"
+      and toasts[-1] == "kitchen is on bass")
+r = m.web_band({"kind": "no", "token": G.token, "why": "no", "from": "127.0.0.2"})
+check(f"the TV says no thanks (B there): it's said (\"{toasts[-1]}\")", toasts[-1] == "tv said no thanks"
+      and not G.invites and TV_URL not in G.members)
+answers[TV_URL] = None
+m.press("a")
+spin(0.3)
+check(f"asked again, and it doesn't answer at all: said (\"{toasts[-1]}\")", toasts[-1] == "tv didn't answer"
+      and not G.invites)
+answers[TV_URL] = {"ok": True, "asked": True}
+m.press("a")
+spin(0.3)
+G.invites[TV_URL]["at"] -= BS.BAND_INVITE_SECS + BS.BAND_WAIT + BS.BAND_INVITE_LOST + 1
+spin(0.3)
+check(f"...asked, and never a word back: said, in the end (\"{toasts[-1]}\")", toasts[-1] == "tv didn't answer"
+      and not G.invites)
+answers[TV_URL] = {"ok": False, "error": "It's playing a game"}
+m.press("a")
+spin(0.3)
+check(f"...asked while it's playing a game: said (\"{toasts[-1]}\")", toasts[-1] == "tv can't: it's playing a game"
+      and not G.invites)
+answers[TV_URL] = {"ok": True, "asked": True}
+m.press("a")
+spin(0.3)
+posted.clear()
+m.press("b")
+spin(0.4)
+stops = sorted(u for u, b in posted if b.get("kind") == "stop")
+check(f"the band over while the TV's still being asked: it's told, as kitchen is ({stops})",
+      stops == sorted([KITCHEN, TV_URL]) and m.gig is None)
 m.go_home()
 spin(0.4)
 m.pie.heard.clear()
@@ -1012,14 +1145,27 @@ page_was = tv_band()[0]
 m.pie.heard[THEIRS] = {"host": "tv", "seen": time.time() + 3600, "peer": True}
 toasts.clear()
 m.open_app(bi)
-spin(8, lambda: m.gig is not None and m.gig.members)
+spin(4, lambda: m.gig is not None and m.gig.members)
 G = m.gig
+page, band = tv_band()
+asked = json.loads(tv_do("state") or "{}").get("invite")
+check(f"opened here: the TV (on its {page_was} screen) isn't asked, and stays where it is ({page})",
+      page_was == "home" and page == "home" and not band and asked is None and not G.members and not G.invites)
+m.press("start"); m.press("up"); m.press("a")
+spin(4, lambda: (json.loads(tv_do("state") or "{}").get("invite") or {}).get("band"))
+st = json.loads(tv_do("state") or "{}")
+check(f"START, A on Ask your other Pietatos: the TV shows the ask ({st.get('view')}: {st.get('invite')})",
+      st.get("view") == "invite" and (st.get("invite") or {}).get("band") is True
+      and (st.get("invite") or {}).get("host") == "den" and THEIRS in G.invites)
+tv_do("press a")
+spin(8, lambda: m.gig is not None and m.gig.members)
 spin(1.0)
 page, band = tv_band()
-check(f"opened here: the TV (on its {page_was} screen) is asked in, opens its page, and takes an instrument "
-      f"(\"{toasts[-1] if toasts else ''}\"): this one has the rest {G.mine}", page_was == "home" and page == "Band"
-      and band.get("lead") is False and band.get("with") == "den" and [x["name"] for x in G.members.values()] == ["tv"]
+check(f"A on the TV: it opens its page and takes an instrument (\"{toasts[-1] if toasts else ''}\"): this one has "
+      f"the rest {G.mine}", page == "Band" and band.get("lead") is False and band.get("with") == "den"
+      and [x["name"] for x in G.members.values()] == ["tv"] and not G.invites
       and G.mine == ("drums", "bass", "guitar") and G.who["keys"] == "tv" and toasts[-1:] == ["tv is on keys"])
+m.press("start")                                       # (the card: shut)
 spin(4, lambda: len(G.ready) == len(G.loaded or [1]))
 mark_den, mark_tv = len(mine.frames()), len(theirs.frames())
 m.press("select")
@@ -1061,12 +1207,33 @@ spin(4, lambda: not G.members)
 page, band = tv_band()
 check(f"START, then B on the TV: it's out of the band (\"{toasts[-1]}\"), and this one has all four again",
       not G.members and G.mine == B.SEATS and toasts[-1] == "tv left the band" and not band)
-G.left.clear()
-G.asked.clear()
 tv_do("press b")                                       # (the TV: back on its home screen)
+
+
+def tv_asked():
+    return (json.loads(tv_do("state") or "{}").get("invite") or {}).get("band")
+
+
+m.press("start"); m.press("up"); m.press("a")
+spin(4, tv_asked)
+tv_do("expire")                                        # (its twenty seconds, up)
+spin(4, lambda: not G.invites)
+late = toasts[-1]
+m.press("a")
+spin(4, tv_asked)
+tv_do("press b")
+spin(4, lambda: not G.invites)
+no = toasts[-1]
+page, band = tv_band()
+check(f"asked again: no answer on the TV in time (\"{late}\"), then B there (\"{no}\"): it stays on its {page} screen",
+      late == "tv didn't answer" and no == "tv said no thanks" and not G.members and page == "home" and not band)
+m.press("a")
+spin(4, tv_asked)
+tv_do("press a")
 spin(8, lambda: G.members)
 page, band = tv_band()
-check(f"...asked in again a while after (it's on its {page} page)", bool(G.members) and page == "Band")
+check(f"...asked once more, and A: in again (it's on its {page} page)", bool(G.members) and page == "Band")
+m.press("start")                                       # (the card: shut)
 m.press("start"); m.press("b")
 spin(4, lambda: m.gig is None and tv_band()[0] != "Band")
 page, band = tv_band()

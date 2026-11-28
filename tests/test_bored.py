@@ -1,21 +1,19 @@
-"""The Bot, bored (screens/attract.py, Settings > Attract mode On; test_attract has its games): left idle, plugged in, it
-finds something to do, something else every minute or so (not what it did last), and says something each time: a line
-of its own on the screen at once, then its model's words (asked by itself: never kept in the conversation), out loud
-too in the day (with a voice; not over a game, whose sound is its own; at night, just on the screen). The weather and
-Finance with a word about them; the camera, looked through (its model sees what's there), turned to look around when it
-turns (left, then right, back where it was), not when it's following you; one of Apps' watched; a slideshow of your
-photos (its model shown one); the Pi's own numbers; the Clock, and Linux's own (cmatrix and the rest, those installed:
-on the whole screen for a minute, stopped after, or on to the next thing when one stops by itself), with a line of its
-own and never a word asked of its model; and a game, with what it says over the game, only when it's been through all
-the rest, each once (then round again). What it says goes along the foot of the page (low, over a slideshow); the
-camera's over its picture. A or START: what it's showing is yours; any other button: back where you were (your list,
-on the row you were on). Something else on the screen: it's left as it is. Without a model: its own lines, said. Games
-only: just games."""
+"""The Bot, left alone (screens/attract.py; test_attract has its games): left on the home screen for two minutes with
+nothing going on (not on a list, not with music playing), its face comes up on the whole screen, awake and looking
+round the room, with nothing else on it; any button goes back to the home screen. On its battery that's all it does
+(the screen rests after, and it's over). Plugged in, a minute of its face, then something to do, each once a round, in
+any order: the Band (on its own: none of your others is asked), the Sequencer (your tune, playing, changed a little
+every so often, and put back as it was after), a party (your songs on Now playing; your others asked to play along
+only if they're left alone too: one that's being used says no), one of Linux's own (those installed); then a game;
+then its face again. Each with a line of its own on the screen at once, then its model's words (asked by itself: never
+kept in the conversation), out loud too. A or START: what it's showing is yours, as it is; any other button: back to
+the home screen, what it was doing over. Something else on the screen: it's left as it is. No Attract mode, any
+more: not in Settings, nor on the web page's."""
 import os, shutil, sys, threading, time
-from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
+from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
 S = SP + "/t_bored"
 shutil.rmtree(S, ignore_errors=True)
@@ -31,8 +29,6 @@ def check(what, cond):
 
 
 open(f"{HOME}/Games/nes/Contra (USA).nes", "wb").write(b"\0" * 64)
-for k, colour in enumerate(((200, 60, 60), (60, 160, 90), (70, 90, 200))):
-    Image.new("RGB", (64, 48), colour).save(f"{HOME}/Pictures/photo{k}.jpg")
 for k in range(3):
     open(f"{HOME}/Music/song{k}.mp3", "wb").write(b"\0" * 64)
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
@@ -57,30 +53,43 @@ g.GameRun.quit = lambda self, timeout=0: setattr(self, "ended", True)
 g.GameRun.send = lambda self, line: sent.append(line) or True
 g.GameRun.pause = lambda self: True
 
-# ---- its model: a pretend Ollama, what it was asked and shown -------------------------------------------------------
+# ---- its model: a pretend Ollama, what it was asked -----------------------------------------------------------------
 asked = []
-gate = threading.Event()
-gate.set()
 
 
 def ollama(server, model, system, prompt, images=None, timeout=0):
-    gate.wait(10)
-    asked.append((prompt.rsplit("\n\n", 1)[-1], bool(images)))
-    return "[[play Contra]] What a sight, " + str(len(asked)) + "."
+    asked.append(prompt.rsplit("\n\n", 1)[-1])
+    return "What a sight, " + str(len(asked)) + "."
 
 
 g.ollama_generate = ollama
 import pitato.screens.attract as AM
+import pitato.screens.band as BS
+import pitato.screens.party as PS
+import pitato.sequencer as SQ
 AM.BORED_TALK = (0, 24)                              # (it talks, whatever the time the test runs at)
-INSTALLED = ["cmatrix", "cacafire", "htop"]          # (Linux's own that are here: hollywood and nyancat aren't)
+INSTALLED = ["cmatrix", "htop"]                      # (Linux's own that are here: the rest aren't)
 AM.prog_path = lambda name: "/usr/bin/" + name if name in INSTALLED else None
+
+
+class Quiet:                                          # (a clock or a relay for your others: nothing, here)
+    def __init__(self, *a, **k):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+BS.ClockServer = Quiet
+PS.ClockServer = PS.RelayServer = Quiet
 
 
 class FB:
     w, h = 640, 480
     last = None
-    def show(self, img): FB.last = img.copy()
-    def show_part(self, img, box): FB.last = img.copy()
+    frames = 0
+    def show(self, img): FB.last = img.copy(); FB.frames += 1
+    def show_part(self, img, box): FB.last = img.copy(); FB.frames += 1
     def invalidate(self): pass
     def close(self): pass
 
@@ -91,36 +100,16 @@ ImageDraw.ImageDraw.text = lambda self, xy, text, *a, **k: (texts.append(str(tex
 
 m = g.Media(); m.load_fonts(); m.fb = FB(); m.active = True
 m.set_setting("battery", "Off")                       # (plugged in)
-m.set_setting("attract", "On")
-m.set_setting("location", {"name": "Springfield", "admin": "Oregon", "country": "US", "lat": 44.0, "lon": -123.0})
-m.weather.data = {"temp": 64.2, "code": 2, "units": "F", "days": [{"hi": 70, "lo": 51, "rain": 10, "date": "2026-11-05"}]}
-m.crypto.quotes = {"bitcoin": {"d": {"price": 67000.0, "change_24h": 2.13, "symbol": "BTC"}}}
 BOT = m.friend_files()[0]
-open(BOT, "w").write("server = 10.0.0.20\nmodel = seeing-model\n")   # (Settings > Bot: its computer, its model)
+open(BOT, "w").write("server = 10.0.0.20\nmodel = some-model\n")   # (Settings > Bot: its computer, its model)
 m.friend.load(m.friend_files())
 log_before = len(m.friend.log)
 said = []
 m.bot_voice = lambda: "en_US-amy-low"
 m.bot_speaks = lambda: True
 m.say_aloud = lambda text=None: (said.append(text), (True, ""))[1]
-
-# the camera: one on another Pi that turns (an OBSBOT), its picture and how it's turned, pretended
-CAM = "10.0.0.5:5433"
-m.friend_camera = lambda text="": CAM
-turns = []
-cam = m.camera
-cam.start = lambda: None
-cam.stop = lambda: None
-cam.press = lambda name: turns.append(("press", name)) or True
-cam.release = lambda name: turns.append(("release", name))
-cam.go_home = lambda: turns.append(("home",))
-STEERS = [True]
-type(cam).steers = property(lambda self: STEERS[0])
-jpeg = S + "/cam.jpg"
-Image.new("RGB", (64, 48), (90, 90, 90)).save(jpeg)
-m.camera_look = lambda addr: (open(jpeg, "rb").read(), "Garage")
-m.later = lambda secs, job: job()                    # (its turns: let go at once, here)
-
+m.band_start = lambda now: None                       # (the Band's player, and the Sequencer's: none, here)
+m.board_start = lambda now: None
 
 
 class Toy:                                            # (one of Linux's own, pretended: on till it's stopped)
@@ -131,13 +120,10 @@ class Toy:                                            # (one of Linux's own, pre
         return self.code
 
 
-started, stopped, refused = [], [], set()
+started, stopped = [], []
 
 
 def toy_start(name):
-    if name in refused:                               # (one that won't start: it says so, as prog_start does)
-        m.toast(f"{name} can't start (No such device)", 3)
-        return
     m.prog, m.prog_name = Toy(name), name
     started.append(name)
 
@@ -150,7 +136,50 @@ def toy_stop():
 
 
 m.prog_start, m.prog_stop = toy_start, toy_stop
+
+
+class Song:                                           # (your songs, pretended: playing till they're stopped)
+    player = type("Player", (), {"stop_at": None})()
+
+    def poll(self):
+        return None
+
+
+played, stops, parties = [], [], []
+
+
+def play(queue, i, start=None, show=True, note=None):
+    m.queue, m.qi, m.cur, m.kind, m.proc = queue, i, queue[i], "audio", Song()
+    played.append(queue[i]["title"])
+    if show:
+        m.view = "now"
+    m.dirty = True
+
+
+def stop():
+    if m.proc is not None:
+        stops.append(m.cur["title"])
+    m.proc, m.cur = None, None
+
+
+m.play, m.stop = play, stop
+OTHERS = [("http://10.0.0.21:8080", "kitchen")]
+m.saves_peers = lambda addr=None: [] if addr is not None else list(OTHERS)
+
+
+def party_start(bored=False):
+    parties.append(bored)
+    m.party = {"lead": True, "bored": bored, "members": {OTHERS[0][0]: OTHERS[0][1]}, "token": "p" * 22}
+
+
+def party_end(say=False, play_on=True):
+    p, m.party = m.party, None
+    parties.append(("over", play_on, p is not None))
+
+
+m.party_start, m.party_end = party_start, party_end
 picks = []
+want = ["band"]
 
 
 def pick(things):
@@ -160,14 +189,10 @@ def pick(things):
 
 
 m.bored_pick = pick
-want = ["weather"]
-EVERYTHING = ([("camera", None), ("weather", None), ("finance", None), ("app", "Fish Tank"), ("app", "Clock")]
-              + [("toy", name) for name in INSTALLED]
-              + [("photos", None), ("system", None)])
 
 
-def idle():
-    m.stirred = time.monotonic() - AM.ATTRACT_AFTER - 1
+def idle(secs=AM.BORED_AFTER + 1):
+    m.stirred = time.monotonic() - secs
 
 
 def settle(secs=3.0):
@@ -190,320 +215,223 @@ def later(secs):
     m.attract["since"] -= secs
 
 
-# ---- the music list, a row down: then bored -------------------------------------------------------------------------
+# ---- not yet --------------------------------------------------------------------------------------------------------
+m.go_home()
+idle(60)
+m.tick()
+check("a minute on the home screen: nothing yet", m.attract is None and m.view == "home")
 mi = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Music")
 m.open_app(mi)
-m.sels[mi] = 2
+idle()
+m.tick()
+check("two minutes on a list (Music): nothing (only the home screen)", m.attract is None and m.view == "list")
+m.go_home()
+m.proc = Song()
+idle()
+m.tick()
+check("two minutes on the home screen with music playing: nothing", m.attract is None)
+m.proc = None
+
+# ---- its face --------------------------------------------------------------------------------------------------------
+was_ready = m.friend.ready
+m.friend.ready = lambda: False                        # (not set up: it's awake all the same)
 idle()
 m.tick()
 a = m.attract
-check(f"left idle on your music list, plugged in: bored, it finds something to do ({a and a['kind']}, "
-      f"{picks[:1]})", a is not None and a["kind"] == "weather")
-check(f"...from all it can do here but play a game, which waits till it's done the rest ({picks[:1]})", picks and
-      sorted(picks[0], key=str) == sorted(EVERYTHING, key=str) and ("game", None) not in picks[0])
-check(f"the weather: up on the screen, and a line of its own about it at once ({m.bored_said()!r})",
-      g.LIBRARY[m.tab]["name"] == "Weather" and m.view == "list" and "64 degrees" in m.bored_said()
-      and any(m.bored_said().startswith(x + " ") for x in AM.BORED_LINES["weather"]))
 page = drawn()
-FB.last.save(SP + "/bored_weather.png")
-check(f"...along the foot of the page, with its face ({page[-90:]!r})", "64 degrees" in page)
+px = FB.last.convert("RGB")
+back = px.getpixel((4, 4))
+middle = [px.getpixel((x, y)) for x in range(200, 440, 8) for y in range(140, 340, 8)]
+check(f"two minutes on the home screen, nothing going on: its face, on the whole screen ({a and a['kind']}, "
+      f"{m.view}), and nothing else on it ({page!r})", a is not None and a["kind"] == "face" and m.view == "bored"
+      and page == "" and any(p != back for p in middle) and px.getpixel((636, 476)) == back)
+FB.last.save(SP + "/bored_face.png")
+check(f"...awake ({m.face_look()}), and looking round the room ({m.face_way() is not None})",
+      m.face_look() == "idle" and m.face_way() is not None and m.on_face_only())
+m.friend.ready = was_ready
+frames = FB.frames
+m.face_next = 0.0
+m.tick()
+m.flush()
+check(f"...a frame at a time, as it moves ({FB.frames - frames} drawn)", FB.frames > frames)
+m.tick()
+check("...not yet anything else (its minute's not up)", m.attract["kind"] == "face" and not picks)
+m.press("down")
+check(f"any button: back to the home screen ({m.view}), and the wait starts again", m.attract is None
+      and m.view == "home" and time.monotonic() - m.stirred < 1)
+idle()
+m.tick()
+m.press("a")
+check("...A, on its face, too", m.attract is None and m.view == "home")
+
+# ---- on its battery: just its face -----------------------------------------------------------------------------------
+m.set_setting("battery", "On")
+idle()
+m.tick()
+later(AM.BORED_FACE + 1)
+m.tick()
+check(f"on its battery (the battery saver on): its face, and nothing after ({m.attract and m.attract['kind']})",
+      m.attract is not None and m.attract["kind"] == "face" and not picks and m.prog is None and m.game is None)
+m.stirred = time.monotonic() - 181
+m.tick()
+m.tick()
+check(f"...till the screen rests: then it's over, the home screen behind ({m.resting}, {m.view})",
+      m.resting and m.attract is None and m.view == "home")
+m.set_setting("battery", "Off")
+m.tick()
+
+# ---- plugged in: a minute of its face, then the Band -----------------------------------------------------------------
+idle()
+m.tick()
+later(AM.BORED_FACE + 1)
+m.tick()
+G = m.gig
+kinds = sorted(k for k, _ in picks[0]) if picks else []
+check(f"plugged in, its minute up: something to do, from what it can do here but play a game ({kinds})",
+      kinds == ["band", "party", "sequencer", "toy"])
+check(f"the Band: its page up, playing (a bar counted in), and none of your others asked ({G and G.invites})",
+      m.attract["kind"] == "band" and m.band_shown() and G is not None and G.plan["on"] and G.lead
+      and not G.invites and not G.members)
+check(f"...a line of its own at once, along the foot of the page ({m.bored_said()!r})",
+      m.bored_said() in AM.BORED_LINES["band"] and m.bored_said() in drawn())
 settle()
-check(f"...then its model's words, asked about the weather ({asked[-1:]}, {m.bored_said()!r})",
-      asked and asked[-1] == (AM.BORED_ASKS["weather"], False) and m.bored_said() == "What a sight, 1.")
-check(f"...said out loud ({said[-1:]}), and nothing it asked to be done done (it's only talking)",
-      said[-1:] == ["What a sight, 1."] and m.view == "list" and m.game is None)
+check(f"...then its model's words, asked about the band ({asked[-1:]}, {m.bored_said()!r})",
+      asked and asked[-1] == AM.BORED_ASKS["band"].format(song=m.band_song()["name"])
+      and m.bored_said() == "What a sight, 1." and said[-1:] == ["What a sight, 1."])
 check("...and none of it kept in your conversation", len(m.friend.log) == log_before)
+FB.last.save(SP + "/bored_band.png")
 
-# ---- something else: Finance --------------------------------------------------------------------------------------------
-want[0] = "finance"
-later(AM.BORED_FOR["weather"] + 1)
+# ---- the Sequencer: your tune, changed as it goes, put back after ----------------------------------------------------
+yours = m.setting("seq_tune")
+want[0] = "sequencer"
+later(AM.BORED_FOR["band"] + 1)
 m.tick()
-check(f"a while on: something else, one it hasn't done yet ({m.attract['kind']}, {len(picks[-1])} left)",
-      m.attract["kind"] == "finance" and ("weather", None) not in picks[-1] and len(picks[-1]) == len(EVERYTHING) - 1
-      and g.LIBRARY[m.tab]["name"] == "Finance")
-check(f"...a word about your coins at once ({m.bored_said()!r})", "BTC's at $67,000.00, up 2.1% today." in m.bored_said()
-      or "Bitcoin's at $67,000.00, up 2.1% today." in m.bored_said())
+b = m.board
+tune = SQ.dumps(*m.seq_tune())
+check(f"a while on: the Band over ({m.gig}), and the Sequencer: its page, your tune playing",
+      m.gig is None and m.attract["kind"] == "sequencer" and m.board_shown() and b.seq_up and b.seq_on
+      and m.attract["tune"] == tune and ("band", None) not in picks[-1])
+settle()                                              # (its model's word on it in: it's asked about the next)
+m.attract["tune_at"] = 0
+m.tick()
+check("...every so often, a little of it changed", SQ.dumps(*m.seq_tune()) != tune)
+want[0] = "party"
+later(AM.BORED_FOR["sequencer"] + 1)
+m.tick()
+check(f"...over: it stops, and your tune's as it was ({m.setting('seq_tune') == (yours or tune)})",
+      not b.seq_on and SQ.dumps(*b.seq) == tune and m.setting("seq_tune") == tune)
+
+# ---- a party ---------------------------------------------------------------------------------------------------------
+check(f"a party: your songs on Now playing ({played}), Party mode with your others that are left alone ({parties})",
+      m.attract["kind"] == "party" and m.view == "now" and len(played) == 1 and parties == [True]
+      and m.bored_said() in AM.BORED_LINES["party"])
 settle()
-check(f"...then its model's, asked about them ({asked[-1][0][:60]!r})", asked[-1] == (AM.BORED_ASKS["finance"], False)
-      and m.bored_said() == "What a sight, 2.")
+check(f"...its model asked about it, kitchen named ({asked[-1][:80]!r})", "kitchen" in asked[-1]
+      and played[0] in asked[-1])
+m.proc = None
+m.tick()
+check("...a moment between songs: it goes on", m.attract["kind"] == "party")
+m.proc = Song()
+want[0] = "toy"
+later(AM.BORED_FOR["party"] + 1)
+m.tick()
+check(f"...over: the party's over, for your others too, and its music stops ({parties[-1]}, {stops})",
+      parties[-1] == ("over", False, True) and stops and m.proc is None)
 
-# ---- the camera: what it sees, looking around ---------------------------------------------------------------------------
-want[0] = "camera"
-later(AM.BORED_FOR["finance"] + 1)
-m.tick()
-check(f"the camera: its picture on the screen ({m.attract['kind']}, {cam.addr})", m.attract["kind"] == "camera"
-      and m.on_camera_page() and cam.addr == CAM)
-later(4.1)
-m.tick()
-check(f"...no picture from it yet: it waits for one before it looks ({m.cam_bot})", m.cam_bot is None)
-cam.frame = Image.new("RGB", (64, 48), (90, 90, 90))   # (its first picture)
-m.tick()
-check(f"...a moment on: it looks, and says it's looking meanwhile ({m.cam_bot and m.cam_bot['busy']})",
-      m.cam_bot is not None and m.cam_bot["busy"])
-settle()
-check(f"...what it sees: its model shown the picture, its words over it, and said ({asked[-1][0][:50]!r}, "
-      f"{m.cam_bot and m.cam_bot['text']!r})", asked[-1] == (AM.BORED_ASKS["camera"].format(cam=m.cam_called(CAM)), True)
-      and m.cam_bot and m.cam_bot["text"] == "What a sight, 3." and said[-1] == "What a sight, 3.")
-check("...over the camera's picture", "What a sight, 3." in drawn())
-FB.last.save(SP + "/bored_camera.png")
-later(20)
-m.tick()
-check(f"...then it turns to the left to look around ({turns})", turns[:2] == [("press", "left"), ("release", "left")])
-later(5)
-m.tick()
-settle()
-check(f"...and says what's there ({asked[-1]})", asked[-1] == (AM.BORED_ASKS["turned"].format(way="left"), True))
-later(19)
-m.tick()
-later(7)
-m.tick()
-settle()
-check(f"...then right, past where it was ({turns[2:4]}), and says what's there",
-      turns[2:4] == [("press", "right"), ("release", "right")]
-      and asked[-1] == (AM.BORED_ASKS["turned"].format(way="right"), True))
-later(17)
-m.tick()
-check(f"...then back where it was ({turns[4:]})", turns[4:] == [("home",)])
-check("...looking all the while: none of it kept in your conversation", len(m.friend.log) == log_before)
-
-# ---- one of Apps' ----------------------------------------------------------------------------------------------------
-want[0] = "app"
-later(9)
-m.tick()
-name = g.LIBRARY[m.tab]["name"]
-check(f"one of Apps': up, watched, with a word about it ({name}, {m.bored_said()!r})", m.attract["kind"] == "app"
-      and name in AM.BORED_APPS and m.on_sim_page()
-      and m.bored_said() == (AM.BORED_APP_LINES.get(name) or f"Here's {name}."))
-check("...along the foot of the page, over the app", m.bored_said() in drawn())
-FB.last.save(SP + "/bored_app.png")
-settle()
-check(f"...then its model's ({asked[-1][0][:40]!r})",
-      asked[-1][0].startswith(f"You're bored, so you just put {name} on")
-      and m.bored_said() == f"What a sight, {len(asked)}.")
-
-# ---- your photos ---------------------------------------------------------------------------------------------------
-want[0] = "photos"
-later(AM.BORED_FOR["app"] + 1)
-m.tick()
-check(f"your photos: a slideshow of them ({m.view}, {m.v.get('slideshow')}, {len(m.v.get('items', []))})",
-      m.attract["kind"] == "photos" and m.view == "photo" and m.v.get("slideshow") and len(m.v["items"]) == 3)
-settle()
-check(f"...its model shown one ({asked[-1][0][:60]!r})", asked[-1][1] and "one of them, from " in asked[-1][0])
-check("...what it says over the slideshow, at its foot", m.bored_said() in drawn())
-FB.last.save(SP + "/bored_photos.png")
-
-# ---- the Pi's own numbers --------------------------------------------------------------------------------------------
-want[0] = "system"
-later(AM.BORED_FOR["photos"] + 1)
-m.tick()
-check(f"the Pi's numbers: System ({g.LIBRARY[m.tab]['name']}, {m.bored_said()!r})", m.attract["kind"] == "system"
-      and g.LIBRARY[m.tab]["name"] == "System" and m.view == "list")
-settle()
-check(f"...its model told them ({asked[-1][0][:80]!r})", asked[-1][0].startswith("You're bored, so you just put your own "
-                                                                                 "numbers on the screen"))
-
-# ---- the Clock: a line of its own, and its model left alone ----------------------------------------------------------
-want[0] = "Clock"
-n_asked = len(asked)
-later(AM.BORED_FOR["system"] + 1)
-m.tick()
-settle(0.5)
-check(f"the Clock: up, with a line of its own, said ({m.bored_said()!r}, {said[-1:]}); its model's not asked "
-      f"({len(asked) - n_asked} more)", m.attract["kind"] == "app" and g.LIBRARY[m.tab]["name"] == "Clock"
-      and m.on_sim_page() and m.bored_said() == AM.BORED_APP_LINES["Clock"] == said[-1] and len(asked) == n_asked)
-check("...along the foot of the page, over the clock", m.bored_said() in drawn())
-
-# ---- Linux's own: cmatrix and the rest, those installed --------------------------------------------------------------
-want[0] = "cmatrix"
-later(AM.BORED_FOR["app"] + 1)
-m.tick()
-settle(0.5)
-check(f"one of Linux's own: put on, on the whole screen, from Apps ({started}, {g.LIBRARY[m.tab]['name']}); a line of "
-      f"its own, just said ({said[-1:]}): nothing of it drawn, and its model's not asked",
-      m.attract["kind"] == "toy" and started == ["cmatrix"] and m.prog is not None and m.prog_name == "cmatrix"
-      and g.LIBRARY[m.tab]["name"] == "Apps" and said[-1] == AM.BORED_TOY_LINES["cmatrix"] and m.bored_said() == ""
-      and len(asked) == n_asked)
-offered = {which for ps in picks for kind, which in ps if kind == "toy"}
-check(f"...only those installed here were ever on its list ({sorted(offered)}), and no game yet",
-      offered == set(INSTALLED) and not any(("game", None) in ps for ps in picks))
-later(AM.BORED_FOR["toy"] - 5)
-m.tick()
-check("...on for a minute or so", m.attract["kind"] == "toy" and m.prog is not None and not stopped)
-want[0] = "cacafire"
-later(6)
-m.tick()
-check(f"...then it's stopped, and the next thing's on: another of them ({stopped}, {started})",
-      stopped == ["cmatrix"] and started == ["cmatrix", "cacafire"] and m.prog_name == "cacafire"
-      and m.attract["kind"] == "toy")
-later(AM.BORED_TOY_SOON + 1)
-m.prog.code = 0                                       # (it stops by itself)
-want[0] = "htop"
-m.tick()
-m.tick()
-check(f"one that stops by itself: on to the next thing ({started}, {m.attract and m.attract['kind']})",
-      m.attract is not None and started[-1] == "htop" and m.prog_name == "htop" and stopped[-1] == "cacafire")
-did = [which or kind for kind, which in m.attract["round"]]
-check(f"...and that's everything but a game, each once ({did}); its model asked nothing about the Clock or Linux's own "
-      f"({len(asked) - n_asked} more); no fortune cookie any more", len(asked) == n_asked
-      and sorted(m.attract["round"], key=str) == sorted(EVERYTHING, key=str) and "Fortune Cookie" not in AM.BORED_APPS)
-
-# ---- a game, only now: what it says goes over the game ---------------------------------------------------------------
-gate.clear()                                          # (its model slow to answer)
-sent.clear()
-said_before = len(said)
+# ---- one of Linux's own; then a game; then its face again ------------------------------------------------------------
+check(f"one of Linux's own, one that's installed ({started})", m.attract["kind"] == "toy" and started
+      and started[-1] in INSTALLED and m.prog is not None and m.bored_said() == "")
+want[0] = "game"
 later(AM.BORED_FOR["toy"] + 1)
 m.tick()
-check(f"it's been through all the rest: only now a game ({picks[-1]}): it plays it, a line of its own over the game "
-      f"at once ({m.view}, {sent[-1:]})", picks[-1] == [("game", None)]
-      and m.attract["kind"] == "game" and m.view == "game" and m.game is not None
-      and any(x.startswith("notice ") and "Contra" in x for x in sent))
-gate.set()
-settle()
-check(f"...then its model's, over the game too ({[x for x in sent if x.startswith('notice')][-1:]}), not said out loud "
-      f"(the game's sound is its own)", any(x == f"notice What a sight, {len(asked)}." for x in sent)
-      and len(said) == said_before)
-
-# ---- its model slow to answer: not asked again till it has, its own line said meanwhile ------------------------------------
-gate.clear()
-want[0] = "photos"
-later(AM.ATTRACT_GAME + 1)
-m.tick()                                              # (your photos: its model asked, and not answering yet)
-check(f"the game over: round again, everything but a game once more ({len(picks[-1])} to choose from), the game "
-      f"ended ({m.view})", sorted(picks[-1], key=str) == sorted(EVERYTHING, key=str) and m.game is None
-      and m.attract["kind"] == "photos")
-want[0] = "finance"
-later(AM.BORED_FOR["photos"] + 1)
+check(f"...then, the rest done: a game, last ({m.attract['kind']}, {stopped})", m.attract["kind"] == "game"
+      and m.game is not None and stopped and picks[-1] == [("game", None)])
+m.attract["since"] -= AM.ATTRACT_GAME + 1
 m.tick()
-waiting = sum(t.name == "friend-comment" for t in threading.enumerate())
-check(f"its model slow to answer: not asked again meanwhile ({waiting} asking), the next thing's own line said "
-      f"({said[-1:]})", waiting == 1 and said and said[-1] == m.bored_said() and "67,000.00" in said[-1])
-gate.set()
-settle()
-check(f"...its late answer, about your photo, not put up over Finance ({m.bored_said()!r})",
-      "67,000.00" in m.bored_said() and m.attract["kind"] == "finance")
-
-# ---- A: what it's showing is yours; B: back where you were ----------------------------------------------------------------
-want[0] = "weather"
-later(AM.ATTRACT_GAME + 1)
-m.tick()
-settle()
-m.press("a")
-check(f"A: what it's showing is yours, as it is (the weather) ({m.attract}, {g.LIBRARY[m.tab]['name']})",
-      m.attract is None and g.LIBRARY[m.tab]["name"] == "Weather" and m.view == "list")
-m.open_app(mi)
-m.sels[mi] = 2
-want[0] = "camera"
-idle()
-m.tick()
-check("left idle again: bored again", m.attract is not None and m.attract["kind"] == "camera")
-m.press("b")
-check(f"B: back where you were, your music list on the row you were on ({g.LIBRARY[m.tab]['name']}, {m.sels.get(mi)})",
-      m.attract is None and m.tab == mi and m.view == "list" and m.sels.get(mi) == 2 and not m.on_camera_page())
-idle()
-m.tick()
-m.open_app(mi)                                        # (your music put up from the web page, say)
-m.tick()
-check("something else on the screen meanwhile: it's left as it is", m.attract is None and m.tab == mi
-      and m.view == "list")
-
-# ---- one of Linux's own: A keeps it, any other button stops it -------------------------------------------------------
-del started[:], stopped[:]
-want[0] = "htop"
-idle()
-m.tick()
-m.press("a")
-check(f"A while one of Linux's own is on: it's yours, still on ({m.prog_name}, {stopped})",
-      m.attract is None and m.prog is not None and m.prog_name == "htop" and not stopped)
-m.press("b")
-check(f"...its buttons its keys from there: B stops it, as ever ({stopped})", m.prog is None and stopped == ["htop"])
-m.open_app(mi)
-m.sels[mi] = 2
-want[0] = "cmatrix"
-idle()
-m.tick()
-on = m.prog_name
-m.press("b")
-check(f"B while it's bored with one on ({on}): stopped, and back where you were ({stopped}, "
-      f"{g.LIBRARY[m.tab]['name']})", on == "cmatrix" and m.attract is None and m.prog is None
-      and stopped[-1] == "cmatrix" and m.tab == mi and m.view == "list" and m.sels.get(mi) == 2)
-want[0] = "cacafire"
-idle()
-m.tick()
-on = m.prog_name
-m.prog.code = 1                                       # (it stops at once: it never really started)
-refused.add("htop")
-want[0] = "htop"
-m.msg = None
-m.tick()
-m.tick()
-a = m.attract
-check(f"one that stops by itself at once ({on}), and one that won't start (htop): on to something else each time "
-      f"({a and (a['which'] or a['kind'])}), nothing said of either ({m.msg!r}), and neither's put on again while it's "
-      f"bored ({sorted(x for x in a['bad'])})", on == "cacafire" and a is not None and a["kind"] != "toy"
-      and m.prog is None and m.msg is None and a["bad"] == {"cacafire", "htop"}
-      and [t for t in m.bored_things() if t[0] == "toy"] == [("toy", "cmatrix")])
-m.press("b")
-refused.clear()
-INSTALLED.remove("cmatrix")
-INSTALLED.remove("cacafire")
-INSTALLED.remove("htop")
-want[0] = "toy"
-idle()
-m.tick()
-check(f"none of Linux's own installed: none on its list ({[k for k, _ in picks[-1]]})",
-      m.attract is not None and m.attract["kind"] != "toy" and not any(k == "toy" for k, _ in picks[-1])
-      and len(picks[-1]) == len(EVERYTHING) - 3)
-m.press("b")
-INSTALLED.extend(["cmatrix", "cacafire", "htop"])
-
-# ---- a camera that doesn't turn; following you ------------------------------------------------------------------------
-STEERS[0] = False
-turns.clear()
-want[0] = "camera"
-idle()
-m.tick()
-cam.frame = Image.new("RGB", (64, 48), (90, 90, 90))
-for _ in range(4):
-    later(15)
-    m.tick()
-    settle(1)
-check(f"a camera that doesn't turn: it looks once, and doesn't try to turn it ({turns})", not turns)
-later(1)
-m.tick()
-check(f"...and goes on to something else sooner ({m.attract and m.attract['kind']})",
-      m.attract is not None and m.attract["kind"] != "camera")
-m.press("b")
-STEERS[0] = True
-
-# ---- at night: just on the screen; without a model: its own lines, said --------------------------------------------------
-AM.BORED_TALK = (25, 25)
-said.clear()
-want[0] = "weather"
-idle()
-m.tick()
-settle()
-check(f"at night: what it says only on the screen, not out loud ({said}, {m.bored_said()!r})",
-      not said and m.bored_said() == f"What a sight, {len(asked)}.")
-m.press("b")
-AM.BORED_TALK = (0, 24)
-os.remove(BOT)                                        # (no model set up)
-m.friend.load(m.friend_files())
-n_asked = len(asked)
-want[0] = "finance"
-idle()
-m.tick()
-settle(0.5)
-check(f"without a model: its own line, said ({said[-1:]})", len(asked) == n_asked and said
-      and said[-1] == m.bored_said() and "67,000.00" in said[-1])
+check(f"...and its face again, round again from there ({m.view})", m.attract["kind"] == "face" and m.view == "bored"
+      and m.game is None and m.attract["round"] == [])
 m.press("b")
 
-# ---- Games only ----------------------------------------------------------------------------------------------------
-m.set_setting("attract", "Games only")
-picks.clear()
+# ---- A or START: yours; any other button: back home, what it was doing over ------------------------------------------
+want[0] = "band"
 idle()
 m.tick()
-check(f"Games only: just games ({picks})", picks == [[("game", None)]] and m.attract["kind"] == "game")
-m.press("b")
-check("...B: back where you were", m.attract is None and m.tab == mi and m.view == "list")
-print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}", flush=True)
-os._exit(0)
+later(AM.BORED_FACE + 1)
+m.tick()
+G = m.gig
+m.press("start")
+m.tick()
+check("the Band, and START: it's yours, as it is (still playing)", m.attract is None and m.band_shown()
+      and m.gig is G and G.plan["on"])
+m.go_home()
+m.tick()
+want[0] = "sequencer"
+idle()
+m.tick()
+later(AM.BORED_FACE + 1)
+m.tick()
+m.attract["tune_at"] = 0
+m.tick()
+m.press("x")
+check(f"the Sequencer, and X: back to the home screen ({m.view}), the tune stopped and yours again",
+      m.attract is None and m.view == "home" and not m.board.seq_on and m.setting("seq_tune") == tune)
+want[0] = "party"
+idle()
+m.tick()
+later(AM.BORED_FACE + 1)
+m.tick()
+m.view = "list"                                      # (something else on the screen: the web page put it there)
+m.tab = m.tab_index("photos") or 0
+m.tick()
+check(f"a party, and something else put on the screen: that's left as it is, the music too, but the party's over "
+      f"for your others ({parties[-1]})", m.attract is None and m.view == "list" and m.proc is not None
+      and parties[-1] == ("over", True, True))
+m.proc = None
+m.go_home()
+
+# ---- a party the Bot started: only for those left alone --------------------------------------------------------------
+m.saves_peers = lambda addr=None: [("http://10.0.0.30:8080", "den")]
+idle(10)
+ask = {"kind": "start", "token": "d" * 22, "port": 5446, "new": True, "bored": True, "from": "10.0.0.30"}
+r = m.web_party(dict(ask))
+check(f"asked into a party a Bot started, a button pressed here a moment ago: no ({r})",
+      r == {"ok": False, "error": "It's being used"} and m.party is None)
+real_party = PS.PartyScreen.party_start
+del m.party_start, m.party_end
+m.party_led = lambda p, cmd: None
+m.party_ping = lambda: None
+idle()
+r = m.web_party(dict(ask))
+check(f"...left alone on the home screen: in ({r})", r == {"ok": True} and m.party and m.party["leader"]
+      == "http://10.0.0.30:8080")
+m.party = None
+posted = []
+PS.party_post = lambda url, body, timeout=3.0: (posted.append(body), {"ok": True})[1]
+m.saves_peers = lambda addr=None: list(OTHERS)
+play([{"title": "song0", "kind": "audio", "src": HOME + "/Music/song0.mp3", "key": "a"}], 0)
+m.party_start(bored=True)
+p = m.party
+check(f"its own party, the Bot's: your others asked with that said ({[b.get('bored') for b in posted]}), and kept "
+      f"({p and p.get('bored')})", posted and all(b.get("bored") is True for b in posted if b["kind"] == "start")
+      and p is not None and p["bored"] is True)
+posted.clear()
+OTHERS.append(("http://10.0.0.22:8080", "tv"))
+m.party_look(time.monotonic())
+time.sleep(0.3)
+check(f"...and so is each it asks in later ({[b for b in posted if b.get('kind') == 'start']})",
+      [b.get("bored") for b in posted if b.get("kind") == "start"] == [True])
+m.party_end()
+sys.path.append(ROOT + "/pitato")
+import webui
+check("...and the web page passes that on", "bored" in webui.PARTY_KEYS)
+
+# ---- no Attract mode, any more ---------------------------------------------------------------------------------------
+m.view, m.tab = "list", m.tab_index("settings")
+m.load_tab(m.tab)
+m.set_page = "friend"
+keys = [r[0] for r in m.settings_rows()]
+web = [r["key"] for s in m.web_settings()["sections"] for r in s["rows"]]
+check(f"no Attract mode in Settings > Bot ({keys}), nor on the web page", "attract" not in keys and "attract" not in web
+      and "error" in m.web_settings_do({"cmd": "settings", "key": "attract", "value": "On"}))
+m.go_home()
+print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

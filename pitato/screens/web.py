@@ -62,6 +62,8 @@ class WebScreen:
             return "Terminal"
         if self.view == "home":
             return "Home screen"                   # (Home alone is the tab of that name)
+        if self.view == "bored":
+            return "The Bot's face"                # (left alone: screens/attract.py)
         if self.view == "learn":
             return "Settings › Controller"
         if self.view == "sketch":

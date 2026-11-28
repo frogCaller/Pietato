@@ -164,8 +164,7 @@ check(f"Chromium: not started ({m.msg!r})", m.chromium is None and m.view != "ch
 now = time.monotonic()
 m.go_home(); m.msg = None
 m.stirred, m.web_watched = now - 100000, 0.0
-check(f"Attract mode (it's {m.setting('attract')}): never, with no screen", m.setting("attract") != "Off"
-      and not m.attract_ready(now))
+check("the Bot's face, left alone: never, with no screen", m.view == "home" and not m.attract_ready(now))
 rows = dict((k, v) for k, v, _ in m.settings_root_rows())
 check(f"Settings > Screen's row: {m.settings_page_value('display')!r}", rows["display"] == "Screen"
       and m.settings_page_value("display") == "No screen")
@@ -253,7 +252,7 @@ settle(lambda: m.resting, 1.5)
 check("...and it rests only as Battery saver says: Off, never", not m.resting and not m.rests())
 now = time.monotonic()
 m.stirred = now - 100000
-check("...Attract mode's time comes, as ever", m.attract_ready(now))
+check("...the Bot's face's time comes, as ever", m.attract_ready(now))
 m.leave()
 
 # ---- the real main loop, and the control server the web page talks to, with no screen ---------------------------------

@@ -8,7 +8,7 @@ import threading
 import time
 import urllib.parse
 
-from ..config import (ACCENT_PARTS, ACCENTS, ATTRACT_CHOICES, WALLPAPERS, clean_name, edit_config, home_dir,
+from ..config import (ACCENT_PARTS, ACCENTS, WALLPAPERS, clean_name, edit_config, home_dir,
                       read_config, settings_glob)
 from ..theme import CUSTOM, custom_rgb, rgb_text
 from ..homeassistant import ha_typed_url, ha_url, save_ha
@@ -270,11 +270,7 @@ class WebSettingsScreen:
                   "names": {"on": "Yes", "off": "No"},
                   "note": "Its chat page shows only its face, big, on the whole screen, looking around the room. It "
                           "still talks and listens. SELECT on the Bot switches it on or off, and on its face up and "
-                          "down change its colour, left and right its background."},
-                 choice("attract", "Attract mode", ATTRACT_CHOICES,
-                        note="Left idle, plugged in: the Bot gets bored and looks through the camera, shows another "
-                             "app or one of Apps' terminal toys, and plays a game once it's been through them all, "
-                             "till a button's pressed. Games only: just games.")]
+                          "down change its colour, left and right its background."}]
         sec("bot", "Bot", rows, "It talks through Ollama on another computer on your network.")
 
         # the Bot's character: who it is, its look and its voice (on the Pi: X > Edit Character on the Bot)
@@ -401,7 +397,7 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "attract", "oled", "eink", "hat_flip") \
+                   "share", "oled", "eink", "hat_flip") \
                 or key.startswith("game_picture_") or key in GLOW_KEYS:
             return self.web_pick(key, value)
         handler = getattr(self, "web_set_" + key, None)

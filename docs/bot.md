@@ -46,18 +46,19 @@ to send one from your phone. Press SELECT on the Camera tab, or Describe on the 
 and it says what that camera sees. It looks with the model you picked; if that model can't see
 pictures, it tells you.
 
-Left alone for five minutes while it's plugged in, it gets bored and finds something to do, something
-else every minute or so: it looks through your camera and says what it sees (a camera that turns, like
-an OBSBOT, it turns to look around, then back), or puts up the weather, your stocks and coins, one of
-Apps (the Fish Tank, the Clock), one of Apps' terminal toys that's installed (cmatrix,
-hollywood, nyancat, cacafire, htop), a slideshow of your photos or how the Pi's doing. When it has been
-through all of those, it plays one of your games, then starts round again. A game keeps your bot's
-computer busiest, because the AI player decides every move there, so it comes last.
+Left on the home screen for two minutes with nothing going on, its face comes up on the whole screen,
+looking around the room as Just its face does. On the battery that's all, till the screen goes dark.
+Plugged in, a minute later it finds something to do, something else every minute or two: one of Apps'
+terminal toys that's installed (cmatrix, hollywood, nyancat, cacafire, htop), a party (your songs on Now
+playing, with your other Pietatos that are left alone too playing along; one that's being used isn't
+asked), the Band on its own, or the Sequencer (your tune, changed a little as it plays, and put back as
+it was after). When it has been through those, it plays one of your games, then its face comes back and
+it starts round again. A game keeps your bot's computer busiest, because the AI player decides every move
+there, so it comes last.
 
 Each time, it says something about it, on the screen and out loud between 8 in the morning and 10 at
-night. For the terminal toys and the Clock that's a line of its own, so its model isn't asked. A or START
-keeps what it's showing, and any other button takes you back to where you were. Settings > Bot > Attract
-mode turns it off, or keeps it to games.
+night. For the terminal toys that's a line of its own, so its model isn't asked. A or START keeps what
+it's showing, and any other button (on its face, any button) takes you back to the home screen.
 
 If that computer has a decision model (Ollama 0.35 or newer: `ollama pull nimble`), press X in
 Snake and the model plays. Beside the board you see its decisions as it makes them: the snake's moves,

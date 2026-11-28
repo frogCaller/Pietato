@@ -5,6 +5,8 @@ from ..library import LIBRARY
 from ..theme import ACCENT, BG, BODY, DONE, LINE, MUTED, ROW, TEXT, WARN
 from ..homeassistant import HA_HELD, TV_PAD
 
+HOT_KEY = "HOT KEY"            # what the hot key's called on the page (it's "home" in the code; X is the TV's Home)
+
 
 class RemoteScreen:
     """The TV Remote (through Home Assistant), and its number pad."""
@@ -29,7 +31,18 @@ class RemoteScreen:
     REMOTE_KEYS = {"up": ("key", "up"), "down": ("key", "down"), "left": ("key", "left"),
                    "right": ("key", "right"), "a": ("key", "ok"), "y": ("key", "back"),
                    "x": ("key", "home"), "l": ("volume", -1), "r": ("volume", 1),
-                   "start": ("play",)}
+                   "select": ("play",)}
+
+    def remote_home(self):
+        """HOME (the hotkey) on the TV Remote: the TV turned on, with no going into More for it. (HOME held with
+        ◀ or ▶: the terminal's or Konami code's, as ever.) False: not on the TV Remote, or Home Assistant isn't set
+        up yet (HOME as ever)."""
+        if not (self.active and self.view == "list" and self.tab_type() == "remote" and self.hass.configured):
+            return False
+        self.hass.send("power", "on")
+        self.remote_hit = ("home", time.monotonic())
+        self.dirty = True
+        return True
 
     def press_remote(self, name, repeat):
         """The case's buttons as the TV's remote. 'pass' lets B go back to the Home menu."""
@@ -51,7 +64,7 @@ class RemoteScreen:
                         self.toast(label[len("Switch to "):], 2)
                 else:
                     self.hass.send(*job)
-            elif name in ("b", "select") and not repeat:
+            elif name in ("b", "start") and not repeat:
                 self.remote_more = None
             self.dirty = True
             return None
@@ -61,7 +74,7 @@ class RemoteScreen:
             if name == "a" and not repeat:
                 self.ha_open()                         # (its address and token)
             return None
-        if name == "select" and not repeat:
+        if name == "start" and not repeat:            # (Options: the TV's menu)
             self.remote_more = {"sel": 0}
         elif name in self.REMOTE_KEYS:
             if repeat and (now - self.remote_hit[1] < HA_HELD or self.hass.busy()):
@@ -222,15 +235,12 @@ class RemoteScreen:
                 ty = by + r + 4
             d.text((tx, ty), txt, font=F["small"], fill=MUTED if k == "b" else TEXT, anchor=anchor)
 
-        more = "TVs · More · 123" if len(ha.tvs) > 1 else "More · 123"
-        for k, (key, txt) in enumerate((("START", "Play / pause"), ("SELECT", more))):
-            mx, my = W / 2, y0 + 96 + k * 62
-            on = hit == key.lower()
-            w = d.textlength(key, font=F["key"]) + 22
-            d.rounded_rectangle((mx - w / 2, my - 12, mx + w / 2, my + 12), radius=12,
-                                fill=ACCENT if on else LINE)
-            d.text((mx, my), key, font=F["key"], fill=BG if on else TEXT, anchor="mm")
-            d.text((mx, my + 26), txt, font=F["small"], fill=TEXT, anchor="mm")
+        mx, my, on = W / 2, y0 + 174, hit == "home"        # the hot key, low: its words level with "TV arrows"
+                                                           # (START and SELECT: along the bottom)
+        w = d.textlength(HOT_KEY, font=F["key"]) + 22
+        d.rounded_rectangle((mx - w / 2, my - 12, mx + w / 2, my + 12), radius=12, fill=ACCENT if on else LINE)
+        d.text((mx, my), HOT_KEY, font=F["key"], fill=BG if on else TEXT, anchor="mm")
+        d.text((mx, my + 26), "Turn on", font=F["small"], fill=TEXT, anchor="mm")
 
         if self.remote_pad is not None:                    # the number pad, over the remote
             pad = self.remote_pad
@@ -285,5 +295,6 @@ class RemoteScreen:
                     d.ellipse((mx0 + mw - 30, ry + 14, mx0 + mw - 22, ry + 22), fill=ACCENT)
             self.footer(d, [("▲▼", "Choose"), ("A", "OK"), ("B", "Close")])
         else:
-            self.footer(d, [("SEL", "More"), ("B", "Back")], right=ha.where)
+            self.footer(d, [("SEL", "Play / pause", hit == "select"), ("START", "Options"), ("B", "Back")],
+                        right=ha.where)
         self.fb.show(img)

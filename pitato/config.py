@@ -60,8 +60,6 @@ OLED_CHOICES = ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each 
                                                    # Waveshare 2.23 OLED: what it shows (screens/oled.py)
 EINK_CHOICES = ["Off", "Everything", "Time", "Weather", "Prices", "Face", "Each in turn"]   # ...and Waveshare 2.13
                                                    # e-ink (screens/eink.py)
-ATTRACT_CHOICES = ["On", "Games only", "Off"]      # Settings > Bot > Attract mode: left idle, plugged in, the Bot gets
-                                                   # bored and finds something to do (screens/attract.py)
 SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page of its own). (Where you are and the
                # temperature's units are Weather's: START there)
     ("wifi", "WiFi", None),
@@ -113,7 +111,7 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "screen": "Fit", "sound": "Auto", "sim_full": "Off", "bot_mode": "chat",
                     "game_picture": "Fit", "start_song": "Off", "home_style": "Glass",
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
-                    "sys_view": "Dashboard", "battery": "Auto", "share": "On", "attract": "On",
+                    "sys_view": "Dashboard", "battery": "Auto", "share": "On",
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
                     "group_talk": "On", "group_eyes": "On",   # (Apps > Group chat: they talk among themselves; a USB
                                                               # camera notices you: screens/group.py)

@@ -6,7 +6,8 @@ Pietato starts on a home screen of apps:
   Pi-hole's stats (from the Pi-hole itself: add it by its address), and Control another Pietato, to work
   another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)). The first time
   you open the TV Remote or Lights, they ask for Home Assistant's IP address and a long-lived token (Settings >
-  Home Assistant changes them later), or you can put them in on the web page's Settings
+  Home Assistant changes them later), or you can put them in on the web page's Settings. On the TV Remote, the
+  hot key turns the TV on
 - **TV**: Plex (Continue watching, Watchlist, Live TV with news and sports), Jellyfin, about 250 old
   cartoons and 150 old films from the Internet Archive, and your own streams. Live channels and Plex videos are
   fetched up to half a minute ahead, so a short drop in the WiFi doesn't have to freeze the picture
@@ -356,10 +357,12 @@ The starter sounds are made by a script, `pitato/sounds/make.py`, and are in the
 
 ## Band
 
-Apps > Band makes a band of your Pietatos: drums, bass, guitar and keys. Open it on one and the others that are
-on join in, each taking an instrument and playing it through its own speaker, in step. The one it was opened on
-plays whatever nobody has taken, so a Pietato on its own is the whole band. Others join only with Settings >
-Share with other Pietatos on, and not while they're in a game, a video or the terminal.
+Apps > Band makes a band of your Pietatos: drums, bass, guitar and keys. Open it on one and it plays on its own:
+the one it's open on plays whatever nobody has taken, so a Pietato on its own is the whole band. To bring your
+others in, press START and pick Ask your other Pietatos (above Song). Each of them that's on shows the ask for 20
+seconds: A joins, taking an instrument and playing it through its own speaker, in step; B, or no answer, is no
+thanks, and the one asking says who joined and who didn't. Others can be asked only with Settings > Share with
+other Pietatos on, and not while they're in a game, a video or the terminal.
 
 SELECT starts the band, with a bar counted in, and stops it. The d-pad's four and A, B, X and Y play the
 instrument marked on the page, and L and R pick another. A, B, X and Y follow the bar's chord, so they always

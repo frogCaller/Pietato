@@ -1,12 +1,12 @@
-"""Attract mode's games (screens/attract.py, Settings > Bot > Attract mode: Games only; test_bored: the rest of what the
-Bot does when it's bored): left idle on the home screen, plugged in, a game plays by itself. Without the AI player: the game's own demo, from its start; with it (your bot's computer, the model last
-picked for games): it plays, from where you were, from a copy of your saves. Its saves apart from yours (yours never
-change, your other Pietatos aren't told, it isn't one of the games played last), its sound off, no achievements, 2D
-games only; the Bot's face in the corner (a picture the emulator puts over the game's, every frame); another game every
-few minutes (not the one before), one that won't start never again; START or A: that game, yours, from your own save;
-B, HOME, the web page: back where you were. Not on the battery, not with nothing to play, not while something's on,
-not with it Off. Its row: in the Bot's settings (and the web page's Bot), not on Settings' first page. And the
-emulator's badge itself, on a pretend screen."""
+"""The games the Bot plays when it's left alone (screens/attract.py; test_bored: its face, and the rest of what it
+does): left on the home screen, plugged in, its face first, then a game plays by itself (here there's nothing else for
+it to do). Without the AI player: the game's own demo, from its start; with it (your bot picked for games): it plays,
+from where you were, from a copy of your saves. Its saves apart from yours (yours never change, your other Pietatos
+aren't told, it isn't one of the games played last), its sound off, no achievements, 2D games only; the Bot's face in
+the corner (a picture the emulator puts over the game's, every frame); its face again after a few minutes, then
+another game (not the one before), one that won't start never again; START or A: that game, yours, from your own save;
+B, HOME, the web page: back to the home screen. Not on the battery (its face, and that's all; a game playing when it's
+unplugged stops), never with nothing to play, not on a list. And the emulator's badge itself, on a pretend screen."""
 import os, shutil, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -95,12 +95,12 @@ class FB:
 m = g.Media(); m.load_fonts(); m.fb = FB(); m.active = True
 m.saves_tell = lambda run: told.append(run.game["path"])
 m.set_setting("battery", "Off")                       # (plugged in: the battery saver off)
-m.set_setting("attract", "Games only")                # (just games: the rest of what it does is test_bored's)
+m.bored_things = lambda: []                           # (just games: the rest of what it does is test_bored's)
 m.view = "home"
 now = time.monotonic()
 
 
-def idle(secs=AM.ATTRACT_AFTER + 1):
+def idle(secs=AM.BORED_AFTER + 1):
     m.stirred = time.monotonic() - secs
 
 
@@ -108,38 +108,41 @@ def tick():
     m.tick()
 
 
+def to_game():
+    """Left alone: its face, then (its minute up) a game."""
+    idle()
+    tick()
+    if m.attract is not None and m.attract["kind"] == "face":
+        m.attract["since"] -= AM.BORED_FACE + 1
+        tick()
+
+
 # ---- not yet --------------------------------------------------------------------------------------------------------
 idle(60)
 tick()
 check("a minute idle: nothing yet", m.attract is None and m.game is None)
 m.set_setting("battery", "On")
-idle()
-tick()
-check("on the battery (the battery saver on): never", m.attract is None)
+to_game()
+check(f"on the battery (the battery saver on): its face, and never a game ({m.attract and m.attract['kind']})",
+      m.attract is not None and m.attract["kind"] == "face" and m.game is None and not starts)
+m.press("b")
 m.set_setting("battery", "Off")
 tick()                                                # (the screen awake again: it rested, on the battery)
-m.set_setting("attract", "Off")
-idle()
-tick()
-check("Settings > Bot > Attract mode Off: never", m.attract is None)
-m.set_setting("attract", "Games only")
 m.view = "list"
-m.tab = m.tab_index("camera")
+m.tab = m.tab_index("games")
 idle()
 tick()
-check("on a page that's being watched (the camera's): not then", m.attract is None)
-m.tab = m.tab_index("games")
+check("on a list (not the home screen): not then", m.attract is None)
 m.view = "home"
 
 # ---- its own demo ---------------------------------------------------------------------------------------------------
 recent_before = list(m.state.get("games_recent", []))
 g.random.choice = lambda seq: next(x for x in seq if x["system"] == "nes") if any(x["system"] == "nes" for x in seq) \
     else seq[0]
-idle()
-tick()
+to_game()
 path, kw = starts[-1] if starts else (None, {})
-check(f"left idle on the home screen: a game plays by itself ({path and os.path.basename(path)}, {m.view})",
-      m.attract is not None and path == f"{HOME}/Games/nes/{GAMES['nes']}" and m.view == "game")
+check(f"left alone on the home screen, its face first: then a game plays by itself ({path and os.path.basename(path)}, "
+      f"{m.view})", m.attract is not None and path == f"{HOME}/Games/nes/{GAMES['nes']}" and m.view == "game")
 check(f"...its own demo, from its start: no AI player set up ({kw.get('resume')}, {ais})", kw.get("resume") is False
       and not ais)
 check(f"...its sound off, no achievements, its saves in a folder of their own ({kw.get('volume')}, "
@@ -152,9 +155,9 @@ from PIL import Image
 check(f"...the Bot's face in the corner: a picture for the emulator ({sent[-1:]})",
       sent[-1:] == ["badge " + badge] and Image.open(badge).size == AM.BADGE)
 
-# ---- B: back where you were ------------------------------------------------------------------------------------------
+# ---- B: back to the home screen --------------------------------------------------------------------------------------
 m.press("b")
-check(f"B: back where you were (the home screen), the game gone ({m.view}, {m.game})", m.view == "home"
+check(f"B: back to the home screen, the game gone ({m.view}, {m.game})", m.view == "home"
       and m.game is None and m.attract is None)
 check(f"...its saves never yours: yours as they were, nobody told, not one of the games played last ({told})",
       open(MINE + ".srm").read() == "your save" and open(MINE + ".state.auto").read() == "where you were"
@@ -167,8 +170,7 @@ check("...and the wait starts again", m.attract is None)
 g.random.choice = lambda seq: next(x for x in seq if x["system"] == "gba")
 m.snake_server = lambda: "http://192.168.1.20:11434"
 m.set_setting("game_ai_model", "clef-flash")
-idle()
-tick()
+to_game()
 path, kw = starts[-1]
 copy = g.CACHE_DIR + "/attract/Saves/Pokemon Emerald (USA)"
 check(f"the AI player set up: it plays, from where you were ({os.path.basename(path)}, {kw.get('resume')}, "
@@ -194,81 +196,53 @@ m.game_end()
 m.game_open = was_open
 m.view = "home"
 
-# ---- another every few minutes; one that won't start, never again ----------------------------------------------------
+# ---- its face again, then another; one that won't start, never again -------------------------------------------------
 g.random.choice = lambda seq: seq[0]
-idle()
-tick()
+to_game()
 first = m.attract["game"]["path"]
 m.attract["since"] -= AM.ATTRACT_GAME + 1
 tick()
-second = m.attract["game"]["path"] if m.attract else None
-check(f"a few minutes on: another game, not the one before ({os.path.basename(first)} then "
-      f"{second and os.path.basename(second)})", second is not None and second != first)
+face = m.attract["kind"] if m.attract else None
+m.attract["since"] -= AM.BORED_FACE + 1
+tick()
+second = m.attract["game"]["path"] if m.attract and m.attract["kind"] == "game" else None
+check(f"a few minutes on: its face again ({face}), then another game, not the one before ({os.path.basename(first)} "
+      f"then {second and os.path.basename(second)})", face == "face" and second is not None and second != first)
 m.attract["run"].ended = True
 tick()
-check(f"...one that stops by itself: another, and that one's not played by itself again ({sorted(m.attract['bad'])})",
-      m.attract is not None and second in m.attract["bad"] and m.attract["game"]["path"] != second)
+m.attract["since"] -= AM.BORED_FACE + 1
+tick()
+check(f"...one that stops by itself: its face, then another, and that one's not played by itself again "
+      f"({sorted(m.attract['bad'])})", m.attract is not None and second in m.attract["bad"]
+      and m.attract["kind"] == "game" and m.attract["game"]["path"] != second)
 
-# ---- the web page, HOME ----------------------------------------------------------------------------------------------
+# ---- the web page, HOME, unplugged -----------------------------------------------------------------------------------
 m.stir()
 tick()
-check("something done on the web page: back where you were", m.attract is None and m.view == "home")
+check("something done on the web page: back to the home screen", m.attract is None and m.view == "home")
+to_game()
+check("HOME: back to the home screen too", m.attract is not None and m.game_home() is True and m.attract is None
+      and m.view == "home" and m.game is None)
 idle()
 tick()
-check("HOME: back where you were too", m.attract is not None and m.game_home() is True and m.attract is None
+check("...HOME on its face, too", m.attract is not None and m.game_home() is True and m.attract is None
       and m.view == "home")
-idle()
-tick()
+to_game()
 m.set_setting("battery", "On")
 tick()
-check("unplugged (the battery saver on): it stops", m.attract is None)
+check(f"unplugged (the battery saver on): the game stops, its face instead ({m.attract and m.attract['kind']})",
+      m.game is None and m.attract is not None and m.attract["kind"] == "face")
+m.press("b")
 m.set_setting("battery", "Off")
+tick()
 
 # ---- nothing to play -------------------------------------------------------------------------------------------------
 for k, f in GAMES.items():
     os.remove(f"{HOME}/Games/{k}/{f}")
-idle()
-tick()
-check(f"no games: nothing, and it doesn't look again for a while ({m.attract_wait - time.monotonic():.0f} s)",
-      m.attract is None and m.attract_wait - time.monotonic() > 500)
-
-# ---- its row: the Bot's settings, not Settings' first page -----------------------------------------------------------
-m.view, m.tab = "list", m.tab_index("settings")
-m.load_tab(m.tab)
-m.set_page = "root"
-root = [r[0] for r in m.settings_rows()]
-check(f"Settings' first page: no Attract mode now ({root})", "attract" not in root and "friend" in root)
-m.set_page = "friend"
-rows = m.settings_rows()
-keys = [r[0] for r in rows]
-check(f"Settings > Bot: Attract mode, last ({keys})", keys[-1] == "attract" and rows[-1][1] == "Attract mode"
-      and rows[-1][2] == ["On", "Games only", "Off"])
-m.set_setting("attract", "On")
-m.set_sel = keys.index("attract")
-m.press("right")
-check(f"...▶: Games only, kept, and said ({m.setting('attract')}, {m.msg!r})",
-      m.setting("attract") == "Games only" and m.friend_value("attract") == "Games only" and "games" in (m.msg or ""))
-m.press("right")
-m.press("right")
-check(f"...round again: Off, then On ({m.setting('attract')})", m.setting("attract") == "On")
-m.press("left")
-check(f"...◀: Off ({m.setting('attract')})", m.setting("attract") == "Off" and m.friend_value("attract") == "Off")
-m.press("a")
-check(f"...A: the next, as ▶ ({m.setting('attract')})", m.setting("attract") == "On")
-m.dirty = True
-m.flush()                                             # (its row drawn: nothing breaks)
-secs = {s["id"]: [r["key"] for r in s["rows"]] for s in m.web_settings()["sections"]}
-check(f"the web page: in the Bot's part, last, not General ({secs['general']}, {secs['bot'][-2:]})",
-      secs["bot"][-1] == "attract" and "attract" not in secs["general"])
-row = next(r for s in m.web_settings()["sections"] for r in s["rows"] if r["key"] == "attract")
-check(f"...its choices, and what it is ({row['choices']})", row["choices"] == ["On", "Games only", "Off"]
-      and row["label"] == "Attract mode" and "idle" in row["note"])
-said = m.web_settings_do({"cmd": "settings", "key": "attract", "value": "Games only"})
-check(f"...picked there: kept ({said}, {m.setting('attract')})", said == {"ok": True}
-      and m.setting("attract") == "Games only")
-check("...not one of its choices: refused", "error" in m.web_settings_do({"cmd": "settings", "key": "attract",
-                                                                          "value": "Sometimes"})
-      and m.setting("attract") == "Games only")
+to_game()
+check(f"no games (and nothing else to do): just its face ({m.attract and m.attract['kind']})",
+      m.attract is not None and m.attract["kind"] == "face" and m.game is None)
+m.press("b")
 m.view = "home"
 
 # ---- the emulator's badge, on a pretend screen -----------------------------------------------------------------------

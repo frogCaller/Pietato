@@ -1244,12 +1244,13 @@ class GameScreen:
 
     # -- its menu (HOME) -------------------------------------------------------------------
     def game_home(self):
-        """HOME in a game: its menu, or (from the menu) back to the game. False: not in a game."""
-        if not self.on_game():
-            return False
-        if self.attract_on():                          # (a game playing by itself: back where you were)
+        """HOME in a game: its menu, or (from the menu) back to the game. Left alone, the Bot's face or what it's
+        doing (a game playing by itself, say): back to the home screen. False: not in a game."""
+        if self.attract_on():                          # (screens/attract.py's: back to the home screen)
             self.attract_stop()
             return True
+        if not self.on_game():
+            return False
         if self.view == "game":
             self.game_menu_open()
         else:

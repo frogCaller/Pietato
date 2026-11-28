@@ -386,12 +386,11 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.handoff_to = None                 # the other Pietato a game, a video or a song goes to (screens/handoff.py)
         self.file_menu = None                  # HOME on what you're looking at: its menu (View on another Pietato)
         self.send_due = 0.0                    # ...X pressed once: X again before this sends what's playing
-        self.attract = None                    # a game playing by itself (Settings > Attract mode: screens/attract.py)
-        self.attract_wait = 0.0                # ...no games to play: not looked for again till then
+        self.attract = None                    # left alone: the Bot's face, then what it does (screens/attract.py)
         self.stirs = 0                         # how many times something's happened (a button, the web page)
         self.whose = None                      # a game started that has a guest here: whose game, asked
-        self.invite = None                     # another of your Pietatos asking to play a game together (A or B:
-                                               # screens/together.py)
+        self.invite = None                     # another of your Pietatos asking to play a game together, or to
+                                               # join its band (A or B: screens/together.py)
         self.konami_in = None                  # the box for one of your codes (HOME and a button: screens/konami.py)
         self.konami_rec = self.konami_pick = None   # ...a new one being put in; what one does, being picked
         self.konami_ha = None                  # ...the TV a code turned on or off: (when, asked till when)
@@ -1841,8 +1840,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.np_until = 0.0
             if self.active and self.view == "home":
                 self.dirty = True
-        if self.active and (self.view in ("home", "list", "game") or self.attract_on()):
-            self.attract_tick(now)                     # (left idle: the Bot gets bored, Settings > Attract mode)
+        if self.active and (self.view == "home" or self.attract_on()):
+            self.attract_tick(now)                     # (left alone: the Bot's face, then something to do)
         if self.invite is not None:
             self.invite_tick(now)                      # (asked to play together, and not answered: no thanks)
         if self.konami_in is not None or self.konami_rec is not None or self.konami_pick is not None \
@@ -2091,8 +2090,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.resting:                               # (resting: the press wakes the screen, and does nothing else)
             self.stir()
             return None
-        if self.attract_on():                          # (a game playing by itself: START plays it, the rest go back)
-            return self.attract_press(name, repeat)
+        if self.attract_on():                          # (left alone, the Bot doing something: START or A, it's
+            return self.attract_press(name, repeat)    #  yours; the rest go back home)
         self.stir()
         if self.view == "update":                      # (updating: nothing to press till the Pi restarts)
             return None
@@ -2507,7 +2506,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return
         if not self.dirty and self.face_step and not self.cam_fresh:   # (the bot's face: just it)
             self.face_step = False
-            if self.view == "list" and (self.on_face_page() or self.on_char_page()):
+            if (self.view == "list" and (self.on_face_page() or self.on_char_page())) or self.view == "bored":
                 self.render_face()
             self.taps_kept(shown)
             return
@@ -2523,7 +2522,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.view == "home" and self.home_drawn != "home":
             self.games_face_next()                     # (come to the home screen: the Games icon, its next console)
         self.home_drawn = self.view
-        draw = {"home": self.render_home, "keys": self.render_keys, "help": self.render_help,
+        draw = {"home": self.render_home, "bored": self.render_bored_face, "keys": self.render_keys,
+                "help": self.render_help,
                 "learn": self.render_learn, "gamemenu": self.render_game_menu, "invite": self.render_invite,
                 "whose": self.render_whose,
                 "konami": self.render_konami_in, "filemenu": self.render_file_menu, "mediamenu": self.render_media_menu,

@@ -1,9 +1,11 @@
 """Apps > Band, in media mode (bandstage.py draws it, band.py has the music, bandplay.py plays it). Any Pietato can
-start a band: opened here, this one asks your others that are on (and aren't in a game, a video or the terminal) to
-join. Each that does takes an instrument, sets its clock against this one's (party.py's way) and plays its own part
-through its own speaker, a bar or so ahead of when it's heard, so nothing's sent in time with the music: only the song,
-its tempo and when it started, and now and then what each is doing. This one plays whatever nobody's taken (all four,
-on its own). POST /api/band (webui.py) carries what's said between them.
+start a band: opened here, it's this one's alone till START's card asks your others in (Your other Pietatos: A). Each
+of them that's on (and isn't in a game, a video or the terminal) shows the ask for BAND_INVITE_SECS: A joins, B is no
+thanks, and so is no answer; this one says who did what. Each that joins takes an instrument, sets its clock against
+this one's (party.py's way) and plays its own part through its own speaker, a bar or so ahead of when it's heard, so
+nothing's sent in time with the music: only the song, its tempo and when it started, and now and then what each is
+doing. This one plays whatever nobody's taken (all four, on its own). POST /api/band (webui.py) carries what's said
+between them.
 
 Each player decides what it does with its next four bars: dice, or a decision model on your bot's computer (asked on a
 thread of its own, four bars ahead; an answer that's late isn't waited for). Its buttons: the d-pad's four, A, B, X
@@ -37,9 +39,9 @@ PLAYER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 BAND_PORT = 5447                 # the clock of the one that started it (UDP)
 BAND_AHEAD = 1.2                 # seconds before a bar starts that its notes are with the player
 BAND_LEAD = 1.4                  # seconds from SELECT to the first tap of the count-in (each of yours is ready by then)
-BAND_WAIT = 4.0                  # seconds each of your others has to say whether it's in
-BAND_ASK_EVERY = 30.0            # seconds between asking the ones that aren't
-BAND_LEFT = 300.0                # ...and one whose own buttons took it out isn't asked again for this long
+BAND_WAIT = 4.0                  # seconds each of your others has to say it's showing the ask
+BAND_INVITE_SECS = 20.0          # ...and then to answer it (A: in; B, or no answer: no thanks)
+BAND_INVITE_LOST = 8.0           # ...and a few more, for its answer to get here, before it's taken not to have
 BAND_PING_EVERY = 30.0           # seconds between looks at the clock of the one that started it
 BAND_SAY_EVERY = 2.0             # seconds between words to the others, at least
 BAND_SAY_ANYWAY = 12.0           # ...and at most (the others know it's still there)
@@ -131,7 +133,9 @@ class Gig:
         self.heard = 0.0                # ...when it last said something
         self.planned = False            # ...and that it has (the plan: till then this one says nothing of itself)
         self.members = {}               # leading: each of yours in it, address -> {"name", "seat", "does", "you"}
-        self.asked, self.left = {}, {}  # ...when each of your others was last asked in; when one took itself out
+        self.invites = {}               # ...your others asked to join (START's card), till each answers: address ->
+                                        # {"name", "at"}
+        self.invite_shown = None        # ...the seconds left that the card shows
         self.plan = None                # {"n", "song", "bpm", "t0", "seed", "on"}: t0 by the clock of the one leading
         self.n = 0
         self.mine = B.SEATS             # the instruments this one plays
@@ -448,6 +452,7 @@ class BandScreen:
             for url in list(g.members):
                 threading.Thread(target=band_post, args=(url, {"kind": "stop", "token": g.token}), daemon=True,
                                  name="band-end").start()
+            self.band_stop_asking(g)
             if g.clock:
                 g.clock.close()
         elif g.leader and tell:
@@ -609,38 +614,96 @@ class BandScreen:
     # -- leading: asking the others in, giving out the instruments, telling them the plan ------------------------------
     def band_lead_tick(self, now):
         g = self.gig
-        if g.clock is None:
+        if g.clock is None:                            # (its clock, for those that join)
             try:
                 g.clock = ClockServer(g.token, BAND_PORT)
             except OSError as ex:
                 print(f"band: no clock for the others ({ex}): on its own", flush=True)
                 g.clock = False
-        if not g.clock or now < g.peers_at:
-            return
-        g.peers_at = now + 1.0
-        for url, name in self.saves_peers():
-            if url in g.members or now - g.asked.get(url, -1e9) < BAND_ASK_EVERY \
-                    or now - g.left.get(url, -1e9) < BAND_LEFT:
-                continue
-            g.asked[url] = now
-            threading.Thread(target=self.band_ask_in, args=(g, url, name), daemon=True, name="band-ask").start()
+        lost = [u for u, x in g.invites.items() if now - x["at"] > BAND_INVITE_SECS + BAND_WAIT + BAND_INVITE_LOST]
+        if lost:                                       # (asked, and never a word since: it didn't answer)
+            self.band_answers([(g.invites.pop(u)["name"], "late") for u in lost])
+        shown = self.band_invite_left(g, now)
+        if shown != g.invite_shown:                    # (START's card counts the seconds down)
+            g.invite_shown = shown
+            self.dirty = True
 
-    def band_ask_in(self, g, url, name):
-        """(A thread of its own.) One of your others asked into this one's band."""
-        got = band_post(url, {"kind": "start", "token": g.token, "port": BAND_PORT, "members": len(g.members)},
-                        BAND_WAIT)
-        self.soon(lambda: self.band_asked_in(g, url, name, got))
+    def band_others(self, g):
+        """Your others that are on and aren't in this one's band (yet): (address, name) each."""
+        return [(url, name) for url, name in self.saves_peers() if url not in g.members]
+
+    def band_invite_left(self, g, now):
+        """Seconds the asked have left to answer, as START's card shows it (None: none's being asked)."""
+        if not g.invites:
+            return None
+        return max(0, int(math.ceil(BAND_INVITE_SECS - (now - min(x["at"] for x in g.invites.values())))))
+
+    def band_invite_all(self):
+        """START's card, Your other Pietatos, A: each of them that's on, and isn't in the band or being asked
+        already, asked to join (on a thread of its own each). It shows the ask; its answer comes later."""
+        g = self.gig
+        now = time.monotonic()
+        others = [(u, n) for u, n in self.band_others(g) if u not in g.invites]
+        if not others:
+            self.toast("Your others are asked already" if g.invites else "All your others are in the band"
+                       if g.members and not self.band_others(g) else "None of your other Pietatos is on", 3)
+            return
+        if g.clock is None:
+            self.band_lead_tick(now)
+        for url, name in others:
+            g.invites[url] = {"name": name, "at": now}
+            threading.Thread(target=self.band_invite, args=(g, url, name), daemon=True, name="band-ask").start()
+        g.invite_shown = None
+        print("band: asking " + ", ".join(n for _, n in others), flush=True)
+        self.dirty = True
+
+    def band_invite(self, g, url, name):
+        """(A thread of its own.) One of your others asked to join this one's band."""
+        got = band_post(url, {"kind": "invite", "token": g.token, "port": BAND_PORT}, BAND_WAIT)
+        self.soon(lambda: self.band_invited(g, url, name, got))
         self.wake()
 
-    def band_asked_in(self, g, url, name, got):
-        if getattr(self, "gig", None) is not g or not g.lead or not isinstance(got, dict):
+    def band_invited(self, g, url, name, got):
+        """What it said to being asked: it's showing the ask (its answer comes later), or it can't, or nothing."""
+        if getattr(self, "gig", None) is not g or not g.lead or url not in g.invites:
             return
-        if got.get("ok"):
-            self.band_member(g, url, name, got.get("want"))
+        if isinstance(got, dict) and got.get("ok") and got.get("asked"):
+            return                                     # (on its screen: A or B there, or no answer)
+        g.invites.pop(url, None)
+        if isinstance(got, dict) and got.get("ok") and got.get("in"):
+            return                                     # (in it already)
+        why = str(got.get("error") or "") if isinstance(got, dict) else ""
+        self.band_answers([(name, ("busy", why) if why else "quiet")])
+
+    def band_answers(self, said):
+        """Who said no (as each answered, or didn't), on a toast: (name, why) each, why being "no" (B), "late" (no
+        answer in time), "quiet" (no answer at all) or ("busy", its reason)."""
+        if not said:
             return
-        theirs = got.get("band")                       # (it has a band of its own, with others in it: into that one)
-        if isinstance(theirs, dict) and not g.members and isinstance(theirs.get("token"), str):
-            self.band_join(url, name, theirs["token"], BAND_PORT, tell=True)
+        words = []
+        late = [n for n, why in said if why in ("late", "quiet")]
+        if late:
+            words.append(self.band_and(late) + " didn't answer")
+        no = [n for n, why in said if why == "no"]
+        if no:
+            words.append(self.band_and(no) + " said no thanks")
+        for name, why in said:
+            if isinstance(why, tuple):
+                words.append(f"{name} can't: {why[1][:1].lower() + why[1][1:]}" if why[1] else f"{name} can't")
+        print("band: " + "; ".join(words), flush=True)
+        self.toast("; ".join(words), 4)
+        self.dirty = True
+
+    @staticmethod
+    def band_and(names):
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+    def band_stop_asking(self, g):
+        """Those still being asked: told it's over (the ask goes from their screens)."""
+        for url in list(g.invites):
+            threading.Thread(target=band_post, args=(url, {"kind": "stop", "token": g.token}), daemon=True,
+                             name="band-end").start()
+        g.invites = {}
 
     def band_member(self, g, url, name, want):
         """One of yours is in: it has the instrument it wants, if no other of them has it (else the next free)."""
@@ -735,7 +798,7 @@ class BandScreen:
             return why
         if self.party_on():
             return "It's in a party"
-        if self.prog is not None or self.chromium_shown() or self.view not in ("home", "list", "now"):
+        if self.prog is not None or self.chromium_shown() or self.view not in ("home", "list", "now", "bored"):
             return "It's busy"
         return None
 
@@ -746,6 +809,7 @@ class BandScreen:
         if g is not None and g.lead:
             for u in list(g.members):
                 threading.Thread(target=band_post, args=(u, {"kind": "stop", "token": g.token}), daemon=True).start()
+            self.band_stop_asking(g)
             if g.clock:
                 g.clock.close()
             g.clock, g.members = None, {}
@@ -768,10 +832,22 @@ class BandScreen:
         self.band_ping()
         self.toast(f"In {name}'s band", 3)
         print(f"band: in {name}'s", flush=True)
-        if tell:
-            threading.Thread(target=band_post, args=(url, {"kind": "join", "token": token, "want": g.my}),
-                             daemon=True, name="band-join").start()
+        if tell:                                       # (its answer: a band that's over by now, and this one's out)
+            want = g.my
+
+            def join():
+                got = band_post(url, {"kind": "join", "token": token, "want": want}, BAND_WAIT)
+                if isinstance(got, dict) and got.get("ok") is False:
+                    self.soon(lambda: self.band_join_failed(g, name))
+                    self.wake()
+            threading.Thread(target=join, daemon=True, name="band-join").start()
         self.dirty = True
+
+    def band_join_failed(self, g, name):
+        """Joined (A on its ask), and the one that asked says its band's over by now: out of it again."""
+        if getattr(self, "gig", None) is g and not g.lead:
+            self.toast(f"{name}'s band is over", 3)
+            self.band_alone("it was over")
 
     def band_ping(self):
         """The clock of the one that started it against this one's, found again (on a thread of its own)."""
@@ -825,15 +901,16 @@ class BandScreen:
         g.mine, g.does, g.person, g.members = B.SEATS, {}, None, {}
         g.who = dict.fromkeys(B.SEATS, "")
         g.plan = self.band_plan(g, on=False)
-        g.asked = {}
+        g.invites, g.invite_shown = {}, None
         self.band_load()
         self.dirty = True
 
     # -- what's said of it (POST /api/band: the control server's, on the main loop) ------------------------------------
     def web_band(self, cmd):
-        """From another of yours: asking this one into its band, then the plan (the song, when it started, this
-        one's instrument, what the others are doing), or that it's over; or, to the one leading, another saying what
-        it's doing, asking for an instrument, for the band to start or stop, or that it's left."""
+        """From another of yours: asking this one to join its band (invite: the ask's shown, for A or B), then the plan
+        (the song, when it started, this one's instrument, what the others are doing), or that it's over; or, to the
+        one leading, the answer (join, or no), another saying what it's doing, asking for an instrument, for the band
+        to start or stop, or that it's left."""
         peers = self.saves_peers(str(cmd.get("from") or ""))
         if not peers:
             return {"ok": False, "error": "Not one of your Pietatos"}
@@ -842,31 +919,33 @@ class BandScreen:
         if not isinstance(token, str) or not 16 <= len(token) <= 64:
             return {"ok": False, "error": "What band?"}
         g = getattr(self, "gig", None)
-        if kind == "start":
-            why = self.band_busy()
-            if why:
-                return {"ok": False, "error": why}
-            if g is not None and not g.lead:
-                if g.leader == url and g.token == token:
-                    return {"ok": True, "want": g.my}
-                return {"ok": False, "error": "It's in another band"}
-            if g is not None and (g.members or (not cmd.get("members") and g.token < token)):
-                return {"ok": False, "error": "It has a band of its own", "band": {"token": g.token}}
-            self.band_join(url, host, token, BAND_PORT)
-            return {"ok": True, "want": self.gig.my}
+        if kind == "invite":
+            return self.band_asked(cmd, url, host, token)
+        inv = getattr(self, "invite", None)
+        if kind == "stop" and inv is not None and inv.get("band") and inv["url"] == url and inv["token"] == token:
+            self.invite = None                         # (asked, not answered yet, and its band's over: the ask goes)
+            if self.view == "invite":
+                self.view = inv["from"]
+            self.toast(f"{host}'s band is over", 3)
+            self.dirty = True
+            return {"ok": True}
         if g is None:
             return {"ok": False, "error": "It isn't in that band"}
         if g.lead:
             if g.token != token:
                 return {"ok": False, "error": "It isn't in that band"}
             if kind == "join":
+                g.invites.pop(url, None)
                 self.band_member(g, url, host, cmd.get("want"))
+                return {"ok": True}
+            if kind == "no":                           # (asked: B, or no answer in time)
+                if g.invites.pop(url, None) is not None:
+                    self.band_answers([(host, "late" if cmd.get("why") == "late" else "no")])
                 return {"ok": True}
             m = g.members.get(url)
             if m is None:
                 return {"ok": False, "error": "It isn't in that band"}
             if kind == "leave":
-                g.left[url] = time.monotonic()
                 self.band_drop(g, url, "it left")
             elif kind == "seat":
                 self.band_member(g, url, host, cmd.get("want"))
@@ -894,6 +973,45 @@ class BandScreen:
         if kind != "plan":
             return {"ok": False, "error": "What's that?"}
         return self.band_take(g, cmd)
+
+    def band_asked(self, cmd, url, host, token):
+        """Another of yours asks this one to join its band: the ask's put up (screens/together.py's, for A or B, gone
+        after BAND_INVITE_SECS), unless this one's busy, in a band already, or has been asked something else."""
+        g = getattr(self, "gig", None)
+        port = cmd.get("port")
+        if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+            return {"ok": False, "error": "What's that?"}
+        if getattr(self, "invite", None) is not None:
+            return {"ok": False, "error": "It's been asked already"}
+        why = self.band_busy()
+        if why:
+            return {"ok": False, "error": why}
+        if g is not None and not g.lead:
+            if g.leader == url and g.token == token:
+                return {"ok": True, "in": True}
+            return {"ok": False, "error": "It's in another band"}
+        if g is not None and g.members:
+            return {"ok": False, "error": "It has a band of its own"}
+        if not self.web_ready() or self.no_screen():
+            return {"ok": False, "error": "There's no screen to show it on"}
+        if self.attract_on():
+            self.attract_stop()
+        self.invite = {"band": True, "host": host, "url": url, "token": token, "port": port, "link": False,
+                       "from": self.view if self.view in ("home", "list", "now") else "home",
+                       "until": time.monotonic() + BAND_INVITE_SECS, "shown": None}
+        self.view = "invite"
+        self.dirty = True
+        print(f"band: {host} asks this one to join its band", flush=True)
+        return {"ok": True, "asked": True}
+
+    def band_answer(self, inv, yes, why="no"):
+        """The answer to another's ask (screens/together.py's, A or B): yes, and this one's in its band (band_join tells
+        it so); no (why: "no", B; "late", no answer in time), and it's told that."""
+        if yes:
+            self.band_join(inv["url"], inv["host"], inv["token"], inv["port"], tell=True)
+            return
+        threading.Thread(target=band_post, args=(inv["url"], {"kind": "no", "token": inv["token"], "why": why}),
+                         daemon=True, name="band-no").start()
 
     def band_take(self, g, cmd):
         """(In another's band.) The plan, this one's instrument, who has which, and what they're doing."""
@@ -1091,9 +1209,9 @@ class BandScreen:
             self.band_seat_step(-1 if name in ("l", "l2") else 1)
         elif name == "select":
             self.band_toggle()
-        elif name == "start":
-            g.card = "more"
-            self.sim_opts = 0
+        elif name == "start":                          # (leading: on the Song, under Ask your other Pietatos, so A
+            g.card = "more"                            #  still just shuts it)
+            self.sim_opts = 1 if g.lead else 0
             self.dirty = True
         return None
 
@@ -1103,7 +1221,8 @@ class BandScreen:
         song = B.song(g.plan["song"])
         rows = []
         if g.lead:
-            rows += [("song", "Song", song["name"]), ("tempo", "Tempo", str(g.plan["bpm"]))]
+            rows += [("ask", "Ask your other Pietatos", None),     # (A: each of them asked to join)
+                     ("song", "Song", song["name"]), ("tempo", "Tempo", str(g.plan["bpm"]))]
         rows += [("seat", "Your instrument", B.SEAT_NAME[g.my]), ("volume", "Volume", str(self.volume))]
         if g.members or not g.lead:                    # (with others: this one's sound against theirs)
             ms = int(round(self.band_early(g) * 1000))
@@ -1117,8 +1236,9 @@ class BandScreen:
         self.sim_close()
 
     def press_band_card(self, s, name, repeat):
-        """START's card: ▲▼ pick a row, ◀▶ change it; A or START goes on with the band, B goes back to Apps (here,
-        where it isn't a sound); SELECT starts and stops it."""
+        """START's card: ▲▼ pick a row, ◀▶ change it; A on Ask your other Pietatos asks them to join; A (on another
+        row) or START goes on with the band, B goes back to Apps (here, where it isn't a sound); SELECT starts and
+        stops it."""
         g = self.band_open()
         rows = self.band_rows()
         sel = self.sim_opts % len(rows)
@@ -1151,6 +1271,8 @@ class BandScreen:
             g.wanted = {}
         elif name in ("l", "r", "l2", "r2"):
             self.band_seat_step(-1 if name in ("l", "l2") else 1)
+        elif name == "a" and key == "ask":
+            self.band_invite_all()
         elif name in ("a", "start"):
             self.band_card_shut()
         elif name == "select":
@@ -1165,21 +1287,30 @@ class BandScreen:
 
     def band_card_hints(self):
         g = self.band_open()
+        rows = self.band_rows()
+        if rows[self.sim_opts % len(rows)][0] == "ask":
+            return [("▲▼", "Choose"), ("A", "Ask them"), ("START", "Done"), ("B", "Back to Apps")]
         return [("▲▼", "Choose"), ("◀▶", "Change"), ("A", "Done"),
                 ("B", "Back to Apps" if g.lead else "Leave the band")]
 
     def band_card_key(self):
         g = self.band_open()
         rows = self.band_rows()
-        return ("opts", "band", g.card, self.sim_opts % len(rows), tuple(rows), g.lead, self.sim_box())
+        return ("opts", "band", g.card, self.sim_opts % len(rows), tuple(rows), g.lead, self.sim_box(),
+                tuple(m["name"] for m in g.members.values()), tuple(x["name"] for x in g.invites.values()),
+                g.invite_shown)
 
     def band_opts_card(self, s):
         g = self.band_open()
         names = [m["name"] for m in g.members.values()]
+        asking = [x["name"] for x in g.invites.values()]
         if not g.lead:
             lede = f"In {g.leader_name}'s band. It has the song and the tempo."
+        elif asking:                                   # (and how long they have to answer)
+            left = self.band_invite_left(g, time.monotonic())
+            lede = f"Asking {self.band_and(asking)}… {left} s" + (f" With {self.band_and(names)}." if names else "")
         elif names:
-            lede = "With " + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]) + "."
+            lede = f"With {self.band_and(names)}."
         else:
             lede = s.blurb
-        return self.rows_card(LIBRARY[self.tab].get("title") or LIBRARY[self.tab]["name"], lede, self.band_rows(), False)
+        return self.rows_card(LIBRARY[self.tab].get("title") or LIBRARY[self.tab]["name"], lede, self.band_rows())

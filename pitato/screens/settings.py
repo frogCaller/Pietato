@@ -7,7 +7,7 @@ import threading
 import time
 
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
-from ..config import ACCENT_PARTS, ACCENT_STEP, ATTRACT_CHOICES, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
+from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
 from ..system import has_desktop, is_pc, nm, nm_why, run_out, wifi_dev, wifi_saved, wifi_scan
 from ..screen import (SQUARE_SIZES, boot_resolution, bt_output_name, bt_outputs, hdmi_screens, res_name,
@@ -61,8 +61,7 @@ class SettingsScreen:
             listen = self.listen_rows(found)
             rows += [r for r in (("f_listen", "Listens for you", ["Auto", "On", "Off"]), ("f_wake", "Wake phrase", None),
                                  ("f_mic", "Microphone", ["Auto"] + [c["name"] for c in found])) if r[0] in listen]
-            rows += [("f_face", "Just its face", ["On", "Off"]),
-                     ("attract", "Attract mode", ATTRACT_CHOICES)]   # (left idle, plugged in: screens/attract.py)
+            rows += [("f_face", "Just its face", ["On", "Off"])]
             return rows
         if self.set_page == "f_voices":
             ours = [i for i, _, _ in BOT_VOICES]
@@ -932,7 +931,7 @@ class SettingsScreen:
         elif self.set_page == "friend":
             k = rows[sel][0]
             hints = ([("◀▶", "Change")] if k in ("f_style", "f_chatter", "f_speak", "f_listen", "f_mic", "f_face",
-                                                 "f_colour", "f_back", "f_lashes", "attract")
+                                                 "f_colour", "f_back", "f_lashes")
                      else [("A", "Open")] if k == "f_char"
                      else [("A", "Choose")] if k in ("f_model", "f_voice") else [("A", "Type")])
             hints += [("X", "Check"), ("B", "Back")]

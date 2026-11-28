@@ -398,12 +398,13 @@ class TogetherScreen:
                                             g["title"].lower()))
 
     def invite_tick(self, now):
-        """Asked to play, and not answered in time (or something else is on the screen now): no thanks."""
+        """Asked to play (or to join a band), and not answered in time (or something else is on the screen now): no
+        thanks."""
         inv = getattr(self, "invite", None)
         if inv is None:
             return
         if now > inv["until"] or self.view != "invite":
-            self.invite_answer(False, back=self.view == "invite")
+            self.invite_answer(False, back=self.view == "invite", why="late")
             return
         left = int(inv["until"] - now)
         if left != inv["shown"]:                       # (how long's left, said each second)
@@ -415,7 +416,7 @@ class TogetherScreen:
             self.view = "home"
             self.dirty = True
             return None
-        if name in ("left", "right") and inv["link"] and len(inv["games"]) > 1:
+        if name in ("left", "right") and inv.get("link") and len(inv["games"]) > 1:
             inv["pick"] = (inv["pick"] + (1 if name == "right" else -1)) % len(inv["games"])
         elif name in ("a", "start") and not repeat:
             self.invite_answer(True)
@@ -424,15 +425,19 @@ class TogetherScreen:
         self.dirty = True
         return None
 
-    def invite_answer(self, yes, back=True):
+    def invite_answer(self, yes, back=True, why="no"):
         """The answer: told to the one that asked (on a thread of its own); yes, and its game's opened (copied from it
-        first, if this one hasn't got it)."""
+        first, if this one hasn't got it). A band's ask: screens/band.py's band_answer (why: "no", B; "late", no answer
+        in time)."""
         inv, self.invite = self.invite, None
         if inv is None:
             return
         if back:
             self.view = inv["from"]
         self.dirty = True
+        if inv.get("band"):                            # (screens/band.py's)
+            self.band_answer(inv, yes, why)
+            return
         threading.Thread(target=together_post, args=(inv["url"], {"kind": "answer", "yes": yes}, HANDOFF_ASK),
                          daemon=True, name="together-answer").start()
         if not yes:
@@ -466,7 +471,8 @@ class TogetherScreen:
         threading.Thread(target=copy, daemon=True, name="together-game").start()
 
     def render_invite(self):
-        """Another Pietato asks to play: its game (a link cable: and which of yours), and A or B."""
+        """Another Pietato asks to play: its game (a link cable: and which of yours), and A or B. Or to join its
+        band."""
         inv = getattr(self, "invite", None) or {}
         F = self.fonts
         img, d = self.canvas()
@@ -476,7 +482,11 @@ class TogetherScreen:
         host = inv.get("host", "")
         left = max(0, int(inv.get("until", 0) - time.monotonic()))
         inv["shown"] = left
-        if inv.get("link"):
+        if inv.get("band"):
+            rows = [(f"{host} asks you to join", F["small"], MUTED),
+                    (f"{host}'s band", F["big"], TEXT),
+                    ("Each Pietato plays its own instrument, through its own speaker", F["small"], BODY)]
+        elif inv.get("link"):
             games = inv.get("games") or []
             yours = games[inv.get("pick", 0)]["title"] if games else ""
             rows = [(f"{host} asks to link up, with", F["small"], MUTED),
@@ -507,7 +517,7 @@ class TogetherScreen:
             else:
                 d.text((W / 2, y + h / 2), shown, font=font, fill=colour, anchor="mm")
             y += h
-        hints = [("A", "Play")] + ([("◀▶", "Your game")] if inv.get("link") and len(inv.get("games") or []) > 1
-                                   else []) + [("B", "No thanks")]
+        hints = [("A", "Join" if inv.get("band") else "Play")] + (
+            [("◀▶", "Your game")] if inv.get("link") and len(inv.get("games") or []) > 1 else []) + [("B", "No thanks")]
         self.footer(d, hints, always=True)
         self.fb.show(img)

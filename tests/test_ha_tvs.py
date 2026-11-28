@@ -133,7 +133,7 @@ def opts(m):
 
 
 def pick(m, label):
-    m.press("select")
+    m.press("start")
     m.remote_more["sel"] = opts(m).index(label)
     m.press("a")
 
@@ -170,7 +170,7 @@ check(got == [("webostv/button", "media_player.lg_webos_tv_oled48", "UP"),
               ("media_player/volume_up", "media_player.lg_webos_tv_oled48", None)], "...to the bedroom TV")
 check(opts(m)[:2] == ["Switch to Living Room TV", "Switch to Roku Express"], f"More now: {opts(m)[:2]}")
 snap(m, "2_bedroom")
-m.press("select")
+m.press("start")
 snap(m, "3_more")
 m.press("b")
 check(json.load(open(g.STATE_FILE))["settings"].get("ha_tv") == "media_player.lg_webos_tv_oled48", "the pick kept")

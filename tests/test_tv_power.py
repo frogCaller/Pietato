@@ -2,8 +2,9 @@
 way round, whatever the remote last heard), after asking Home Assistant how the TV is right then (a TV that's on is
 left alone when you pick Turn on: some take "on" as a press of their power button); and saying the TV is on (or off)
 only once Home Assistant says so, or that it didn't turn on; a Samsung asked again meanwhile, while it's still off (its
-Wake-on-LAN can go astray). Mute and Unmute likewise. Switching TVs while one turns on says nothing about it. An arrow
-held down on a slow TV doesn't get ahead of it (nothing more once you let go)."""
+Wake-on-LAN can go astray). Mute and Unmute likewise. HOME (the hotkey) turns the TV on in one press, with no going
+into More for it (elsewhere, HOME as ever). Switching TVs while one turns on says nothing about it. An arrow held
+down on a slow TV doesn't get ahead of it (nothing more once you let go)."""
 import json, os, sys, threading, time, shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -132,8 +133,8 @@ def options():
 
 
 def pick(label, before=None):
-    """SELECT, the More menu's label, A (before: done just before A, as if it happened meanwhile)"""
-    m.press("select")
+    """START (Options), the menu's label, A (before: done just before A, as if it happened meanwhile)"""
+    m.press("start")
     labels = [o[0] for o in options()]
     m.remote_more["sel"] = labels.index(label)
     if before:
@@ -148,7 +149,7 @@ def power_calls():
 opts = dict(options())
 check(opts.get("Turn on") == ("power", "on") and opts.get("Turn off") == ("power", "off"),
       f"More: Turn on and Turn off, both, each saying what it does ({[o[0] for o in options()]})")
-m.press("select"); m.dirty = True; m.flush(); FB.last.save(S + "/more.png"); m.press("b")
+m.press("start"); m.dirty = True; m.flush(); FB.last.save(S + "/more.png"); m.press("b")
 
 # the old trouble: the remote hadn't heard how the TV was yet (or heard wrong): Turn on turned it off
 calls.clear()
@@ -181,6 +182,59 @@ time.sleep(0.6)
 check(m.msg == "Turning your TV on…", "...not said to be on before Home Assistant says so")
 check(wait_for(lambda: m.msg == "Your TV is on"), f"...then on, once it is ({m.msg!r})")
 check(wait_for(lambda: m.hass.poll_every() == g.HA_POLL), "...and the remote asks as seldom as before")
+
+# HOME (the hotkey) on the TV Remote: the TV turned on, with no going into More for it
+TVS[TV]["state"] = "off"
+world.update(on="works", delay=0.5)
+wait_for(lambda: m.hass.tvstate.get("state") == "off")
+calls.clear()
+took = m.remote_home()
+check(took is True and m.remote_more is None and wait_for(lambda: m.msg == "Turning your TV on…")
+      and power_calls() == ["media_player/turn_on"],
+      f"HOME (the hotkey) on the TV Remote: the TV turned on, in one press, More never opened ({m.msg!r}, "
+      f"{power_calls()})")
+check(wait_for(lambda: m.msg == "Your TV is on"), f"...said to be on once it is ({m.msg!r})")
+was_view = m.view
+m.view = "home"
+elsewhere = m.remote_home()
+m.view = was_view
+check(elsewhere is False and "media.remote_home()" in open(ROOT + "/pitato/app.py").read(),
+      "...and HOME as ever off the TV Remote (the button's own job, there only)")
+
+# the page: the hot key's pill says HOT KEY, low in the middle; SELECT plays and pauses and START has the Options,
+# both along the bottom
+drawn, hints = [], []
+_, d0 = m.canvas()
+Draw = type(d0)
+was_text, was_footer = Draw.text, m.footer
+def text(self, xy, words, *a, **k):
+    drawn.append((words, xy[1]))
+    return was_text(self, xy, words, *a, **k)
+def footer(d, items, *a, **k):
+    hints[:] = [(it[0], it[1]) for it in items]
+    return was_footer(d, items, *a, **k)
+Draw.text, m.footer = text, footer
+m.remote_hit = ("", 0.0)
+m.dirty = True
+m.flush()
+Draw.text = was_text
+del m.footer
+words = [w for w, _ in drawn]
+pill = [y for w, y in drawn if w == "HOT KEY"]
+arrows = [y for w, y in drawn if w == "TV arrows"]
+turn_on = [y for w, y in drawn if w == "Turn on"]
+check(hints == [("SEL", "Play / pause"), ("START", "Options"), ("B", "Back")] and "HOME" not in words
+      and "SELECT" not in words and pill and turn_on and arrows and turn_on[0] == arrows[0] and pill[0] > 300,
+      f"the page: SEL Play / pause, START Options and B Back along the bottom ({hints}); the hot key's pill says "
+      f"HOT KEY (at y {pill}), its Turn on level with TV arrows ({turn_on}, {arrows})")
+calls.clear()
+m.press("select")
+check(wait_for(lambda: [c[0] for c in calls] == ["media_player/media_play_pause"]) and m.remote_more is None,
+      f"SELECT: play / pause, and no menu ({[c[0] for c in calls]})")
+m.press("start")
+opened = m.remote_more is not None
+m.press("start")
+check(opened and m.remote_more is None, "START: the Options (the TV's menu), and START again closes them")
 
 # Turn on that doesn't: Home Assistant takes it, the TV stays off
 TVS[TV]["state"] = "off"

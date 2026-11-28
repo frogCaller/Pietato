@@ -1198,7 +1198,7 @@ def together():
 
 
 PARTY_KEYS = ("kind", "token", "port", "at", "pos", "item", "src", "what", "song", "n", "paused", "new", "clock",
-              "back")
+              "back", "bored")
 
 
 @app.post("/api/party")
@@ -1215,16 +1215,17 @@ def party():
     return pi_reply(ask_pi("POST", "/party", cmd, timeout=8))
 
 
-BAND_KEYS = ("kind", "token", "port", "members", "want", "plan", "seat", "who", "does", "person", "you", "what")
+BAND_KEYS = ("kind", "token", "port", "want", "plan", "seat", "who", "does", "person", "you", "what", "why")
 
 
 @app.post("/api/band")
 def band():
     """The Band (Apps > Band: pitato/band.py, screens/band.py): another of your Pietatos that's started one asks this
-    one to join it, then says the plan (the song, when it started, this one's instrument); or, to the one that started
-    it, another in it says what it's doing, asks for an instrument, or says it's left."""
+    one to join it (it's asked on its screen), then says the plan (the song, when it started, this one's instrument);
+    or, to the one that started it, the answer (join, or no), or another in it says what it's doing, asks for an
+    instrument, or says it's left."""
     body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body.get("kind") not in ("start", "join", "plan", "status", "seat", "ask",
+    if not isinstance(body, dict) or body.get("kind") not in ("invite", "join", "no", "plan", "status", "seat", "ask",
                                                               "leave", "stop"):
         return jsonify(ok=False, error="What's that?"), 400
     cmd = {k: body[k] for k in BAND_KEYS if k in body}
