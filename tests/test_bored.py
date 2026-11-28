@@ -277,7 +277,8 @@ check(f"one of Apps': up, watched, with a word about it ({name}, {m.bored_said()
 check("...along the foot of the page, over the app", m.bored_said() in drawn())
 FB.last.save(SP + "/bored_app.png")
 settle()
-check(f"...then its model's ({asked[-1][0][:40]!r})", asked[-1][0].startswith(f"You're bored, so you just put {name} on")
+check(f"...then its model's ({asked[-1][0][:40]!r})",
+      asked[-1][0].startswith(f"You're bored, so you just put {name} on")
       and m.bored_said() == f"What a sight, {len(asked)}.")
 
 # ---- your photos ---------------------------------------------------------------------------------------------------

@@ -412,8 +412,8 @@ def on_loop(fn):
 check("the pretend case found", until(lambda: m.pads is not None and list(m.pads.by_path) == [case.path]))
 pi = m.tab_index("pilot")
 home_i = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Home")
-check("Home has Control another Pietato, after Web", g.LIBRARY[home_i]["children"][-2:] == ["Web",
-                                                                                          "Control another Pietato"])
+check("Home has Control another Pietato, after Pi-hole (no Web any more)",
+      g.LIBRARY[home_i]["children"][-2:] == ["Pi-hole", "Control another Pietato"])
 
 
 def open_pilot():

@@ -1,11 +1,11 @@
-"""Web, in the Home tab: Pietato's own browser, against pages served here (an article with its pictures, links, a
-list, a quote and a search box; a form sent by POST; a redirect; a gzip'd page; one in Latin-1; a PDF; a page that
-never ends; a missing one) and two big pages made in the shape of a project's page on PyPI (how quickly they're
-read and laid out). Its first
-page (search, an address, bookmarks, where you've been, sites), a page laid out (its words, links, pictures, boxes and
-buttons), ▲▼ link to link with the page scrolling along, ◀▶ a screenful, A on a link, a box and a button, B back
-(where you were kept), START, Y (bookmarks), SELECT (Reader), a picture page, a PDF kept in Documents and opened, a
-slow page given up on, a page that isn't there, the screen turned. Pictures of each."""
+"""Web (not in the Home tab's list any more: its page by name): Pietato's own browser, against pages served here (an
+article with its pictures, links, a list, a quote and a search box; a form sent by POST; a redirect; a gzip'd page; one
+in Latin-1; a PDF; a page that never ends; a missing one) and two big pages made in the shape of a project's page on
+PyPI (how quickly they're read and laid out). Its first page (search, an address, bookmarks, where you've been, sites),
+a page laid out (its words, links, pictures, boxes and buttons), ▲▼ link to link with the page scrolling along, ◀▶ a
+screenful, A on a link, a box and a button, B back (where you were kept), START, Y (bookmarks), SELECT (Reader), a
+picture page, a PDF kept in Documents and opened, a slow page given up on, a page that isn't there, the screen turned.
+Pictures of each."""
 import gzip, io, json, os, shutil, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -221,19 +221,18 @@ def focused():
     return t["kind"] + ":" + (t["b"].get("label") or "")
 
 
-# ---- the Home tab: Web, after the rest (Home Assistant's settings: in Settings > Home Assistant) -------------------
+# ---- the Home tab: no Web in its list any more (its page still there, by name) ------------------------------------
 
 home = next(i for i, t in enumerate(g.LIBRARY) if t["name"] == "Home")
 m.tab, m.view = home, "list"
 m.load_tab(home)
 rows = [r["title"] for r in m.tab_items()]
-check(rows == ["TV Remote", "Lights", "Pi-hole", "Web", "Control another Pietato"],
-      f"the Home tab: Web after the TV Remote, Lights and Pi-hole, then Control another Pietato ({rows})")
-m.sels[home] = 3
+check(rows == ["TV Remote", "Lights", "Pi-hole", "Control another Pietato"],
+      f"the Home tab: the TV Remote, Lights, Pi-hole and Control another Pietato, no Web ({rows})")
 draw("home_tab")
-m.press("a")
 wi = m.tab_index("www")
-check(m.tab == wi and m.view == "list", f"A: Web's first page ({g.LIBRARY[m.tab]['name']})")
+m.web_tab("Web")
+check(m.tab == wi and m.view == "list", f"Web's first page, asked for by name ({g.LIBRARY[m.tab]['name']})")
 rows = [(r["icon"], r["title"]) for r in m.tab_items()]
 check(rows[:2] == [("FIND", "Search the web"), ("GO", "Go to an address")]
       and [t for i, t in rows if i == "SITE"] == [n for n, _ in WW.SITES],
@@ -309,8 +308,7 @@ check(m.www_on_page() and len(asked) == n_asked, "A on it: the page again, as it
 m.press("b")
 m.press("b")
 check(m.tab == home and m.view == "list", f"B from Web's first page: the Home tab ({g.LIBRARY[m.tab]['name']})")
-m.sels[home] = 3
-m.press("a")
+m.web_tab("Web")
 check(m.tab == wi and not m.www_on_page(), "...and Web again: its first page")
 
 # ---- redirects, a box, a form sent, START -------------------------------------------------------------------------

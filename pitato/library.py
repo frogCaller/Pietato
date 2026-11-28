@@ -11,7 +11,7 @@ RENAMED = {"Simulator": "Apps",  # what an app was called before: asked for by t
            "Soundboard": "Sequencer"}     # web page's address for it), it opens as it's called now
 LIBRARY = [
     {"name": "Home", "type": "group", "empty": "",
-     "children": ["TV Remote", "Lights", "Pi-hole", "Web", "Control another Pietato"]},
+     "children": ["TV Remote", "Lights", "Pi-hole", "Control another Pietato"]},   # (not Web, any more)
     {"name": "TV", "type": "group", "empty": "",
      "children": ["Plex", "Jellyfin", "Cartoons", "Free Movies", "News", "Sports", "Streams"]},
     {"name": "Music", "type": "files", "dirs": ["/home/*/Music"],
@@ -60,8 +60,8 @@ LIBRARY = [
      "empty": ""},
     {"name": "Pi-hole", "type": "pihole", "parent": "Home", "badge": "DNS",   # (from Pi-hole itself)
      "about": "Your Pi-hole's numbers", "files": [settings_glob("pihole.txt")], "empty": ""},
-    {"name": "Web", "type": "www", "parent": "Home", "badge": "WEB",   # (Pietato's own browser: pitato/www.py)
-     "about": "Search and read the web", "empty": ""},
+    {"name": "Web", "type": "www", "parent": "Home", "badge": "WEB",   # (Pietato's own browser: pitato/www.py.
+     "about": "Search and read the web", "empty": ""},   # Not in Home's list any more: its page still, by name)
     {"name": "Control another Pietato", "type": "pilot", "parent": "Home", "badge": "PAD",   # (pitato/pilot.py)
      "about": "Use these buttons on another one", "empty": ""},
     # inside the Games tab

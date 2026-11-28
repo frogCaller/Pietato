@@ -132,7 +132,8 @@ check(f"...a grid of their covers: the wheel's ▼ there, a row a notch, as on P
 # a long list: the wheel and a swipe scroll it, the pick staying where it is on the screen
 apps = next(i for i, t in enumerate(g.LIBRARY) if t["name"] == "Apps")
 m.tab = apps; m.load_tab(apps)
-long = len(m.tab_items())
+m.items[apps] += [dict(m.items[apps][0], key=f"grp:more{k}", title=f"More {k}") for k in range(6)]   # (Apps' list
+long = len(m.tab_items())                                                                      #  is shorter now)
 rows_fit = m.visible_rows()
 m.sels[apps], m.tops[apps] = 2, 0
 draw()

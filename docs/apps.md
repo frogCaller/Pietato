@@ -3,11 +3,10 @@
 Pietato starts on a home screen of apps:
 
 - **Home**: a remote for your TVs and your lights (through Home Assistant), a dashboard of your
-  Pi-hole's stats (from the Pi-hole itself: add it by its address), Web, for browsing ([Web](#web), below), and
-  Control another Pietato, to work another of yours with this one's buttons
-  ([Another Pietato](controllers.md#another-pietato)). The first time you open the TV Remote or Lights, they ask
-  for Home Assistant's IP address and a long-lived token (Settings > Home Assistant changes them later), or you
-  can put them in on the web page's Settings
+  Pi-hole's stats (from the Pi-hole itself: add it by its address), and Control another Pietato, to work
+  another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)). The first time
+  you open the TV Remote or Lights, they ask for Home Assistant's IP address and a long-lived token (Settings >
+  Home Assistant changes them later), or you can put them in on the web page's Settings
 - **TV**: Plex (Continue watching, Watchlist, Live TV with news and sports), Jellyfin, about 250 old
   cartoons and 150 old films from the Internet Archive, and your own streams. Live channels and Plex videos are
   fetched up to half a minute ahead, so a short drop in the WiFi doesn't have to freeze the picture
@@ -74,18 +73,6 @@ Pietato starts on a home screen of apps:
   this on or off on any Pi. Turning down the case's brightness saves the most
 
 ![Media mode](screens.png)
-
-## Web
-
-Web, in the Home tab, shows a page as its words, links and pictures, on any Pi. Sites made to be simple
-work best, and a few are on its first page. Up and down go from link to link, A opens one, B goes back,
-Start searches or goes to an address, Y bookmarks the page, and Select shows just the article.
-
-On a Pi 4 or 5 or a PC (in a GPi Case 2, in its dock), Web's first page opens Chromium too, for the sites that
-need it (setup.sh puts it in, about 300 MB). The stick or the d-pad moves the pointer, A clicks, B goes back, and
-L and R scroll. X types into the page and Start goes to an address, with Pietato's keyboard. Home opens its menu,
-for zoom, tabs, full screen, or closing it. A keyboard and a mouse work in it too. If it doesn't start,
-`journalctl -u pietato-chromium` says why.
 
 ## Group chat
 
