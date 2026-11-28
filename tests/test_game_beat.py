@@ -5,9 +5,9 @@ after; the zombies plain balls in soft colours (no eyes, no arms), glowing brigh
 zombie that gets to the dancer cleared all the same; nothing moving while paused; a station's beats found in its bars;
 a note whose zombie's gone landing all the same. Then in media mode: SELECT goes round the lofi art, Game beat and
 back (kept for next time); on a Pi Zero 2 W or a Pi 3 just the lofi art and back, and Game beat kept from before not
-shown there; the whole screen the floor, what's playing at its top, how far through along its foot and how many
-cleared; its beats the ear's; GAME_FPS frames a second (Now playing's bars not drawn meanwhile, its ear kept), but no
-more than two thirds of the time spent drawing them; none while it's paused (the screen free to rest then); a
+shown there; the whole screen the floor, what's playing at its top, how far through along its foot (not how many
+are cleared); its beats the ear's; GAME_FPS frames a second (Now playing's bars not drawn meanwhile, its ear kept),
+but no more than two thirds of the time spent drawing them; none while it's paused (the screen free to rest then); a
 station's too; none off Now playing. The zombies keep their distance from the dancer (KEEP), slowing as they come."""
 import collections, io, math, os, shutil, sys, threading, types
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -89,8 +89,8 @@ spawns = acted.count("spawn")
 twice = any(a == b == "spawn" for a, b in zip(acted, acted[1:]))
 check(f"zombies come in waves on the strong beats ({spawns} of {len(acted)} beats), never two waves running",
       len(acted) > 70 and 0.3 * len(acted) < spawns <= 0.5 * len(acted) + 1 and not twice)
-check(f"never more than {BG.GAME_MOST} on the floor ({most}); cleared as it goes ({game.kills} in 40 s)",
-      0 < most <= BG.GAME_MOST and game.kills > 40)
+check(f"never more than {BG.GAME_MOST} on the floor ({most}: fewer than there were, 50); cleared as it goes "
+      f"({game.kills} in 40 s)", 0 < most <= BG.GAME_MOST <= 30 and game.kills > 40)
 check(f"...none nearer the dancer than {BG.KEEP} px (the nearest's edge {nearest:.1f} px from it)",
       BG.KEEP - 2 <= nearest < BG.KEEP + 30)
 late = [round(land - (at + 2 * SPB), 3) for at, land in landed if at > 5]
@@ -104,6 +104,35 @@ check(f"each note its own colour ({len(mixed)} throws of two or more, their colo
 check(f"the zombies in soft colours, many of them ({len(hues)} of {len(BG.PASTELS)})",
       len(hues) >= 5 and all(0 <= h < len(BG.PASTELS) for h in hues)
       and all(min(c) >= 160 for c in BG.PASTELS))
+
+dancer = BG.BeatGame("/m/dance.mp3", seed=1)
+dancer.fit(640, 480)
+dancer.spb, dancer.beat_at, dancer.pose = SPB, 10.0, 1
+
+
+def pose_at(t):
+    """Where the dancer is in its dance (its pose, round the four, and how high it's hopped) at t."""
+    frm, to, k, hop = dancer.moves(t)
+    return frm + k * ((to - frm) % 4), hop
+
+
+steps, hops, was = [], [], pose_at(9.95)
+for f in range(1, int((SPB + 0.1) * 20) + 1):
+    now_at = pose_at(9.95 + f / 20)
+    steps.append(abs(now_at[0] - was[0]))
+    hops.append(abs(now_at[1] - was[1]))
+    was = now_at
+check(f"the dancer at twenty frames a second, a beat: moving into its next pose over several of them, not one (at "
+      f"most {max(steps):.2f} of the way a frame), hopping up and down again ({max(hops):.1f} px a frame at most), "
+      f"there after a fifth of a second", max(steps) <= 0.35 and max(hops) <= 3.0
+      and pose_at(10.0 + BG.SWING + 0.01)[0] == 1.0 and 0.18 <= BG.SWING <= 0.3)
+dancer.face, dancer.t = -1, 0.0
+turned = []
+for f in range(1, 12):
+    dancer.step(f / 20)
+    turned.append(dancer.facing)
+check(f"...turning round to face the other way over a few frames, not flipping ({[round(v, 2) for v in turned]})",
+      all(abs(b - a) <= 0.35 for a, b in zip([1.0] + turned, turned)) and turned[-1] == -1.0 and turned[0] > 0.5)
 
 one = BG.BeatGame("/m/one.mp3", seed=1)
 one.frame(640, 480, 10.0, (), True, ACC)
@@ -263,12 +292,19 @@ m.dirty = True
 m.flush()
 m.fb.shows = 0
 waits, tooks = [], []
+import pitato.screens.player as PL  # noqa: E402
+PL.GAME_SAY, real_out, log = 1.0, sys.stdout, io.StringIO()
+sys.stdout = log
 while fake[0] < 1002.0 - 1e-9:                         # (two seconds, the loop waiting as it's told)
     tooks.append(m.game_took)
     m.tick()
     m.flush()
     waits.append(m.tick_limit())
     fake[0] += max(0.004, waits[-1])
+sys.stdout, PL.GAME_SAY = real_out, BG.GAME_SAY
+said = [line for line in log.getvalue().splitlines() if line.startswith("game beat:")]
+check(f"...how it's keeping up, in the log now and then ({said[:1]})",
+      said and "frames a second, each drawn and shown in" in said[0])
 shot = m.fb.last
 shot.save(SP + "/game_beat.png")
 check(f"...{m.fb.shows / 2:.1f} frames a second ({BG.GAME_FPS}), the loop waiting no longer than the next "
@@ -282,10 +318,13 @@ check(f"...the whole screen the floor: no status bar, no buttons ({bg:.3f} of th
       bg < 0.01 and tuple(a[4, 320]) != g.BG)
 check("...what's playing at its top", (a[12:32, 18:200].max(axis=2) > 200).sum() > 40)
 x = int(640 * m.pos / 200)
-check(f"...how far through it is along its foot ({m.pos / 200:.0%}), how many cleared at its corner",
+foot = m.game_kept["foot"][1]
+foot = getattr(foot, "pic", foot)
+check(f"...how far through it is along its foot ({m.pos / 200:.0%}); nothing at its corner (not how many are cleared)",
       np.abs(a[478, x - 6] - np.array(g.on_dark("ACCENT"))).max() < 30
       and np.abs(a[478, x + 30] - np.array(g.on_dark("LINE"))).max() < 30
-      and (a[452:466, 520:630].max(axis=2) > 100).sum() > 20)
+      and np.asarray(foot)[:, foot.width // 2:, 3].max() == 0
+      and np.asarray(foot)[:, :foot.width // 2, 3].max() > 0)
 passed = sum(1 for p, _ in ear.beats if 9.9 < p <= places[-1])
 check(f"...its beats the ear's (the {passed} it's passed: {m.beat_game.beats}), zombies coming "
       f"({len(m.beat_game.zombies)})", passed == m.beat_game.beats == 4 and m.beat_game.zombies)

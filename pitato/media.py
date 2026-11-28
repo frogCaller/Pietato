@@ -281,6 +281,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.game_place = None       # ...where the song was heard at its last frame (the ear's beats since then)
         self.game_took = 0.0         # ...how long its last frame took to draw (the next: no sooner than half again)
         self.game_kept = {}          # ...its words along its top and foot, as last drawn (screens/player.py)
+        self.game_said = (0, 0.0, 0.0, -9.0)   # ...its frames lately, for the log: (how many, the time they took,
+                                               # since when, the last one's)
         self.sim_next = 0.0          # when its next frame is due
         self.sim_due = None          # ...for which sim, with which options (another, or them changed: one now)
         self.sim_base = (None, None, None)       # what doesn't move: (what it shows, it, the box's corners)

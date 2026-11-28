@@ -24,7 +24,7 @@ from ..library import (
     SCREEN_KINDS, video_player, video_scale)
 from ..plex import PLEX_CACHE
 from ..lofi import LofiArt, lofi_scene, SCENES
-from ..beatgame import BeatGame, STATION_LONG
+from ..beatgame import BeatGame, GAME_SAY, STATION_LONG
 from ..fine import enlarged
 
 
@@ -681,7 +681,7 @@ class PlayerScreen:
 
     def render_game(self):
         """Now playing as Game beat: the dance floor on the whole screen (beatgame.py), what's playing at its top,
-        how far through it is along its foot (with the zombies cleared), nothing else."""
+        how far through it is along its foot, nothing else."""
         from ..fine import ImageDraw
         took = time.perf_counter()
         W, H = self.fb.w, self.fb.h
@@ -716,9 +716,8 @@ class PlayerScreen:
             if length:
                 d.text((16, 14), f"{clock(self.pos)} / {clock(length)}", font=F["small"], fill=on_dark("MUTED"),
                        anchor="ls")
-            d.text((W - 16, 14), f"{g.kills} cleared", font=F["small"], fill=on_dark("MUTED"), anchor="rs")
         for at, part in ((0, self.game_words("top", (title, sub, self.paused, W), (W, 60), top)),
-                         (H - 30, self.game_words("foot", (int(self.pos), length, g.kills, W), (W, 30), foot))):
+                         (H - 30, self.game_words("foot", (int(self.pos), length, W), (W, 30), foot))):
             img.paste(part, (0, at), part)
         d = ImageDraw.Draw(img)
         if length:                                     # how far through it is: a thin line along the foot
@@ -727,6 +726,15 @@ class PlayerScreen:
         self.msg_pill(d)                               # (a notice, over it)
         self.fb.show(img)
         self.game_took = time.perf_counter() - took
+        n, spent, since, last = self.game_said         # (how it's keeping up, in the log now and then)
+        if now - last > 1.0:
+            n, spent, since = 0, 0.0, now
+        n, spent = n + 1, spent + self.game_took
+        if now - since >= GAME_SAY and n > 1:
+            print(f"game beat: {n / (now - since):.0f} frames a second, each drawn and shown in "
+                  f"{1000 * spent / n:.0f} ms", flush=True)
+            n, spent, since = 0, 0.0, now
+        self.game_said = (n, spent, since, now)
 
     def game_words(self, which, key, size, draw):
         """Game beat's words along its top or its foot (which), on nothing (RGBA, size big): made again only when

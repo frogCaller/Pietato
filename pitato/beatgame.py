@@ -13,12 +13,18 @@ import math
 import random
 
 GAME_FPS = 24                    # its frames a second (fewer where they're slow to draw: media.py)
+GAME_SAY = 60.0                  # ...how many it managed, and how long each took, said in the log this often
 GAME_LINES = 360                 # drawn a whole part of the screen's size, fewer than twice this up its shorter
                                  # side (then enlarged)
 GAME_UNIT = 480                  # ...its sizes as on a screen this many pixels up its shorter side
-GAME_MOST = 50                   # zombies on the floor at once, at most
+GAME_MOST = 30                   # zombies on the floor at once, at most
 KEEP = 64                        # ...and no nearer the dancer than this (their edge; slowing as they come)
-BITS_MOST = 120                  # bits flying from what's hit, at most
+BITS_MOST = 80                   # bits flying from what's hit, at most
+SWING = 0.22                     # seconds the dancer takes to swing into its next pose on a beat (the web page's: a
+                                 # tenth, two or three of a Pi's frames: a jump, not a move), at most
+HOP = 0.32                       # ...and to hop, up and down again, at most
+TURN = 6.0                       # ...and how quickly it turns round to face what it throws at (all the way round,
+                                 # from facing right to facing left: two of these, a third of a second)
 LATE = 0.2                       # a beat heard this long ago or more (a pause, a slow frame): a move, nothing else
 IDLE = 2.0                       # no beat this long: the dancer keeps moving at the tempo it had, all the same
 STATION_LONG = 180.0             # a station's waves grow over this long (a song's over its length)
@@ -60,7 +66,7 @@ class BeatGame:
         self.rnd = random.Random(seed if seed is not None else sum(map(ord, str(song or ""))))
         self.zombies, self.notes, self.bits, self.rings = [], [], [], []
         self.kills = 0
-        self.beat_at, self.beats, self.pose, self.face = -9.0, 0, 0, 1
+        self.beat_at, self.beats, self.pose, self.face, self.facing = -9.0, 0, 0, 1, 1.0
         self.spb, self.glow, self.spin, self.bass = 0.5, 0.0, 0.0, 0.0
         self.prev_spawn, self.last = False, "fire"
         self.hards = collections.deque(maxlen=16)      # the last beats' strengths: a strong one's over their middle
@@ -211,6 +217,7 @@ class BeatGame:
                 self.rings.remove(r)
         self.glow = max(0.0, self.glow - dt * 4)
         self.spin = max(0.0, self.spin - dt * 1.6)
+        self.facing += max(-dt * TURN, min(dt * TURN, self.face - self.facing))   # (turning round, not flipping)
 
     def fly(self, b, dt, t):
         """A note on through the air to t: along a curve from the dancer's hands to its zombie (wherever it's got
@@ -411,32 +418,41 @@ class BeatGame:
             pic = self.glows[key] = Image.alpha_composite(glow, disc)
         return pic
 
-    def draw_dancer(self, d, x, y, pu, t, accent):
-        """The dancer: holding its pose, leaning a little towards the next one late in the beat, then swinging into
-        it on the beat (overshooting a touch), hopping, turning to face what it fires at, and spinning round every
-        sixteenth beat."""
-        u = self.u
+    def moves(self, t):
+        """Where the dancer is in its dance at t: (the pose it's coming from, the one it's going to, how far
+        between them: 0 to 1, how high it's hopped). It swings into its next pose on the beat over SWING (quickly,
+        then slowing as it gets there), hops over HOP, and leans a little towards the next pose late in the beat:
+        spread out enough that a Pi's frames, fifteen or twenty a second, catch it moving, not jumping from pose to
+        pose."""
         tb = max(0.0, t - self.beat_at)
         spb = max(0.2, self.spb)
         ph = min(1.0, tb / spb)
-        hit = min(0.12, spb * 0.28)
+        swing = min(SWING, spb * 0.45)
         pose = self.pose
-        if tb < hit:
+        if tb < swing:
             frm, to = (pose + 3) % 4, pose
-            q = tb / hit - 1
-            k = 0.2 + 0.8 * (1 + 2.2 * q * q * q + 1.2 * q * q)
+            q = 1 - tb / swing
+            k = 0.25 + 0.75 * (1 - q * q)
         else:
             frm, to = pose, (pose + 1) % 4
-            a = (ph - 0.66) / 0.34 if ph > 0.66 else 0.0
-            k = 0.2 * a * a
+            a = (ph - 0.55) / 0.45 if ph > 0.55 else 0.0
+            k = 0.25 * a * a
+        up = min(1.0, tb / min(HOP, spb * 0.7))
+        hop = math.sin(up * math.pi) * (8 if pose == 0 else 4) + math.sin(ph * math.pi) * 2
+        return frm, to, k, hop
+
+    def draw_dancer(self, d, x, y, pu, t, accent):
+        """The dancer, as it moves (moves): turning round to face what it throws at, and spinning round every
+        sixteenth beat."""
+        u = self.u
+        frm, to, k, hop = self.moves(t)
 
         def mix(a, b):
             return a + (b - a) * k
         limbs = [[mix(v, POSES[to][i][j]) for j, v in enumerate(s)] for i, s in enumerate(POSES[frm])]
         lean, hx = mix(LEAN[frm], LEAN[to]), mix(HEAD_X[frm], HEAD_X[to])
-        hop = (pu * 9 if pose == 0 else pu * 4) + math.sin(ph * math.pi) * 2
         sq = pu * 0.1
-        sx = (1 + sq) * self.face * (math.cos(self.spin * TAU * 2) if self.spin > 0 else 1) or 0.001
+        sx = (1 + sq) * self.facing * (math.cos(self.spin * TAU * 2) if self.spin > 0 else 1) or 0.001
         sy = 1 - sq
         cl, sl = math.cos(lean), math.sin(lean)
 
