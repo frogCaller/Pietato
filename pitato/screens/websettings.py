@@ -91,7 +91,8 @@ class WebSettingsScreen:
             return {"status": words, "tone": "busy" if ok == "busy" else "ok" if ok else "bad"}
 
         # Appearance and Screen, as the Pi's Settings has them (its two pages of settings), and the rest of its own
-        own = [{"key": k, "label": name, "kind": "range", "value": custom_rgb()[i], "min": 0, "max": 255}
+        own = [{"key": k, "label": name, "kind": "range", "value": custom_rgb()[i], "min": 0, "max": 255,
+                "accent": i}                      # (which of its red, green and blue: the page shows it as it moves)
                for i, (k, name) in enumerate(ACCENT_PARTS)] if self.setting("accent") == CUSTOM else []
         sec("appearance", "Appearance", [
             choice("wallpaper", choices=WALLPAPERS, picture=os.path.basename(self.setting("picture") or ""),

@@ -21,9 +21,10 @@ Pietato starts on a home screen of apps:
   who it's by: from its tags, or a file name like `Song - Artist.mp3` or `Artist - Song.mp3`. Only those names
   are sent, and the covers are kept on the Pi. On Now playing, Y goes round playing in order, shuffled, and
   the one song on repeat; SELECT puts on lofi art (a quiet scene on the whole screen), then on a Pi 4 or 5 or a
-  PC Game beat (a dancer throwing glowing notes at glowing balls, all to the beat; X there throws one at the
-  nearest ball), and HOME has [Party mode](#party-mode), **Photos** (filters, delete), **Videos** (picks up
-  where you left off)
+  PC Game beat (a dancer throwing glowing notes at glowing balls, all to the beat; there the d-pad walks him
+  around, A throws a note at the nearest ball, B drops a bomb that bursts them all, ready again 16 beats on,
+  X plays and pauses, and L and R change the volume), and HOME has [Party mode](#party-mode), **Photos**
+  (filters, delete), **Videos** (picks up where you left off)
 - **Weather** (press START there to set where you are, and °F or °C), and **Finance**: stock and coin prices
   and charts. Press Y on Finance to look up more to add
 - **Files**: PDFs, documents, text, pictures, video and music, on the Pi or on your other computers
@@ -51,9 +52,9 @@ Pietato starts on a home screen of apps:
   shows it as a list instead, with Update software, Reboot and Shut down
 - **Settings**: WiFi (with a [Hotspot](#hotspot) for away from home), Bluetooth, the clock, battery saver, sound
   and controller, plus two pages that A opens and B closes. Appearance has the home screen's background and
-  style, the accent color (one of eight, or Custom: your own, from its red, green and blue sliders), the apps'
-  pages and full screen apps. Screen has the video size, a TV or monitor's
-  resolution, turning the picture and what an OLED or e-ink HAT shows
+  style, the accent color (one of eight, or Custom: your own, from its red, green and blue sliders, the colour
+  showing as you move them, here and on the web page), the apps' pages and full screen apps. Screen has the
+  video size, a TV or monitor's resolution, turning the picture and what an OLED or e-ink HAT shows
 - Settings > Appearance > Background changes the home screen's background: dark ones, colourful ones like
   Sunset, Candy and Arcade, pale ones like Sky, Peach and Mint, or a picture of yours. ◀▶ go through them, and
   A shows them all to pick from

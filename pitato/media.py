@@ -54,7 +54,7 @@ from .screens.sims import SIMS
 from .screens.draw import DrawScreen
 from .screens.home import HomeScreen
 from .screens.keyboard import KeyboardScreen
-from .screens.player import PlayerScreen
+from .screens.player import GAME_KEYS, PlayerScreen
 from .screens.plex import PlexScreen
 from .screens.jellyfin import JellyfinScreen
 from .screens.photos import PhotoScreen
@@ -655,10 +655,11 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
 
     def web_holds(self):
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
-        on the screen, and a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
-        while X or Y is, as with a controller). Anywhere else it's pressed once, and again and again while it's held,
-        as the menus want."""
-        return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page())
+        on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
+        while X or Y is, as with a controller), and Game beat (its dancer walks while the d-pad's held). Anywhere else
+        it's pressed once, and again and again while it's held, as the menus want."""
+        return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
+                                or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game()))
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""
@@ -2072,7 +2073,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.dirty = True
 
     def release(self, name):
-        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium)."""
+        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Game beat's
+        dancer stops walking that way."""
+        if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
+            self.game_hold(name, False)
         if self.chromium_shown():
             self.release_chromium(name)
             return
@@ -2205,6 +2209,20 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.view == "now" and self.kind in LISTEN_KINDS:
             if repeat:
                 return None
+            if self.now_game() and name in GAME_KEYS:  # (Game beat: the d-pad walks the dancer, A throws a note
+                if name == "x":                         #  there and then, B drops a bomb, L and R the volume; X
+                    name = "a"                          #  plays and pauses, as A does elsewhere here)
+                else:
+                    if name == "a":
+                        self.game_throw()
+                    elif name == "b":
+                        self.game_bomb()
+                    elif name in ("l", "r"):
+                        self.set_volume(VOLUME_STEP if name == "r" else -VOLUME_STEP)
+                    else:
+                        self.game_hold(name, True)
+                    self.dirty = True
+                    return None
             if self.party_press(name):                 # (party mode: pausing and skipping, for all of them)
                 return None
             radio = self.kind == "radio"
@@ -2222,7 +2240,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 if nxt == "On":
                     self.toast("Lofi art. SELECT for Game beat" if game else "Lofi art. SELECT to leave it", 3)
                 elif nxt == "Game":
-                    self.toast("Game beat. SELECT to leave it", 3)
+                    self.toast("Game beat: d-pad to walk, A to throw, B for a bomb. SELECT to leave it", 4)
             elif name == "l" or (radio and name == "left"):
                 self.skip(-1)
             elif name in ("r", "start") or (radio and name == "right"):
@@ -2232,8 +2250,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             elif name == "y" and not radio:            # (round: in order, shuffled, the one song again and again)
                 self.shuffle, self.repeat = (False, not self.repeat) if self.shuffle or self.repeat else (True, False)
                 self.toast("Repeat this song" if self.repeat else "Shuffle" if self.shuffle else "In order", 2)
-            elif name == "x" and self.now_game():     # (Game beat: the dancer throws a note, there and then)
-                self.game_throw()
             elif name == "x":
                 self.view, self.help_from = "help", "now"
                 self.media_x()                         # (X again there: on another of your Pietatos)

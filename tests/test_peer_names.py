@@ -247,6 +247,51 @@ async def web():
         await ph.locator("#set-share").scroll_into_view_if_needed()
         check("...a phone: no sideways scrolling", await ph.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         await ph.locator("#set-share").screenshot(path=S + "/other_pietatos_phone.png")
+        await ph.close()
+        # Appearance > Accent color, your own (Custom): its sliders show the colour as they're moved
+        await pg.emulate_media(color_scheme="dark")
+        m.set_setting("accent", "Custom")
+        m.set_setting("accent_rgb", "10,200,30")
+        await pg.reload()
+        red, green = '#set-appearance input[data-accent="0"]', '#set-appearance input[data-accent="1"]'
+        custom = '#set-appearance .set-row[data-key="accent"] .swatch[title="Custom"]'
+        await pg.wait_for_selector(red, timeout=10000)
+
+        async def looks():
+            return await pg.evaluate(f"""() => [document.querySelector('{custom}').style.getPropertyValue('--c'),
+                getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), S.info.accent]""")
+
+        async def slide(which, to, let_go):
+            await pg.evaluate(f"""() => {{ const r = document.querySelector('{which}'); r.value = {to};
+                r.dispatchEvent(new Event('input', {{bubbles: true}}));
+                if ({'true' if let_go else 'false'}) r.dispatchEvent(new Event('change', {{bubbles: true}})); }}""")
+
+        before = await looks()
+        await slide(red, 250, False)
+        moving = await looks()
+        num = await pg.inner_text('#set-appearance .set-row[data-key="accent_r"] .range-v')
+        check(f"Appearance, your own accent colour: Red moved, the colour shows at once on Custom's swatch and all "
+              f"over the page, before it's let go of ({before[:2]} to {moving[:2]}, {num}; the Pi's still "
+              f"{m.setting('accent_rgb')})", before[:2] == ["#0ac81e", "rgb(10, 200, 30)"]
+              and moving[:2] == ["#fac81e", "rgb(250, 200, 30)"] and num == "250"
+              and m.setting("accent_rgb") == "10,200,30")
+        await pg.locator("#set-appearance").screenshot(path=S + "/accent_moving.png")
+        await slide(red, 250, True)
+        kept = await asyncio.to_thread(until, lambda: m.setting("accent_rgb") == "250,200,30")
+        await asyncio.sleep(0.6)
+        after = await looks()
+        check(f"...let go: kept on the Pi ({m.setting('accent_rgb')}), and the page goes on in it ({after})",
+              kept and after == ["#fac81e", "rgb(250, 200, 30)", "#fac81e"])
+        real_do = m.web_settings_do
+        m.web_settings_do = lambda cmd: {"error": "Not now"} if cmd.get("key") == "accent_g" else real_do(cmd)
+        await slide(green, 0, True)
+        await asyncio.sleep(1.0)
+        back = await looks()
+        gv = await pg.evaluate(f"document.querySelector('{green}').value")
+        m.web_settings_do = real_do
+        check(f"...one the Pi doesn't take: back as it is there ({back[:2]}, Green {gv})",
+              back[:2] == ["#fac81e", "rgb(250, 200, 30)"] and gv == "200"
+              and m.setting("accent_rgb") == "250,200,30")
         await b.close()
 
 

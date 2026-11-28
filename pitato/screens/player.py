@@ -34,6 +34,7 @@ SOUND_LOOK = 2.0      # seconds between looks at where the sound should go, whil
 PLAYER_SETTLE_ASK = 0.4   # a player started paused and silent: seconds between telling it to pause, till it has
 PLAYER_SETTLE_MAX = 60.0  # ...and how long that goes on (a stream that never starts)
 PLAYER_SAID = 12          # lines of what the player said last, for the log when it stops soon after it starts
+GAME_KEYS = ("a", "b", "x", "l", "r", "up", "down", "left", "right")   # Game beat's own buttons, on Now playing
 LIVE_AGAIN = 3            # a live channel that stops by itself after it's been playing is tuned in again, up to this
 LIVE_AGAIN_SECS = 120.0   # ...many times in this long (one that keeps stopping is let go)
 AHEAD_NOT_SECS = 600.0    # a stream that wouldn't play with some of it in hand (ahead.py): its others are played as
@@ -667,13 +668,31 @@ class PlayerScreen:
                 and self.setting("now_art") == "Game" and self.bars_here())
 
     def game_throw(self):
-        """X on Game beat: the dancer throws a note at the ball nearest it, there and then (not while it's paused:
-        nothing moves then). Drawn at once."""
+        """A on Game beat: the dancer throws a note at the ball nearest it, there and then (not while it's paused:
+        nothing moves then; X pauses there). Drawn at once."""
         g = self.beat_game
         if g is None or self.paused:
             return
         if g.throw(time.monotonic()):
             self.game_next = 0.0
+
+    def game_bomb(self):
+        """B on Game beat: a beat drop, when it's ready (beatgame.py's bomb): every ball bursts at once. Not while
+        it's paused. Drawn at once."""
+        g = self.beat_game
+        if g is None or self.paused:
+            return
+        if g.bomb(time.monotonic()):
+            self.game_next = 0.0
+
+    def game_hold(self, name, down):
+        """One of the d-pad's arrows pressed or let go on Game beat: the dancer walks that way while it's held (while
+        the song plays: paused, nothing moves)."""
+        g = self.beat_game
+        if g is not None:
+            g.hold(name, down)
+            if down:
+                self.game_next = 0.0
 
     def game_beats(self, now):
         """The beats heard since Game beat's last frame: [(when, how hard: 0 to 1)], when on the clock its frames go

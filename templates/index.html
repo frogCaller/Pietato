@@ -1063,6 +1063,7 @@
   .range { display: flex; align-items: center; gap: 12px; width: min(100%, 320px); }
   .range input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
   .range-v { min-width: 2ch; text-align: right; color: var(--body); font-variant-numeric: tabular-nums; }
+  .range-v.wide3 { min-width: 3ch; }                     /* (0 to 255: the three sliders' tracks the same length) */
   .swatch { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--line-2) inset; }
   .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
   .set-walls { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 12px; padding: 4px; }   /* in fives, as they're arranged: the dark ones, strong colours, pale ones, the rest */
@@ -6305,6 +6306,18 @@ function setGo(key) {
     if (t) t.scrollIntoView({ block: "start", behavior: REDUCED ? "auto" : "smooth" });
   }, 60);
 }
+// your own accent's sliders (Settings > Appearance > Accent color: Custom), as they're moved: the colour at once on
+// Custom's swatch and all over this page, before it's kept on the Pi (as each is let go). "#rrggbb", or "" without them
+function accentPreview() {
+  const parts = [...document.querySelectorAll("input[data-accent]")].sort((a, b) => a.dataset.accent - b.dataset.accent);
+  if (parts.length !== 3) return "";
+  const hex = "#" + parts.map((p) => Math.max(0, Math.min(255, Number(p.value))).toString(16).padStart(2, "0")).join("");
+  for (const sw of document.querySelectorAll('.set-row[data-key="accent"] .swatch[title="Custom"]')) {
+    sw.style.setProperty("--c", hex);
+  }
+  setAccent(hex);
+  return hex;
+}
 const SET_DRAW = {
   choice(r) {
     const [row, c] = setRow(r);
@@ -6529,11 +6542,17 @@ const SET_DRAW = {
       inp.setAttribute("list", marks.id);
       box.append(marks);
     }
-    const out = el("span", "range-v", String(r.value));
-    inp.oninput = () => { out.textContent = inp.value; };
+    const out = el("span", "range-v" + (r.max >= 100 ? " wide3" : ""), String(r.value));
+    if (r.accent !== undefined) inp.dataset.accent = String(r.accent);   // (your own accent's red, green or blue)
+    inp.oninput = () => { out.textContent = inp.value; if (r.accent !== undefined) accentPreview(); };
     inp.onchange = async () => {
       const v = Number(inp.value);
-      if (v !== r.value && await setSave(r.key, v, null, true)) r.value = v;
+      if (v !== r.value && await setSave(r.key, v, null, true)) {
+        r.value = v;
+        if (r.accent !== undefined && S.info) S.info.accent = accentPreview();
+      } else if (r.accent !== undefined) {              // (not taken: the colour as it is on the Pi again)
+        inp.value = r.value; out.textContent = String(r.value); accentPreview();
+      }
       unfocus(box);
     };
     box.append(inp, out);
