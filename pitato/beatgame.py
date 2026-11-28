@@ -36,6 +36,8 @@ INK = (236, 233, 226)            # the dancer
 NOTE_HUES = ((255, 92, 170), (255, 166, 62), (255, 228, 86), (108, 236, 134), (80, 206, 255), (172, 132, 255))
 NOTE_BEATS = 2                   # a note's in the air this many beats (glowing brighter on each), landing on the last
 NOTE_TIME = (0.5, 1.2)           # ...but no shorter or longer than this (seconds)
+THROW_TIME = 0.6                 # seconds one thrown with X is in the air (there and then: not to a beat)
+NOTES_MOST = 40                  # notes in the air at once, at most (X held down, or pressed and pressed)
 NOTE_SIZE = 1.3                  # its notes, this much bigger than the web page's
 GLOWS = 5                        # how bright a note's glow can be, in steps (each step's picture made once)
 FLOOR = ((19, 19, 17), (15, 15, 14))   # its tiles, in turn
@@ -142,7 +144,7 @@ class BeatGame:
             self.glow = 1.0
             return
         w, h = self.size
-        cx, cy, u, rnd = w / 2, h / 2, self.u, self.rnd.random
+        cx, cy, u = w / 2, h / 2, self.u
         reach = max(130 * u, min(w, h) * 0.26)
         near = sorted(((z["x"] - cx) ** 2 + (z["y"] - cy) ** 2, i) for i, z in enumerate(self.zombies)
                       if (not z["marked"] or z["hp"] > z["marked"])
@@ -152,15 +154,43 @@ class BeatGame:
         for n, (_, i) in enumerate(near[:shots]):
             z = self.zombies[i]
             z["marked"] += 1
-            self.notes.append({"x0": cx, "y0": cy - 8 * u, "x": cx, "y": cy - 8 * u, "s": 0.0, "time": flight,
-                               "at": now, "tgt": z, "tx": z["x"], "ty": z["y"],
-                               "bend": (0.2 + rnd() * 0.25) * (1 if n % 2 else -1),
-                               "lift": (20 + rnd() * 28) * u, "hue": self.hue % len(NOTE_HUES), "vx": 0.0,
-                               "vy": 0.0, "tr": collections.deque(maxlen=4)})
-            self.hue += 1
+            self.note(z, z["x"], z["y"], flight, now, 1 if n % 2 else -1)
         if near:
             self.face = -1 if self.zombies[near[0][1]]["x"] < cx else 1
         self.glow = 1.0
+
+    def throw(self, now):
+        """X: a note thrown there and then (not to a beat) at the zombie nearest the dancer that no note's on its way
+        to already (the nearest of all, if each has one), landing THROW_TIME on; with none on the floor, up into the
+        air, where it bursts. False: too many in the air already, or no floor yet."""
+        if self.size is None or len(self.notes) >= NOTES_MOST:
+            return False
+        w, h = self.size
+        cx, cy, rnd = w / 2, h / 2, self.rnd.random
+        free = [z for z in self.zombies if not z["marked"] or z["hp"] > z["marked"]] or self.zombies
+        z = min(free, key=lambda z: (z["x"] - cx) ** 2 + (z["y"] - cy) ** 2) if free else None
+        if z is not None:
+            z["marked"] += 1
+            tx, ty = z["x"], z["y"]
+            self.face = -1 if tx < cx else 1
+        else:                                          # (up, and a little to one side)
+            a = -math.pi / 2 + (rnd() - 0.5) * 1.6
+            tx, ty = cx + math.cos(a) * min(w, h) * 0.3, cy + math.sin(a) * min(w, h) * 0.3
+        self.note(z, tx, ty, THROW_TIME, now, 1 if self.hue % 2 else -1)
+        self.glow = 1.0
+        return True
+
+    def note(self, z, tx, ty, flight, now, side):
+        """A note out of the dancer's hands now, at z (or to tx, ty, with none), its next colour: out to one side
+        (side), and up, landing flight seconds on."""
+        u, rnd = self.u, self.rnd.random
+        w, h = self.size
+        cx, cy = w / 2, h / 2
+        self.notes.append({"x0": cx, "y0": cy - 8 * u, "x": cx, "y": cy - 8 * u, "s": 0.0, "time": flight,
+                           "at": now, "tgt": z, "tx": tx, "ty": ty, "bend": (0.2 + rnd() * 0.25) * side,
+                           "lift": (20 + rnd() * 28) * u, "hue": self.hue % len(NOTE_HUES), "vx": 0.0,
+                           "vy": 0.0, "tr": collections.deque(maxlen=4)})
+        self.hue += 1
 
     def burst(self, z):
         self.kills += 1

@@ -2232,6 +2232,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             elif name == "y" and not radio:            # (round: in order, shuffled, the one song again and again)
                 self.shuffle, self.repeat = (False, not self.repeat) if self.shuffle or self.repeat else (True, False)
                 self.toast("Repeat this song" if self.repeat else "Shuffle" if self.shuffle else "In order", 2)
+            elif name == "x" and self.now_game():     # (Game beat: the dancer throws a note, there and then)
+                self.game_throw()
             elif name == "x":
                 self.view, self.help_from = "help", "now"
                 self.media_x()                         # (X again there: on another of your Pietatos)

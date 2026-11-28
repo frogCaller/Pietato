@@ -1,15 +1,17 @@
-"""Game beat on Now playing (beatgame.py). The floor on its own: the screen's size whatever it is (drawn at a part of
-it on a big one); zombies in waves on the strong beats, never two waves running, never more than GAME_MOST, cleared
-as it goes; notes thrown on the other beats, each its own colour, in the air over the next beat and landing on the one
+"""Game beat on Now playing (beatgame.py). The floor on its own: the screen's size whatever it is (drawn at a part of it
+on a big one); zombies in waves on the strong beats, never two waves running, never more than GAME_MOST, cleared as
+it goes; notes thrown on the other beats, each its own colour, in the air over the next beat and landing on the one
 after; the zombies plain balls in soft colours (no eyes, no arms), glowing brighter on the beat, the notes too; a
-zombie that gets to the dancer cleared all the same; nothing moving while paused; a station's beats found in its bars;
-a note whose zombie's gone landing all the same. Then in media mode: SELECT goes round the lofi art, Game beat and
-back (kept for next time); on a Pi Zero 2 W or a Pi 3 just the lofi art and back, and Game beat kept from before not
-shown there; the whole screen the floor, what's playing at its top, how far through along its foot (not how many
+zombie that gets to the dancer cleared all the same; nothing moving while paused; a station's beats found in its
+bars; a note whose zombie's gone landing all the same. Then in media mode: SELECT goes round the lofi art, Game beat
+and back (kept for next time); on a Pi Zero 2 W or a Pi 3 just the lofi art and back, and Game beat kept from before
+not shown there; the whole screen the floor, what's playing at its top, how far through along its foot (not how many
 are cleared); its beats the ear's; GAME_FPS frames a second (Now playing's bars not drawn meanwhile, its ear kept),
 but no more than two thirds of the time spent drawing them; none while it's paused (the screen free to rest then); a
 station's too; none off Now playing. The zombies keep their distance from the dancer (KEEP), slowing as they come,
-and come at a steady pace, not quicker on the beat."""
+and come at a steady pace, not quicker on the beat. X there throws a note at the nearest ball (the next nearest, if a
+note's on its way to that), there and then; with none, up into the air; not while paused, and X as ever off Game
+beat."""
 import collections, io, math, os, shutil, sys, threading, types
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 try:
@@ -204,6 +206,35 @@ for k in range(40):                                   # (twenty frames a second,
 check(f"a zombie comes at a steady pace, on the beat and between beats alike ({min(moves):.2f} to {max(moves):.2f} "
       f"px a frame), as quick as it used to come on average ({sum(moves) / 2.0:.1f} px a second)",
       max(moves) - min(moves) < 0.01 and abs(sum(moves) / 2.0 - 46.0 * BG.PACE) < 1.0 and 0.8 <= BG.PACE <= 0.9)
+aim = BG.BeatGame("/m/aim.mp3", seed=9)
+aim.frame(640, 480, 0.0, (), False, ACC)
+far, near_r, nearest = zombie(80.0, 240.0, hue=1), zombie(420.0, 240.0, hue=2), zombie(260.0, 240.0, hue=3)
+aim.zombies = [far, near_r, nearest]
+first = aim.throw(0.0) and aim.notes[-1]
+face1 = aim.face
+second = aim.throw(0.0) and aim.notes[-1]
+check(f"X: a note at the nearest ball there and then ({first and first['time']} s in the air), the dancer turned to "
+      f"it ({face1}); X again: at the next nearest, the nearest having one on its way ({aim.face})",
+      first and first["tgt"] is nearest and first["time"] == BG.THROW_TIME and face1 == -1
+      and second and second["tgt"] is near_r and aim.face == 1 and first["hue"] != second["hue"])
+t = 0.0
+while t < BG.THROW_TIME + 0.2:
+    t = round(t + 0.05, 2)
+    aim.frame(640, 480, t, (), False, ACC)
+check(f"...both land, and clear the balls they were thrown at ({aim.kills} cleared; the far one left)",
+      aim.kills == 2 and aim.zombies == [far] and not aim.notes)
+empty = BG.BeatGame("/m/empty.mp3", seed=10)
+empty.frame(640, 480, 0.0, (), False, ACC)
+up = empty.throw(0.0) and empty.notes[-1]
+t = 0.0
+while t < BG.THROW_TIME + 0.2:
+    t = round(t + 0.05, 2)
+    empty.frame(640, 480, t, (), False, ACC)
+check(f"...with no balls on the floor: up into the air ({up and round(up['ty'])} px down, of 240), where it bursts",
+      up and up["tgt"] is None and up["ty"] < 240 - 60 and not empty.notes and empty.bits and empty.kills == 0)
+empty.notes = [dict(up) for _ in range(BG.NOTES_MOST)]
+check(f"...and no more than {BG.NOTES_MOST} in the air at once", empty.throw(1.0) is False
+      and len(empty.notes) == BG.NOTES_MOST)
 
 lost = BG.BeatGame("/m/lost.mp3", seed=4)
 lost.frame(640, 480, 0.0, (), False, ACC)
@@ -350,6 +381,12 @@ check(f"...a frame that took a tenth of a second to draw: the next no sooner tha
       0.14 < m.tick_limit() <= 0.16)
 m.flush()
 check("the screen doesn't rest while it plays", m.worth_watching(fake[0]))
+had = len(m.beat_game.notes)
+m.press("x")
+thrown = m.beat_game.notes[-1] if len(m.beat_game.notes) > had else None
+check(f"X there: the dancer throws a note at the nearest ball, drawn at once ({len(m.beat_game.notes) - had} "
+      f"thrown, {m.view})", thrown is not None and thrown["time"] == BG.THROW_TIME and m.view == "now"
+      and m.game_next == 0.0 and m.now_game())
 m.press("a")
 m.dirty = True
 m.flush()
@@ -361,9 +398,16 @@ for _ in range(20):
 check(f"A: paused, no more frames ({m.fb.shows}), the loop back to its usual wait ({m.tick_limit():.2f} s), "
       "the screen free to rest", m.paused and m.fb.shows <= 1 and m.tick_limit() >= 0.2
       and not m.worth_watching(fake[0]))
+had = len(m.beat_game.notes)
+m.press("x")
+check("...X while it's paused: nothing thrown (nothing moves)", len(m.beat_game.notes) == had and m.view == "now")
 m.press("a")
 m.press("select")
 check("SELECT again: Now playing as it was", m.setting("now_art") == "Off" and not m.now_game() and not m.now_art())
+m.press("x")
+check(f"...X there: as ever, not a note ({m.view})", m.view == "help")
+m.press("b")
+m.view = "now"
 
 m.bars_fit = False
 m.press("select")

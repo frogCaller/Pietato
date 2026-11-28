@@ -666,6 +666,15 @@ class PlayerScreen:
         return (self.active and self.view == "now" and self.kind in LISTEN_KINDS
                 and self.setting("now_art") == "Game" and self.bars_here())
 
+    def game_throw(self):
+        """X on Game beat: the dancer throws a note at the ball nearest it, there and then (not while it's paused:
+        nothing moves then). Drawn at once."""
+        g = self.beat_game
+        if g is None or self.paused:
+            return
+        if g.throw(time.monotonic()):
+            self.game_next = 0.0
+
     def game_beats(self, now):
         """The beats heard since Game beat's last frame: [(when, how hard: 0 to 1)], when on the clock its frames go
         by. A song of yours: the ear's (it finds them ahead of what's heard: ear.py). A station: none here (its bars
