@@ -177,9 +177,9 @@ class MusicScreen:
 
     # -- the glow, following the beat; the bars ---------------------------------------------------------------------
     def now_followed(self):
-        """What's on Now playing can be followed as it's heard, on its own page or as Game beat (not the lofi art,
-        not resting): a song of yours (a file, the ear hears it again), or a station MPlayer shares the sound of (its
-        Tap)."""
+        """What's on Now playing can be followed as it's heard, on its own page or as Rhythm Survivor (not the lofi
+        art, not resting): a song of yours (a file, the ear hears it again), or a station MPlayer shares the sound of
+        (its Tap)."""
         if not (self.active and self.view == "now" and self.proc is not None and self.setting("now_art") != "On"
                 and not self.resting and not self.proc_owns_screen()):
             return False
@@ -254,8 +254,8 @@ class MusicScreen:
         self.pulse_tick(now)
 
     def pulse_tick(self, now):
-        """The ear for the song on Now playing (for its bars, and Game beat's beats), kept or let go; the bars' next
-        frame, when it's due."""
+        """The ear for the song on Now playing (for its bars, and Rhythm Survivor's beats), kept or let go; the next
+        bars' frame, when it's due."""
         if not self.bars_wanted():
             if self.ear is not None:
                 self.ear_stop()
@@ -269,7 +269,7 @@ class MusicScreen:
             self.ear_stop()                            # (a station's: the player's own sound, its Tap)
         if self.paused:
             self.pos_off = None                        # (where it is, said afresh when it plays on)
-        if now >= self.pulse_next and not self.now_game():   # (Game beat: its own frames, its own pace)
+        if now >= self.pulse_next and not self.now_game():   # (Rhythm Survivor: its own frames, its own pace)
             self.pulse_next = now + 1.0 / PULSE_FPS
             self.pulse_frame()
 

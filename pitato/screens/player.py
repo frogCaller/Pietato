@@ -34,7 +34,7 @@ SOUND_LOOK = 2.0      # seconds between looks at where the sound should go, whil
 PLAYER_SETTLE_ASK = 0.4   # a player started paused and silent: seconds between telling it to pause, till it has
 PLAYER_SETTLE_MAX = 60.0  # ...and how long that goes on (a stream that never starts)
 PLAYER_SAID = 12          # lines of what the player said last, for the log when it stops soon after it starts
-GAME_KEYS = ("a", "b", "x", "l", "r", "up", "down", "left", "right")   # Game beat's own buttons, on Now playing
+GAME_KEYS = ("a", "b", "x", "l", "r", "up", "down", "left", "right")   # Rhythm Survivor's own, on Now playing
 LIVE_AGAIN = 3            # a live channel that stops by itself after it's been playing is tuned in again, up to this
 LIVE_AGAIN_SECS = 120.0   # ...many times in this long (one that keeps stopping is let go)
 AHEAD_NOT_SECS = 600.0    # a stream that wouldn't play with some of it in hand (ahead.py): its others are played as
@@ -660,24 +660,26 @@ class PlayerScreen:
             self.cmd(f"pausing_keep volume {self.volume} 1")
         self.dirty = True
 
-    # -- Now playing's Game beat (SELECT there, after the lofi art) --------------------------------------------
+    # -- Now playing's Rhythm Survivor (SELECT there, after the lofi art) --------------------------------------
     def now_game(self):
-        """Music or radio's Now playing is on the screen as Game beat (SELECT, after the lofi art), on a machine
+        """Music or radio's Now playing is on the screen as Rhythm Survivor (SELECT, after the lofi art), on a machine
         quick enough for it (screens/music.py's bars_here: a Pi 4 or 5, a PC)."""
         return (self.active and self.view == "now" and self.kind in LISTEN_KINDS
                 and self.setting("now_art") == "Game" and self.bars_here())
 
-    def game_throw(self):
-        """A on Game beat: the dancer throws a note at the ball nearest it, there and then (not while it's paused:
-        nothing moves then; X pauses there). Drawn at once."""
+    def game_fire(self, down):
+        """A pressed (down) or let go on Rhythm Survivor: the dancer throws a note at the ball nearest it there and
+        then, and note after note while it's held (beatgame.py's fire_hold). Not while it's paused: nothing moves
+        then (X pauses there). Drawn at once."""
         g = self.beat_game
-        if g is None or self.paused:
+        if g is None or down and self.paused:
             return
-        if g.throw(time.monotonic()):
+        g.fire_hold(down, time.monotonic())
+        if down:
             self.game_next = 0.0
 
     def game_bomb(self):
-        """B on Game beat: a beat drop, when it's ready (beatgame.py's bomb): every ball bursts at once. Not while
+        """B on Rhythm Survivor: a beat drop, when it's ready (beatgame.py's bomb): every ball bursts at once. Not while
         it's paused. Drawn at once."""
         g = self.beat_game
         if g is None or self.paused:
@@ -686,8 +688,8 @@ class PlayerScreen:
             self.game_next = 0.0
 
     def game_hold(self, name, down):
-        """One of the d-pad's arrows pressed or let go on Game beat: the dancer walks that way while it's held (while
-        the song plays: paused, nothing moves)."""
+        """One of the d-pad's arrows pressed or let go on Rhythm Survivor: the dancer walks that way while it's held
+        (the floor moving under it, while the song plays: paused, nothing moves)."""
         g = self.beat_game
         if g is not None:
             g.hold(name, down)
@@ -695,9 +697,9 @@ class PlayerScreen:
                 self.game_next = 0.0
 
     def game_beats(self, now):
-        """The beats heard since Game beat's last frame: [(when, how hard: 0 to 1)], when on the clock its frames go
-        by. A song of yours: the ear's (it finds them ahead of what's heard: ear.py). A station: none here (its bars
-        are listened to for them: BeatGame.hear)."""
+        """The beats heard since Rhythm Survivor's last frame: [(when, how hard: 0 to 1)], when on the clock its frames
+        go by. A song of yours: the ear's (it finds them ahead of what's heard: ear.py). A station: none here (its
+        bars are listened to for them: BeatGame.hear)."""
         ear = self.ear
         place = self.heard_now() if ear is not None and self.kind == "audio" else None
         was, self.game_place = self.game_place, place
@@ -708,7 +710,7 @@ class PlayerScreen:
         return [(now - (place - p), hard) for p, hard in beats if was < p <= place]
 
     def render_game(self):
-        """Now playing as Game beat: the dance floor on the whole screen (beatgame.py), what's playing at its top,
+        """Now playing as Rhythm Survivor: the dance floor on the whole screen (beatgame.py), what's playing at its top,
         how far through it is along its foot, nothing else."""
         from ..fine import ImageDraw
         took = time.perf_counter()
@@ -759,13 +761,13 @@ class PlayerScreen:
             n, spent, since = 0, 0.0, now
         n, spent = n + 1, spent + self.game_took
         if now - since >= GAME_SAY and n > 1:
-            print(f"game beat: {n / (now - since):.0f} frames a second, each drawn and shown in "
+            print(f"rhythm survivor: {n / (now - since):.0f} frames a second, each drawn and shown in "
                   f"{1000 * spent / n:.0f} ms", flush=True)
             n, spent, since = 0, 0.0, now
         self.game_said = (n, spent, since, now)
 
     def game_words(self, which, key, size, draw):
-        """Game beat's words along its top or its foot (which), on nothing (RGBA, size big): made again only when
+        """Rhythm Survivor's words along its top or its foot (which), on nothing (RGBA, size big): made again only when
         they change (key), not each of its frames."""
         from ..fine import Image, ImageDraw
         kept = self.game_kept.get(which)

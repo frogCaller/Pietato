@@ -276,7 +276,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.lofi = None             # Now playing's lofi art (pitato/lofi.py), once it's been on
         self.lofi_card = (None, None)   # ...what's playing, in its corner: (what it says, its picture)
         self.lofi_next = 0.0         # ...when its next frame's due
-        self.beat_game = None        # Now playing's Game beat (pitato/beatgame.py), once it's been on
+        self.beat_game = None        # Now playing's Rhythm Survivor (pitato/beatgame.py), once it's been on
         self.game_next = 0.0         # ...when its next frame's due
         self.game_place = None       # ...where the song was heard at its last frame (the ear's beats since then)
         self.game_took = 0.0         # ...how long its last frame took to draw (the next: no sooner than half again)
@@ -656,8 +656,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
     def web_holds(self):
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
         on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
-        while X or Y is, as with a controller), and Game beat (its dancer walks while the d-pad's held). Anywhere else
-        it's pressed once, and again and again while it's held, as the menus want."""
+        while X or Y is, as with a controller), and Rhythm Survivor (its dancer walks while the d-pad's held, and
+        throws while A is). Anywhere else it's pressed once, and again and again while it's held, as the menus
+        want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
                                 or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game()))
 
@@ -677,7 +678,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.now_art():
             return max(0.0, min(0.25, self.lofi_next - time.monotonic()))   # (the lofi art's next frame)
         if self.now_game() and not self.paused:
-            return max(0.0, min(0.25, self.game_next - time.monotonic()))   # (Game beat's next frame)
+            return max(0.0, min(0.25, self.game_next - time.monotonic()))   # (Rhythm Survivor's next frame)
         if self.now_moving():                          # (Now playing's glow and its bars: their next frame)
             return max(0.0, min(0.25, self.pulse_next - time.monotonic()))
         if self.on_sim_page() and self.sim_opts is None:      # (its next frame; the Clock's: a second or so off)
@@ -1948,7 +1949,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.now_art() and not self.resting and now >= self.lofi_next:   # (Now playing's lofi art: its rain...)
             self.lofi_next = now + 1.0 / self.lofi_fps()
             self.dirty = True
-        if (self.now_game() and not self.paused and not self.resting   # (...or its Game beat: its dancer; still
+        if (self.now_game() and not self.paused and not self.resting   # (...or Rhythm Survivor: its dancer; still
                 and now >= self.game_next):                                 # while it's paused; where it's slow to
             self.game_next = now + max(1.0 / GAME_FPS, 1.5 * self.game_took)   # draw, two thirds of the time)
             self.dirty = True
@@ -2073,10 +2074,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.dirty = True
 
     def release(self, name):
-        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Game beat's
-        dancer stops walking that way."""
+        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
+        dancer stops walking that way, or throwing (A)."""
         if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
             self.game_hold(name, False)
+        elif getattr(self, "beat_game", None) is not None and name == "a":
+            self.game_fire(False)
         if self.chromium_shown():
             self.release_chromium(name)
             return
@@ -2209,12 +2212,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.view == "now" and self.kind in LISTEN_KINDS:
             if repeat:
                 return None
-            if self.now_game() and name in GAME_KEYS:  # (Game beat: the d-pad walks the dancer, A throws a note
-                if name == "x":                         #  there and then, B drops a bomb, L and R the volume; X
-                    name = "a"                          #  plays and pauses, as A does elsewhere here)
+            if self.now_game() and name in GAME_KEYS:  # (Rhythm Survivor: the d-pad walks the dancer, A held
+                if name == "x":                         #  throws note after note, B drops a bomb, L and R the
+                    name = "a"                          #  volume; X plays and pauses, as A does elsewhere here)
                 else:
                     if name == "a":
-                        self.game_throw()
+                        self.game_fire(True)
                     elif name == "b":
                         self.game_bomb()
                     elif name in ("l", "r"):
@@ -2232,15 +2235,15 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             elif name in ("left", "right") and not radio:
                 self.cmd(f"seek {10 if name == 'right' else -10} 0")
                 self.paused = False
-            elif name == "select":                     # lofi art on the whole screen, then Game beat (a Pi quick
-                art, game = self.setting("now_art"), self.bars_here()   # enough for it), then neither (kept)
+            elif name == "select":                     # lofi art on the whole screen, then Rhythm Survivor (on a
+                art, game = self.setting("now_art"), self.bars_here()   # Pi quick enough), then neither (kept)
                 nxt = "On" if art not in ("On", "Game") else "Game" if art == "On" and game else "Off"
                 self.set_setting("now_art", nxt)
                 self.lofi_next = self.game_next = 0.0
                 if nxt == "On":
-                    self.toast("Lofi art. SELECT for Game beat" if game else "Lofi art. SELECT to leave it", 3)
+                    self.toast("Lofi art. SELECT for Rhythm Survivor" if game else "Lofi art. SELECT to leave it", 3)
                 elif nxt == "Game":
-                    self.toast("Game beat: d-pad to walk, A to throw, B for a bomb. SELECT to leave it", 4)
+                    self.toast("Rhythm Survivor: d-pad walks, hold A to throw, B bombs, SELECT leaves", 5)
             elif name == "l" or (radio and name == "left"):
                 self.skip(-1)
             elif name in ("r", "start") or (radio and name == "right"):

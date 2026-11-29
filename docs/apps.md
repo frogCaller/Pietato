@@ -21,10 +21,11 @@ Pietato starts on a home screen of apps:
   who it's by: from its tags, or a file name like `Song - Artist.mp3` or `Artist - Song.mp3`. Only those names
   are sent, and the covers are kept on the Pi. On Now playing, Y goes round playing in order, shuffled, and
   the one song on repeat; SELECT puts on lofi art (a quiet scene on the whole screen), then on a Pi 4 or 5 or a
-  PC Game beat (a dancer throwing glowing notes at glowing balls, all to the beat; there the d-pad walks him
-  around, A throws a note at the nearest ball, B drops a bomb that bursts them all, ready again 16 beats on,
-  X plays and pauses, and L and R change the volume), and HOME has [Party mode](#party-mode), **Photos**
-  (filters, delete), **Videos** (picks up where you left off)
+  PC Rhythm Survivor (a dancer throwing glowing notes at glowing balls, all to the beat; there the d-pad walks
+  him on across a floor that never ends, A held down throws note after note at the nearest balls, B drops a
+  bomb that bursts them all, ready again 16 beats on, X plays and pauses, L and R change the volume, and
+  SELECT leaves it), and HOME has [Party mode](#party-mode), **Photos** (filters, delete), **Videos** (picks
+  up where you left off)
 - **Weather** (press START there to set where you are, and °F or °C), and **Finance**: stock and coin prices
   and charts. Press Y on Finance to look up more to add
 - **Files**: PDFs, documents, text, pictures, video and music, on the Pi or on your other computers

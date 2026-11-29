@@ -3,7 +3,7 @@ home.py's stepped spreads a soft picture over them in a fine, even pattern: each
 patches of it as bright as they should be, no flat blocks of one colour, its pattern lined up wherever a piece of it
 is made; a picture with all 256 to a colour left as it is. Now playing's wash and its cover's glow on such a screen:
 smooth there (where they were blocks of colour), the glow's piece matching the wash round it; on the rest, as they
-were. Game beat's floor the same (no green cast on its grey tiles)."""
+were. Rhythm Survivor's floor the same (no green cast on its grey tiles), wherever it's walked to."""
 import io, os, shutil, sys, types
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 try:
@@ -140,14 +140,14 @@ pics = m.now_pics(song, lay)
 check("on a screen with all 256 shades: as it was", pics["wash"] is pics["soft"]
       and np.array_equal(np.asarray(pics["wash"]), np.asarray(plain)) and pics["depth"] == 8)
 
-# ---- Game beat ----------------------------------------------------------------------------------------------
+# ---- Rhythm Survivor ----------------------------------------------------------------------------------------
 game = BG.BeatGame("/m/song.mp3", seed=1)
 game.fit(640, 480)
 deep = game.background((96, 170, 228), 8)
 few = game.background((96, 170, 228), DEPTH)
 err = np.abs(patches(shown(few)) - patches(np.asarray(deep))).max()
 tint = lambda a: (np.asarray(a, np.float64)[..., 1] - np.asarray(a, np.float64)[..., 0]).mean()   # noqa: E731
-check(f"Game beat's floor on a 16-bit screen: smooth (within {err:.2f}), its grey tiles grey (green over red "
+check(f"Rhythm Survivor's floor on a 16-bit screen: smooth (within {err:.2f}), its grey tiles grey (green over red "
       f"{tint(shown(few)):.2f}, as it should be {tint(deep):.2f}; as it was, {tint(shown(deep)):.2f})",
       screens_own(few) and err < 1.5 and abs(tint(shown(few)) - tint(deep)) < 0.6
       and abs(tint(shown(deep)) - tint(deep)) > 1)
