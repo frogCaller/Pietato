@@ -6,7 +6,8 @@ driver starts it, then only the rows that changed, and dark and off as it's shut
 driver packs one: 25 bars, 4 wide, up from the bottom); the sound as it's heard (the sound heard now, not what's just
 been written; whatever the volume; nothing for now, a jump); and the bars themselves (as tall as the sound's loud, up
 at once, falling slowly, drawn only as they change, 25 times a second). Then media mode: Settings > Screen > Waveshare
-2.23 OLED only on a Pi with its pins free (not in a GPi Case, on a handheld or a PC); picked, it's lit, and music
+HATs only on a Pi with its pins free (not in a GPi Case, on a handheld or a PC); its 2.23 OLED picked, it's lit (its
+own row under it, what it shows), and music
 plays through party mode's player (a song already playing moved to it), its bars up as the loud part of a song is
 heard, whatever the volume; one that's in another's party, by its leader's clock; an LED backlight on the same pin
 turned off for it, and the other way round; the Pi's SPI not on (turned on in config.txt, a restart asked for; the LED
@@ -14,7 +15,7 @@ backlight's own part left as it is), its pins taken; the web page's Settings; an
 your Pietatos' music: the one playing sends its bars as they're heard there (a packet each, to yours with an OLED lit,
 as their beacons say; its music on party mode's player for it), and the one with the OLED takes them from your
 Pietatos only, whichever's playing, and shows them while its own Pi plays nothing. And a picture in place of its bars,
-the same row's other choices (◀ ▶ through them all, round and round), there whatever plays: the time (as the clock's
+its own row's other choices (◀ ▶ through them all, round and round), there whatever plays: the time (as the clock's
 set), the weather (the time while there's none, or it's old), your stocks' and coins' prices one at a time (fetched
 for it every few minutes, the prices alone, while the Finance tab isn't open), the Bot's own face (as its Character
 has it, blinking and glancing about), or each in turn; dimmer than the bars, moved a little each minute, drawn only as
@@ -805,32 +806,35 @@ def web_rows():
 # where it can be
 MODEL = S + "/model"
 open(MODEL, "w").write("Raspberry Pi 4 Model B Rev 1.5\x00")
-check(f"this machine (no Pi): no OLED in Settings > Screen, here or on the web page ({m.oled_can()})",
-      not m.oled_can() and "oled" not in rows() and "oled" not in web_rows() and rows()[0] == "screen")
+check(f"this machine (no Pi): no Waveshare HATs in Settings > Screen (the OLED's page), here or on the web page "
+      f"({m.oled_can()})", not m.oled_can() and "hats" not in rows() and "hat" not in web_rows()
+      and "oled" not in web_rows() and rows()[0] == "screen")
 SO.PI_MODEL, SO.is_pc, SO.is_handheld = MODEL, (lambda: False), (lambda: False)
 m.case = None
 r = rows()
-check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare 2.23 OLED, the last of its rows but an e-ink's (the "
-      f"HAT that goes there instead: test_eink.py): one row, all it can show to cycle through "
-      f"({m.settings_rows()[r.index('oled')] if 'oled' in r else None})",
-      m.oled_can() and r[-2:] == ["oled", "eink"] and r[0] == "screen"
-      and m.settings_rows()[-2] == ("oled", "Waveshare 2.23 OLED", ["Off", "Music bars", "Time", "Weather", "Prices",
-                                                                    "Face", "Each in turn"])
-      and m.settings_place("oled") == ("display", len(r) - 2)
+m.set_page = "hats"
+hats = m.settings_rows()
+check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare HATs, the last of its rows: a page of its own, where "
+      f"the 2.23 OLED is one of the HATs to pick (the e-ink and the DualEye's eyes the others: test_eink.py, "
+      f"test_dualeye.py), none to begin with ({hats})",
+      m.oled_can() and r[-1] == "hats" and r[0] == "screen" and "oled" not in r
+      and hats == [("hat", "HAT", ["None", "DualEye", "2.23 OLED", "2.13 e-ink"])]
       and "oled" not in [k for k, _, _ in m.settings_root_rows()])
-check("...no second row for what it shows with no music (nor a setting for it): Off, to begin with",
+check("...no row for what it shows with no music (nor a setting for it): Off, to begin with",
       "oled_quiet" not in r and "oled_quiet" not in g.SETTINGS_DEFAULT and g.SETTINGS_DEFAULT["oled"] == "Off"
       and not any("no music" in label for _, label, _ in m.settings_rows()))
+m.set_page = "display"
 m.case = "2w"
-in_case = m.oled_can(), "oled" in rows(), "oled" in web_rows()
+in_case = m.oled_can(), "hats" in rows(), "hat" in web_rows()
 m.case = None
 SO.is_handheld = lambda: True
-on_handheld = m.oled_can(), "oled" in rows()
+on_handheld = m.oled_can(), "hats" in rows()
 SO.is_handheld, SO.is_pc = (lambda: False), (lambda: True)
-on_pc = m.oled_can(), "oled" in rows()
+on_pc = m.oled_can(), "hats" in rows()
 SO.is_pc = lambda: False
 check(f"...not in a GPi Case (its screen has the pins: {in_case}), on a handheld ({on_handheld}) or a PC ({on_pc})",
       in_case == (False, False, False) and on_handheld == (False, False) and on_pc == (False, False) and m.oled_can())
+m.set_page = "hats"
 
 # picked: lit
 made = []
@@ -846,17 +850,22 @@ m.oled_spi = S + "/spidev"
 open(m.oled_spi, "wb").close()
 m.glow_configs = [S + "/config.txt"]
 open(S + "/config.txt", "w").write("dtparam=audio=on\n")
-m.set_sel = rows().index("oled")
+m.set_sel = 0
 m.dirty = True
 m.flush()
-check(f"its row: Off ({m.oled_value()!r}), and nothing's lit", m.oled_value() == "Off" and m.oled is None
-      and not m.oled_wanted())
-m.press("right")
+check(f"HAT: None ({m.hat_value()!r}), and nothing's lit", m.hat_value() == "None" and m.oled_value() == "Off"
+      and m.oled is None and not m.oled_wanted())
+m.settings_pick("hat", "2.23 OLED")
 fw = made[-1][1] if made else None
-check(f"▶: Music bars: the OLED's started, on the Pi's SPI ({made[-1][0] if made else None}), and kept "
-      f"({m.setting('oled')!r}, {m.oled_value()!r})", m.oled is not None and m.oled_wanted() and len(made) == 1
+r = m.settings_rows()
+check(f"2.23 OLED picked: the OLED's started, on the Pi's SPI ({made[-1][0] if made else None}), its bars to begin "
+      f"with, and kept ({m.setting('oled')!r}, {m.oled_value()!r}); its own row under it now: what it shows, all of "
+      f"it to cycle through ({r[1:2]})", m.oled is not None and m.oled_wanted() and len(made) == 1
       and made[0][0] == m.oled_spi and fw.log[:2] == [("reset",), ("c", b"\xae")] and ("c", b"\xaf") in fw.log
-      and m.setting("oled") == "Music bars" and m.oled_value() == "Music bars" and not m.oled_note)
+      and m.setting("oled") == "Music bars" and m.oled_value() == "Music bars" and not m.oled_note
+      and m.hat_value() == "2.23 OLED"
+      and r[1] == ("oled", "What it shows", ["Music bars", "Time", "Weather", "Prices", "Face", "Each in turn"])
+      and m.settings_place("oled") == ("hats", 1))
 check("...its SPI's there: config.txt left as it is", open(S + "/config.txt").read() == "dtparam=audio=on\n"
       and not m.oled_restart)
 came_up = until(lambda: (fw.heights() or [0])[0] >= 8, 2)
@@ -920,10 +929,9 @@ check(f"in another's party: its sound's times are the leader's clock, made this 
       f"({t_end - time.monotonic():.2f} s from now)", 0.2 < t_end - time.monotonic() < 0.31)
 
 # off: music as ever
-m.set_sel = rows().index("oled")
-m.press("left")
-check(f"◀: Off: dark and off, and let go of ({m.setting('oled')!r})", m.oled is None and m.setting("oled") == "Off"
-      and fw.closed and fw.log[-1] == ("c", b"\xae") and fw.heights() == [0] * 25)
+m.settings_pick("hat", "None")
+check(f"HAT: None: dark and off, and let go of ({m.setting('oled')!r})", m.oled is None and m.setting("oled") == "Off"
+      and fw.closed and fw.log[-1] == ("c", b"\xae") and fw.heights() == [0] * 25 and "oled" not in rows())
 m.play([item], 0)
 check(f"...and music's as ever, the plain player's ({spawned[-1:] and spawned[-1][0]})",
       spawned and spawned[-1][0] == SONG and type(m.proc).__name__ == "Proc")
@@ -931,8 +939,8 @@ check(f"...and music's as ever, the plain player's ({spawned[-1:] and spawned[-1
 # its bars picked while a song plays: moved to the player that says what's heard, once the row's stayed on them
 m.pos = 1.0
 m.view, m.tab = "list", SETTINGS                       # (Settings again, the song playing on)
+m.settings_pick("hat", "2.23 OLED")                    # (as it was: its bars)
 m.set_sel = rows().index("oled")
-m.press("right")
 fw = made[-1][1]
 due = m.oled_catch_at - time.monotonic()
 check(f"its bars picked with a song playing on the plain player: the song's left alone as the row's pressed (it may "
@@ -1024,10 +1032,9 @@ check(f"the LED backlight turned on (its LEDs are on the same pin): the OLED goe
       f"({m.msg!r})", took is True and m.glow_grid is not None and m.oled is None and m.setting("oled") == "Off"
       and fw.closed and m.msg == "The OLED is off: the LEDs use its pin")
 m.msg = ""
-m.set_sel = rows().index("oled")
-m.press("right")
+m.settings_pick("hat", "2.23 OLED")
 fw = made[-1][1]
-check(f"...and the OLED turned on again: the LEDs go off ({m.msg!r})", m.oled is not None
+check(f"...and the OLED picked again: the LEDs go off ({m.msg!r})", m.oled is not None
       and m.glow_grid is None and m.setting("glow_on") == "Off" and m.setting("oled") == "Music bars"
       and m.msg == "The LED backlight is off: the OLED uses its pin")
 m.oled_stop()
@@ -1046,7 +1053,7 @@ open(S + "/config.txt", "w").write("dtparam=audio=on\n")
 m.glow_restart = False
 m.oled_spi = S + "/no-spidev"
 m.msg = ""
-m.press("right")
+m.settings_pick("hat", "2.23 OLED")
 conf = open(S + "/config.txt").read()
 check(f"the Pi's SPI not on: turned on in config.txt, and a restart asked for ({m.msg!r}; its row: "
       f"{m.oled_value()!r})", m.oled is None and m.oled_restart and "dtparam=spi=on" in conf
@@ -1055,7 +1062,7 @@ check(f"the Pi's SPI not on: turned on in config.txt, and a restart asked for ({
       and m.setting("oled") == "Music bars")
 wr = web_rows().get("oled") or {}
 check(f"...the web page's Settings say so too ({wr.get('status')!r})", wr.get("value") == "Music bars"
-      and wr.get("status") == "Restart the Pi to turn its SPI on" and wr.get("choices") == g.OLED_CHOICES)
+      and wr.get("status") == "Restart the Pi to turn its SPI on" and wr.get("choices") == g.OLED_CHOICES[1:])
 m.oled_pick("Off")
 m.oled_restart = False
 grid_part = G.config_with_spi("dtparam=audio=on\n", ["dtparam=spi=on", "core_freq_min=500"])
@@ -1093,24 +1100,26 @@ m.oled_pick("Off")
 m.oled_wires = make_wires
 
 # the web page's Settings
-wr = web_rows().get("oled") or {}
-check(f"the web page's Settings: Waveshare 2.23 OLED, the last of Screen's but an e-ink's ({wr.get('label')!r}, "
-      f"{wr.get('value')!r}, {wr.get('note')!r})",
-      wr.get("kind") == "choice" and wr.get("value") == "Off" and wr.get("label") == "Waveshare 2.23 OLED"
-      and wr.get("note") == "The OLED HAT on the Pi's pins, and what it shows: bars that move with the music (this "
-                            "Pi's or another of yours'), the time, the weather, your Finance prices, the Bot's face, "
-                            "or each of those four in turn."
-      and [(s["title"], s["rows"][0]["key"], [r["key"] for r in s["rows"][-2:]])
-           for s in m.web_settings()["sections"] if s["id"] == "screen"] == [("Screen", "screen", ["oled", "eink"])]
-      and "status" not in wr)
-said = m.web_settings_do({"key": "oled", "value": "Music bars"})
+wr = web_rows()
+hats = [(s["title"], [r["key"] for r in s["rows"]]) for s in m.web_settings()["sections"] if s["id"] == "hats"]
+check(f"the web page's Settings: Waveshare HATs, a part of its own, its HAT row with the 2.23 OLED to pick "
+      f"({hats}); no row of the OLED's own while it isn't the one", hats == [("Waveshare HATs", ["hat"])]
+      and wr["hat"]["value"] == "None" and "2.23 OLED" in wr["hat"]["choices"] and "oled" not in wr
+      and "status" not in wr["hat"])
+said = m.web_settings_do({"key": "hat", "value": "2.23 OLED"})
 fw = made[-1][1]
-check(f"...picked there: lit ({said})", said == {"ok": True} and m.oled is not None and web_rows()["oled"]["value"]
-      == "Music bars")
+wr = web_rows().get("oled") or {}
+check(f"...picked there: lit ({said}), with its own row under it ({wr.get('label')!r}, {wr.get('value')!r}, "
+      f"{wr.get('note')!r})", said == {"ok": True} and m.oled is not None and wr.get("value") == "Music bars"
+      and wr.get("kind") == "choice" and wr.get("label") == "What it shows"
+      and wr.get("note") == "The OLED's: bars that move with the music (this Pi's or another of yours'), the time, "
+                            "the weather, your Finance prices, the Bot's face, or each of those four in turn."
+      and [r["key"] for s in m.web_settings()["sections"] if s["id"] == "hats" for r in s["rows"]]
+      == ["hat", "oled", "hat_flip"] and "status" not in wr)
 said = m.web_settings_do({"key": "oled", "value": "Fireworks"})
 check(f"...something it can't be: not taken ({said})", "error" in said and m.setting("oled") == "Music bars")
 m.case = "2w"
-said = m.web_settings_do({"key": "oled", "value": "Off"})
+said = m.web_settings_do({"key": "hat", "value": "None"})
 m.case = None
 check(f"...where there can't be one: no such setting to pick ({said})", "error" in said
       and m.setting("oled") == "Music bars")
@@ -1298,8 +1307,8 @@ m.set_setting("clock", "24-hour")
 time_24 = O.picture_rows(O.quiet_time("19:49", "", at=O.drift(slot, O.DRIFT_TIME)))
 check("...24-hour: 19:49, no AM or PM", pic(3) == time_24)
 
-# upside down: the row under its own and the e-ink's, while it's on
-m.view, m.tab, m.set_page = "list", SETTINGS, "display"
+# upside down: the row under its own, while it's on
+m.view, m.tab, m.set_page = "list", SETTINGS, "hats"
 m.oled_pick("Time")
 up = until(lambda: tuple(fw.rows()) == time_24, 3)
 r = rows()
@@ -1308,15 +1317,15 @@ m.set_sel = r.index("hat_flip") if "hat_flip" in r else 0
 m.press("right")
 over = until(lambda: tuple(fw.rows()) == O.turned(time_24), 3)
 wr = web_rows()
-check(f"lit, one more row under its own and the e-ink's: {last[1] if last else None!r} ({r[-3:]}); ▶ there: On "
+check(f"lit, one more row under its own: {last[1] if last else None!r} ({r}); ▶ there: On "
       f"({m.setting('hat_flip')!r}): the picture it shows turned round at once ({up}, {over}); the web page's "
       f"Settings has the row too ({(wr.get('hat_flip') or {}).get('label')!r})",
-      r[-3:] == ["oled", "eink", "hat_flip"] and last == ("hat_flip", "OLED upside down", ["Off", "On"])
+      r == ["hat", "oled", "hat_flip"] and last == ("hat_flip", "OLED upside down", ["Off", "On"])
       and m.hat_on() == "OLED" and g.SETTINGS_DEFAULT["hat_flip"] == "Off" and m.setting("hat_flip") == "On"
       and m.oled.screen.flip is True and up and over and wr["hat_flip"]["label"] == "OLED upside down"
       and wr["hat_flip"]["value"] == "On" and wr["hat_flip"]["choices"] == ["Off", "On"]
-      and [x["key"] for s in m.web_settings()["sections"] if s["id"] == "screen" for x in s["rows"]][-3:]
-      == ["oled", "eink", "hat_flip"])
+      and [x["key"] for s in m.web_settings()["sections"] if s["id"] == "hats" for x in s["rows"]]
+      == ["hat", "oled", "hat_flip"])
 m.oled_wall = lambda: WALL + 60
 m.oled.poke()
 next_min = O.picture_rows(O.quiet_time("19:50", "", at=O.drift(slot + 1, O.DRIFT_TIME)))
@@ -1538,7 +1547,7 @@ del m.weather.refresh
 # on its own thread: what the row's set to, as it's cycled through, music or none
 O.QUIET_AFTER = 0.4
 m.set_setting("clock", "12-hour")
-m.view, m.tab, m.set_page = "list", SETTINGS, "display"
+m.view, m.tab, m.set_page = "list", SETTINGS, "hats"
 m.oled_pick("Music bars")
 m.set_sel = rows().index("oled")
 shown = until(lambda: fw.rows() == list(time_now), 4)
@@ -1584,17 +1593,18 @@ m.oled.picture_of = m.oled_picture
 m.press("right")
 m.press("right")
 made_was = len(made)
-check(f"▶▶: Each in turn, then round to Off: dark and off ({m.setting('oled')!r})", m.setting("oled") == "Off"
-      and m.oled is None and fw.closed)
+check(f"▶▶: Each in turn, then round to its bars, lit as it was (its row has no Off: HAT: None is that) "
+      f"({m.setting('oled')!r})", m.setting("oled") == "Music bars" and m.oled is not None and not fw.closed
+      and len(made) == made_was)
 m.press("left")
-fw = made[-1][1]
-check(f"◀ from Off: round to the last, Each in turn: lit again, a picture at once ({m.setting('oled')!r})",
+check(f"◀: round to the last, Each in turn: a picture at once ({m.setting('oled')!r})",
       m.setting("oled") == "Each in turn" and m.oled is not None and not fw.closed
       and until(lambda: m.oled.resting and fw.rows() == list(m.oled_quiet_rows) != list(O.BLANK), 1)
-      and m.oled_in is None and len(made) == made_was + 1)
+      and m.oled_in is None and len(made) == made_was)
 wr = web_rows()["oled"]
-check(f"the web page's Settings: the same choices on its one row ({wr['choices']})",
-      wr["choices"] == ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each in turn"]
+check(f"the web page's Settings: the same choices on its row ({wr['choices']}); Off isn't one (HAT: None is)",
+      wr["choices"] == ["Music bars", "Time", "Weather", "Prices", "Face", "Each in turn"]
+      and "error" in m.web_settings_do({"cmd": "settings", "key": "oled", "value": "Off"})
       and wr["value"] == "Each in turn" and "oled_quiet" not in web_rows() and "face" in wr["note"]
       and m.web_settings_do({"cmd": "settings", "key": "oled", "value": "Face"}) == {"ok": True}
       and m.setting("oled") == "Face" and made[-1][1] is fw

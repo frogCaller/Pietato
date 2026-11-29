@@ -8,8 +8,9 @@ when it's drawn: whole as it's turned on and as you pick something, in part as t
 it's the same, never two in a hurry, whole again once it's had enough partial ones (a new kind of picture counting
 for more), white and asleep before it's let go of (unless it's wanted again by then, or another HAT's to have its
 pins). Its pictures: everything at once, the time, the weather, your prices, the Bot's face. And media mode: Settings >
-Screen > Waveshare 2.13 e-ink only on a Pi with its pins free, with one more row while it's on (upside down, the
-OLED's too); each choice's picture, as the clock, the weather, your prices, the Bot and what's playing have it; each
+Screen > Waveshare HATs > 2.13 e-ink only on a Pi with its pins free, with its own rows while it's the HAT (what it
+shows; upside down, the OLED's too); each choice's picture, as the clock, the weather, your prices, the Bot and
+what's playing have it; each
 in turn, a minute each; one at a time with the OLED and the LED backlight; the Pi's SPI not on, its pins taken; the
 web page's Settings; and white as Pietato goes."""
 import ctypes, errno, os, shutil, sys, time
@@ -955,31 +956,37 @@ def on_row(key):
 # where it can be
 MODEL = S + "/model"
 open(MODEL, "w").write("Raspberry Pi 4 Model B Rev 1.5\x00")
-check(f"this machine (no Pi): no e-ink in Settings > Screen, here or on the web page ({m.eink_can()})",
-      not m.eink_can() and "eink" not in rows() and "eink" not in web_rows() and "hat_flip" not in rows())
+check(f"this machine (no Pi): no Waveshare HATs in Settings > Screen (the e-ink's page), here or on the web page "
+      f"({m.eink_can()})", not m.eink_can() and "hats" not in rows() and "eink" not in web_rows()
+      and "hat" not in web_rows() and "hat_flip" not in rows())
 SO.PI_MODEL, SO.is_pc, SO.is_handheld = MODEL, (lambda: False), (lambda: False)
 m.case = None
 r = rows()
-check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare 2.13 e-ink, under the OLED's row, the last there: one "
-      f"row, all it can show to cycle through ({m.settings_rows()[-1] if r else None})", m.eink_can()
-      and r[-2:] == ["oled", "eink"] and m.settings_rows()[-1] == ("eink", "Waveshare 2.13 e-ink", CHOICES)
-      and g.EINK_CHOICES == CHOICES and m.settings_place("eink") == ("display", len(r) - 1)
+m.set_page = "hats"
+hats = rows()
+check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare HATs, the last of its rows, where the 2.13 e-ink is the "
+      f"last of the HATs to pick: its own row there while it's the one, all it can show to cycle through "
+      f"({m.settings_rows()})", m.eink_can() and r[-1] == "hats" and hats == ["hat"]
+      and m.settings_rows()[0][2][-1] == "2.13 e-ink" and g.EINK_CHOICES == CHOICES
       and "eink" not in [k for k, _, _ in m.settings_root_rows()])
-check("...Off, to begin with; its other row (upside down) not there till it's on, and none for which panel it is",
-      (g.SETTINGS_DEFAULT["eink"], g.SETTINGS_DEFAULT["hat_flip"]) == ("Off", "Off") and m.eink_value() == "Off"
-      and m.eink is None and "hat_flip" not in r and "hat_flip" not in web_rows()
-      and not any("version" in label.lower() for _, label, _ in g.SETTINGS_PAGES["display"])
+check("...Off, to begin with; its own rows (what it shows, upside down) not there till it's on, and none for which "
+      "panel it is", (g.SETTINGS_DEFAULT["eink"], g.SETTINGS_DEFAULT["hat_flip"]) == ("Off", "Off")
+      and m.eink_value() == "Off" and m.eink is None and "hat_flip" not in hats and "eink" not in hats
+      and "hat_flip" not in web_rows() and "eink" not in web_rows()
+      and not any("version" in label.lower() for page in g.SETTINGS_PAGES.values() for _, label, _ in page)
       and not set(g.SETTINGS_DEFAULT) & {"eink_version", "eink_flip"})
+m.set_page = "display"
 m.case = "2w"
-in_case = m.eink_can(), "eink" in rows(), "eink" in web_rows()
+in_case = m.eink_can(), "hats" in rows(), "hat" in web_rows()
 m.case = None
 SO.is_handheld = lambda: True
-on_handheld = m.eink_can(), "eink" in rows()
+on_handheld = m.eink_can(), "hats" in rows()
 SO.is_handheld, SO.is_pc = (lambda: False), (lambda: True)
-on_pc = m.eink_can(), "eink" in rows()
+on_pc = m.eink_can(), "hats" in rows()
 SO.is_pc = lambda: False
 check(f"...not in a GPi Case (its screen has the pins: {in_case}), on a handheld ({on_handheld}) or a PC ({on_pc})",
       in_case == (False, False, False) and on_handheld == (False, False) and on_pc == (False, False) and m.eink_can())
+m.set_page = "hats"
 
 # what there is to show: the time, the weather, your prices, the Bot's face
 WALL = time.mktime((2026, 11, 25, 19, 49, 30, 0, 0, -1))   # (7:49 in the evening, on a Wednesday)
@@ -1179,26 +1186,27 @@ m.eink_wires = make_wires
 m.eink_spi = S + "/spidev"
 m.glow_configs = [S + "/config.txt"]
 open(S + "/config.txt", "w").write("dtparam=audio=on\n")
-on_row("eink")
+on_row("hat")
 m.dirty = True
 m.flush()
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 fw = made[-1][1] if made else None
 ALL_NOW = E.ink_all("7:49", "PM", SHORT, ("62°", "partly_day"), FACE_NOW, ("prices", PAIR))
-check(f"▶ on its row: Everything: its wires had, on the Pi's SPI ({made[-1][0] if made else None}), its power on, "
-      f"and kept ({m.setting('eink')!r}, {m.eink_value()!r})", m.eink is not None and len(made) == 1
+check(f"HAT: 2.13 e-ink: Everything, to begin with: its wires had, on the Pi's SPI ({made[-1][0] if made else None}), "
+      f"its power on, and kept ({m.setting('eink')!r}, {m.eink_value()!r})", m.eink is not None and len(made) == 1
       and made[0][0] == m.eink_spi and fw.log[0] == ("power", 1) and m.setting("eink") == "Everything"
       and m.eink_value() == "Everything" and not m.eink_note and m.eink_lit())
 check("...and drawn whole: everything, as it is now", drawn(fw, "full", ALL_NOW) and len(fw.frames()) == 1)
 check("...its SPI's there: config.txt left as it is", open(S + "/config.txt").read() == "dtparam=audio=on\n"
       and not m.eink_restart)
 r = rows()
-check(f"...its other row is there now, under it: E-ink upside down, and that's all ({r[-3:]})",
-      r[-3:] == ["oled", "eink", "hat_flip"]
+check(f"...its own rows are there now, under it: what it shows, E-ink upside down, and that's all ({r})",
+      r == ["hat", "eink", "hat_flip"] and m.settings_rows()[1] == ("eink", "What it shows", CHOICES[1:])
       and m.settings_rows()[-1] == ("hat_flip", "E-ink upside down", ["Off", "On"]) and m.hat_on() == "E-ink")
 m.dirty = True
 m.flush()
 FB.last.convert("RGB").save(S + "/settings_eink.png")
+on_row("eink")
 m.press("right")
 check(f"▶: Time ({m.setting('eink')!r}): drawn whole, on the same wires (no new start)", m.setting("eink") == "Time"
       and drawn(fw, "full", E.ink_time("7:49", "PM", LONG)) and len(made) == 1)
@@ -1233,29 +1241,29 @@ check("...▶: Off: the right way up again", m.setting("hat_flip") == "Off"
       and drawn(fw, "full", E.ink_face_page(*FACE_NOW)) and m.eink.flip is False)
 
 # Off
-on_row("eink")
 n = len(fw.frames())
-m.eink_pick("Each in turn")
+m.eink_pick("Everything")
 until(lambda: len(fw.frames()) > n and fw.last()[0] == "full", 3)
 n = len(fw.frames())
+on_row("hat")
 m.press("right")
 off_now = m.setting("eink"), m.eink_value(), m.eink.going(), fw.closed
-m.press("right")
-check(f"▶ from Each in turn: Off, but not white yet (the row may be on its way past: {off_now}); ▶ again, to "
-      f"Everything: the same paper carries on, drawn whole, never made white", off_now == ("Off", "Off", True, False)
-      and m.setting("eink") == "Everything" and m.eink_lit() and drawn(fw, "full", ALL_NOW) and len(made) == 1
-      and "white" not in [f[0] for f in fw.frames()[n:]])
 m.press("left")
-check(f"◀: Off, and left there: its other rows go ({rows()[-1]})", m.setting("eink") == "Off"
-      and rows()[-1] == "eink")
+check(f"HAT ▶ from 2.13 e-ink: None (round again), but not white yet (the row may be on its way past: {off_now}); "
+      f"◀ back to it: the same paper carries on, as it was (Everything), drawn whole, never made white",
+      off_now == ("Off", "Off", True, False) and m.setting("eink") == "Everything" and m.eink_lit()
+      and drawn(fw, "full", ALL_NOW) and len(made) == 1 and "white" not in [f[0] for f in fw.frames()[n:]])
+m.press("right")
+check(f"▶: None, and left there: its own rows go ({rows()})", m.setting("eink") == "Off" and rows() == ["hat"])
 gone = until(lambda: m.eink.closed and fw.closed, 3)
 check(f"...made white a moment later (what's on paper stays for good), put to sleep, and let go of ({gone})", gone
       and fw.frames()[-1][0] == "white" and fw.log[-2:] == [("c", 0x10, 0x01), ("close",)] and not m.eink_lit()
       and m.eink_value() == "Off")
 m.press("left")
 fw = made[-1][1]
-check(f"◀ from Off: round to Each in turn: new wires had, and drawn ({len(made)})", len(made) == 2 and m.eink_lit()
-      and m.setting("eink") == "Each in turn" and until(lambda: fw.last()[0] == "full", 3))
+check(f"◀ from None: round to 2.13 e-ink, as it was (Everything): new wires had, and drawn ({len(made)})",
+      len(made) == 2 and m.eink_lit() and m.setting("eink") == "Everything"
+      and until(lambda: fw.last()[0] == "full", 3))
 m.eink_pick("Time")
 drawn(fw, "full", E.ink_time("7:49", "PM", LONG))
 
@@ -1335,13 +1343,12 @@ m.eink_pick("Everything")
 fw = made[-1][1]
 drawn(fw, "full", ALL_NOW)
 m.msg = ""
-on_row("oled")
-m.press("right")
-m.press("right")                                       # (to Time: no sockets needed for it, here)
-check(f"the OLED turned on (its HAT goes on the same pins): the e-ink's let go of at once, as it is (not made white: "
-      f"no time for that), and set to Off, and that's said ({m.msg!r})", m.oled is not None and m.eink is None
+m.set_setting("oled_was", "Time")                      # (what the OLED showed last: the time, no sockets needed for it)
+m.settings_pick("hat", "2.23 OLED")
+check(f"the OLED picked (its HAT goes on the same pins): the e-ink's let go of at once, as it is (not made white: no "
+      f"time for that), and set to Off, and that's said ({m.msg!r})", m.oled is not None and m.eink is None
       and m.setting("eink") == "Off" and fw.closed and fw.hurry and "white" not in [f[0] for f in fw.frames()]
-      and m.msg == "The e-ink is off: the OLED uses its pins" and rows()[-2:] == ["eink", "hat_flip"]
+      and m.msg == "The e-ink is off: the OLED uses its pins" and rows() == ["hat", "oled", "hat_flip"]
       and len(oleds) == 1)
 its_row = m.settings_rows()[-1]
 m.hat_flip_pick("On")
@@ -1349,10 +1356,9 @@ check(f"...the one row under them is the OLED's now ({its_row[1]!r}), and On the
       its_row == ("hat_flip", "OLED upside down", ["Off", "On"]) and m.hat_on() == "OLED"
       and m.oled.screen.flip is True)
 m.msg = ""
-on_row("eink")
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 fw = made[-1][1]
-check(f"...and the e-ink turned on again: the OLED goes off ({m.msg!r}); the row's the e-ink's "
+check(f"...and the e-ink picked again: the OLED goes off ({m.msg!r}); the row's the e-ink's "
       f"({m.settings_rows()[-1][1]!r}), still On: its picture's upside down from the start", m.oled is None
       and oleds[-1].closed and m.setting("oled") == "Off" and m.eink_lit()
       and until(lambda: fw.last() == ("full", E.packed(ALL_NOW, True)), 3)
@@ -1369,10 +1375,9 @@ check(f"the LED backlight turned on (its LEDs are on the pin the e-ink's picture
       f"of, and that's said ({m.msg!r})", m.glow_grid is not None and m.eink is None and m.setting("eink") == "Off"
       and fw.closed and m.msg == "The e-ink is off: the LEDs use its pin")
 m.msg = ""
-on_row("eink")
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 fw = made[-1][1]
-check(f"...and the e-ink turned on again: the LEDs go off ({m.msg!r})", m.glow_grid is None
+check(f"...and the e-ink picked again: the LEDs go off ({m.msg!r})", m.glow_grid is None
       and m.setting("glow_on") == "Off" and m.eink_lit()
       and m.msg == "The LED backlight is off: the e-ink uses its pin")
 drawn(fw, "full", ALL_NOW)
@@ -1405,8 +1410,7 @@ m.eink_drop()
 # the Pi's SPI not on, its pins taken, a panel that isn't answering
 m.eink_spi = S + "/no-spidev"
 m.msg = ""
-on_row("eink")
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 conf = open(S + "/config.txt").read()
 check(f"the Pi's SPI not on: turned on in config.txt, and a restart asked for ({m.msg!r}; its row: "
       f"{m.eink_value()!r})", m.eink is None and m.eink_restart and "dtparam=spi=on" in conf
@@ -1428,14 +1432,15 @@ def taken(spi):
 
 m.eink_wires = taken
 m.msg = ""
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 check(f"its pins taken by another program: said ({m.msg!r}; its row: {m.eink_value()!r})", m.eink is None
       and m.eink_value() == "Its pins are in use" and m.msg == "The e-ink can't be used: its pins are in use"
       and (web_rows()["eink"].get("status"), web_rows()["eink"].get("tone")) == ("Its pins are in use", "bad"))
 m.eink_pick("Off")
-check("...Off: nothing's said of it any more", m.eink_value() == "Off" and "status" not in web_rows()["eink"])
+check("...Off: nothing's said of it any more", m.eink_value() == "Off" and "eink" not in web_rows()
+      and "status" not in web_rows()["hat"])
 m.eink_wires = lambda spi: made.append((spi, FakeWires(stuck=True))) or made[-1][1]
-m.press("right")
+m.settings_pick("hat", "2.13 e-ink")
 fw = made[-1][1]
 said = until(lambda: m.eink_value() == "It isn't answering", 3)
 check(f"a panel that never says it's done (BUSY stays high): its row says it isn't answering ({said}), here and on "
@@ -1451,20 +1456,26 @@ m.eink_drop()
 m.eink_wires = make_wires
 
 # the web page's Settings
+def hats_keys():
+    return [r["key"] for s in m.web_settings()["sections"] if s["id"] == "hats" for r in s["rows"]]
+
+
 wr = web_rows()
-screen = [s for s in m.web_settings()["sections"] if s["id"] == "screen"][0]
-check(f"the web page's Settings: Waveshare 2.13 e-ink, the last of Screen's, with all it can show "
-      f"({wr['eink']['choices']})", wr["eink"]["kind"] == "choice" and wr["eink"]["value"] == "Off"
-      and wr["eink"]["label"] == "Waveshare 2.13 e-ink" and wr["eink"]["choices"] == CHOICES
-      and wr["eink"]["note"].startswith("The e-Paper HAT on the Pi's pins, and what it shows: ")
-      and [r["key"] for r in screen["rows"]][-2:] == ["oled", "eink"] and "status" not in wr["eink"])
-said = m.web_settings_do({"key": "eink", "value": "Weather"})
+check(f"the web page's Settings: Waveshare HATs, its HAT row with the 2.13 e-ink to pick ({wr['hat']['choices']}); "
+      f"no row of the e-ink's own while it isn't the one", wr["hat"]["kind"] == "choice"
+      and wr["hat"]["value"] == "None"
+      and wr["hat"]["choices"][-1] == "2.13 e-ink" and hats_keys() == ["hat"] and "eink" not in wr
+      and "status" not in wr["hat"])
+said = m.web_settings_do({"key": "hat", "value": "2.13 e-ink"})
 fw = made[-1][1]
+said2 = m.web_settings_do({"key": "eink", "value": "Weather"})
 wr = web_rows()
-check(f"...picked there: drawn ({said}), and its other row is there to pick: E-ink upside down", said == {"ok": True}
+check(f"...picked there ({said}): its own rows there to pick now, what it shows (Weather, picked there too: {said2}, "
+      f"drawn) and E-ink upside down", said == {"ok": True} and said2 == {"ok": True}
       and m.setting("eink") == "Weather" and drawn(fw, "full", E.ink_weather(*WX))
-      and [r["key"] for r in [s for s in m.web_settings()["sections"] if s["id"] == "screen"][0]["rows"]][-3:]
-      == ["oled", "eink", "hat_flip"] and wr["hat_flip"]["choices"] == ["Off", "On"]
+      and hats_keys() == ["hat", "eink", "hat_flip"] and wr["eink"]["choices"] == CHOICES[1:]
+      and wr["eink"]["label"] == "What it shows" and wr["eink"]["note"].startswith("The e-ink's: ")
+      and wr["hat_flip"]["choices"] == ["Off", "On"]
       and wr["hat_flip"]["value"] == "Off" and wr["hat_flip"]["label"] == "E-ink upside down"
       and "other way up" in wr["hat_flip"]["note"] and "eink_version" not in wr)
 said = m.web_settings_do({"key": "hat_flip", "value": "On"})
@@ -1480,14 +1491,15 @@ check(f"...something they can't be, or a row there isn't any more (which panel i
       and m.setting("eink_version") is None)
 m.hat_flip_pick("Off")
 m.case = "2w"
-said = m.web_settings_do({"key": "eink", "value": "Off"})
+said = m.web_settings_do({"key": "hat", "value": "None"})
 m.case = None
 check(f"...where there can't be one: no such setting to pick ({said})", "error" in said
       and m.setting("eink") == "Weather")
-said = m.web_settings_do({"key": "eink", "value": "Off"})
+said = [m.web_settings_do({"key": "eink", "value": "Off"}), m.web_settings_do({"key": "hat", "value": "None"})]
 gone = until(lambda: m.eink.closed, 3)
-check(f"...Off there: white, asleep, let go of ({gone}); its other row isn't there to pick",
-      said == {"ok": True} and gone and fw.frames()[-1][0] == "white" and "hat_flip" not in web_rows()
+check(f"...Off isn't one of its own ({said[0]}: HAT's None is); None there: white, asleep, let go of ({gone}); its "
+      f"own rows aren't there to pick", "error" in said[0] and said[1] == {"ok": True} and gone
+      and fw.frames()[-1][0] == "white" and "hat_flip" not in web_rows() and "eink" not in web_rows()
       and "error" in m.web_settings_do({"key": "hat_flip", "value": "On"}))
 
 # Pietato going

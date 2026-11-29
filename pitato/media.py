@@ -105,6 +105,8 @@ from .screens.band import BandScreen, Brain as BandBrain
 from .screens.glow import GlowScreen
 from .screens.oled import OledScreen
 from .screens.eink import EinkScreen
+from .screens.dualeye import DualEyeScreen
+from .screens.hats import HatScreen
 from .screens.music import MusicScreen
 
 _SAVING = threading.Lock()     # (state.json written one at a time: the shrinker's and radio's threads save too)
@@ -121,8 +123,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen,
-            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, SoundboardScreen, BounceScreen,
-            SequencerScreen, BandScreen, MusicScreen):
+            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, HatScreen,
+            SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
 
@@ -1130,6 +1132,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.camera.close()
         self.glow_stop()                               # (the LED backlight's LEDs dark)
         self.oled_stop()                               # (...and the OLED screen)
+        self.dual_stop()                               # (...and the DualEye module's eyes)
         self.oled_out_stop()
         self.ear_stop()                                # (...and Now playing's ear for the beat)
         self.lamps_stop()
@@ -1792,6 +1795,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.glow_tick(now)                            # (your LED backlights: this one's music on them)
         self.oled_tick(now)                            # (your others' OLEDs: this one's music, as bars)
         self.eink_tick(now)                            # (an e-ink's weather and prices: fetched when they're due)
+        self.dual_tick(now)                            # (the DualEye module's eyes: as the Bot looks, and as set)
         self.board_tick(now)                           # (Apps > Soundboard: its player, with its page; its sounds)
         self.band_tick(now)                            # (Apps > Band: its player, the others in it, each bar ahead)
         if self.prog is not None:

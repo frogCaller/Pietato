@@ -55,7 +55,7 @@ Pietato starts on a home screen of apps:
   and controller, plus two pages that A opens and B closes. Appearance has the home screen's background and
   style, the accent color (one of eight, or Custom: your own, from its red, green and blue sliders, the colour
   showing as you move them, here and on the web page), the apps' pages and full screen apps. Screen has the
-  video size, a TV or monitor's resolution, turning the picture and what an OLED or e-ink HAT shows
+  video size, a TV or monitor's resolution, turning the picture and Waveshare HATs, a page of its own
 - Settings > Appearance > Background changes the home screen's background: dark ones, colourful ones like
   Sunset, Candy and Arcade, pale ones like Sky, Peach and Mint, or a picture of yours. ◀▶ go through them, and
   A shows them all to pick from
@@ -66,10 +66,11 @@ Pietato starts on a home screen of apps:
   the same, and L and R still switch apps
 - If your screen is mounted on its side or upside down, Settings > Screen > Rotate screen turns the picture
   to match: the apps, games, videos and the console
-- With a Waveshare 2.23inch OLED HAT on the Pi's pins, Settings > Screen > Waveshare 2.23 OLED shows bars that
-  move with your music, the time, the weather, prices or the Bot's face ([OLED screen](#oled-screen))
-- With a Waveshare 2.13inch e-Paper HAT there instead, Settings > Screen > Waveshare 2.13 e-ink shows the time,
-  the weather, prices and the Bot's face on paper ([E-ink screen](#e-ink-screen))
+- Settings > Screen > Waveshare HATs picks which HAT is on the Pi's pins, one at a time since they share them:
+  - **DualEye**: Waveshare's 0.71inch DualEye module, as a pair of eyes ([Eyes](#eyes))
+  - **2.23 OLED**: bars that move with your music, the time, the weather, prices or the Bot's face
+    ([OLED screen](#oled-screen))
+  - **2.13 e-ink**: the time, the weather, prices and the Bot's face on paper ([E-ink screen](#e-ink-screen))
 - On a 1080p or 4K TV, a Pi 4 or 5 (or a PC) draws the menus in the TV's finer detail, so text, icons and
   pictures stay sharp
 - On a battery (in a GPi Case, or on a laptop), the screen goes dark after three minutes with nothing
@@ -218,8 +219,8 @@ Brightness slider is the board's own. Keep it dim, since that board gets hot whe
 
 A [Waveshare 2.23inch OLED HAT](https://www.waveshare.com/wiki/2.23inch_OLED_HAT) on the Pi can show bars that
 move with your music, the time, the weather, prices or the Bot's face. Press the HAT onto the Pi's pins, wired as
-it comes (SPI), and pick what it shows with ◀▶ on Settings > Screen > Waveshare 2.23 OLED. The first time, it
-turns on the Pi's SPI if it isn't on, and asks you to restart.
+it comes (SPI), pick 2.23 OLED in Settings > Screen > Waveshare HATs, and pick what it shows with ◀▶ on What it
+shows, under it. The first time, it turns on the Pi's SPI if it isn't on, and asks you to restart.
 
 - **Music bars**: bars that move with the music. While nothing plays, it shows the time.
 - **Time**, **Weather**, **Prices**, **Face**: that one, whether music is playing or not. The weather is the
@@ -230,13 +231,13 @@ turns on the Pi's SPI if it isn't on, and asks you to restart.
 A picture is a little dimmer than the bars, and moves a little each minute so it doesn't wear in.
 
 While it's on, **OLED upside down** shows under it. It turns the picture round, for a Pi that sits the other way
-up.
+up. Picked again later, it shows what it showed last.
 
-The setting is there on a Pi, with a TV on HDMI or with no screen at all (turn it on in the web page's Settings
-then). It isn't on a Pi in a GPi Case, whose screen uses those pins, or on a PC or a handheld. The HAT uses the
-pin an [LED backlight](#led-backlight)'s LEDs are wired to, so turning one on turns the other off. An
-[e-ink HAT](#e-ink-screen) goes on the same pins, so that's one or the other too. ESP32 boards' LEDs work
-alongside it.
+Waveshare HATs is there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then). It
+isn't on a Pi in a GPi Case, whose screen uses those pins, or on a PC or a handheld. The HAT uses the pin an
+[LED backlight](#led-backlight)'s LEDs are wired to, so turning one on turns the other off. The
+[e-ink HAT](#e-ink-screen) and the [DualEye](#eyes) go on the same pins, so it's one HAT at a time. ESP32 boards'
+LEDs work alongside it.
 
 About the bars:
 
@@ -252,8 +253,8 @@ About the bars:
 
 A [Waveshare 2.13inch e-Paper HAT](https://www.waveshare.com/wiki/2.13inch_e-Paper_HAT_Manual) on the Pi can show
 the time, the weather, prices and the Bot's face on paper, which needs no light of its own. Press the HAT onto the
-Pi's pins, and pick what it shows with ◀▶ on Settings > Screen > Waveshare 2.13 e-ink. The first time, it turns on
-the Pi's SPI if it isn't on, and asks you to restart. It's for the V4 panel, the one sold now (it says so on a
+Pi's pins, pick 2.13 e-ink in Settings > Screen > Waveshare HATs, and pick what it shows with ◀▶ on What it shows,
+under it. The first time, it turns on the Pi's SPI if it isn't on, and asks you to restart. It's for the V4 panel, the one sold now (it says so on a
 label on its back). An older V3 isn't supported.
 
 - **Everything**: the date and the weather along the top, the Bot's face and the time in the middle, and along
@@ -266,13 +267,54 @@ While it's on, **E-ink upside down** shows under it. It turns the picture round,
 up.
 
 Paper is slow. What it shows changes about once a minute, and it flashes black and white now and then to clean
-itself up: when you pick something, and every so often after that. Set to Off, it goes white first, since
-whatever is left on paper stays there with the power off.
+itself up: when you pick something, and every so often after that. With another HAT or None picked, it goes white
+first, since whatever is left on paper stays there with the power off.
 
 The setting is there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then). It
-isn't on a Pi in a GPi Case, or on a PC or a handheld. The HAT uses the same pins as the [OLED HAT](#oled-screen),
-and the pin an [LED backlight](#led-backlight)'s LEDs are wired to, so it's one of the three at a time: turning
-one on turns the others off.
+isn't on a Pi in a GPi Case, or on a PC or a handheld. The HAT uses the same pins as the [OLED HAT](#oled-screen)
+and the [DualEye](#eyes), and the pin an [LED backlight](#led-backlight)'s LEDs are wired to, so it's one of them
+at a time: turning one on turns the others off.
+
+## Eyes
+
+Waveshare's [0.71inch DualEye LCD Module](https://www.waveshare.com/wiki/0.71inch_DualEye_LCD_Module), two round
+160x160 screens, makes a pair of eyes that look around, blink, and look the way the Bot feels. Wire it to the Pi's
+pins:
+
+| Module | Pi |
+| --- | --- |
+| VCC | 3.3V (pin 1) |
+| GND | GND (pin 6) |
+| DIN | GPIO 10 (pin 19) |
+| CLK | GPIO 11 (pin 23) |
+| CS1 | GPIO 8 (pin 24) |
+| CS2 | GPIO 7 (pin 26) |
+| DC | GPIO 25 (pin 22) |
+| RST1 | GPIO 27 (pin 13) |
+| RST2 | GPIO 22 (pin 15) |
+| BL1 | GPIO 24 (pin 18) |
+| BL2 | GPIO 23 (pin 16) |
+
+Then pick DualEye in Settings > Screen > Waveshare HATs. The first time, it turns on the Pi's SPI if it isn't on,
+and asks you to restart. Nothing needs installing.
+
+How they look is the web page's Library > Eyes:
+
+- **Mood**: The Bot's follows its face (happy, sad, sleepy, surprised; thinking, they look up and away;
+  listening, they look at you), or pick one: normal, happy, sleepy, angry, sad, surprised, love, asleep, cool or
+  curious.
+- **Colour**: the accent colour (as it comes, and as it changes), the Bot's own colour, or one of nine eye
+  colours.
+- **Style** (human or robot), **Lids** (dark or skin), **Pupils** (round, cat or heart), **Blink by themselves**
+  and **Brightness**.
+- **Blink now**: both, or a wink with the left or right.
+- **Left eye turned**, **Right eye turned**, **mirrored**, and **Left and right swapped**, for however the module
+  sits. **Which is which** shows L on the left eye and R on the right, each with a bar along its top, so you can
+  tell which way up each one is.
+
+The eyes are drawn on the Pi itself, up to 30 times a second on a Pi 5, 24 on a Pi 4 and 15 on others, and only
+when they change. Like the other HATs, it's there on a Pi with a TV on HDMI or no screen, not in a GPi Case, on a PC
+or a handheld, and it shares its pins with them and with an [LED backlight](#led-backlight).
 
 ## Sequencer
 

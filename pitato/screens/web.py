@@ -738,8 +738,9 @@ class WebScreen:
                           "stations": [list(x) for x in RADIO_STATIONS],
                           "genres": [g[0] for g in RADIO_GENRES]},
                 "streams": [[it["title"], it.get("sub", ""), it["src"]] for it in read_streams(streams["files"])],
-                "plex": self.plex.signed_in, "glow": self.glow_shown()}   # (glow: Library's LED backlight, on a Pi
-                                                                          # that can have one, or with ESP32 boards)
+                "plex": self.plex.signed_in, "glow": self.glow_shown(),   # (glow: Library's LED backlight, on a Pi
+                "dual": self.dual_can()}                                  # that can have one, or with ESP32 boards;
+                                                                          # dual: its Eyes, on one that can have them)
 
     def web_channels(self, what):
         """Plex's free Live TV channels of a kind (anime, toons, movies, news, sports)."""

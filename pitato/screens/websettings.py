@@ -28,6 +28,7 @@ from ..cheevos import LoginError, ra_account, ra_forget, ra_login, ra_save
 from .weather import WX_UNITS
 from .games import DS_SCREENS, DS_TOUCH, GAME_PICTURES
 from .glow import GLOW_KEYS, STRIP_LEAST, STRIP_MOST
+from .dualeye import DUAL_KEYS
 
 ENTITY = re.compile(r"[a-z_]+\.[a-z0-9_]+")          # a Home Assistant entity: light.kitchen
 COIN = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")         # a coin, as CoinGecko knows it: bitcoin, shiba-inu
@@ -111,13 +112,16 @@ class WebSettingsScreen:
                                        "If nobody says so, it goes back."))
         if "turn" in root:
             rows.append(choice("turn"))
-        if "oled" in root:
-            rows.append(self.web_oled_row())
-        if "eink" in root:
-            rows.append(self.web_eink_row())
-        if "hat_flip" in root:                     # (upside down: there while one of the two is on)
-            rows.append(self.web_flip_row(root["hat_flip"][1]))
         sec("screen", "Screen", rows)
+        if "hats" in root:                         # (Waveshare HATs: the one on the Pi's pins, then its own rows)
+            hats = [self.web_hat_row()]
+            if "oled" in root:
+                hats.append(self.web_oled_row())
+            if "eink" in root:
+                hats.append(self.web_eink_row())
+            if "hat_flip" in root:                 # (upside down: there while one of the two is on)
+                hats.append(self.web_flip_row(root["hat_flip"][1]))
+            sec("hats", "Waveshare HATs", hats)
         battery = choice("battery")
         if battery["value"] not in ("On", "Off"):
             battery["value"], battery["note"] = "Auto", self.saver_why()   # (Auto: on or off now, and why)
@@ -398,8 +402,8 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "oled", "eink", "hat_flip") \
-                or key.startswith("game_picture_") or key in GLOW_KEYS:
+                   "share", "oled", "eink", "hat_flip", "hat", "dualeye") \
+                or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
         handler = getattr(self, "web_set_" + key, None)
         if not key.isidentifier() or handler is None:
@@ -433,6 +437,8 @@ class WebSettingsScreen:
         """What a setting may be, as web_settings says (the LED backlight's: as the web page's Library has them)."""
         if key in GLOW_KEYS:                           # (none of them, where there's nothing to light)
             return next((r.get("choices") for r in self.web_glow_rows() if r["key"] == key), None)
+        if key in DUAL_KEYS or key == "dualeye":       # (...and Library > Eyes': none of them, where there's no module)
+            return next((r.get("choices") for r in self.web_dual_rows() if r["key"] == key), None)
         for sec in self.web_settings_now()["sections"]:
             for row in sec["rows"]:
                 if row["key"] == key and row["kind"] == "choice":

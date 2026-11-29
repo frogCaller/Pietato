@@ -72,6 +72,10 @@ with a colour to tap, a brightness slider and effects for music for each, and wh
 same beat or each to its own. See
 [LED backlight](apps.md#led-backlight).
 
+**Eyes**, in Library on a Pi that can have Waveshare's DualEye module, shows the eyes as they look now, and how
+they look: their mood (the Bot's, or one of their own), colour, style, lids, pupils, blinking and brightness, a
+blink or a wink, and each eye turned or mirrored for however the module sits. See [Eyes](apps.md#eyes).
+
 **Soundboard**, in Library, has the Pi's [Soundboard](apps.md#sequencer): its banks' buttons, laid out as on
 a controller, and the sounds on them. Tap a button to hear its sound on your phone or computer. Add sounds (wav,
 mp3 or ogg) with the button or by dropping them on the page, record one with your microphone, and rename or

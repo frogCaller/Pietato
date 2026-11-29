@@ -696,6 +696,7 @@ def main():
     media.glow_start()                             # (Apps > LED backlight: its LED grid lit)
     media.oled_start()                             # (Settings > Screen > Waveshare 2.23 OLED: its bars, or a picture)
     media.eink_start()                             # (...or Waveshare 2.13 e-ink, there instead)
+    media.dual_start()                             # (...or Waveshare DualEye's eyes)
     media.lamps_start()                            # (lights of your own on the network, an ESP32's LED: found)
     media.chromium_leftover()                      # (Chromium, if the last Pietato left it running: closed)
     control = Control()

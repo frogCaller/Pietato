@@ -106,7 +106,7 @@ class HomeScreen:
         self.bot_settings = False
         self.sim_close()
         if self.set_page in SETTINGS_PAGES:            # (one of Settings' pages of settings: its row, next time)
-            self.set_sel = self.settings_root_index(self.set_page)
+            self.set_sel = self.settings_top(self.set_page)
         self.set_page = "root"
         self.wx_menu = None
         self.ha_menu = None

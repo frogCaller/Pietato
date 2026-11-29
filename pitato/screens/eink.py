@@ -21,7 +21,8 @@ from ..weather import wx_icon_name, wx_words
 from .oled import RESTART
 
 EINK_OFF, EINK_ALL, EINK_TURN = EINK_CHOICES[0], EINK_CHOICES[1], EINK_CHOICES[-1]
-EINK_LABEL = next(label for key, label, _ in SETTINGS_PAGES["display"] if key == "eink")   # (its row's name)
+EINK_LABEL = next(label for key, label, _ in SETTINGS_PAGES["hats"] if key == "eink")   # (its row's name: Settings >
+                                                                                         # Screen > Waveshare HATs')
 EINK_NOTES = {errno.EBUSY: "Its pins are in use", errno.ENODEV: "No GPIO here"}
 EINK_LOOKS = ("idle", "happy", "sad", "cool", "curious")   # the Bot's looks that last a while (the rest, what it's
                                                            # doing this second, are gone before paper's caught up)
@@ -64,9 +65,12 @@ class EinkScreen:
 
     def eink_pick(self, value):
         """Settings > Screen > Waveshare 2.13 e-ink picked, here or on the web page: what it shows from now. On: an
-        OLED HAT's turned off, and an LED backlight on this Pi's own pin (the same pins), and that's said. Off: white
+        OLED HAT's turned off, and an LED backlight on this Pi's own pin (the same pins), or the DualEye module's eyes,
+        and that's said. Off: white
         and off, once the row's stayed there a moment (not as it's gone past, on the way to another)."""
         self.set_setting("eink", value)
+        if value in EINK_CHOICES[1:]:
+            self.set_setting("eink_was", value)        # (what it shows when it's the HAT picked again: screens/hats.py)
         e = self.eink
         if self.eink_shows() == EINK_OFF:
             if e is not None:
@@ -80,6 +84,8 @@ class EinkScreen:
         if self.glow_setting("glow_on") == "On":
             self.glow_pick("glow_on", "Off")
             said = "The LED backlight is off: the e-ink uses its pin"
+        if self.dual_drop():
+            said = "The eyes are off: the e-ink uses their pins"
         self.eink_start()
         if self.eink is not None:
             if said:
@@ -281,10 +287,12 @@ class EinkScreen:
         """Its row in the web page's Settings (None where there can't be one)."""
         if not self.eink_can():
             return None
-        row = dict(key="eink", label=EINK_LABEL, kind="choice", value=self.eink_shows(), choices=list(EINK_CHOICES),
-                   note="The e-Paper HAT on the Pi's pins, and what it shows: everything at once (the date, the "
-                        "weather, the time, and the song that's playing or your Finance prices), or the time, the "
-                        "weather, your prices, the Bot's face, or each of those four in turn.")
+        if self.eink_shows() == EINK_OFF:              # (it isn't the HAT: Waveshare HATs' own row picks it)
+            return None
+        row = dict(key="eink", label=EINK_LABEL, kind="choice", value=self.eink_shows(), choices=list(EINK_CHOICES[1:]),
+                   note="The e-ink's: everything at once (the date, the weather, the time, and the song that's "
+                        "playing or your Finance prices), or the time, the weather, your prices, the Bot's face, or "
+                        "each of those four in turn.")
         e = self.eink
         why = self.eink_note or (e.note if e is not None and not e.going() else "")
         if why:

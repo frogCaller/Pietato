@@ -723,6 +723,12 @@
   .gl-board.is-strip canvas { display: block; width: 100%; height: 100%; }
   .gl-led { position: relative; }
   .gl-led::before { content: ""; position: absolute; inset: 18%; border-radius: 50%; background: #282c33; }
+  .dl-eyes { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6%; align-items: center;
+             padding: 18px; background: #0c0e11; border: 1px solid #2c3239; border-radius: 18px; }
+  .dl-eye { aspect-ratio: 1; border-radius: 50%; background: #15181d; box-shadow: inset 0 0 0 1px #2c3239; }
+  .dl-eyes img { position: absolute; inset: 18px; width: calc(100% - 36px); height: calc(100% - 36px); object-fit: contain; }
+  .dl-eyes img[hidden] { display: none; }
+  .set-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   .gl-led.lit::before { background: var(--c); box-shadow: 0 0 12px 3px var(--c); }
   .gl-set { padding-top: 4px; }
   .gl-set > .set-row:first-child { border-top: 0; }
@@ -2985,9 +2991,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) btKi
 const TABS = [                  // (the Pi's apps are on its screen: tapped there)
   ["cartoons", "Cartoons"], ["films", "Films"], ["news", "News"],
   ["sports", "Sports"], ["radio", "Radio"], ["streams", "Your streams"], ["cameras", "Cameras"], ["friend", "Bot"],
-  ["draw", "Draw"], ["fish", "Fish Tank"], ["glow", "LED backlight"], ["sound", "Soundboard"],
+  ["draw", "Draw"], ["fish", "Fish Tank"], ["glow", "LED backlight"], ["dual", "Eyes"], ["sound", "Soundboard"],
 ];
-const OWN = new Set(["cameras", "friend", "draw", "fish", "glow", "sound"]);   // tabs that draw a page of their own
+const OWN = new Set(["cameras", "friend", "draw", "fish", "glow", "dual", "sound"]);   // tabs that draw a page of their own
 const LICON = {                 // each one's picture, beside its name
   cartoons: I('<rect x="3" y="5" width="18" height="13" rx="3.5"/><path d="M9.2 10v2.4M14.8 10v2.4M10 14.6q2 1.5 4 0M8.5 21h7"/>', 20),
   films: I('<path d="M4 9.5h16V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="m4 9.5-.8-3.2 15.5-3.6.8 3.2zM8 5.1l2.4 3M12.9 4l2.4 3"/>', 20),
@@ -3000,9 +3006,11 @@ const LICON = {                 // each one's picture, beside its name
   draw: I('<path d="m4 20 1.2-4.6L16.4 4.2a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8z"/><path d="m14.5 6.1 3.4 3.4"/>', 20),
   fish: I('<path d="M3 12c2.6-4 6-6 9.5-6 3 0 5.6 1.6 7.5 4.2L22 8v8l-2-2.2C18.1 16.4 15.5 18 12.5 18 9 18 5.6 16 3 12z"/><circle cx="8.2" cy="11" r=".9" fill="currentColor"/>', 20),
   glow: I('<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M9.5 20.5h5M12 2.5v2.2M4.3 4.8l1.5 1.5M19.7 4.8l-1.5 1.5M2 11.5h1.5M20.5 11.5H22"/>', 20),
+  dual: I('<circle cx="7" cy="12" r="4.6"/><circle cx="17" cy="12" r="4.6"/><circle cx="8" cy="12.6" r="1.4" fill="currentColor"/><circle cx="18" cy="12.6" r="1.4" fill="currentColor"/>', 20),
   sound: I('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>', 20),
 };
-const libHas = (key) => (key !== "streams" || L.cat.streams.length) && (key !== "glow" || !!L.cat.glow);
+const libHas = (key) => (key !== "streams" || L.cat.streams.length) && (key !== "glow" || !!L.cat.glow)
+  && (key !== "dual" || !!L.cat.dual);
 const WHERE = { cartoons: "Cartoons", films: "Free Movies", news: "News", sports: "Sports", radio: "Radio", streams: "Streams" };
 const PLEX = {
   cartoons: [["plex:anime", "Anime"], ["plex:toons", "Cartoon channels"]],
@@ -3106,6 +3114,7 @@ function drawLibrary() {
   if (tab === "draw") return drawDraw();
   if (tab === "fish") return drawFish();
   if (tab === "glow") return drawGlow();
+  if (tab === "dual") return drawDual();
   if (tab === "sound") return drawSound();
   drawRows();
 }
@@ -5256,6 +5265,72 @@ function glDraw() {
   GL.list.textContent = "";
   for (const r of rows) if (SET_DRAW[r.kind]) GL.list.append(SET_DRAW[r.kind](r));
 }
+// ---- the eyes: Waveshare's DualEye module on the Pi's pins, as they look now, and how they're to look ---------------------
+const DL = { gen: 0, data: null, sig: "", box: null, img: null, list: null, sub: null, shown: -1, loading: false };
+function drawDual() {
+  const box = $("#content"), token = ++libToken;
+  box.textContent = "";
+  const h = head("Eyes", "");
+  DL.sub = h.querySelector(".src");
+  box.append(h);
+  const wrap = el("div", "gl dl");
+  DL.box = el("div", "dl-eyes");
+  DL.box.setAttribute("role", "img");
+  DL.box.setAttribute("aria-label", "The eyes, as they look now");
+  DL.img = el("img");
+  DL.img.alt = "";
+  DL.img.hidden = true;
+  DL.img.onload = () => { DL.loading = false; DL.img.hidden = !(DL.data && DL.data.on); };
+  DL.img.onerror = () => { DL.loading = false; DL.img.hidden = true; };
+  DL.box.append(el("span", "dl-eye"), el("span", "dl-eye"), DL.img);
+  const side = el("div", "gl-side");
+  side.append(DL.box);
+  DL.list = el("div", "set-sec gl-set");
+  wrap.append(side, DL.list);
+  box.append(wrap);
+  DL.sig = ""; DL.shown = -1; DL.loading = false;
+  if (DL.data) dlDraw();
+  dlStart(token);
+}
+function dlStart(token) {        // (again when the page is back from being hidden: the old one stops)
+  const gen = ++DL.gen;
+  dlPoll(token, gen);
+}
+function dlKick() { if (L.tab === "dual" && DL.box && DL.box.isConnected) dlStart(libToken); }
+function dlLive(token, gen) {
+  return gen === DL.gen && token === libToken && L.tab === "dual" && !!DL.box && DL.box.isConnected && !document.hidden;
+}
+async function dlPoll(token, gen) {
+  while (dlLive(token, gen)) {
+    try {
+      const d = await api("/api/pi/dualeye");
+      if (!dlLive(token, gen)) return;
+      DL.data = d;
+      dlDraw();
+    } catch (e) {
+      if (DL.sub) DL.sub.textContent = e.message;
+    }
+    await sleep(DL.data && DL.data.on ? 250 : 1500);
+  }
+}
+function dlDraw() {
+  const d = DL.data;
+  if (!d || !DL.box) return;
+  DL.sub.textContent = d.status || "";
+  DL.sub.classList.toggle("bad", !!d.warn);
+  if (!d.on) DL.img.hidden = true;
+  else if (d.shown !== DL.shown && !DL.loading) {   // (a new picture of them: one at a time)
+    DL.shown = d.shown;
+    DL.loading = true;
+    DL.img.src = "/api/pi/dualpic?" + qs({ n: d.shown });
+  }
+  const sig = JSON.stringify(d.rows);
+  const busy = DL.list.contains(document.activeElement) && document.activeElement.matches("select, input");
+  if (sig === DL.sig || busy) return;          // (not while you're choosing in it)
+  DL.sig = sig;
+  DL.list.textContent = "";
+  for (const r of d.rows) if (SET_DRAW[r.kind]) DL.list.append(SET_DRAW[r.kind](r));
+}
 // the ESP32 boards on your network, found by themselves: each one's colour (what's playing, or one of its own, which
 // the board keeps; or, with music, a new one each beat or one that changes slowly), how bright it is, what a beat
 // does on its strip (the board keeps those too), and a way to tell which is which
@@ -6197,6 +6272,7 @@ async function setSave(key, value, ctl, quiet) {    // (what the Pi said, or nul
   if (ctl && ctl.isConnected) ctl.disabled = false;
   setKick(200);
   glKick();                                             // (Library's LED backlight: its LEDs and rows, as they are now)
+  dlKick();                                             // (...and its Eyes)
   return ok;
 }
 // something that can't be taken back: pressed once it asks, pressed again within 4 seconds it's done
@@ -6517,6 +6593,19 @@ const SET_DRAW = {
       const said = await setSave(r.key, "", b, true);
       if (said && !said.said) toast("Taken off");
     }, "bad"));
+    return row;
+  },
+  buttons(r) {                                          // a few buttons, each doing what it says (a blink: both, left, right)
+    const [row, c] = setRow(r);
+    const box = el("div", "set-btns");
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", r.label);
+    for (const [v, label] of r.buttons) {
+      const b = button("btn2", label);
+      b.disabled = !!r.disabled;
+      b.onclick = () => setSave(r.key, v, b, true);
+      box.append(b);
+    }
+    c.append(box);
     return row;
   },
   action(r) {
