@@ -349,12 +349,16 @@ def emulator_iwram():
 
 
 class GameAI:
-    """The AI player, while it plays: start(), stop(); status is what it's doing, in a few words. coach: your Bot's
-    model, to coach it in a game with no player of its own ("": none), and notes_path: where its notes on the game
-    are kept (None: nowhere, and no coach)."""
+    """The AI player, while it plays: start(), stop(); status is what it's doing, in a few words. server: the computer
+    with its decision model (your bot's, or this Pietato's own); label: the model as it's listed in the game's menu
+    (its name, else). coach: your Bot's model, to coach it in a game with no player of its own ("": none), on
+    coach_server (your bot's computer; None: the same one), and notes_path: where its notes on the game are kept
+    (None: nowhere, and no coach)."""
 
-    def __init__(self, run, server, model, log_path, on_change=lambda: None, coach="", notes_path=None):
+    def __init__(self, run, server, model, log_path, on_change=lambda: None, coach="", notes_path=None,
+                 coach_server=None, label=None):
         self.run, self.server, self.model = run, server, model
+        self.coach_server, self.label = coach_server or server, label or model
         self.log_path, self.on_change = log_path, on_change
         self.coach_model, self.notes_path = (coach or "").strip(), notes_path
         self.stopping = threading.Event()
@@ -406,7 +410,7 @@ class GameAI:
             mod = player_for(rom)
             io = self.io = GameIO(self, rom)
             if mod is None and self.notes_path:
-                self.coach = Coach(self.server, self.coach_model, self.notes_path, log=self.log,
+                self.coach = Coach(self.coach_server, self.coach_model, self.notes_path, log=self.log,
                                    paused=lambda: self.run.state != "on")
             coached = self.coach is not None and self.coach_model
             self.log({"event": f"Started, with {self.model or 'no model (on its own)'}"

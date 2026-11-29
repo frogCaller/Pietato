@@ -6,7 +6,7 @@ import time
 from collections import deque
 
 from .theme import co_mix, LINE
-from .bot import ollama_decide, ollama_deciders
+from .bot import ModelTrouble, ollama_decide, ollama_deciders
 from .sims import Sim, SIM_FLOOR
 
 
@@ -32,7 +32,7 @@ SNAKE_AI_BEHIND = 0.5      # less than this share of the moves decided by it: it
 SNAKE_AI_JUDGE = 100       # ...once a game's gone on this many moves
 SNAKE_AI_SAYS = ("Which way should the snake go next? Never pick a deadly move, and avoid trapped and risky "
                  "ones. Of the safe moves, pick one that eats the apple, or else one that gets closer to it.")
-SNAKE_AI_HINT = "X lets the AI play. Its decisions show here as it makes them."   # beside the board, while you play
+SNAKE_STOPPED = "The AI stopped: "   # (and why: on a card over the board, in full, till it plays or you do)
 # Snake's picture in the Games list: a board this many cells across and down, the snake on it (tail first), the
 # way it's going, and the apple it's about to eat
 SNAKE_CARD = (5, ((0, 3), (1, 3), (2, 3), (2, 2), (2, 1), (3, 1)), (1, 0), (4, 1))
@@ -83,6 +83,7 @@ class Snake(Sim):
     blurb = "Steer with the d-pad and eat the apples: each one makes the snake longer. Don't run into yourself."
     poke_label = None
     options = SNAKE_OPTIONS             # (and AI: the decision models on your bot's computer, once found)
+    beside = False                      # (its board in the middle of the page: nothing beside it)
     restart_for = ("board", "walls")
     holds = True                        # (it follows the d-pad itself: no key repeat)
     look_now = True                     # (the AI's decisions beside the board: each shown as it's made)
@@ -98,6 +99,8 @@ class Snake(Sim):
         self.ai_sure = None             # ...and how sure it says it is of them, of late (0 to 1), if it says
         self.ai_want = False            # X pressed: it takes over once a decision model is found
         self.ai_lost = 0                # its moves lost in a row
+        self.ai_tried = set()           # ...models that wouldn't run, this time it took over (the next tried instead)
+        self.ai_said = ""               # why it isn't playing, in full (beside the board, till it plays again)
         self.games = 0                  # (each game's number: a move meant for one isn't used in the next)
         self.pic, self.pic_key, self.floor = None, None, (None, None)
         self.restart()
@@ -552,10 +555,13 @@ class SnakeBrain:
 
     def __init__(self):
         self.cv = threading.Condition()
-        self.job = None                 # ("models", server) or ("move", server, model, state, choices, tag, timeout)
+        self.job = None                 # ("models", ((computer, put after its models' names)...)), or
+                                        # ("move", computer, model, state, choices, tag, timeout)
         self.done = []                  # what came back, for the main loop: (kind, tag, answer, ms, error), and
-                                        # for a move, how sure of it the model says it is (0 to 1, or None)
-        self.models, self.models_for, self.models_at = [], "", -1e9    # the decision models, from where, when
+                                        # for a move, how sure of it the model says it is (0 to 1, or None); one
+                                        # that failed, whether that model won't run there (ModelTrouble)
+        self.models, self.models_for, self.models_at = [], (), -1e9    # the decision models, from where, when
+        self.where = {}                 # ...each, as it's listed: (the computer it's on, its name there)
         self.thread = None
 
     def busy(self):
@@ -588,17 +594,30 @@ class SnakeBrain:
                 job = self.job
             t0, out = time.monotonic(), None
             try:
-                if job[0] == "models":
-                    found = ollama_deciders(job[1])
+                if job[0] == "models":                 # (each computer's: your bot's, then this one's own, if
+                    found, where, trouble = [], {}, None   # it has Ollama: none here's nothing to say)
+                    for server, mark in job[1]:
+                        try:
+                            names = ollama_deciders(server, timeout=2 if mark else 6)
+                        except Exception as ex:
+                            trouble = trouble if mark else ex
+                            continue
+                        for name in names:
+                            found.append(name + mark)
+                            where[name + mark] = (server, name)
+                    if trouble is not None and not found:
+                        raise trouble
                     with self.cv:
-                        self.models, self.models_for, self.models_at = found, job[1], time.monotonic()
+                        self.models, self.where = found, where
+                        self.models_for, self.models_at = job[1], time.monotonic()
                     out = ("models", None, found, 0.0, "")
                 else:
                     _, server, model, state, choices, tag, timeout = job
                     pick, sure = ollama_decide(server, model, state, SNAKE_AI_SAYS, choices, timeout)
                     out = ("move", tag, pick, (time.monotonic() - t0) * 1000, "", sure)
-            except Exception as ex:                    # (it says why; the game carries on regardless)
-                out = (job[0], job[5] if job[0] == "move" else None, None, 0.0, str(ex) or repr(ex))
+            except Exception as ex:                    # (it says why, and whether it's that model's own trouble: the
+                out = (job[0], job[5] if job[0] == "move" else None, None, 0.0, str(ex) or repr(ex), None,
+                       isinstance(ex, ModelTrouble))   #  game carries on regardless)
             with self.cv:
                 self.done.append(out)
                 self.job = None

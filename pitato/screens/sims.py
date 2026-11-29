@@ -10,7 +10,7 @@ from ..backlight import Backlight
 from ..clock import Clock
 from ..notes import Notes
 from ..fortune import Fortune
-from ..snake import Snake, SNAKE_AI_HINT
+from ..snake import Snake, SNAKE_STOPPED
 from ..soundboard import Soundboard
 from ..bandstage import BandStage
 
@@ -66,14 +66,24 @@ class SimScreen:
         kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
         return bool(getattr(kind, "bare", False))
 
+    def sim_beside(self):
+        """The sim on this page has its numbers beside its box (not Snake: its board's in the middle)."""
+        kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
+        return not self.sim_bare() and bool(getattr(kind, "beside", True))
+
     def sim_layout(self):
         """(the box, its numbers beside it, what changes from one frame to the next) on this screen: on a
         bigger one than the GPi Case's, the box is as much wider and taller, the numbers still at its right. A
-        bare sim (the Clock): the page between its bars, all of it."""
+        bare sim (the Clock): the page between its bars, all of it. One with nothing beside its box (Snake): the
+        box in the middle of the page."""
         W, H = (self.fb.w, self.fb.h) if self.fb else (640, 480)
         dx, dy = W - 640, H - 480
         if self.sim_bare():
             box = (0, SIM_BOX[1], W, SIM_BOX[3] + dy)
+            return box, box, box
+        if not self.sim_beside():
+            x0 = (W - (SIM_BOX[2] - SIM_BOX[0] + dx)) // 2
+            box = (x0, SIM_BOX[1], x0 + SIM_BOX[2] - SIM_BOX[0] + dx, SIM_BOX[3] + dy)
             return box, box, box
         box = (SIM_BOX[0], SIM_BOX[1], SIM_BOX[2] + dx, SIM_BOX[3] + dy)
         panel = (SIM_PANEL[0] + dx, SIM_PANEL[1], SIM_PANEL[2] + dx, SIM_PANEL[3] + dy)
@@ -322,21 +332,19 @@ class SimScreen:
 
     def sim_numbers(self, s, sig):
         """Beside a sim's box: its name, what it is, its numbers and (for some) a chart. The words that
-        don't change are kept, drawn again when sig changes. Snake: while the AI plays, its decisions there
-        instead (screens/snake.py); while you do, a word about that."""
+        don't change are kept, drawn again when sig changes. (Not Snake's: nothing's beside its board.)"""
         from ..fine import Image, ImageDraw
         world, panel, _ = self.sim_layout()
         W, H = panel[2] - panel[0], panel[3] - panel[1]
         stats = s.stats()
         top = 10
-        deciding = s.key == "snake" and s.ai
         if self.sim_still[0] != sig:
             img = Image.new("RGB", (W, H), BG)
             d = ImageDraw.Draw(img)
             self.sim_text(img, (0, top + 2), LIBRARY[self.tab].get("title") or LIBRARY[self.tab]["name"], "head",
                           TEXT, BG)
             y = top + 28
-            words = "" if deciding else SNAKE_AI_HINT if s.key == "snake" else s.blurb
+            words = s.blurb
             for line in self.wrap(d, words, self.fonts["status"], W, lines=6) if words else ():
                 self.sim_text(img, (0, y), line, "status", MUTED, BG)
                 y += 17
@@ -344,8 +352,6 @@ class SimScreen:
                 self.sim_text(img, (0, 154 + k * 24), label, "label", MUTED, BG)
             self.sim_still = (sig, img)
         img = self.sim_still[1].copy()
-        if deciding:
-            self.snake_deciding(img, s, top + 30)
         for k, (_, value) in enumerate(stats):
             y = 154 + k * 24
             if value.isdigit():
@@ -361,8 +367,9 @@ class SimScreen:
         return img
 
     def sim_overlay(self, s):
-        """The card over the box, if there's one, as (picture, where): START's options; Paused; a sim's
-        note (Snake's start and its game over). Full screen: just START's options."""
+        """The card over the box, if there's one, as (picture, where): START's options; why Snake's AI isn't
+        playing (till it plays, or you do); Paused; a sim's note (Snake's start and its game over). Full screen:
+        just START's options."""
         if self.sim_opts is not None and s.key == "glow":   # (the LED backlight's card: screens/glow.py)
             key = self.glow_card_key()
         elif self.sim_opts is not None and s.key == "sound":   # (the Soundboard's: screens/soundboard.py)
@@ -374,6 +381,8 @@ class SimScreen:
                    self.sim_box(), ACCENT)
         elif self.sim_full():
             return None
+        elif getattr(s, "ai_said", "") and not s.ai:   # (Snake: why its AI isn't playing, in full)
+            key = ("said", s.ai_said)
         elif s.paused:
             key = ("paused",)
         elif s.note():
@@ -388,14 +397,22 @@ class SimScreen:
         return self.sim_card[1]
 
     def sim_note(self, s, key):
-        """A card of a few lines: in the middle of the box (Paused), or at its foot (a sim's note). Its words
-        are kept pictures: they come back again and again."""
+        """A card of a few lines: in the middle of the box (Paused; why Snake's AI isn't playing, its words as many
+        lines as they take, five at most), or at its foot (a sim's note). Its words are kept pictures: they come
+        back again and again."""
         from ..fine import Image, ImageDraw
         bx0, by0, bx1, by1 = self.sim_layout()[0]
         rows = []                                      # ([(text, font, colour)...], height)
-        middle = key[0] == "paused"
-        if middle:
+        middle = key[0] in ("paused", "said")
+        if key[0] == "paused":
             rows.append(([("Paused", "head", TEXT)], 30))
+        elif key[0] == "said":
+            stopped = key[1].startswith(SNAKE_STOPPED)
+            rows.append(([("The AI stopped" if stopped else "The AI can't play", "head", TEXT)], 30))
+            probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+            for line in self.wrap(probe, key[1][len(SNAKE_STOPPED):] if stopped else key[1], self.fonts["small"],
+                                  min(470, bx1 - bx0 - 90), lines=5):
+                rows.append(([(line, "small", BODY)], 22))
         elif key[0] == "note":
             rows += [([(key[1], "head", TEXT)], 30), ([(key[2], "small", BODY)], 24)]
         tiles = [[self.sim_tile(t, f, colour, ROW) for t, f, colour in segs] for segs, _ in rows]
@@ -408,7 +425,7 @@ class SimScreen:
                                               outline=LINE + (255,))
         y = py
         for (segs, h), ts, rw in zip(rows, tiles, widths):
-            x = (W - rw) / 2 if middle else px
+            x = (W - rw) / 2 if key[0] == "paused" else px
             for tile in ts:
                 img.paste(tile, (int(round(x)) - 1, int(round(y + h / 2)) - tile.height // 2))
                 x += tile.width - 2
@@ -536,13 +553,13 @@ class SimScreen:
             sig = (s.key, self.tab, tuple(label for label, _ in s.stats()), ACCENT)   # (drawn at once)
             pkey = (sig, tuple(s.stats()), len(s.history), s.look())                  # (...or every 0.25 s)
             old = self.sim_panel[0]
-            fresh = not bare and (old is None or old[0] != sig or (s.look_now and pkey[-1] != old[-1])
-                                  or (pkey != old and now - self.sim_panel[2] >= 0.25))
+            fresh = self.sim_beside() and (old is None or old[0] != sig or (s.look_now and pkey[-1] != old[-1])
+                                           or (pkey != old and now - self.sim_panel[2] >= 0.25))
             if fresh:
                 self.sim_panel = (pkey, self.sim_numbers(s, sig), now)
         img = self.sim_base[1].copy()
         (bx, by, _, _), inset = self.sim_box()
-        if not full and not bare:
+        if not full and self.sim_beside():
             img.paste(self.sim_panel[1], self.sim_layout()[1][:2])
         s.draw(img, bx + inset, by + inset)
         if not card_open:

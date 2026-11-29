@@ -1308,16 +1308,15 @@ class GameScreen:
         return ai is not None and ai.alive()
 
     def game_ai_models(self):
-        """["Off", and the decision models on your bot's computer] (asked for, if they're not known yet)."""
-        server = self.snake_server()
-        if not server:
-            return ["Off"]
+        """["Off", and the decision models (on your bot's computer, and this Pietato's own)] (asked for, if they're
+        not known yet)."""
         self.snake_models()
         b = self.brain
-        return ["Off"] + (list(b.models) if b.models_for == server else [])
+        return ["Off"] + (list(b.models) if b.models_for == self.snake_servers() else [])
 
     def game_ai_set(self, model):
-        """The AI player on, with that model ("Off": off). It plays once the game's back on the screen."""
+        """The AI player on, with that model as it's listed ("Off": off). It plays once the game's back on the
+        screen."""
         ai = getattr(self, "game_ai", None)
         if ai is not None:
             ai.stop()
@@ -1325,9 +1324,10 @@ class GameScreen:
         if model == "Off" or self.game is None:
             return
         base = os.path.join(games_dir(), SAVES_FOLDER, save_name(self.game.game["path"]))
-        server = self.snake_server()                  # (and your Bot's model, to coach it: pitato/coach.py)
-        self.game_ai = GameAI(self.game, server, model, base + ".ai.log", on_change=self.game_ai_changed,
-                              coach=self.friend.model, notes_path=base + ".ai-notes.txt")
+        server, name = self.snake_ai_where(model)      # (and your Bot's model, on its computer, to coach it:
+        self.game_ai = GameAI(self.game, server, name, base + ".ai.log", on_change=self.game_ai_changed,   # coach.py)
+                              coach=self.friend.model, notes_path=base + ".ai-notes.txt",
+                              coach_server=self.friend.server, label=model)
         self.game_ai.start()
         self.set_setting("game_ai_model", model)
 
@@ -1351,7 +1351,7 @@ class GameScreen:
             return self.setting("ds_touch") if self.setting("ds_touch") in DS_TOUCH else DS_TOUCH[0]
         if job == "ai":
             ai = getattr(self, "game_ai", None)
-            return ai.model if ai is not None and ai.alive() else "Off"
+            return ai.label if ai is not None and ai.alive() else "Off"
         if job == "cheevos" and self.game is not None and self.game.cheevos:
             return f"{self.game.cheevos[0]} of {self.game.cheevos[1]}"
         if job in ("send", "together"):
@@ -1394,13 +1394,13 @@ class GameScreen:
             self.game_stick_send("rx", 0)              # (the pointer, still)
             self.game_stick_send("ry", 0)
         elif job == "ai":
-            if not self.snake_server():
+            options = self.game_ai_models()           # (this Pietato's own too, if it has any: asked for meanwhile)
+            if len(options) == 1 and not self.snake_server():
                 self.toast("The AI plays on your bot's computer. Set up the Bot first", 4)
                 return
-            options = self.game_ai_models()
             if len(options) == 1:
                 self.snake_models(force=True)
-                self.toast("Looking for decision models on your bot's computer…", 3)
+                self.toast(f"Looking for decision models on {self.snake_where()}…", 3)
                 return
             now = self.game_value("ai")
             if now == "Off" and d > 0 and self.setting("game_ai_model") in options:

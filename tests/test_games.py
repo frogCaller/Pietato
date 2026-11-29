@@ -297,7 +297,8 @@ while s.phase == "on":
 check(f"...the end of a game there: a word about it ({m.msg!r})", m.msg and "A to play again" in m.msg)
 m.press("select")
 frames(0.2)
-check("SELECT again: back beside its numbers", not m.sim_full() and (s.w, s.h) == (436, 342))
+check(f"SELECT again: back in its box, in the middle of the page ({m.sim_layout()[0]})", not m.sim_full()
+      and (s.w, s.h) == (436, 342) and m.sim_layout()[0] == (100, 78, 540, 424))
 said = []
 real_text = m.sim_text
 m.sim_text = lambda img, at, text, *a, **k: (said.append(text), real_text(img, at, text, *a, **k))[1]
@@ -305,7 +306,7 @@ m.sim_still = (None, None)
 m.sim_panel = (None, None, 0.0)
 m.dirty = True; m.flush()
 m.sim_text = real_text
-check(f"...its name beside it: Snake ({said[:1]})", said[:1] == ["Snake"] and "Games" not in said)
+check(f"...nothing beside it: no name, no numbers ({said})", said == [])
 cat = m.web_catalog()
 ga = next((a for a in cat["apps"] if a["name"] == "Games"), None)
 check(f"the web page: Games among its apps ({ga})", ga and ga["color"] == "#%02x%02x%02x" % g.HOME_ICONS["Games"][0]

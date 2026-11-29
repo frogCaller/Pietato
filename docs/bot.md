@@ -61,9 +61,11 @@ night. For the terminal toys that's a line of its own, so its model isn't asked.
 it's showing, and any other button (on its face, any button) takes you back to the home screen.
 
 If that computer has a decision model (Ollama 0.35 or newer: `ollama pull nimble`), press X in
-Snake and the model plays. Beside the board you see its decisions as it makes them: the snake's moves,
-what it was told about each, and the one it picked. Pick which model in Snake's options (START), and
-Slow if it can't keep up.
+Snake and the model plays. Pick which model in Snake's options (START), and Slow if it can't keep up.
+If this Pietato runs Ollama itself (a Pi 4 or 5, or a PC), its own decision models are there to pick
+too, marked "on this Pi", for Snake and the AI player alike. A model Ollama won't run, it skips for the
+next one. When none will play, what went wrong (in Ollama's own words) shows in full on a card over the
+board, till the AI plays again or you do.
 
 It can also play your games for you: in a game, open its menu with Home and press ▶ on AI player to
 pick a decision model. Your buttons wait while it plays. It gets a game going by itself, the way you

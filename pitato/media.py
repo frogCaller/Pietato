@@ -245,13 +245,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.board = None            # the Soundboard, once it's been opened (screens/soundboard.py)
         self.gig = None              # the Band, while its page is up (screens/band.py)
         self.band_brain = BandBrain()   # ...and who decides for its players: a decision model on your bot's computer
-        self.brain = SnakeBrain()     # Snake's AI: a decision model on your bot's computer
+        self.brain = SnakeBrain()     # Snake's AI: a decision model on your bot's computer (or this Pietato's own)
         self.brain_asked = None       # (game, step, round) it was last asked about
         self.brain_told = None        # ...and (that, what it was told about each move there), for the page
         self.brain_round = 0          # (one more each time it wakes up: an answer from before isn't used)
         self.brain_frame = 1.0 / SIM_FPS  # seconds a frame takes, of late (an answer's used on the next)
         self.brain_warned = set()     # models it's said can't keep up
-        self.brain_server = ""        # ...on which computer
         self.brain_looking = False    # it's asking which decision models there are
         self.game = None             # one of your own games, while it runs (pitato/games.py)
         self.game_menu = None        # ...its menu (HOME): {"sel", "confirm", "bg"}

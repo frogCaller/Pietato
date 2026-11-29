@@ -86,9 +86,13 @@ class AttractScreen:
         return self.attract_on() and self.view == "bored"
 
     def attract_ai(self):
-        """The AI player to play with: (your bot's computer, the decision model last picked for games), or None."""
-        server, model = self.snake_server(), self.setting("game_ai_model")
-        return (server, model) if server and model and model != "Off" else None
+        """The AI player to play with: (the computer it's on, the decision model last picked for games, as it's
+        listed), or None."""
+        label = self.setting("game_ai_model")
+        if not isinstance(label, str) or not label or label == "Off":
+            return None
+        server, _ = self.snake_ai_where(label)        # (your bot's computer, or this Pietato's own)
+        return (server, label) if server else None
 
     def attract_ready(self, now):
         """Time for the Bot's face: media mode up on the home screen and left alone long enough, with nothing playing,
@@ -315,9 +319,10 @@ class AttractScreen:
         self.game_players = {}
         self.view = "game"
         if ai:
-            self.game_ai = GameAI(run, ai[0], ai[1], os.path.join(saves, name + ".ai.log"),
+            self.game_ai = GameAI(run, ai[0], self.snake_ai_where(ai[1])[1], os.path.join(saves, name + ".ai.log"),
                                   on_change=self.game_ai_changed, coach=self.friend.model,
-                                  notes_path=mine + ".ai-notes.txt")   # (what it learns: kept, for next time)
+                                  notes_path=mine + ".ai-notes.txt",   # (what it learns: kept, for next time)
+                                  coach_server=self.friend.server, label=ai[1])
             self.game_ai.start()
         print(f"bored: {g['title']}" + (f", the AI playing ({ai[1]})" if ai else ", its own demo"), flush=True)
         title = plain_title(g["title"]) or g["title"]

@@ -349,7 +349,7 @@ jobs = [j for j, _ in m.game_menu_items()]
 check(f"...its menu has AI player ({jobs})", "ai" in jobs and m.game_value("ai") == "Off")
 m.game_menu["sel"] = jobs.index("ai")
 m.snake_server = lambda: SERVER
-m.brain.models, m.brain.models_for, m.brain.models_at = ["clef", "d3"], SERVER, time.monotonic()
+m.brain.models, m.brain.models_for, m.brain.models_at = ["clef", "d3"], m.snake_servers(), time.monotonic()
 said = []
 m.toast = lambda text, secs=3: said.append(text)
 Fake.asked.clear()
