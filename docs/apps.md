@@ -310,14 +310,30 @@ How they look is the web page's Library > Eyes:
 - **Blink now**: both, or a wink with the left or right.
 - **Left eye shows**, **Right eye shows**: the eye itself, or in its place a clock, the time, the weather, your
   Finance prices one at a time, what's playing (its beat a ring that rolls out), how the Pi's doing, the web
-  page's address as a QR code (scan it to open the page), a message, a timer, or each in turn.
+  page's address as a QR code (scan it to open the page), your picture, a message, a timer, or each in turn.
 - **Message**: type something and press Show. It goes on an eye set to Message, or takes an eye if neither is. A
   long one rolls up through the eye.
 - **Timer**: 1, 5, 10 or 25 minutes, or Stop. It counts down on an eye set to Timer, or takes an eye if neither is,
   and the eyes look surprised and blink when it's done.
-- **Dance to music**: Sway (side to side with the beat), Party (anywhere, with a blink each bar), Pulse (they stay
-  put and throb) or Off. Their pupils grow with the music and their irises flare on each beat. While they dance,
-  music plays through the player that hears each beat, as it does for an [LED backlight](#led-backlight).
+- **Dance to music**: Party (they look all over, with a blink each bar), Pulse (they stay put, and on each beat
+  their irises swell and glow), Colours (their irises take a new colour on each beat) or Off. Their pupils grow
+  with the music and their irises flare on each beat. While they dance, music plays through the player that hears
+  each beat, as it does for an [LED backlight](#led-backlight).
+- **Picture**: Pick one shows the pictures in your Pictures folder, newest first; tap one. It goes on an eye set
+  to Picture, or takes an eye if neither is. A GIF plays. **Picture shows** puts it on each eye, or across both
+  (its left half on the left eye, its right half on the right). **Picture size** fills the round screen (its
+  edges cut off) or fits all of it inside. **Picture as their irises** puts it in the eyes in place of their
+  irises. Remove takes it off.
+- **Look**, there only while a camera is plugged into the Pietato (a USB camera or a camera module): About the
+  room, or Follow me, where the eyes look at you. With OpenCV installed
+  (`sudo apt install python3-opencv opencv-data`) they follow your face; without it, whatever's moving, so nothing
+  has to be installed. Their pupils grow as you come closer. Coming back after a while surprises them; with nobody
+  there for a minute and a half they get sleepy, and after five minutes they fall asleep, still watching for you.
+  **Camera mirrored** is for a camera that mirrors its picture, if they look away from you. They don't follow
+  while a game, a video or Chromium is on.
+- **When the Bot's bored**: when the Bot is left alone, the eyes go through it all, ten seconds each: their moods,
+  a robot's eyes, their colours, a cat's and then a heart's pupils, the time and the weather, a dance (with no
+  music on, to a beat of their own), your picture across both, and a look all round. Or Stay as they are.
 - **Left eye turned**, **Right eye turned**, **mirrored**, and **Left and right swapped**, for however the module
   sits. **Which is which** shows L on the left eye and R on the right, each with a bar along its top, so you can
   tell which way up each one is.

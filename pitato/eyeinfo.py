@@ -25,8 +25,8 @@ DIM = (128, 125, 119)
 TRACK = (38, 38, 42)
 UP, DOWN = (70, 200, 120), (235, 80, 80)
 PAPER, INK = (245, 244, 240), (10, 10, 10)   # a QR code's light and dark
-VIEWS = ("Eye", "Clock", "Time", "Weather", "Prices", "Now playing", "System", "Web page", "Message", "Timer",
-         "Each in turn")
+VIEWS = ("Eye", "Clock", "Time", "Weather", "Prices", "Now playing", "System", "Web page", "Picture", "Message",
+         "Timer", "Each in turn")   # (a picture: dualeye.py's own, eyepics.py)
 TURN = ("Time", "Weather", "Prices", "Now playing", "System")   # each in turn: these (the ones with something to show)
 TURN_SECS = 8.0              # ...each this long
 PRICE_SECS = 5.0             # your prices: each this long
@@ -178,13 +178,24 @@ class Views:
         info = how.get("info") or {}
         fn = {"Clock": self.show_clock, "Time": self.show_time, "Weather": self.show_weather,
               "Prices": self.show_prices, "Now playing": self.show_playing, "System": self.show_system,
-              "Web page": self.show_page, "Message": self.show_message,
-              "Timer": self.show_timer}.get(name, self.show_blank)
+              "Web page": self.show_page, "Message": self.show_message, "Timer": self.show_timer,
+              "Words": self.show_words}.get(name, self.show_blank)
         key, paint = fn(info, now, acc, beat or {})
         return (name, acc, key), (lambda: np.asarray(paint()))
 
     def show_blank(self, info, now, acc, beat):
         return None, lambda: self.canvas()[0]
+
+    def show_words(self, info, now, acc, beat):
+        """A few words in the middle (a picture that isn't there yet, say)."""
+        words = info.get("words") or ""
+
+        def paint():
+            img, d = self.canvas()
+            if words:
+                self.text(d, (80, 80), words, self.fit(d, words, 120, 16), DIM)
+            return img
+        return words, paint
 
     # -- the views --------------------------------------------------------------------------------------------------
     def show_clock(self, info, now, acc, beat):

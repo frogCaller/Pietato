@@ -1,18 +1,17 @@
-"""An e-Paper HAT (pitato/eink.py, screens/eink.py): a Waveshare 2.13inch e-Paper HAT on a Pi's pins. First the
-pieces on their own: what's asked of the kernel for its four pins (the numbers and shapes of linux/gpio.h, written out
-again here: three outputs, and BUSY read, pulled down), its SPI (4 MHz, mode 0); a command and what goes with it, a
-byte at a time, and a picture all at once; a picture packed as the panel takes it (turned, a bit a pixel, upside down
-too); then what the panel's sent, byte for byte what Waveshare's driver for it sends (its V4, the one kind of panel
-there is here): started, a whole picture, what's changed, white, asleep; a panel that never says it's done. Then
-when it's drawn: whole as it's turned on and as you pick something, in part as the picture changes, nothing while
-it's the same, never two in a hurry, whole again once it's had enough partial ones (a new kind of picture counting
-for more), white and asleep before it's let go of (unless it's wanted again by then, or another HAT's to have its
-pins). Its pictures: everything at once, the time, the weather, your prices, the Bot's face. And media mode: Settings >
-Screen > Waveshare HATs > 2.13 e-ink only on a Pi with its pins free, with its own rows while it's the HAT (what it
-shows; upside down, the OLED's too); each choice's picture, as the clock, the weather, your prices, the Bot and
-what's playing have it; each
-in turn, a minute each; one at a time with the OLED and the LED backlight; the Pi's SPI not on, its pins taken; the
-web page's Settings; and white as Pietato goes."""
+"""An e-Paper HAT (pitato/eink.py, screens/eink.py): a Waveshare 2.13inch e-Paper HAT on a Pi's pins. First the pieces
+on their own: what's asked of the kernel for its four pins (the numbers and shapes of linux/gpio.h, written out again
+here: three outputs, and BUSY read, pulled down), its SPI (4 MHz, mode 0); a command and what goes with it, a byte at
+a time, and a picture all at once; a picture packed as the panel takes it (turned, a bit a pixel, upside down too);
+then what the panel's sent, byte for byte what Waveshare's driver for it sends (its V4, the one kind of panel there
+is here): started, a whole picture, what's changed, white, asleep; a panel that never says it's done. Then when it's
+drawn: whole as it's turned on and as you pick something (even while its picture's being made), in part as the
+picture changes, nothing while it's the same, never two in a hurry, whole again once it's had enough partial ones (a
+new kind of picture counting for more), white and asleep before it's let go of (unless it's wanted again by then, or
+another HAT's to have its pins). Its pictures: everything at once, the time, the weather, your prices, the Bot's
+face. And media mode: Settings > Screen > Waveshare HATs > 2.13 e-ink only on a Pi with its pins free, with its own
+rows while it's the HAT (what it shows; upside down, the OLED's too); each choice's picture, as the clock, the
+weather, your prices, the Bot and what's playing have it; each in turn, a minute each; one at a time with the OLED
+and the LED backlight; the Pi's SPI not on, its pins taken; the web page's Settings; and white as Pietato goes."""
 import ctypes, errno, os, shutil, sys, time
 from paths import ROOT, SP, TESTS  # noqa: E402  (the Pietato folder; this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -631,6 +630,29 @@ show["img"] = None
 clock.t += 60
 n = len(fw.log)
 check("nothing to show: left as it is", ps.step(clock.t) is False and len(fw.log) == n)
+
+# something picked while the picture's being made (on its thread): drawn whole after it, as a pick is
+fw = FakeWires()
+picked = []
+
+
+def picking(now):
+    if not picked:                                     # (the pick, as this picture's made)
+        picked.append(now)
+        ps.poke(fresh=True)
+    return picture(now)
+
+
+show["img"] = dots
+ps = E.PaperShow(E.Paper(fw), picking, clock=clock, run=False)
+ps.step(clock.t)
+due = ps.fresh
+show["img"] = pic_of((9, 9))
+clock.t += E.EINK_GAP + 1
+ps.step(clock.t)
+check(f"something picked while its picture's being made: a full refresh still due after it ({due}), and the next "
+      f"picture drawn whole ({[f[0] for f in fw.frames()]})", due is True
+      and fw.frames() == [("full", A), ("full", E.packed(show["img"]))])
 
 # a panel that isn't answering, and one that can't be written to
 fw = FakeWires(stuck=True)

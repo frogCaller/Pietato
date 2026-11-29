@@ -75,8 +75,9 @@ same beat or each to its own. See
 **Eyes**, in Library on a Pi that can have Waveshare's DualEye module, shows the eyes as they look now, and how
 they look: their mood (the Bot's, or one of their own), colour, style, lids, pupils, blinking and brightness, a
 blink or a wink, what each eye shows (itself, the time, the weather, prices, what's playing, a QR code for this
-page...), a message, a timer, dancing to the music, and each eye turned or mirrored for however the module sits.
-See [Eyes](apps.md#eyes).
+page...), a message, a timer, dancing to the music, one of your pictures (on an eye, across both, or as their
+irises), following you with a camera, what they do while the Bot is bored, and each eye turned or mirrored for
+however the module sits. See [Eyes](apps.md#eyes).
 
 **Soundboard**, in Library, has the Pi's [Soundboard](apps.md#sequencer): its banks' buttons, laid out as on
 a controller, and the sounds on them. Tap a button to hear its sound on your phone or computer. Add sounds (wav,

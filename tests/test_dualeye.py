@@ -11,18 +11,29 @@ thread of their own, and dark as they're shut. What an eye shows in place of its
 standard's own example of its Reed-Solomon codewords; codes a phone's reader reads, small and large); the time, a
 clock, the weather, prices one at a time, what's playing (its beat a ring), how the Pi's doing, the web page's
 address, a message (big when it's short, rolling up when it's long), a timer (Done once it's run out), each in turn
-(only what there is); drawn only as they change. Dancing: the music's beats, as they're heard, have them look side to
-side (Sway), anywhere with a blink each bar (Party), or stay put (Pulse); how fast it is; their pupils and irises
-with it; still once it's stopped; a timer that's run out surprises them. Then media mode: Settings > Screen >
-Waveshare HATs (a page of its own, only on a Pi with its pins free; B back to Screen, then Settings): DualEye picked
-with the Pi's SPI off (turned on in config.txt, a restart asked for), then lit; the OLED, the e-ink and the LED
-backlight turned off for them, and they for each of those (the OLED back as it was); None; their colour the accent
-colour to begin with (as it changes), or the Bot's; as the Bot looks (its mood, where it looks) or as they're set;
-Library > Eyes' settings and buttons from the web page (what each eye shows; a message and a timer, each on an eye of
-its own; what they're told, as an eye shows it; the music's beats and how loud it is, whatever the volume; a song
-played while they dance, on party mode's player, its beats heard by them; on the plain player while they don't), and
-the page itself (its Eyes tab: the eyes as they look, their settings, a mood tapped, a blink, a message shown and a
-timer started; and Settings' own Waveshare HATs); dark as Pietato goes."""
+(only what there is); drawn only as they change. Dancing: the music's beats, as they're heard, give their irises a
+new colour each (Colours), have them look anywhere with a blink each bar (Party), or stay put, their irises swelling
+and glowing for longer than as they dance (Pulse); how fast it is; their pupils and irises with it; still once it's
+stopped; a timer that's run out surprises them. A picture of yours: a GIF on an eye (blank while it's read, then each
+frame as long as it says, round and round, sent only as its frame changes), one across both (swapped too), fitted or
+filling the screen, a phone's photo the right way up, one that isn't a picture or none (said on the eye), as their
+irises (no pupil over it). Following you: they look where you are (the camera's right their left; mirrored, the other
+way), surprised to see you after a while, their pupils bigger as you come nearer, sleepy and then asleep with nobody
+there, awake again; not, once it's off. What's moving in a camera's picture; OpenCV's face finder's biggest face; a
+camera watched on a thread of its own. Then media mode: Settings > Screen > Waveshare HATs (a page of its own, only
+on a Pi with its pins free; B back to Screen, then Settings): DualEye picked with the Pi's SPI off (turned on in
+config.txt, a restart asked for), then lit; the OLED, the e-ink and the LED backlight turned off for them, and they
+for each of those (the OLED back as it was); None; their colour the accent colour to begin with (as it changes), or
+the Bot's; as the Bot looks (its mood, where it looks) or as they're set; Library > Eyes' settings and buttons from
+the web page (what each eye shows; a message and a timer, each on an eye of its own; what they're told, as an eye
+shows it; the music's beats and how loud it is, whatever the volume; a Pietato that had Sway (there's none now):
+Party; a song played while they dance, on party mode's player, its beats heard by them; on the plain player while
+they don't), and your picture picked (on an eye of its own; as their irises, across both, fitted; not one that isn't
+yours; Remove; one that's been taken away); Look only with a camera plugged in (Follow me: the camera watched, not
+while a game's on; taken out, not followed); the Bot bored: the eyes go through it all, dancing to a beat of their
+own with no music on (or stay as they are); the page itself (its Eyes tab: the eyes as they look, their settings, a
+mood tapped, a blink, a message shown and a timer started, a picture picked from Pick one and Removed; and Settings'
+own Waveshare HATs); dark as Pietato goes."""
 import ctypes, errno, io, os, shutil, sys, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -496,7 +507,8 @@ def lit(p):
 
 pics = {}
 for name in I.VIEWS[1:]:
-    pics[name] = shown(name)
+    if name != "Picture":                              # (one of your pictures: dualeye.py's own, below)
+        pics[name] = shown(name)
 check(f"each thing an eye can show, drawn: something on each ({[(n, lit(p)) for n, (k, p) in pics.items()]})",
       all(p.shape == (D.H, D.W, 3) and lit(p) > 300 for _, p in pics.values()))
 k1, _ = shown("Time")
@@ -556,22 +568,25 @@ for k in range(5):
     clock.t += 1 / 30
     eyes.frame(clock.t)
 check("...not sent again while it's the same (only the eye, as it moves)", all(e == 0 for e, _ in sc.sent[n:]))
-eyes.want(show=("Eye", "Eye"), info=None, dance="Sway", blinks=False)
+eyes.want(show=("Eye", "Eye"), info=None, dance="Colours", blinks=False)
 t0 = clock.t
 for k in range(8):                                     # (a beat each half second: 120 a minute)
     eyes.beat(t0 + 0.5 * (k + 1), 0.8)
-xs, bpm, pupils = [], None, []
+irises, about, bpm, pupils = [], [], None, []
 while clock.t < t0 + 4.4:
     clock.t += 1 / 30
     eyes.sound(clock.t, 0.9)                           # (loud)
     eyes.frame(clock.t)
-    if any(abs(clock.t - (t0 + 0.5 * (k + 1) + 0.45)) < 1 / 60 for k in range(8)):
-        xs.append(round(eyes.gaze[0], 2))              # (just before the next beat: where they've got to)
+    if any(abs(clock.t - (t0 + 0.5 * (k + 1) + 0.25)) < 1 / 60 for k in range(8)):
+        irises.append(eyes.keys[0][2])                 # (between two beats: the colour they have)
+        about.append(eyes.wandering)
     pupils.append(eyes.pupil_now)
 bpm = eyes.music(clock.t, 0.0)["bpm"]
-check(f"Sway: with each beat they look the other way, side to side ({xs}); how fast it is ({bpm} BPM)",
-      len(xs) >= 6 and all(abs(abs(x) - 0.55) < 0.06 for x in xs) and all(a * b < 0 for a, b in zip(xs, xs[1:]))
-      and bpm == 120 and eyes.beat_n == 8)
+names = {v: n for n, v in D.IRIS_COLOURS.items()}
+check(f"Colours: with each beat their irises take a new colour, a bright one ({[names.get(c) for c in irises]}), "
+      f"while they look about as ever; how fast it is ({bpm} BPM)", len(irises) >= 7
+      and all(names.get(c) in D.BEAT_COLOURS for c in irises) and all(a != b for a, b in zip(irises, irises[1:]))
+      and all(about) and bpm == 120 and eyes.beat_n == 8 and "Sway" not in D.DANCES)
 check(f"...loud music: their pupils wide ({pupils[-1]:.2f})", pupils[-1] > 0.6)
 for k in range(30):
     clock.t += 1 / 30
@@ -585,11 +600,11 @@ glow = eyes.keys[0][1][-1]
 check(f"...a beat: their irises flare ({glow})", glow > 0.3)
 clock.t += D.BEAT_FOR + 0.5
 eyes.frame(clock.t)
-check(f"the music over: no dance, no beat counted ({eyes.beat_n})", eyes.beat_n == 0
-      and not eyes.music(clock.t, 0.0)["playing"])
+check(f"the music over: no dance, no beat counted ({eyes.beat_n}), their own colour again", eyes.beat_n == 0
+      and not eyes.music(clock.t, 0.0)["playing"] and eyes.keys[0][2] == eyes.wanted["iris"])
 eyes.want(dance="Party")
 t0 = clock.t
-starts = []
+starts, party_lit = [], 0
 for k in range(8):
     eyes.beat(t0 + 0.5 * (k + 1), 0.8)
 while clock.t < t0 + 4.3:
@@ -597,6 +612,7 @@ while clock.t < t0 + 4.3:
     eyes.sound(clock.t, 0.6)
     eyes.frame(clock.t)
     starts.append((eyes.beat_n, eyes.winks[0].t0 is not None, eyes.winks[1].t0 is not None))
+    party_lit += eyes.keys[0][1][-1] > 0.25         # (a beat's flare, as they dance)
 blinked = sorted({n for n, a, b in starts if a and b})
 check(f"Party: a blink with every fourth beat ({blinked}), looking anywhere", 4 in blinked and 8 in blinked
       and 1 not in blinked and 2 not in blinked)
@@ -606,13 +622,23 @@ eyes.frame(clock.t)
 t0 = clock.t
 for k in range(4):
     eyes.beat(t0 + 0.5 * (k + 1), 0.8)
-far = 0.0
+far, swells, pulse_lit = 0.0, [], 0
 while clock.t < t0 + 2.3:
     clock.t += 1 / 30
     eyes.sound(clock.t, 0.6)
     eyes.frame(clock.t)
-    far = max(far, abs(eyes.dance_to[0]))
-check(f"Pulse: they stay put, more or less ({far:.2f})", far < 0.35 and eyes.beat_n == 4)
+    if eyes.beat_n:                                    # (from its first beat: where the party left them, till then)
+        far = max(far, abs(eyes.dance_to[0]))
+    swells.append(eyes.keys[0][1][-3])
+    pulse_lit += eyes.keys[0][1][-1] > 0.25
+check(f"Pulse: they stay put, more or less ({far:.2f}); on each beat their irises swell (by {max(swells):.2f}, then "
+      f"back) and glow, for longer than as they dance ({pulse_lit / 4:.1f} frames a beat, {party_lit / 8:.1f} at a "
+      f"party)", far < 0.35 and eyes.beat_n == 4 and 0.08 <= max(swells) <= D.SWELL and min(swells) == 0.0
+      and pulse_lit / 4 >= 2 * party_lit / 8 and pulse_lit / 4 >= 3)
+art = D.EyeArt(D.IRIS_COLOURS["Blue"])
+blue = lambda p: int(((p[..., 2].astype(int) - p[..., 0].astype(int)) > 40).sum())
+flat, big = blue(art.render(0.0, 0.0, 0.5, 0.0)), blue(art.render(0.0, 0.0, 0.5, 0.0, swell=D.SWELL))
+check(f"...swollen, drawn bigger ({flat} pixels of iris, then {big})", big > flat * 1.12)
 eyes.want(dance="Off")
 clock.t += D.BEAT_FOR + 0.5
 eyes.frame(clock.t)
@@ -629,11 +655,267 @@ eyes.frame(clock.t)
 check(f"a timer that's run out: surprised for a moment, and a blink ({eyes.flash[0]})",
       eyes.flash[0] == "Surprised" and eyes.flash[1] > clock.t and eyes.winks[0].t0 is not None)
 
+# ---- a picture of yours on them; following you -----------------------------------------------------------------------
+import pitato.eyepics as EP
+import pitato.eyefollow as EF
+PICS = HOME + "/Pictures"
+shots = [Image.new("RGB", (64, 48), c) for c in ((250, 20, 20), (20, 250, 20), (20, 20, 250))]
+shots[0].save(PICS + "/Blink.gif", save_all=True, append_images=shots[1:], duration=[100, 200, 300], loop=0)
+halves = Image.new("RGB", (320, 160), (250, 20, 20))
+halves.paste((20, 20, 250), (160, 0, 320, 160))
+halves.save(PICS + "/Halves.png")
+Image.new("RGB", (320, 80), (240, 200, 40)).save(PICS + "/Strip.png")
+Image.new("RGB", (60, 60), (20, 230, 60)).save(PICS + "/Green.png")
+open(PICS + "/Broken.png", "wb").write(b"not a picture at all")
+phone = Image.new("RGB", (200, 100), (250, 20, 20))
+phone.paste((20, 20, 250), (0, 50, 200, 100))         # (red at its top, blue at its bottom, as it was kept)
+exif = Image.Exif()
+exif[0x0112] = 6                                       # (a phone's photo, taken on its side: a quarter turn to see it)
+phone.save(PICS + "/Phone.jpg", exif=exif.tobytes(), quality=95)
+
+
+def hue(p):
+    r, gr, b = (int(v) for v in p)
+    if r > 180 and gr > 150 and b < 90:
+        return "yellow"
+    best = max((r, "red"), (gr, "green"), (b, "blue"))
+    return best[1] if best[0] > 180 and sorted((r, gr, b))[1] < 90 else "other"
+
+
+def made(path, how, fit="Fill"):
+    return until(lambda: isinstance(eyes.pics.frames(path, how, fit), dict))
+
+
+clock, sc = Clock(), Screens()
+eyes = D.Eyes(sc, fps=30, clock=clock, run=False, rng=random.Random(3))
+eyes.want(show=("Picture", "Eye"), picture=PICS + "/Blink.gif", pic_at=clock.t, blinks=False)
+eyes.frame(clock.t)
+reading = sc.last(0).copy()
+ready = made(PICS + "/Blink.gif", "each")
+seen, sends = [], []
+for t in (0.02, 0.05, 0.15, 0.35, 0.65):               # (its frames: a tenth, two tenths, three tenths of a second)
+    clock.t = 1000.0 + t
+    n = len(sc.sent)
+    eyes.frame(clock.t)
+    seen.append(hue(sc.last(0)[80, 80]))
+    sends.append(sum(1 for e, _ in sc.sent[n:] if e == 0))
+check(f"a GIF of yours on the left eye (Picture): blank while it's read, then each frame for as long as it says, "
+      f"round and round ({seen}), sent only as its frame changes ({sends}); the right eye an eye",
+      ready and len(np.unique(reading.reshape(-1, 3), axis=0)) == 1 and seen == ["red", "red", "green", "blue", "red"]
+      and sends == [1, 0, 1, 1, 1] and lid(sc.last(1)) > 2000)
+eyes.want(show=("Picture", "Picture"), picture=PICS + "/Halves.png", pic_way="Across both")
+made(PICS + "/Halves.png", "across")
+clock.t += 0.05
+eyes.frame(clock.t)
+across = hue(sc.last(0)[80, 80]), hue(sc.last(1)[80, 80])
+eyes.want(swap=True)
+clock.t += 0.05
+eyes.frame(clock.t)
+swapped = hue(sc.last(0)[80, 80]), hue(sc.last(1)[80, 80])
+eyes.want(swap=False)
+check(f"...across both: its left half on the left eye, its right half on the right ({across}); swapped, still the "
+      f"left eye's ({swapped})", across == ("red", "blue") and swapped == ("blue", "red"))
+eyes.want(show=("Picture", "Eye"), picture=PICS + "/Strip.png", pic_way="On each eye", pic_fit="Fit")
+made(PICS + "/Strip.png", "each", "Fit")
+clock.t += 0.05
+eyes.frame(clock.t)
+p = sc.last(0)
+wide = int(sum(hue(p[80, x]) == "yellow" for x in range(160)))
+eyes.want(pic_fit="Fill")
+made(PICS + "/Strip.png", "each", "Fill")
+clock.t += 0.05
+eyes.frame(clock.t)
+q = sc.last(0)
+check(f"...Fit: all of it inside the round screen, its corners too ({wide} across of 160); Fill: the screen filled",
+      150 <= wide <= 158 and hue(p[80, 80]) == "yellow" and int(p[40, 80].max()) < 40 and hue(q[10, 80]) == "yellow"
+      and hue(q[80, 2]) == "yellow")
+eyes.want(picture=PICS + "/Phone.jpg")
+made(PICS + "/Phone.jpg", "each")
+clock.t += 0.05
+eyes.frame(clock.t)
+check(f"...a phone's photo, taken on its side: the right way up ({hue(sc.last(0)[80, 40])}, "
+      f"{hue(sc.last(0)[80, 120])})", (hue(sc.last(0)[80, 40]), hue(sc.last(0)[80, 120])) == ("blue", "red"))
+eyes.want(picture=PICS + "/Broken.png")
+clock.t += 0.05
+eyes.frame(clock.t)
+until(lambda: eyes.pics.frames(PICS + "/Broken.png", "each", "Fill") == "error")
+clock.t += 0.05
+eyes.frame(clock.t)
+broken = eyes.keys[0][1], int(sc.last(0).max())
+eyes.want(picture="")
+clock.t += 0.05
+eyes.frame(clock.t)
+check(f"...one that isn't a picture, or none picked: said on the eye ({broken[0]}; {eyes.keys[0][1]})",
+      broken[0] == ("picture", PICS + "/Broken.png", "Can't open it") and broken[1] > 60
+      and eyes.keys[0][1] == ("picture", "", "No picture yet"))
+eyes.want(show=("Eye", "Eye"), picture=PICS + "/Green.png", gaze=(0.0, 0.0), pupil=0.5)
+for k in range(20):
+    clock.t += 1 / 30
+    eyes.frame(clock.t)
+plain = hue(sc.last(0)[80, 80]), int(sc.last(0)[80, 80].max())
+eyes.want(pic_iris=True)
+made(PICS + "/Green.png", "iris")
+clock.t += 1 / 30
+eyes.frame(clock.t)
+irises = hue(sc.last(0)[80, 80]), hue(sc.last(1)[80, 80]), hue(sc.last(0)[80, 12])
+check(f"...as their irises: both of them, with no pupil over it ({plain} before; {irises})", plain[1] < 60
+      and irises == ("green", "green", "other") and eyes.keys[0][1][-2] == (PICS + "/Green.png", 0))
+eyes.want(pic_iris=False, picture="", gaze=None, pupil=None)
+check(f"...a picture's made the size it's shown, the last few kept ({EP.KEPT}), a GIF's frames no more than so many "
+      f"({EP.MOST_FRAMES}, {EP.MOST_BYTES >> 20} MB)", len(eyes.pics.made) <= EP.KEPT and EP.MOST_FRAMES == 150)
+
+# following you: told where you are (a camera's), they look at you
+clock, sc = Clock(), Screens()
+eyes = D.Eyes(sc, fps=30, clock=clock, run=False, rng=random.Random(4))
+eyes.want(follow=True, blinks=False)
+eyes.frame(clock.t)
+for k in range(30):
+    clock.t += 1 / 30
+    eyes.look_at((0.5, -0.4, 0.1))                     # (on the camera's right, a little up, a way off)
+    eyes.frame(clock.t)
+    if k == 0:
+        hello = eyes.flash, eyes.winks[0].t0, eyes.winks[1].t0, clock.t
+there = [round(v, 2) for v in eyes.gaze]
+check(f"Follow me: someone on the camera's right, a little up: they look at them (to the eyes' left, as they face "
+      f"you: {there}); surprised to see them, and a blink ({hello[0][0]})",
+      abs(there[0] + 0.65) < 0.03 and abs(there[1] + 0.52) < 0.03 and hello[0][0] == "Surprised"
+      and hello[0][1] > hello[3] and hello[1] == hello[2] == hello[3])
+far = eyes.pupil_now
+for k in range(30):
+    clock.t += 1 / 30
+    eyes.look_at((0.5, -0.4, 0.35))                    # (nearer: bigger in the picture)
+    eyes.frame(clock.t)
+check(f"...nearer: their pupils bigger ({far:.2f}, then {eyes.pupil_now:.2f})", 0.3 < far < 0.45
+      and eyes.pupil_now > 0.85)
+eyes.want(cam_flip=True)
+for k in range(30):
+    clock.t += 1 / 30
+    eyes.look_at((0.5, -0.4, 0.2))
+    eyes.frame(clock.t)
+check(f"...Camera mirrored (a camera that mirrors its picture): the other way ({eyes.gaze[0]:.2f})",
+      abs(eyes.gaze[0] - 0.65) < 0.03)
+eyes.want(cam_flip=False)
+for k in range(90):                                    # (gone three seconds, then back)
+    clock.t += 1 / 30
+    eyes.frame(clock.t)
+gone, about = eyes.following(eyes.wanted, clock.t), eyes.wandering
+clock.t += 1 / 30
+eyes.look_at((0.0, 0.0, 0.2))
+eyes.frame(clock.t)
+soon = eyes.flash[1] > clock.t
+for k in range(240):                                   # (gone eight seconds, then back)
+    clock.t += 1 / 30
+    eyes.frame(clock.t)
+clock.t += 1 / 30
+eyes.look_at((0.0, 0.0, 0.2))
+eyes.frame(clock.t)
+check(f"...nobody there: they look about again ({gone}); back soon, nothing said ({soon}); back after a while, "
+      f"surprised again ({eyes.flash[0]})", gone == (None, None) and about and not soon
+      and eyes.flash[0] == "Surprised" and eyes.flash[1] > clock.t)
+for k in range(100):                                   # (nobody there for a minute and a half: a second a frame)
+    clock.t += 1.0
+    eyes.frame(clock.t)
+sleepy = eyes.following(eyes.wanted, clock.t)[1], [round(v, 1) for v in eyes.shapes[0]]
+for k in range(210):                                   # (...five minutes)
+    clock.t += 1.0
+    eyes.frame(clock.t)
+asleep = eyes.following(eyes.wanted, clock.t)[1], lid(sc.last(0))
+check(f"...nobody there a minute and a half: sleepy ({sleepy[0]}); five minutes: asleep, shut ({asleep})",
+      sleepy[0] == "Sleepy" and sleepy[1] == [round(v, 1) for v in D.MOODS["Sleepy"][:6]]
+      and asleep[0] == "Asleep" and asleep[1] > 20000)
+eyes.look_at((0.0, 0.0, 0.2))
+clock.t += 1 / 30
+eyes.frame(clock.t)
+woke = eyes.following(eyes.wanted, clock.t)
+check(f"...someone there again: awake, and surprised ({woke}; {eyes.flash[0]})", woke[1] is None and woke[0]
+      and eyes.flash[0] == "Surprised")
+eyes.want(follow=False)
+clock.t += 1 / 30
+eyes.look_at((0.9, 0.9, 0.2))
+eyes.frame(clock.t)
+check("...Follow me off: told where someone is, they don't look (they look about)",
+      eyes.following(eyes.wanted, clock.t) == (None, None) and eyes.watched_at is None)
+
+# where you are, in a camera's picture
+a = np.zeros((60, 80), np.uint8)
+b = a.copy()
+b[10:20, 60:70] = 200
+x, y, part = EF.moving(a, b)
+c = a.copy()
+c[0, 0] = 255
+check(f"what's moving: where the picture's changed ({x:.3f}, {y:.3f}, {part:.4f}); nothing, a speck, or a little "
+      f"lighter all over: nothing", abs(x - 0.625) < 1e-6 and abs(y + 0.5) < 1e-6 and abs(part - 100 / 4800) < 1e-6
+      and EF.moving(a, a) is None and EF.moving(a, c) is None and EF.moving(a, a + 20) is None
+      and EF.moving(None, a) is None)
+
+
+def snap(x, y=100, bright=220):                         # (a camera's picture: something light at x)
+    im = Image.new("RGB", (320, 240), (30, 30, 30))
+    im.paste((bright, bright, bright), (x, y, x + 40, y + 40))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG")
+    return buf.getvalue()
+
+
+check(f"...its picture made small and grey to look at ({EF.small_grey(snap(40)).shape})",
+      EF.small_grey(snap(40)).shape == (60, 80) and EF.small_grey(snap(40)).dtype == np.uint8)
+queue = [(snap(40), 1), (snap(40), 1), (snap(120), 2), (snap(200), 3), None, (b"", 4)]
+told = []
+f = EF.Follow(lambda: queue.pop(0) if queue else None, told.append, finder=(None, None), run=False)
+for k in range(6):
+    f.look()
+check(f"...a camera's pictures, looked at as they come (not one again): where something's moved, told "
+      f"({[(round(t[0], 2), round(t[1], 2)) for t in told]})", f.how == "moving" and f.looks == 3 and len(told) == 2
+      and told[0][0] < told[1][0] and all(abs(t[1]) < 0.1 for t in told))
+
+
+class FakeCv2:
+    IMREAD_GRAYSCALE = 0
+
+    @staticmethod
+    def imdecode(buf, how):
+        return np.zeros((480, 640), np.uint8)
+
+    @staticmethod
+    def resize(img, size):
+        return np.zeros((size[1], size[0]), np.uint8)
+
+    @staticmethod
+    def equalizeHist(img):
+        return img
+
+
+class FakeFaces:
+    def __init__(self):
+        self.asked = []
+
+    def detectMultiScale(self, img, **how):
+        self.asked.append(img.shape)
+        return np.array([(40, 60, 40, 40), (200, 80, 80, 80)])
+
+
+told, faces = [], FakeFaces()
+f = EF.Follow(lambda: (b"jpeg", 7), told.append, finder=(FakeCv2, faces), run=False)
+f.look()
+check(f"...with OpenCV's face finder: the biggest face, in a picture made 400 across ({told}; {faces.asked})",
+      f.how == "face" and len(told) == 1 and np.allclose(told[0], (0.2, -0.2, 0.2)) and faces.asked == [(300, 400)]
+      and len(EF.face_finder()) == 2)
+counter = iter(range(1, 10000))
+pictures = [(b"not a picture", 0)]
+f = EF.Follow(lambda: pictures.pop(0) if pictures else (snap(40 + 80 * (next(counter) % 2)), next(counter)),
+              told.append, finder=(None, None), run=True)
+looked = until(lambda: f.looks >= 4, 4)
+f.stop()
+f.thread.join(2)
+check(f"...on a thread of its own: past a picture that isn't one, looking a few times a second, till it's stopped "
+      f"({f.looks} looks)", looked and not f.thread.is_alive())
+
 # ---- media mode ------------------------------------------------------------------------------------------------------
 os.environ["HOME"] = HOME
 g.STATE_FILE = S + "/gpi.json"; g.CACHE_DIR = S + "/gpicache"; g.PLEX_FILE = S + "/plex.json"
 g.GROUP_LOG = S + "/gpigroup.json"
 g.home_dir = lambda: HOME
+SD.home_dir = lambda: HOME                             # (the eyes' screen isn't one of pietato_all's)
 import gk_static; gk_static.use_home(g, HOME)
 g.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "", "returncode": 0, "stderr": ""})()
 
@@ -799,8 +1081,10 @@ check(f"Library > Eyes: lit, its rows (on, mood, colour, style, lids, pupils, bl
       f"({keys})",
       lib["can"] and lib["on"] and keys == ["dualeye", "dual_mood", "dual_colour", "dual_style", "dual_lids",
                                              "dual_pupils", "dual_blink", "dual_wink", "dual_left", "dual_right",
-                                             "dual_message", "dual_timer", "dual_dance", "dual_bright", "dual_turn_l",
-                                             "dual_turn_r", "dual_mirror_l", "dual_mirror_r", "dual_swap", "dual_test"]
+                                             "dual_message", "dual_timer", "dual_dance", "dual_picture", "dual_pic_way",
+                                             "dual_pic_fit", "dual_pic_iris", "dual_bored", "dual_bright",
+                                             "dual_turn_l", "dual_turn_r", "dual_mirror_l", "dual_mirror_r",
+                                             "dual_swap", "dual_test"]
       and lib["rows"][0]["note"].startswith("Waveshare's 0.71inch DualEye") and "GPIO 25" in lib["rows"][0]["note"])
 colours = next(x for x in lib["rows"] if x["key"] == "dual_colour")
 check(f"...its colours a swatch each: the accent colour first, the Bot's own next "
@@ -847,12 +1131,16 @@ check(f"a message typed there ({r}): kept, shown on the right eye (neither showe
       r == {"ok": True, "said": "Shown on the eyes"} and m.setting("dual_message") == "Back at six"
       and m.dual_setting("dual_right") == "Message" and eyes.wanted["info"]["message"] == "Back at six"
       and eyes.wanted["show"] == ("Eye", "Message"))
+before = time.time()
 r = m.web_settings_do({"key": "dual_timer", "value": "5"})
+after = time.time()
 row = next(x for x in m.web_dual()["rows"] if x["key"] == "dual_timer")
+ends = {f"Ends at {m.clock_text(time.localtime(t + 300))}." for t in (before, after)}
 check(f"a timer, 5 minutes ({r}): on the left eye (the right has the message), running, told to them; its row says "
-      f"how long it has left ({row['note']!r})", r == {"ok": True, "said": "5 minute timer"}
+      f"when it ends (not how long it has left: the row's not drawn again every second) ({row['note']!r})",
+      r == {"ok": True, "said": "5 minute timer"}
       and m.dual_timer["total"] == 300 and m.dual_setting("dual_left") == "Timer"
-      and eyes.wanted["info"]["timer"] == m.dual_timer and row["note"] in ("5:00 left.", "4:59 left.")
+      and eyes.wanted["info"]["timer"] == m.dual_timer and row["note"] in ends
       and [b[1] for b in row["buttons"]] == ["1 min", "5 min", "10 min", "25 min", "Stop"])
 r = m.web_settings_do({"key": "dual_timer", "value": "0"})
 check(f"...Stop ({r}): none", r == {"ok": True, "said": "Timer stopped"} and m.dual_timer is None)
@@ -894,11 +1182,16 @@ off = m.dual_beats_wanted()
 m.web_settings_do({"key": "dual_right", "value": "Now playing"})
 for_playing = m.dual_beats_wanted()
 m.web_settings_do({"key": "dual_right", "value": "Eye"})
-m.web_settings_do({"key": "dual_dance", "value": "Sway"})
+m.web_settings_do({"key": "dual_dance", "value": "Party"})
 check(f"the music, on party mode's player (it says when each beat's heard): while they dance "
       f"({m.dual_beats_wanted()}), "
       f"or an eye shows what's playing ({for_playing}); not otherwise ({off})", m.dual_beats_wanted() and for_playing
-      and not off and g.SETTINGS_DEFAULT.get("dual_dance") is None and SD.DUAL_DEFAULT["dual_dance"] == "Sway")
+      and not off and g.SETTINGS_DEFAULT.get("dual_dance") is None and SD.DUAL_DEFAULT["dual_dance"] == "Party")
+m.set_setting("dual_dance", "Sway")                    # (as it was once: side to side)
+was_sway = m.dual_setting("dual_dance")
+m.web_settings_do({"key": "dual_dance", "value": "Party"})
+check(f"...a Pietato that had Sway (there's no Sway now): Party ({was_sway})", was_sway == "Party"
+      and m.dual_setting("dual_dance") == "Party")
 tone = np.sin(2 * np.pi * 220 * np.arange(4800) / 48000) * 0.5
 pcm = (np.stack([tone, tone], -1) * 32767).astype("<i2").tobytes()
 quiet_pcm = (np.stack([tone, tone], -1) * 0.3 * 32767).astype("<i2").tobytes()
@@ -915,6 +1208,153 @@ m.music_beat(t + 0.3, 0.9, "mid")                      # (a snare: your boards',
 check(f"...its beats, for them (a kick drum's) ({list(eyes.beats)})", list(eyes.beats) == [(t + 0.2, 0.7)])
 eyes.beats.clear()
 eyes.sounds.clear()
+
+# a picture of yours; following you; the Bot, bored
+r = m.web_settings_do({"key": "dual_picture", "value": PICS + "/Blink.gif"})
+row = next(x for x in m.web_dual()["rows"] if x["key"] == "dual_picture")
+check(f"a picture of yours picked for them ({r}): kept, on the right eye (neither showed one), told to them; its row "
+      f"says which ({row['value']})", r == {"ok": True, "said": "On the eyes"}
+      and m.setting("dual_picture") == PICS + "/Blink.gif" and m.dual_setting("dual_right") == "Picture"
+      and eyes.wanted["picture"] == PICS + "/Blink.gif" and eyes.wanted["show"] == ("Eye", "Picture")
+      and row["kind"] == "pics" and row["value"] == "Blink.gif" and eyes.wanted["pic_way"] == "On each eye"
+      and eyes.wanted["pic_fit"] == "Fill" and not eyes.wanted["pic_iris"])
+open(S + "/Elsewhere.png", "wb").write(open(PICS + "/Green.png", "rb").read())
+open(PICS + "/notes.txt", "w").write("not a picture")
+bad = [m.web_settings_do({"key": "dual_picture", "value": v}) for v in (
+    S + "/Elsewhere.png", PICS + "/notes.txt", PICS + "/Gone.png", "Green.png", {"folder": "pictures"})]
+check(f"...one that isn't one of your pictures: not taken ({[x.get('error') for x in bad]})",
+      all("error" in x for x in bad) and m.setting("dual_picture") == PICS + "/Blink.gif")
+m.web_settings_do({"key": "dual_right", "value": "Eye"})
+said = [m.web_settings_do({"key": k, "value": v}) for k, v in (("dual_pic_iris", "On"), ("dual_pic_way", "Across both"),
+                                                               ("dual_pic_fit", "Fit"))]
+r = m.web_settings_do({"key": "dual_picture", "value": PICS + "/Green.png"})
+w = eyes.wanted
+check(f"...as their irises, across both, fitted: picked, kept, told to them; a picture picked then doesn't take an eye "
+      f"({w['show']})", all(x == {"ok": True} for x in said) and r["ok"] and w["pic_iris"]
+      and w["show"] == ("Eye", "Eye")
+      and w["pic_way"] == "Across both" and w["pic_fit"] == "Fit" and w["picture"] == PICS + "/Green.png")
+r = m.web_settings_do({"key": "dual_picture", "value": ""})
+check(f"...Remove ({r}): none", r == {"ok": True, "said": "Picture removed"}
+      and m.setting("dual_picture") == "" and eyes.wanted["picture"] == "")
+m.web_settings_do({"key": "dual_picture", "value": PICS + "/Halves.png"})
+for k, v in (("dual_pic_iris", "Off"), ("dual_pic_way", "On each eye"), ("dual_pic_fit", "Fill")):
+    m.web_settings_do({"key": k, "value": v})
+os.rename(PICS + "/Halves.png", PICS + "/Halves.was")
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+gone = eyes.wanted["picture"]
+os.rename(PICS + "/Halves.was", PICS + "/Halves.png")
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+check(f"...a picture that's been taken away: none ({gone!r}), till it's back", gone == ""
+      and eyes.wanted["picture"] == PICS + "/Halves.png")
+
+EF.face_finder = lambda: (None, None)                  # (what's moving, whether or not OpenCV's here)
+keys = [x["key"] for x in m.web_dual()["rows"]]
+no_cam = "dual_look" not in keys and "dual_cam_flip" not in keys
+refused = m.web_settings_do({"key": "dual_look", "value": "Follow me"})
+
+
+class Feed:
+    def __init__(self):
+        self.n = 0
+
+    def frame(self, timeout=3):
+        self.n += 1
+        return snap(40 + 120 * (self.n % 2)), self.n   # (someone moving about)
+
+
+feed = Feed()
+cams = [{"id": "0a1b2c3d", "dev": "/dev/video0", "card": "USB Camera"}]
+m.camera.own.look = lambda now=False: list(cams)
+m.camera.own.pick = lambda path: (feed, None, None, "/") if path == "/usb/0a1b2c3d/" else None
+rows_now = {x["key"]: x for x in m.web_dual()["rows"]}
+check(f"Look, about the room or following you: not there without a camera plugged in ({no_cam}; "
+      f"{refused.get('error')}); with one, there (Camera mirrored once it's Follow me)", no_cam and "error" in refused
+      and rows_now["dual_look"]["choices"] == ["About the room", "Follow me"]
+      and rows_now["dual_look"]["value"] == "About the room" and "dual_cam_flip" not in rows_now
+      and list(rows_now).index("dual_look") == list(rows_now).index("dual_pic_iris") + 1)
+r = m.web_settings_do({"key": "dual_look", "value": "Follow me"})
+follow = m.dual_follow
+for k in range(3):
+    follow.look()
+check(f"Follow me ({r}): the camera watched, where someone is told to them ({eyes.seen}); Camera mirrored there "
+      f"now", r == {"ok": True} and follow is not None and not follow.thread and eyes.wanted["follow"]
+      and feed.n == 3 and eyes.seen is not None and "dual_cam_flip" in {x["key"] for x in m.web_dual()["rows"]}
+      and m.web_settings_do({"key": "dual_cam_flip", "value": "On"}) == {"ok": True} and eyes.wanted["cam_flip"])
+m.game = object()
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+paused = m.dual_follow, eyes.wanted["follow"], follow.stopped.is_set()
+m.game = None
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+check(f"...not while a game's on ({paused}); again once it's over", paused == (None, False, True)
+      and m.dual_follow is not None and m.dual_follow is not follow and eyes.wanted["follow"])
+follow = m.dual_follow
+cams.clear()
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+check("...the camera taken out: not following, and Look's gone from Library > Eyes", m.dual_follow is None
+      and follow.stopped.is_set() and not eyes.wanted["follow"]
+      and "dual_look" not in {x["key"] for x in m.web_dual()["rows"]})
+cams.append({"id": "0a1b2c3d", "dev": "/dev/video0", "card": "USB Camera"})
+m.web_settings_do({"key": "dual_cam_flip", "value": "Off"})
+m.web_settings_do({"key": "dual_look", "value": "About the room"})
+check("...About the room: not following", m.dual_follow is None and not eyes.wanted["follow"])
+del m.camera.own.look, m.camera.own.pick
+
+m.web_settings_do({"key": "dual_style", "value": "Human"})
+m.attract = object()                                   # (the Bot, left alone: screens/attract.py's)
+m.weather.t = time.time() - 60
+TURN = (8000 * len(SD.BORED_ACTS)) * SD.BORED_SECS     # (the first of what they go through, from here)
+
+
+def bored(act, secs=1.0):
+    return m.dual_want(TURN + SD.BORED_ACTS.index(act) * SD.BORED_SECS + secs)
+
+
+parade = [bored("moods", t)["mood"] for t in range(10)]
+colours = {bored("colours", t)["iris"] for t in range(10)}
+around = {bored("around", t / 2)["gaze"] for t in range(8)}
+acts = {a: bored(a) for a in SD.BORED_ACTS}
+check(f"the Bot bored (left alone): the eyes go through it all, ten seconds each: their moods ({parade}), a robot's, "
+      f"their colours ({len(colours)}), a cat's pupils then a heart's, the time and the weather, a dance, your "
+      f"picture across both, a look all round", set(parade) == set(SD.PARADE) and acts["robot"]["style"] == "Robot"
+      and len(colours) == len(D.IRIS_COLOURS) and acts["pupils"]["pupils"] == "Cat"
+      and bored("pupils", 6.0)["pupils"] == "Heart" and acts["info"]["show"] == ("Time", "Weather")
+      and acts["info"]["info"]["weather"]["temp"] == "62°" and acts["dance"]["dance"] == "Party"
+      and acts["dance"]["show"] == ("Eye", "Eye") and acts["picture"]["show"] == ("Picture", "Picture")
+      and acts["picture"]["pic_way"] == "Across both" and len(around) == 8 and None not in around
+      and acts["moods"]["style"] == "Human" and SD.BORED_SECS == 10.0)
+m.set_setting("dual_picture", "")
+TURN7 = (8000 * (len(SD.BORED_ACTS) - 1)) * SD.BORED_SECS
+no_pic = [m.dual_bored_act(TURN7 + k * SD.BORED_SECS + 1) for k in range(len(SD.BORED_ACTS) - 1)]
+m.set_setting("dual_picture", PICS + "/Halves.png")
+check(f"...with no picture picked, all but that ({no_pic})", no_pic == [a for a in SD.BORED_ACTS if a != "picture"])
+base = TURN + SD.BORED_ACTS.index("dance") * SD.BORED_SECS
+eyes.beats.clear()
+eyes.sounds.clear()
+n0 = eyes.beat_n
+for k in range(40):
+    now = base + 0.5 + k * 0.1
+    m.dual_seen = 0.0
+    m.dual_tick(now)
+    eyes.frame(now)
+check(f"...its dance, with no music on: a beat of its own, twice a second ({eyes.beat_n - n0} in four seconds)",
+      7 <= eyes.beat_n - n0 <= 9 and eyes.wanted["dance"] == "Party" and eyes.music(base + 4.4, 0.0)["playing"])
+eyes.beats.clear()
+eyes.sounds.clear()
+m.web_settings_do({"key": "dual_bored", "value": "Stay as they are"})
+stay = bored("robot")["style"], m.dual_bored_act(base + 1)
+m.web_settings_do({"key": "dual_bored", "value": "Go through it all"})
+m.attract = None
+check(f"...When the Bot's bored: Stay as they are: as they're set ({stay}); not bored: as they're set",
+      stay == ("Human", None) and bored("robot")["style"] == "Human" and m.dual_bored_act(base + 1) is None)
+m.set_setting("dual_picture", "")
+m.dual_seen = 0.0
+m.dual_tick(time.monotonic())
+eyes.frame(time.monotonic())
 
 # the rest of what goes on those pins
 for key, value in (("dual_mood", "The Bot's"), ("dual_colour", "Accent"), ("dual_style", "Human"),
@@ -1080,7 +1520,7 @@ m.play([kicks], 0)
 check(f"...Dance to music Off (and no eye on what's playing): on the plain player, as ever ({type(m.proc).__name__})",
       type(m.proc).__name__ == "Proc" and spawned == [SONG])
 m.stop()
-m.web_settings_do({"key": "dual_dance", "value": "Sway"})
+m.web_settings_do({"key": "dual_dance", "value": "Party"})
 
 # the web page itself
 import asyncio, logging
@@ -1160,6 +1600,24 @@ async def browse():
               and sorted(shows) == ["Message", "Timer"])
         await asyncio.sleep(1.0)
         await pg.screenshot(path=S + "/dualeye_web_info.png")
+        pick = ".set-row[data-key='dual_picture']"
+        await pg.click(pick + " button:has-text('Pick one')")
+        await pg.wait_for_selector(pick + " .set-pics .fr-thumb", timeout=8000)
+        titles = await pg.eval_on_selector_all(pick + " .fr-thumb", "ts => ts.map((t) => t.title)")
+        await pg.screenshot(path=S + "/dualeye_web_pick.png")
+        await pg.click(pick + " .fr-thumb[title='Halves.png']")
+        picked = await asyncio.to_thread(until, lambda: m.setting("dual_picture") == PICS + "/Halves.png", 5)
+        await pg.wait_for_function("(() => { const r = document.querySelector(\"" + pick + "\");"
+                                   " return r && r.querySelector('.set-here').textContent === 'Halves.png'"
+                                   " && !r.querySelector('.set-pics'); })()", timeout=5000)
+        shows = (m.dual_setting("dual_left"), m.dual_setting("dual_right"))
+        check(f"...Picture's Pick one: your pictures ({titles}); one tapped: on the eyes, its name in the row, the "
+              f"pictures put away ({shows})", picked
+              and {"Blink.gif", "Halves.png", "Green.png", "Phone.jpg"} <= set(titles)
+              and "notes.txt" not in titles and "Picture" in shows)
+        await pg.click(pick + " button:has-text('Remove')")
+        removed = await asyncio.to_thread(until, lambda: m.setting("dual_picture") == "", 5)
+        check("...Remove: none", removed)
         await pg.set_viewport_size({"width": 390, "height": 844})
         await asyncio.sleep(0.4)
         wide = await pg.evaluate("document.documentElement.scrollWidth")

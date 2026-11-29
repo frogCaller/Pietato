@@ -6326,6 +6326,30 @@ function setChoose(r, v, ctl) {
   if (r.confirm) { SET.ask[r.key] = v; drawSettings(); return; }     // (asked first: the Pi restarts for it)
   setSave(r.key, v, ctl && ctl.tagName === "SELECT" ? ctl : null);
 }
+const PICKS = {};                                       // a picture picker's (the eyes'): open or not, and its pictures
+function picksBox(r, p) {                               // your pictures, newest first: one tapped is theirs
+  if (p.box) return p.box;
+  const box = p.box = el("div", "set-pics");
+  box.append(el("p", "fr-note", "Looking for pictures…"));
+  api("/api/recent?n=60").then((j) => {
+    box.textContent = "";
+    if (!j.pictures.length) box.append(el("p", "fr-note", "There are no pictures on the Pi yet. Add some in Files."));
+    for (const q of j.pictures) {
+      const t = button("fr-thumb", "");
+      t.title = q.path; t.setAttribute("aria-label", "Use " + q.name);
+      t.setAttribute("aria-pressed", String(q.path === r.path));
+      const img = new Image();
+      img.loading = "lazy"; img.alt = "";
+      img.src = "/api/thumb?" + qs({ folder: "pictures", path: q.path });
+      t.append(img);
+      t.onclick = async () => {
+        if (await setSave(r.key, { folder: "pictures", path: q.path }, t)) { p.open = false; p.box = null; box.remove(); }
+      };
+      box.append(t);
+    }
+  }, (err) => { box.textContent = ""; box.append(el("p", "fr-note", err.message)); });
+  return box;
+}
 function setPics(r) {                                   // your pictures, for the background
   const box = el("div", "set-pics");
   box.append(el("p", "fr-note", "Looking for pictures…"));
@@ -6594,6 +6618,27 @@ const SET_DRAW = {
       const said = await setSave(r.key, "", b, true);
       if (said && !said.said) toast("Taken off");
     }, "bad"));
+    return row;
+  },
+  pics(r) {                                             // one of your pictures (the eyes'): its name, Pick one, Remove
+    const [row, c] = setRow(r);
+    const p = PICKS[r.key] || (PICKS[r.key] = { open: false, box: null });
+    c.append(el("span", "set-here", r.value || "None"));
+    const pick = button("btn2", p.open ? "Close" : "Pick one");
+    pick.setAttribute("aria-expanded", String(p.open));
+    pick.onclick = () => {
+      p.open = !p.open;
+      pick.textContent = p.open ? "Close" : "Pick one";
+      pick.setAttribute("aria-expanded", String(p.open));
+      if (p.open) row.append(picksBox(r, p)); else if (p.box) { p.box.remove(); p.box = null; }
+    };
+    c.append(pick);
+    if (r.value) {
+      const off = button("btn2", "Remove");
+      off.onclick = () => setSave(r.key, "", off);
+      c.append(off);
+    }
+    if (p.open) row.append(picksBox(r, p));            // (kept as it was, the row drawn again: not looked for again)
     return row;
   },
   buttons(r) {                                          // a few buttons, each doing what it says (a blink: both, left, right)

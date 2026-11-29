@@ -1419,8 +1419,9 @@ def pi_post(what):
         if private(os.path.basename(full)):
             abort(403)
         data = {"path": full}
-    if what == "settings" and data.get("key") == "picture":   # a picture of yours for the background: where it is
-        pic = data.get("value")
+    if what == "settings" and (data.get("key") == "picture" or data.get("key") == "dual_picture"
+                               and data.get("value") not in ("", None)):   # a picture of yours for the background,
+        pic = data.get("value")                                            # or the eyes': where it is
         if not isinstance(pic, dict):
             return jsonify(error="Bad request"), 400
         root, full, parts = locate(pic.get("folder", ""), pic.get("path", ""))
