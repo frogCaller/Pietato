@@ -729,6 +729,7 @@
   .dl-eyes img { position: absolute; inset: 18px; width: calc(100% - 36px); height: calc(100% - 36px); object-fit: contain; }
   .dl-eyes img[hidden] { display: none; }
   .set-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  @media (min-width: 761px) { .dl .gl-side { position: sticky; top: 16px; } }   /* (the eyes stay in sight) */
   .gl-led.lit::before { background: var(--c); box-shadow: 0 0 12px 3px var(--c); }
   .gl-set { padding-top: 4px; }
   .gl-set > .set-row:first-child { border-top: 0; }
@@ -6497,7 +6498,7 @@ const SET_DRAW = {
     const inp = setInput(r.placeholder, r.max, false, r.key);
     if (SET.typed[r.key] === undefined) inp.value = was;
     inp.setAttribute("aria-label", r.label);
-    const save = button("btn", "Save");
+    const save = button("btn", r.button || "Save");      // (the eyes' message: Show)
     save.type = "submit"; save.hidden = inp.value === was;
     inp.oninput = () => {
       if (inp.value === was) delete SET.typed[r.key];

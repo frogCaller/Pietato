@@ -492,9 +492,9 @@ class PlayerScreen:
         if kind == "live" and not plexlive and hls:     # the version that suits the Pi
             target = hls_pick(target)
         if kind in LISTEN_KINDS and (self.party_leading() or (self.party is None and (
-                self.glow_beats_wanted() or self.oled_wanted()))):
-            # (party mode: on all of yours too, in step: screens/party.py; or just here, for an LED grid's beat or
-            # an OLED screen's bars)
+                self.glow_beats_wanted() or self.oled_wanted() or self.dual_beats_wanted()))):
+            # (party mode: on all of yours too, in step: screens/party.py; or just here, for an LED grid's beat, an
+            # OLED screen's bars, or the eyes dancing)
             self.retry = None
             return self.party_play(it, kind, target, start)
         net = "://" in target

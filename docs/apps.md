@@ -308,6 +308,16 @@ How they look is the web page's Library > Eyes:
 - **Style** (human or robot), **Lids** (dark or skin), **Pupils** (round, cat or heart), **Blink by themselves**
   and **Brightness**.
 - **Blink now**: both, or a wink with the left or right.
+- **Left eye shows**, **Right eye shows**: the eye itself, or in its place a clock, the time, the weather, your
+  Finance prices one at a time, what's playing (its beat a ring that rolls out), how the Pi's doing, the web
+  page's address as a QR code (scan it to open the page), a message, a timer, or each in turn.
+- **Message**: type something and press Show. It goes on an eye set to Message, or takes an eye if neither is. A
+  long one rolls up through the eye.
+- **Timer**: 1, 5, 10 or 25 minutes, or Stop. It counts down on an eye set to Timer, or takes an eye if neither is,
+  and the eyes look surprised and blink when it's done.
+- **Dance to music**: Sway (side to side with the beat), Party (anywhere, with a blink each bar), Pulse (they stay
+  put and throb) or Off. Their pupils grow with the music and their irises flare on each beat. While they dance,
+  music plays through the player that hears each beat, as it does for an [LED backlight](#led-backlight).
 - **Left eye turned**, **Right eye turned**, **mirrored**, and **Left and right swapped**, for however the module
   sits. **Which is which** shows L on the left eye and R on the right, each with a bar along its top, so you can
   tell which way up each one is.

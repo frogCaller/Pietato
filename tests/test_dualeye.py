@@ -7,13 +7,22 @@ screens take it (RGB565, the high byte first), turned and mirrored; how often, b
 and sent at first (one drawing for the two), nothing sent while they look the same, an eye that's only its pupil
 drifting sent now and then, not every frame; a blink and a wink (by the eye as you look at it, and swapped); a mood
 (asleep: shut; in love: hearts); turned, mirrored, dimmer; Which is which; the web page's picture of them; drawn on a
-thread of their own, and dark as they're shut. Then media mode: Settings > Screen > Waveshare HATs (a page of its
-own, only on a Pi with its pins free; B back to Screen, then Settings): DualEye picked with the Pi's SPI off (turned on
-in config.txt, a restart asked for), then lit; the OLED, the e-ink and the LED backlight turned off for them, and they
-for each of those (the OLED back as it was); None; their colour the accent colour to begin with (as it changes), or
-the Bot's; as the Bot looks (its mood, where it looks) or as they're set; Library > Eyes' settings and buttons from the
-web page, and the page itself (its Eyes tab: the eyes as they look, their settings, a mood tapped, a blink; and
-Settings' own Waveshare HATs); dark as Pietato goes."""
+thread of their own, and dark as they're shut. What an eye shows in place of itself: a QR code made here (the
+standard's own example of its Reed-Solomon codewords; codes a phone's reader reads, small and large); the time, a
+clock, the weather, prices one at a time, what's playing (its beat a ring), how the Pi's doing, the web page's
+address, a message (big when it's short, rolling up when it's long), a timer (Done once it's run out), each in turn
+(only what there is); drawn only as they change. Dancing: the music's beats, as they're heard, have them look side to
+side (Sway), anywhere with a blink each bar (Party), or stay put (Pulse); how fast it is; their pupils and irises
+with it; still once it's stopped; a timer that's run out surprises them. Then media mode: Settings > Screen >
+Waveshare HATs (a page of its own, only on a Pi with its pins free; B back to Screen, then Settings): DualEye picked
+with the Pi's SPI off (turned on in config.txt, a restart asked for), then lit; the OLED, the e-ink and the LED
+backlight turned off for them, and they for each of those (the OLED back as it was); None; their colour the accent
+colour to begin with (as it changes), or the Bot's; as the Bot looks (its mood, where it looks) or as they're set;
+Library > Eyes' settings and buttons from the web page (what each eye shows; a message and a timer, each on an eye of
+its own; what they're told, as an eye shows it; the music's beats and how loud it is, whatever the volume; a song
+played while they dance, on party mode's player, its beats heard by them; on the plain player while they don't), and
+the page itself (its Eyes tab: the eyes as they look, their settings, a mood tapped, a blink, a message shown and a
+timer started; and Settings' own Waveshare HATs); dark as Pietato goes."""
 import ctypes, errno, io, os, shutil, sys, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -421,6 +430,205 @@ time.sleep(0.15)
 check(f"on a thread of their own: drawn ({drew}); shut, dark (the screens shut), nothing more sent",
       drew and s2.closed and len(s2.sent) == n and not e2.thread.is_alive())
 
+# ---- a QR code -------------------------------------------------------------------------------------------------------
+import hashlib
+import pitato.qr as Q
+import pitato.eyeinfo as I
+
+msg = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17]   # (the standard's example: 1-M)
+rs = Q.rs_codewords(msg, Q.rs_divisor(10))
+check(f"a QR code's Reed-Solomon codewords: as the standard's own example has them ({rs})",
+      rs == [196, 35, 39, 119, 235, 215, 231, 226, 93, 23])
+check(f"...how much each version holds, at M ({[Q.data_codewords(v) for v in range(1, 11)]})",
+      [Q.data_codewords(v) for v in range(1, 11)] == [16, 28, 44, 64, 86, 108, 124, 154, 182, 216])
+
+
+def bits(m):
+    return hashlib.sha1("".join("1" if x else "0" for r in m for x in r).encode()).hexdigest()
+
+
+GOLD = {"http://10.0.0.5:5432": (25, "dd6a378434659b5c1da961172f0010b0a96de90e"),   # (each read back by a phone's
+        "x" * 120: (45, "3049c55d24b38c9720f2f45d236bc8356bcf1677"),                 #  reader, OpenCV's, as it was
+        "w" * 213: (57, "256a7cc13163ad3712cb0534fe17807e36fcfe93")}                # made: the address, a version
+made_qr = {t: Q.qr_matrix(t) for t in GOLD}                                           # 7 and a version 10)
+check(f"QR codes: the web page's address, a version 7 and a version 10, module for module as a reader reads them "
+      f"({[(len(made_qr[t]), bits(made_qr[t])[:8]) for t in GOLD]})",
+      all((len(made_qr[t]), bits(made_qr[t])) == GOLD[t] for t in GOLD))
+m25 = made_qr["http://10.0.0.5:5432"]
+finder = [[max(abs(c - 3), abs(r - 3)) not in (2, 4) for c in range(7)] for r in range(7)]
+check("...its finder patterns in three corners, its timing pattern between them",
+      [row[:7] for row in m25[:7]] == finder and [row[-7:] for row in m25[:7]] == finder
+      and [row[:7] for row in m25[-7:]] == finder
+      and [m25[6][c] for c in range(8, 17)] == [c % 2 == 0 for c in range(8, 17)])
+try:
+    Q.qr_matrix("y" * 214)
+    too_long = None
+except ValueError as ex:
+    too_long = str(ex)
+check(f"...too long for one here: said ({too_long!r})", too_long == "Too long for a QR code here")
+
+# ---- the info screens -----------------------------------------------------------------------------------------------
+os.makedirs(S + "/proc")
+for name, text in (("stat", "cpu  100 0 100 800 0 0 0 0 0 0\n"),
+                   ("meminfo", "MemTotal: 1000 kB\nMemAvailable: 750 kB\n"),
+                   ("uptime", "93784.5 1.0\n"), ("temp", "48500\n")):
+    open(f"{S}/proc/{name}", "w").write(text)
+views = I.Views(I.Stats(I.stats_files(S + "/proc")))
+T0 = 5000.0
+INFO = {"clock24": False, "fahrenheit": False,
+        "weather": {"temp": "62°", "words": "Partly cloudy", "icon": "partly_day", "hi": "68°", "lo": "51°"},
+        "prices": [("AAPL", "$235.86", 1.24), ("BTC", "$97,140", -2.31)],
+        "playing": {"title": "Loud in the middle", "artist": "Sam", "pos": 63.0, "at": T0, "length": 180,
+                    "paused": False},
+        "url": "http://10.0.0.5:5432", "message": "Hello from the web page", "message_at": T0,
+        "timer": {"end": T0 + 272, "total": 300}, "wall": time.mktime((2026, 11, 28, 21, 51, 7, 0, 0, -1))}
+HOW = {"iris": (70, 125, 195), "info": INFO}
+
+
+def shown(name, now=T0, beat=None, how=HOW):
+    key, paint = views.view(name, how, now, beat)
+    return key, paint()
+
+
+def lit(p):
+    return int((p.astype(int).sum(-1) > 120).sum())
+
+
+pics = {}
+for name in I.VIEWS[1:]:
+    pics[name] = shown(name)
+check(f"each thing an eye can show, drawn: something on each ({[(n, lit(p)) for n, (k, p) in pics.items()]})",
+      all(p.shape == (D.H, D.W, 3) and lit(p) > 300 for _, p in pics.values()))
+k1, _ = shown("Time")
+k2, _ = shown("Time", T0 + 0.3)
+INFO["wall"] += 1
+k3, _ = shown("Time")
+INFO["wall"] -= 1
+check("the time: drawn again only as it changes (each second)", k1 == k2 and k3 != k1)
+prices = [shown("Prices", T0 + k * I.PRICE_SECS)[0] for k in range(3)]
+check(f"prices: one at a time, each for a while, round again ({[p[2][0] for p in prices]})",
+      [p[2][0] for p in prices] == ["AAPL", "BTC", "AAPL"])
+turns = [shown("Each in turn", k * I.TURN_SECS)[0][0] for k in range(5)]
+none = dict(INFO, weather=None, prices=[], playing=None)
+bare = [views.view("Each in turn", {"iris": (70, 125, 195), "info": none}, k * I.TURN_SECS)[0][0] for k in range(3)]
+check(f"each in turn: the time, the weather, prices, what's playing and the Pi, each for a while ({turns}); only "
+      f"what there is ({bare})", turns == ["Time", "Weather", "Prices", "Now playing", "System"]
+      and bare == ["Time", "System", "Time"])
+views.stats.at = -1e9
+views.stats.look(T0)
+open(S + "/proc/stat", "w").write("cpu  150 0 150 850 0 0 0 0 0 0\n")
+views.stats.at = -1e9
+key, _ = shown("System", T0 + 2)
+check(f"how the Pi's doing: how busy (from two looks), its memory, how warm, how long it's been on ({key[2]})",
+      key[2] == (67, 25, 48, False, 93784 // 60))
+quiet, _ = shown("Now playing", beat={"pulse": 0.0, "since": None, "bpm": None})
+beat_key, on_beat = shown("Now playing", beat={"pulse": 0.9, "since": 0.1, "bpm": 120})
+check(f"what's playing: where it is in it ({beat_key[2][2]} s), its beat a ring rolling out, how fast it is",
+      beat_key[2][2] == 63 and beat_key[2][-1] == 120 and beat_key != quiet
+      and lit(on_beat) > lit(pics["Clock"][1]) // 4)
+_, qr_pic = shown("Web page")
+paper = int((qr_pic.astype(int).sum(-1) > 700).sum())
+check(f"the web page: its QR code, light behind it ({paper} pixels), and its address under it", paper > 3000)
+short_key, _ = shown("Message")
+long = dict(INFO, message="A message far too long to fit on so small a screen all at once, so it rolls up " * 2)
+k_a, _ = shown("Message", T0, how={"iris": (70, 125, 195), "info": long})
+k_b, _ = shown("Message", T0 + 1, how={"iris": (70, 125, 195), "info": long})
+check(f"a message: big when it's short ({short_key[2][1]}), smaller and rolling up when it's long ({k_a[2][1]}, "
+      f"{k_a[2][2]} then {k_b[2][2]})", short_key[2][1] >= 20 and k_a[2][1] < short_key[2][1] and k_b[2][2] > k_a[2][2])
+t_run, _ = shown("Timer", T0 + 30)
+t_done, done_pic = shown("Timer", T0 + 273)
+t_after, _ = shown("Timer", T0 + 272 + I.DONE_SECS + 1)
+check(f"a timer: its time left, running down ({t_run[2]}); Done once it's run out ({t_done[2]}); then as it was set",
+      t_run[2] == (242, 300, False, True) and t_done[2][2] is True and t_after[2] == (0, 300, False, False))
+
+# ---- an eye showing something else; and dancing ----------------------------------------------------------------------
+clock, sc = Clock(), Screens()
+eyes = D.Eyes(sc, fps=30, clock=clock, run=False, rng=random.Random(9))
+eyes.views = views
+eyes.want(show=("Eye", "Time"), info=dict(INFO))
+eyes.frame(clock.t)
+right = sc.last(1)
+_, want_time = shown("Time")
+check("an eye set to show the time: that, in its place; the other an eye as ever",
+      np.abs(right.astype(int) - (want_time & 0xF8)).max() <= 8 and lid(sc.last(0)) > 2000)
+n = len(sc.sent)
+for k in range(5):
+    clock.t += 1 / 30
+    eyes.frame(clock.t)
+check("...not sent again while it's the same (only the eye, as it moves)", all(e == 0 for e, _ in sc.sent[n:]))
+eyes.want(show=("Eye", "Eye"), info=None, dance="Sway", blinks=False)
+t0 = clock.t
+for k in range(8):                                     # (a beat each half second: 120 a minute)
+    eyes.beat(t0 + 0.5 * (k + 1), 0.8)
+xs, bpm, pupils = [], None, []
+while clock.t < t0 + 4.4:
+    clock.t += 1 / 30
+    eyes.sound(clock.t, 0.9)                           # (loud)
+    eyes.frame(clock.t)
+    if any(abs(clock.t - (t0 + 0.5 * (k + 1) + 0.45)) < 1 / 60 for k in range(8)):
+        xs.append(round(eyes.gaze[0], 2))              # (just before the next beat: where they've got to)
+    pupils.append(eyes.pupil_now)
+bpm = eyes.music(clock.t, 0.0)["bpm"]
+check(f"Sway: with each beat they look the other way, side to side ({xs}); how fast it is ({bpm} BPM)",
+      len(xs) >= 6 and all(abs(abs(x) - 0.55) < 0.06 for x in xs) and all(a * b < 0 for a, b in zip(xs, xs[1:]))
+      and bpm == 120 and eyes.beat_n == 8)
+check(f"...loud music: their pupils wide ({pupils[-1]:.2f})", pupils[-1] > 0.6)
+for k in range(30):
+    clock.t += 1 / 30
+    eyes.sound(clock.t, 0.1)                           # (quiet)
+    eyes.frame(clock.t)
+check(f"...quiet: narrower ({eyes.pupil_now:.2f})", eyes.pupil_now < 0.35)
+eyes.beat(clock.t + 0.01, 1.0)
+clock.t += 0.03
+eyes.frame(clock.t)
+glow = eyes.keys[0][1][-1]
+check(f"...a beat: their irises flare ({glow})", glow > 0.3)
+clock.t += D.BEAT_FOR + 0.5
+eyes.frame(clock.t)
+check(f"the music over: no dance, no beat counted ({eyes.beat_n})", eyes.beat_n == 0
+      and not eyes.music(clock.t, 0.0)["playing"])
+eyes.want(dance="Party")
+t0 = clock.t
+starts = []
+for k in range(8):
+    eyes.beat(t0 + 0.5 * (k + 1), 0.8)
+while clock.t < t0 + 4.3:
+    clock.t += 1 / 30
+    eyes.sound(clock.t, 0.6)
+    eyes.frame(clock.t)
+    starts.append((eyes.beat_n, eyes.winks[0].t0 is not None, eyes.winks[1].t0 is not None))
+blinked = sorted({n for n, a, b in starts if a and b})
+check(f"Party: a blink with every fourth beat ({blinked}), looking anywhere", 4 in blinked and 8 in blinked
+      and 1 not in blinked and 2 not in blinked)
+eyes.want(dance="Pulse")
+clock.t += D.BEAT_FOR + 0.5
+eyes.frame(clock.t)
+t0 = clock.t
+for k in range(4):
+    eyes.beat(t0 + 0.5 * (k + 1), 0.8)
+far = 0.0
+while clock.t < t0 + 2.3:
+    clock.t += 1 / 30
+    eyes.sound(clock.t, 0.6)
+    eyes.frame(clock.t)
+    far = max(far, abs(eyes.dance_to[0]))
+check(f"Pulse: they stay put, more or less ({far:.2f})", far < 0.35 and eyes.beat_n == 4)
+eyes.want(dance="Off")
+clock.t += D.BEAT_FOR + 0.5
+eyes.frame(clock.t)
+was_to = eyes.dance_to
+for k in range(2):
+    eyes.beat(clock.t + 0.5 * (k + 1), 0.8)
+for k in range(40):
+    clock.t += 1 / 30
+    eyes.frame(clock.t)
+check("Off: beats don't move them", eyes.dance_to == was_to and eyes.wandering)
+eyes.want(info={"timer": {"end": clock.t + 0.2, "total": 60}})
+clock.t += 0.25
+eyes.frame(clock.t)
+check(f"a timer that's run out: surprised for a moment, and a blink ({eyes.flash[0]})",
+      eyes.flash[0] == "Surprised" and eyes.flash[1] > clock.t and eyes.winks[0].t0 is not None)
+
 # ---- media mode ------------------------------------------------------------------------------------------------------
 os.environ["HOME"] = HOME
 g.STATE_FILE = S + "/gpi.json"; g.CACHE_DIR = S + "/gpicache"; g.PLEX_FILE = S + "/plex.json"
@@ -586,10 +794,12 @@ check(f"...told to them only as it changes ({m.dual_wanted == eyes.wanted})", m.
 # Library > Eyes, from the web page
 lib = m.web_dual()
 keys = [x["key"] for x in lib["rows"]]
-check(f"Library > Eyes: lit, its rows (on, mood, colour, style, lids, pupils, blinking, a blink now, brightness, each "
-      f"eye's turn and mirror, the two swapped, which is which) ({keys})",
+check(f"Library > Eyes: lit, its rows (on, mood, colour, style, lids, pupils, blinking, a blink now, what each eye "
+      f"shows, a message, a timer, dancing, brightness, each eye's turn and mirror, the two swapped, which is which) "
+      f"({keys})",
       lib["can"] and lib["on"] and keys == ["dualeye", "dual_mood", "dual_colour", "dual_style", "dual_lids",
-                                             "dual_pupils", "dual_blink", "dual_wink", "dual_bright", "dual_turn_l",
+                                             "dual_pupils", "dual_blink", "dual_wink", "dual_left", "dual_right",
+                                             "dual_message", "dual_timer", "dual_dance", "dual_bright", "dual_turn_l",
                                              "dual_turn_r", "dual_mirror_l", "dual_mirror_r", "dual_swap", "dual_test"]
       and lib["rows"][0]["note"].startswith("Waveshare's 0.71inch DualEye") and "GPIO 25" in lib["rows"][0]["note"])
 colours = next(x for x in lib["rows"] if x["key"] == "dual_colour")
@@ -624,6 +834,87 @@ lib = m.web_dual()
 png = m.web_dual_pic()
 check(f"...the page's picture of them, and how many have been sent (it asks again as that changes: {lib['shown']})",
       png and png[:8] == b"\x89PNG\r\n\x1a\n" and lib["shown"] == eyes.sent > 0 and lib["status"] == "")
+
+# what each eye shows; a message, a timer
+said = [m.web_settings_do({"key": "dual_left", "value": "Clock"}),
+        m.web_settings_do({"key": "dual_right", "value": "Eye"})]
+check(f"what each eye shows, picked there ({said}): kept, and told to them ({eyes.wanted['show']})",
+      all(x == {"ok": True} for x in said) and eyes.wanted["show"] == ("Clock", "Eye")
+      and m.dual_setting("dual_left") == "Clock")
+m.web_settings_do({"key": "dual_left", "value": "Eye"})
+r = m.web_settings_do({"key": "dual_message", "value": "Back at six"})
+check(f"a message typed there ({r}): kept, shown on the right eye (neither showed one), and told to them",
+      r == {"ok": True, "said": "Shown on the eyes"} and m.setting("dual_message") == "Back at six"
+      and m.dual_setting("dual_right") == "Message" and eyes.wanted["info"]["message"] == "Back at six"
+      and eyes.wanted["show"] == ("Eye", "Message"))
+r = m.web_settings_do({"key": "dual_timer", "value": "5"})
+row = next(x for x in m.web_dual()["rows"] if x["key"] == "dual_timer")
+check(f"a timer, 5 minutes ({r}): on the left eye (the right has the message), running, told to them; its row says "
+      f"how long it has left ({row['note']!r})", r == {"ok": True, "said": "5 minute timer"}
+      and m.dual_timer["total"] == 300 and m.dual_setting("dual_left") == "Timer"
+      and eyes.wanted["info"]["timer"] == m.dual_timer and row["note"] in ("5:00 left.", "4:59 left.")
+      and [b[1] for b in row["buttons"]] == ["1 min", "5 min", "10 min", "25 min", "Stop"])
+r = m.web_settings_do({"key": "dual_timer", "value": "0"})
+check(f"...Stop ({r}): none", r == {"ok": True, "said": "Timer stopped"} and m.dual_timer is None)
+bad = [m.web_settings_do({"key": k, "value": v}) for k, v in (
+    ("dual_timer", "soon"), ("dual_timer", "999"), ("dual_message", "x" * 201), ("dual_left", "Fireworks"),
+    ("dual_dance", "Tango"))]
+check(f"...anything else: not taken ({[x.get('error') for x in bad]})", all("error" in x for x in bad))
+m.web_settings_do({"key": "dual_left", "value": "Eye"})
+m.web_settings_do({"key": "dual_right", "value": "Eye"})
+m.weather.data, m.weather.t = {"temp": 61.6, "code": 2, "is_day": True, "days": [
+    {"date": time.strftime("%Y-%m-%d"), "code": 2, "hi": 68.4, "lo": 50.6}]}, time.time() - 60
+m.web_addresses = lambda: ("http://gpi.local:5432", "http://10.0.0.5:5432", False)
+m.dual_url_at = -1e9
+
+
+class Playing:
+    def poll(self):
+        return None
+
+
+m.proc, m.cur = Playing(), g.item("/x/song.mp3", "Song", "audio", "/x/song.mp3")
+m.kind, m.pos, m.paused = "audio", 12.0, False
+m.meta = {"title": "Loud in the middle", "artist": "Sam", "length": 180}
+info = m.dual_info(("Weather", "Each in turn"))
+plain = m.dual_info(("Eye", "Eye"))
+m.proc, m.cur = None, None
+check(f"what they're told, as an eye shows it: the weather here, with today's high and low; what's playing; prices; "
+      f"and only that ({info.get('weather')}; {info.get('playing', {}).get('title')})",
+      info["weather"] == {"temp": "62°", "words": "Partly cloudy", "icon": "partly_day", "hi": "68°", "lo": "51°"}
+      and info["playing"]["title"] == "Loud in the middle" and info["playing"]["artist"] == "Sam"
+      and info["playing"]["pos"] == 12.0 and info["playing"]["length"] == 180 and "prices" in info
+      and not {"weather", "playing", "prices", "url"} & set(plain))
+check(f"...the web page's address, by number, for its QR code ({m.dual_info(('Web page', 'Eye'))['url']})",
+      m.dual_info(("Web page", "Eye"))["url"] == "http://10.0.0.5:5432")
+
+# the music
+m.web_settings_do({"key": "dual_dance", "value": "Off"})
+off = m.dual_beats_wanted()
+m.web_settings_do({"key": "dual_right", "value": "Now playing"})
+for_playing = m.dual_beats_wanted()
+m.web_settings_do({"key": "dual_right", "value": "Eye"})
+m.web_settings_do({"key": "dual_dance", "value": "Sway"})
+check(f"the music, on party mode's player (it says when each beat's heard): while they dance "
+      f"({m.dual_beats_wanted()}), "
+      f"or an eye shows what's playing ({for_playing}); not otherwise ({off})", m.dual_beats_wanted() and for_playing
+      and not off and g.SETTINGS_DEFAULT.get("dual_dance") is None and SD.DUAL_DEFAULT["dual_dance"] == "Sway")
+tone = np.sin(2 * np.pi * 220 * np.arange(4800) / 48000) * 0.5
+pcm = (np.stack([tone, tone], -1) * 32767).astype("<i2").tobytes()
+quiet_pcm = (np.stack([tone, tone], -1) * 0.3 * 32767).astype("<i2").tobytes()
+eyes.sounds.clear()
+t = time.monotonic()
+m.music_sound(pcm, t, 1.0)
+m.music_sound(quiet_pcm, t + 0.1, 0.3)                 # (the same music at a volume of 30)
+levels = [round(x[1], 2) for x in eyes.sounds]
+check(f"how loud it is, for them: whatever the volume ({levels})", len(levels) == 2 and levels[0] == levels[1]
+      and 0.8 < levels[0] <= 1.0)
+eyes.beats.clear()
+m.music_beat(t + 0.2, 0.7)
+m.music_beat(t + 0.3, 0.9, "mid")                      # (a snare: your boards', not theirs)
+check(f"...its beats, for them (a kick drum's) ({list(eyes.beats)})", list(eyes.beats) == [(t + 0.2, 0.7)])
+eyes.beats.clear()
+eyes.sounds.clear()
 
 # the rest of what goes on those pins
 for key, value in (("dual_mood", "The Bot's"), ("dual_colour", "Accent"), ("dual_style", "Human"),
@@ -708,11 +999,90 @@ check(f"their pins taken by another program: dark, and said ({m.hat_value()!r})"
       and m.web_dual()["warn"])
 m.dual_panels = make_screens
 
-# the web page itself
+# a song, danced to: through party mode's player, its beats found as it's heard
 m.dual_run = True
 m.dual_note = ""
 m.dual_start()
 live = m.dual
+open(S + "/bin-aplay", "w").write('''#!/usr/bin/env python3
+import sys, time
+args = sys.argv[1:]
+rate = int(args[args.index("-r") + 1]) if "-r" in args else 48000
+inp, start, played = sys.stdin.buffer, None, 0
+while True:
+    data = inp.read(rate // 100 * 4)
+    if not data:
+        break
+    start = start or time.monotonic()
+    played += len(data) // 4
+    wait = start + played / rate - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+''')
+os.makedirs(S + "/bin")
+os.rename(S + "/bin-aplay", S + "/bin/aplay")
+os.chmod(S + "/bin/aplay", 0o755)
+os.environ["PATH"] = S + "/bin:" + os.environ["PATH"]
+spawned = []
+
+
+class Proc:
+    def __init__(self):
+        self.stdin = open(os.devnull, "w")
+        self.stdout, self.stderr = iter(()), iter(())
+        self.returncode, self.args = None, []
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self.returncode = 0
+        return 0
+
+    def kill(self):
+        self.returncode = -9
+
+
+def spawn(self, args, target):
+    self.started = time.monotonic()
+    self.proc = Proc()
+    spawned.append(target)
+
+
+g.PlayerScreen.spawn = spawn
+RATE = 48000
+tt = np.arange(RATE * 5) / RATE
+song = np.zeros_like(tt)
+for b in np.arange(0.5, 5, 0.5):                       # (a kick drum each half second, as test_glow.py's: 120 a minute)
+    on = (tt >= b) & (tt < b + 0.25)
+    x = tt[on] - b
+    song[on] += 0.6 * np.sin(2 * np.pi * (60 + 40 * np.exp(-x * 30)) * x) * np.exp(-x * 12)
+song += 0.05 * np.sin(2 * np.pi * 440 * tt) + 0.02 * np.random.default_rng(1).standard_normal(len(tt))
+import wave
+SONG = HOME + "/Music/Kicks.wav"
+with wave.open(SONG, "wb") as w:
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(RATE)
+    w.writeframes((np.stack([song, song], -1) * 32767).astype("<i2").tobytes())
+kicks = g.item(SONG, "Kicks", "audio", SONG)
+m.volume = 80
+m.play([kicks], 0)
+on = type(m.proc).__name__
+beats_found = getattr(getattr(m.proc, "player", None), "beats", None) is not None
+heard = until(lambda: live.beat_n >= 4, 6)
+gaps = sorted(live.gaps)
+check(f"a song played while they dance: on party mode's player ({on}), its beats found, and heard by them "
+      f"({live.beat_n} so far, half a second apart: {gaps[len(gaps) // 2] if gaps else None}), as it's heard",
+      on == "PartyProc" and beats_found and heard and gaps and abs(gaps[len(gaps) // 2] - 0.5) < 0.06
+      and not spawned)
+m.stop()
+m.web_settings_do({"key": "dual_dance", "value": "Off"})
+m.play([kicks], 0)
+check(f"...Dance to music Off (and no eye on what's playing): on the plain player, as ever ({type(m.proc).__name__})",
+      type(m.proc).__name__ == "Proc" and spawned == [SONG])
+m.stop()
+m.web_settings_do({"key": "dual_dance", "value": "Sway"})
+
+# the web page itself
 import asyncio, logging
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 from werkzeug.serving import make_server
@@ -779,6 +1149,17 @@ async def browse():
         check("...Robot tapped: a robot's eyes", took)
         await asyncio.sleep(0.6)
         await pg.screenshot(path=S + "/dualeye_web_robot.png")
+        await pg.fill(".set-row[data-key='dual_message'] input", "Hi from the page")
+        await pg.click(".set-row[data-key='dual_message'] button:has-text('Show')")
+        typed = await asyncio.to_thread(until, lambda: m.setting("dual_message") == "Hi from the page"
+                                        and live.wanted["info"]["message"] == "Hi from the page", 5)
+        await pg.click(".set-row[data-key='dual_timer'] button:has-text('1 min')")
+        timed = await asyncio.to_thread(until, lambda: (m.dual_timer or {}).get("total") == 60, 5)
+        shows = (m.dual_setting("dual_left"), m.dual_setting("dual_right"))
+        check(f"...a message typed and Show pressed, a timer's button: each on an eye ({shows})", typed and timed
+              and sorted(shows) == ["Message", "Timer"])
+        await asyncio.sleep(1.0)
+        await pg.screenshot(path=S + "/dualeye_web_info.png")
         await pg.set_viewport_size({"width": 390, "height": 844})
         await asyncio.sleep(0.4)
         wide = await pg.evaluate("document.documentElement.scrollWidth")

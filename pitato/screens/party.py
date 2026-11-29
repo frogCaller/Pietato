@@ -554,11 +554,13 @@ class PartyScreen:
             self.stop()                                # (the song before it: the leader's already stopped its own)
         place = sound_place(self.setting("sound"))
         pre, you = as_you(home_dir())
-        beat = self.glow_beat if self.glow_beats_wanted() else None   # (an LED grid pulsing to it: screens/glow.py)
+        glow = self.glow_beats_wanted()                # (an LED grid pulsing to it: screens/glow.py; or the eyes
+        beat = self.music_beat if glow or self.dual_beats_wanted() else None   # dancing: screens/dualeye.py)
         player = PartyPlayer(src, at, pos=pos, device=aplay_device(None, place[0]), volume=self.volume,
                              clock=time.monotonic if lead else self.party_clock, pre=pre, you=you, on_beat=beat,
-                             on_band=self.glow_band if beat is not None else None,   # (your boards, each its own beat)
-                             on_sound=self.oled_heard)   # (an OLED screen's bars: screens/oled.py)
+                             on_band=self.glow_band if glow else None,   # (your boards, each its own beat)
+                             on_sound=self.music_sound)   # (an OLED screen's bars: screens/oled.py; how loud, for
+                                                          #  the eyes)
         proc = PartyProc(player, title=title, artist=artist, length=length, lead=lead, control=self.party_control)
         if not lead:
             self.queue, self.qi = [it], 0

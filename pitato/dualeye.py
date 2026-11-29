@@ -12,7 +12,13 @@ wander about (a glance, held a while), blink now and then (sometimes twice), and
 A mood moves their lids (happy, sleepy, angry, sad, surprised, in love, asleep; cool and curious too, as the Bot's
 face looks). Each eye is turned and mirrored on its own, however the module sits. They're drawn on a thread of their
 own, as often as the Pi can manage (a Pi 5 more often than a Pi 4), and only as they change; how bright they are is
-their pixels, dimmer (the backlights are on or off)."""
+their pixels, dimmer (the backlights are on or off).
+Either eye can show something else in place of itself (eyeinfo.py: the time, the weather, prices, what's playing...).
+And they dance to the music Pietato plays: its beats, as party mode's player finds them (glow.py's Beats), and how
+loud it is, as it's heard (screens/dualeye.py tells them): with each beat they look somewhere new (Sway: from side to
+side; Party: anywhere, blinking and winking; Pulse: they stay put and throb), their irises flare, they bob, their
+pupils grow with the music, and their lids lift as it gets louder (dual_eye.py's dances)."""
+import collections
 import fcntl
 import io
 import math
@@ -27,6 +33,7 @@ from PIL import Image, ImageDraw
 
 from .oled import (GPIO_V2_GET_LINE_IOCTL, GPIO_V2_LINE_FLAG_OUTPUT, GPIO_V2_LINE_SET_VALUES_IOCTL, LINE_REQUEST,
                    REQ_CONSUMER, REQ_FD, REQ_FLAGS, REQ_LINES, Spi, oled_font, pi_chip)
+from .eyeinfo import Views
 from .theme import FONT_UI_BOLD
 
 W = H = 160                  # each screen
@@ -576,7 +583,13 @@ def label_picture(text, rgb=(255, 214, 10)):
 # ---- the eyes, on the module -----------------------------------------------------------------------------------------
 WANT = {"mood": "Normal", "iris": IRIS_COLOURS["Blue"], "style": "Human", "lids": "Dark", "pupils": "Round",
         "blinks": True, "bright": 100, "turn": (0, 0), "mirror": (False, False), "swap": False, "gaze": None,
-        "pupil": None}   # how they're to look (want's): the right eye's and the left's own, each (left, right)
+        "pupil": None, "show": ("Eye", "Eye"), "dance": "Off", "info": None}   # how they're to look (want's): the
+                             # right eye's and the left's own, each (left, right)
+DANCES = ("Off", "Sway", "Party", "Pulse")
+HEARD_FOR = 1.0              # seconds after the music's last sound that it's still playing (between two songs: not)
+BEAT_FOR = 2.0               # ...and after its last beat
+LOUD_UP, LOUD_DOWN = 10.0, 2.5   # how quickly they follow the music getting louder, and quieter (each second)
+BEAT_GAPS = (0.25, 1.5)      # seconds between two beats that say how fast it is (BPM): no closer, no further apart
 PUPIL_STEPS = 24             # a pupil's size, in steps this small (of its whole range: under half a pixel), so an
                              # eye that's only its pupil drifting is drawn now and then, not every frame
 MOVE_STEPS = 400             # ...where it looks, the same way
@@ -611,6 +624,17 @@ class Eyes:
         self.shown = [None, None]                     # ...as a picture, the right way up (the web page's)
         self.frames = self.drawn = self.sent = 0      # (frames looked at, eyes drawn, pictures sent: the web page
                                                       # asks for its picture of them as the last changes)
+        self.views = Views()                          # (what an eye shows in place of itself: eyeinfo.py)
+        self.beats = collections.deque(maxlen=32)     # the music's beats to come: (when they're heard, how hard)
+        self.sounds = collections.deque(maxlen=64)    # ...how loud it is: (when, 0 to 1)
+        self.last_beat = None                         # (when, how hard): the last one heard
+        self.beat_n = 0                               # beats heard since the music started
+        self.gaps = collections.deque(maxlen=8)       # ...the time between the last few
+        self.heard_at = -1e9                          # when it was last heard
+        self.loud = self.loudness = 0.0               # how loud it is now (0 to 1), as heard; ...as they show it
+        self.dance_to = (0.0, 0.0)                    # where the dance has them look
+        self.flash = (None, 0.0)                      # a mood for a moment (a timer that's run out), till then
+        self.timer_seen = None                        # ...the timer that did it
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.closed = False
@@ -629,6 +653,64 @@ class Eyes:
             if len(self.asked) < 8:
                 self.asked.append(which)
         self.wake.set()
+
+    def beat(self, t, hard=1.0):
+        """(Party mode's player.) A beat in the music, heard at t (their clock), this hard (0 to 1)."""
+        with self.lock:
+            self.beats.append((t, float(hard)))
+
+    def sound(self, t, level):
+        """(...) The music, this loud (0 to 1, whatever the volume) as it's heard at t."""
+        with self.lock:
+            self.sounds.append((t, float(level)))
+
+    def music(self, now, dt):
+        """The music as they have it now: whether it's playing, how hard its last beat was (pulse: 0 to 1, falling
+        away quickly), how long since it, how fast it is (BPM, once that's known), how loud, and how many beats have
+        just been heard."""
+        new = []
+        with self.lock:
+            while self.beats and self.beats[0][0] <= now:
+                new.append(self.beats.popleft())
+            while self.sounds and self.sounds[0][0] <= now:
+                self.heard_at, self.loud = self.sounds.popleft()
+        for t, hard in new:
+            if self.last_beat is not None and BEAT_GAPS[0] <= t - self.last_beat[0] <= BEAT_GAPS[1]:
+                self.gaps.append(t - self.last_beat[0])
+            self.last_beat = (t, hard)
+        since = now - self.last_beat[0] if self.last_beat is not None else None
+        playing = now - self.heard_at < HEARD_FOR or (since is not None and since < BEAT_FOR)
+        if not playing:
+            self.beat_n, self.loud = 0, 0.0
+            self.gaps.clear()
+        rate = LOUD_UP if self.loud > self.loudness else LOUD_DOWN
+        self.loudness += (self.loud - self.loudness) * (1 - math.exp(-dt * rate))
+        pulse = 0.0
+        if since is not None and 0 <= since < 1.0:
+            pulse = math.exp(-since / 0.11) * (0.55 + 0.45 * self.last_beat[1])
+        bpm = round(60 / sorted(self.gaps)[len(self.gaps) // 2]) if len(self.gaps) >= 3 else None
+        return {"playing": playing, "pulse": pulse, "since": since, "bpm": bpm, "energy": self.loudness,
+                "new": len(new) if playing else 0}
+
+    def dance(self, how, n, now):
+        """A beat (the nth since the music started), danced to: where they look next, and a blink or a wink now and
+        then (dual_eye.py's)."""
+        rnd = self.rng
+        if how == "Sway":                              # (from side to side, a blink every 16th)
+            self.dance_to = (0.55 if n % 2 else -0.55, -0.05)
+            if n % 16 == 0:
+                self.winks[0].start(now)
+                self.winks[1].start(now)
+        elif how == "Party":                           # (anywhere: a blink each bar, a wink now and then)
+            a, r = rnd.uniform(0, 2 * math.pi), rnd.uniform(0.3, 0.9)
+            self.dance_to = (r * math.cos(a), r * math.sin(a))
+            if n % 4 == 0:
+                self.winks[0].start(now)
+                self.winks[1].start(now)
+            elif n % 8 == 6:
+                self.winks[(n // 16) % 2].start(now)
+        else:                                          # (Pulse: they stay put, and throb)
+            self.dance_to = (rnd.gauss(0, 0.08), rnd.gauss(0, 0.06))
 
     def test(self, secs=TEST_SECS):
         """Which is which, for a few seconds: L on the left eye, R on the right, each with a bar along its top (so it's
@@ -678,8 +760,30 @@ class Eyes:
                 if key != self.keys[eye]:
                     self.send(eye, side, key, label_picture(text), s)
             return
+        music = self.music(now, dt)
+        dancing = music["playing"] and s.get("dance", "Off") in DANCES[1:]
+        for _ in range(music["new"]):
+            self.beat_n += 1
+            if dancing:
+                self.dance(s["dance"], self.beat_n, now)
+        timer = ((s.get("info") or {}).get("timer") or {}).get("end")
+        if timer is not None and now >= timer and timer != self.timer_seen:   # (a timer's run out: surprised, and a
+            self.timer_seen = timer                                            #  blink)
+            if now - timer < 5:
+                self.flash = ("Surprised", now + 2.5)
+                self.winks[0].start(now)
+                self.winks[1].start(now)
+        show = s.get("show") or ("Eye", "Eye")
+        for side, eye in ((0, left), (1, right)):      # (an eye showing something else: that, as it changes)
+            if show[side] != "Eye":
+                key, paint = self.views.view(show[side], s, now, music)
+                key = ("info", key, s["turn"][side], s["mirror"][side], s["bright"])
+                if key != self.keys[eye]:
+                    self.send(eye, side, key, paint(), s)
         mgx, mgy, mpupil, mclosed = self.motion.update(now)
         target = s.get("gaze")
+        if target is None and dancing:
+            target = self.dance_to
         if target is None:
             if not self.wandering:
                 self.motion.resume(self.gaze, now)
@@ -691,6 +795,8 @@ class Eyes:
             k = 1 - math.exp(-dt * 14)
             self.gaze = [self.gaze[0] + (target[0] - self.gaze[0]) * k, self.gaze[1] + (target[1] - self.gaze[1]) * k]
         mood = s["mood"] if s["mood"] in MOODS else "Normal"
+        if self.flash[0] is not None and now < self.flash[1]:
+            mood = self.flash[0]
         k = 1 - math.exp(-dt * 8)
         for side in (0, 1):                            # (0: the left eye, 1: the right)
             want = list(MOODS[mood][:6])
@@ -702,23 +808,31 @@ class Eyes:
                 if abs(want[i] - now_shape[i]) < (0.005 if i >= 4 else SHAPE_STEP / 2):
                     now_shape[i] = want[i]             # (there: it stops moving, and isn't drawn again for it)
         want_pupil = s["pupil"] if s.get("pupil") is not None else mpupil
+        if music["playing"]:
+            want_pupil = 0.2 + 0.5 * music["energy"]   # (louder: wider)
         self.pupil_now += (want_pupil - self.pupil_now) * (1 - math.exp(-dt * 6))
         pshape = MOODS[mood][6] or (s["pupils"] if s["pupils"] in PUPILS else "Round")
         auto = mclosed if s["blinks"] else 0.0
-        gx, gy = (round(v * MOVE_STEPS) / MOVE_STEPS for v in self.gaze)
+        bob = 0.12 * music["pulse"] if dancing else 0.0
+        glow = round(0.45 * music["pulse"], 2) if music["playing"] else 0.0
+        gx, gy = (round(v * MOVE_STEPS) / MOVE_STEPS for v in (self.gaze[0], min(self.gaze[1] + bob, 1.0)))
         cache = {}
         for side, eye in ((0, left), (1, right)):
+            if show[side] != "Eye":
+                continue
             shape = self.shapes[side]
-            pupil = round(min(max(self.pupil_now * shape[4], 0.0), 1.0) * PUPIL_STEPS) / PUPIL_STEPS
+            pupil = min(max(self.pupil_now * shape[4] + 0.3 * music["pulse"], 0.0), 1.0)
+            pupil = round(pupil * PUPIL_STEPS) / PUPIL_STEPS
             closed = round(min(1.0, max(auto, self.winks[side].value(now), shape[5])), 3)
-            lids = tuple(round(v / SHAPE_STEP) * SHAPE_STEP for v in shape[:4])
+            drop = shape[0] + (6 - 14 * music["energy"] if music["playing"] else 0.0)   # (wide when it's loud)
+            lids = tuple(round(v / SHAPE_STEP) * SHAPE_STEP for v in (drop,) + tuple(shape[1:4]))
             inner = 1 if side == 0 else -1
-            look = (gx, gy, pupil, closed, lids, inner if abs(lids[1]) > 0.5 else 0, pshape)
+            look = (gx, gy, pupil, closed, lids, inner if abs(lids[1]) > 0.5 else 0, pshape, glow)
             key = ("eye", look, s["iris"], s["style"], s["lids"], s["turn"][side], s["mirror"][side], s["bright"])
             if key == self.keys[eye]:
                 continue
             if look not in cache:
-                cache[look] = art.render(gx, gy, pupil, closed, lids, inner, pshape)
+                cache[look] = art.render(gx, gy, pupil, closed, lids, inner, pshape, glow)
                 self.drawn += 1
             self.send(eye, side, key, cache[look], s)
 
