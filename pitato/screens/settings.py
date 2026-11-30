@@ -7,7 +7,7 @@ import threading
 import time
 
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
-from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
+from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TERMINAL_UI, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
 from .dualeye import DUAL_KEYS
 from .hats import EINK_HAT, OLED_HAT
@@ -209,9 +209,14 @@ class SettingsScreen:
             self.set_setting("accent_rgb", rgb_text(accent_for(self.setting("accent"), "Dark")))   # the one you had)
             self.set_setting(key, value)
         else:
+            was = self.setting(key)
             self.set_setting(key, value)
             if (key, value) == ("start", "Desktop"):   # (how to come back, said as it's picked)
                 self.toast("It starts in the desktop. Pietato's in the desktop's menu", 5)
+            elif (key, value) == ("start", TERMINAL_UI):   # (the terminal UI, this Pietato's own from now on: to it
+                self.soon(self.term_switch)                #  at once, the home screen left. tui.py, termui.py)
+            elif key == "start" and was == TERMINAL_UI and value in ("Home screen", "Game"):   # (...and the home
+                self.soon(self.term_back)                  #  screen its own again: to that at once, too)
 
     def settings_root_index(self, key):
         """Where a row is on Settings' first page, to go back to."""

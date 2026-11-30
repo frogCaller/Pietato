@@ -12,6 +12,7 @@ from .theme import ACCENTS, CUSTOM, LOOKS
 CONTROL_PORT = 5480        # the web page (webui.py) works media mode through this, on this Pi only
 WEB_PORT = 5432            # ...which is itself on this port
 CONTROL_KEY = "/run/pitato/control-key"   # ...with this key, readable by you and root only
+TERMINAL_UI = "Terminal UI"                # Settings > At start-up: the terminal, with tui.py in it (its own word too)
 # passwords and tokens: never shown
 WEB_PRIVATE = {"webui.txt", "homeassistant.txt", "plex.txt", "jellyfin.txt", "pihole.txt", "retroachievements.txt",
                "hotspot.txt"}
@@ -76,9 +77,9 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("pad_swap", "Swap A and B", ["Off", "On"]),   # on the controller in hand (kept with its buttons, not here)
     ("friend", "Bot", None),
     ("homeassistant", "Home Assistant", None),   # its address and token, for the TV Remote and Lights
-    ("start", "At start-up", ["Home screen", "Terminal", "Game"]),   # (Game: the one you played last, where you
-                                                                     # were: screens/games.py game_boot. Desktop too,
-                                                                     # where there's one: screens/settings.py)
+    ("start", "At start-up", ["Home screen", "Terminal", TERMINAL_UI, "Game"]),   # (Terminal UI: the terminal, with
+    # Pietato's menus as text in it, tui.py. Game: the one you played last, where you were: screens/games.py
+    # game_boot. Desktop too, where there's one: screens/settings.py)
     ("start_song", "Random song at start-up", ["Off", "On"]),   # one of yours from ~/Music, as it starts
     ("share", "Share with other Pietatos", ["On", "Off"]),   # prices and the weather fetched once for them all, and
                                                             # a game carried on on another of them (savesync.py)

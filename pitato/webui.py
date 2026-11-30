@@ -273,7 +273,9 @@ def free_name(path):
 
 
 def natural(text):
-    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", text)]
+    """A name, to put names in the order you'd read them: 2 before 10. (Every other piece is a number: the ones cut
+    out as numbers. A raised 2 or a ringed 1 isn't one, though Python calls it a digit.)"""
+    return [int(t) if k % 2 else t.lower() for k, t in enumerate(re.split(r"(\d+)", text))]
 
 
 def count_files(root, limit=100000):

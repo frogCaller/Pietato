@@ -11,7 +11,7 @@ from .handheld import profile as handheld_profile
 from .library import MENU_RATE, MENU_REPEAT, SCREEN_KINDS
 from .inputs import (
     AB, BUTTONS, CHORD_WAIT, Keys, MEDIA_TOGGLE, NAME, Pads, PowerKey, REPEAT, REPEAT_DELAY, REPEAT_RATE, STAR,
-    STAR_TAP, TERMINAL, Touch)
+    STAR_TAP, TERMINAL, TERMINAL_HOME, Touch)
 from .control import Control, control_key, serve_control
 from .media import Media
 from .system import first_start
@@ -70,6 +70,14 @@ def run(ui, media, control=None, stop=None):
         return (media.active and media.view in Media.REPEAT_VIEWS
                 and media.kind not in SCREEN_KINDS and not media.holds_buttons())
 
+    def tap(keys):
+        """Keys pressed and let go at once, in the terminal."""
+        for k in keys:
+            ui.write(e.EV_KEY, k, 1)
+        for k in reversed(keys):
+            ui.write(e.EV_KEY, k, 0)
+        ui.syn()
+
     def toggle(to=None):
         """Media mode on or off (HOME)."""
         for n in list(held):
@@ -86,8 +94,10 @@ def run(ui, media, control=None, stop=None):
         back to Chromium); on a picture, a PDF or some text, a video or Now playing (or a song, a video or a picture
         picked in a list), its menu while another of your Pietatos is on (or back to it); on another computer's file
         in Files, its menu (Save to this Pi, or Send to another Pietato); on the TV Remote, the TV turned on. In the
-        terminal: media mode again. On its own it never goes to the terminal: HOME and ◀ does (button()). The screen
-        resting: it wakes, and that's all. Controlling another of yours: a press of HOME there."""
+        terminal: media mode again (but never where the terminal UI is this Pietato's own, Settings > At start-up >
+        Terminal UI: there it's the terminal UI's first screen, termui.py). On its own it never goes to the terminal:
+        HOME and ◀ does (button()). The screen resting: it wakes, and that's all. Controlling another of yours: a
+        press of HOME there."""
         if sent_on(MEDIA_TOGGLE, True):               # (the GPi Case's star, tapped: HOME, there)
             sent_on(MEDIA_TOGGLE, False)
             return
@@ -101,6 +111,11 @@ def run(ui, media, control=None, stop=None):
             return
         if media.active:                              # (HOME on its own here once went to the terminal: said how now)
             media.toast("For the terminal, hold HOME and press ◀", 3)
+            return
+        if media.term_only():                         # (Settings > At start-up > Terminal UI: this Pietato's the
+            for n in list(held):                      #  terminal UI's own, and HOME is its first screen, started on
+                key_up(n)                             #  the console if it isn't up there. Never the home screen)
+            media.term_home(lambda: tap(TERMINAL_HOME))
             return
         toggle()
 
@@ -480,7 +495,8 @@ def run(ui, media, control=None, stop=None):
             if hold in ("still", "up"):                # (held down on the page, in a game: still, or let go)
                 return web_hold(name, hold == "still")
             if not media.active and name != MEDIA_TOGGLE:
-                return {"error": "The remote works in media mode. Press Home to open it."}
+                return {"error": "The remote works the home screen, and this Pietato is in its terminal UI"
+                        if media.term_only() else "The remote works in media mode. Press Home to open it."}
             if cmd.get("repeat"):                      # held down on the page
                 if media.active and media.takes_repeats(name):
                     media.press(name, repeat=True)
@@ -511,7 +527,9 @@ def run(ui, media, control=None, stop=None):
             to = cmd.get("to")
             if to not in ("media", "terminal"):
                 return {"error": "No such mode"}
-            toggle(to)
+            if to == "media" and not media.active and media.term_only():   # (the terminal UI's own Pietato: the home
+                return {"error": "This Pietato is in its terminal UI. Settings > At start-up changes that"}   # screen
+            toggle(to)                                                     # isn't come to from the web page either)
             if to == "media" and not media.active:
                 return {"error": "There's no screen for media mode"}
             return {"ok": True}
@@ -681,7 +699,7 @@ def main():
     if hand:
         print(f"handheld: {hand['name']} ({hand['model'] or 'no model'}, {hand['chip']}): its gamepad, screen, "
               "battery and WiFi dongle", flush=True)
-    keys = sorted({k for combo in TERMINAL.values() for k in combo})
+    keys = sorted({k for combo in list(TERMINAL.values()) + [TERMINAL_HOME] for k in combo})
     ui = UInput({e.EV_KEY: keys}, name=NAME)
     move_old_places()                              # (what it kept by its old name: where it keeps it now)
     media = Media()

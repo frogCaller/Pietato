@@ -107,6 +107,7 @@ from .screens.oled import OledScreen
 from .screens.eink import EinkScreen
 from .screens.dualeye import DualEyeScreen
 from .screens.hats import HatScreen
+from .screens.termui import TermScreen
 from .screens.music import MusicScreen
 
 _SAVING = threading.Lock()     # (state.json written one at a time: the shrinker's and radio's threads save too)
@@ -123,7 +124,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen,
-            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, HatScreen,
+            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, HatScreen, TermScreen,
             SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
@@ -1778,6 +1779,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 job()
             except Exception as ex:                    # (never the main loop's end)
                 print(f"soon: {ex!r}", flush=True)
+        if self.term_fetching:
+            self.term_tick(now)                        # (the terminal UI's first screen's prices: fetched no longer)
         if self.net_done or self.net_changed:
             self.net_tick()
         if self.net_saving or self.net_saved:

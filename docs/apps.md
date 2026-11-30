@@ -463,3 +463,39 @@ water's surface along the top. Settings > Share with other Pietatos needs to be 
 If your screens have frames, or space between them, Arrange's Space between screens sliders set how much, as a
 share of a screen's width (Across) and height (Down). A fish keeps swimming through that space unseen, so it comes
 out on the next screen where it would through real glass.
+
+## In a terminal
+
+If you'd rather stay in the terminal, type `pietato` there: Pietato's apps as text menus, on the Pi's own console
+or in a terminal opened over SSH. It opens on a dashboard of the Pi itself: how busy its CPU is, with a donut
+turning under the numbers, its memory and its disks, the weather, your prices, the network and what's running. Its
+apps so far are Now playing, Music, Radio, the Bot (you type to it), System and Settings. A song or a station you
+pick plays on the Pi, and the Pi stays in the terminal.
+
+- Enter brings up the menu, and opens what you're on. The arrow keys move (right goes in too, and left comes back
+  out), and Backspace or Esc goes back. Tab is Now playing, Space pauses, + and - are the volume, N and P are the
+  next one and the one before, / looks for something in a list, and Q leaves it. What the keys do where you are
+  is on the last line.
+- On its first screen, G changes what turns under the CPU's numbers (a donut, a cube, a fire, a face), and S lists
+  what's running by memory instead of by CPU. A wide terminal has two columns of it, and a very wide one three. A
+  narrow one shows a page at a time: left and right turn the pages.
+- The weather is for the town you set in Weather, and the prices are Finance's stocks and coins.
+- On the Pi's console a controller works it with no keyboard: the d-pad moves, A is Enter, B goes back, X is Now
+  playing, L and R go a page up and down (on the first screen they change the art), and Select leaves it.
+- To make it this Pietato's own, set Settings > At start-up to Terminal UI. It goes to it at once, and starts in
+  it from then on. While it's set, the home screen never comes up: Home goes to the terminal UI's first screen, and
+  starts it again if you've left it. The web page still plays your songs and stations, but nothing it asks for
+  goes on the Pi's screen. To have the home screen back, set At start-up to Home screen in its Settings: it comes
+  up at once.
+- Music is your Music folder, by folder. Pick a song and it plays, then the rest of its folder after it. Shuffle
+  all plays everything in the folder and the ones inside it, and All songs lists them together.
+- Now playing shows the sound as bars that move with the music: your own songs on any Pi, and a station you start
+  from here. V hides them, and they stay hidden till V shows them again.
+- Settings changes what the web page's Settings does. A few things still say they're set on the web page or
+  the home screen: WiFi, your town for the weather, signing in to Plex, Jellyfin and RetroAchievements, and
+  adding a Pi-hole.
+- After an update that changes it (System > Update software), it starts again by itself as the new one, once
+  Pietato has.
+- It's drawn in your Settings > Appearance > Accent color, or the nearest colour the terminal has (the Pi's
+  console has eight). The console is drawn with the marks its typeface has, and plainer ones for the rest. On a
+  handheld whose terminal is fbterm, it has all its marks and 256 colours.
