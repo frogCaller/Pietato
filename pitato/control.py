@@ -86,6 +86,8 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
 
         def allowed(self):
             if not key or hmac.compare_digest((self.headers.get("X-Pitato-Key") or "").encode(), key.encode()):
+                if self.headers.get("X-Pitato-Terminal") == "console":   # (the terminal UI, on this machine's own
+                    media.term_seen()                                    #  screen: it's up there)
                 return True
             self.reply(401, {"error": "The web page's key doesn't match. Restart pitato-web."})
             return False
@@ -194,6 +196,8 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, media.web_settings())
                 if u.path == "/system":                # (the terminal UI's System: this Pi's numbers and buttons)
                     return self.reply(200, media.web_system())
+                if u.path == "/glance":                # (...and its first screen's weather and prices)
+                    return self.reply(200, media.term_glance())
                 if u.path == "/places":                # (towns, for Weather's location: it asks the internet)
                     return self.reply(200, media.web_find_place(q.get("q", "")))
                 if u.path == "/friendpic":

@@ -795,7 +795,10 @@ class WebScreen:
         return None
 
     def web_ready(self):
-        """Media mode on, with nothing half-open in the way."""
+        """Media mode on, with nothing half-open in the way. (Never, on a Pietato that's the terminal UI's own: the
+        home screen isn't come to for the web page either.)"""
+        if not self.active and self.term_only():
+            return False
         if not self.active:
             self.enter()
         if not self.active:
@@ -877,8 +880,10 @@ class WebScreen:
                     todo.append(it)
             if not todo or i is None:
                 return {"error": "That can't be played"}
-            if cmd.get("stay") is True and self.term_plays(todo, i):   # (the terminal UI's, in the terminal: a song
-                return {"ok": True, "title": todo[i]["title"]}        #  or a station plays there: screens/termui.py)
+            if (cmd.get("stay") is True or self.term_only()) and self.term_plays(todo, i):   # (the terminal UI's, in
+                return {"ok": True, "title": todo[i]["title"]}   # the terminal: a song or a station plays there, and
+                                                                 # the web page's too where the terminal UI is this
+                                                                 # Pietato's own: screens/termui.py)
             if not self.web_ready() or (self.no_screen() and todo[i]["kind"] not in LISTEN_KINDS):
                 return {"error": "There's no screen to play it on"}   # (none at all, or none for a video)
             if self.web_tab(str(cmd.get("where") or "")) is None and self.view == "home":

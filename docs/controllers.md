@@ -5,8 +5,9 @@ GPi Case's own buttons. Plug them in any time.
 
 - Hold Home and press Left to go from the apps to the console, where the buttons work as keys (Up for
   the last command, A for Enter), and press Home to come back. Home on its own never leaves the apps. To
-  start in the console instead, set Settings > At start-up to Terminal, or to Terminal UI, to start there with
-  [Pietato's apps as text menus](apps.md#in-a-terminal) (or Game, to start in the game you played last).
+  start in the console instead, set Settings > At start-up to Terminal (or Game, to start in the game you played
+  last). Terminal UI makes [Pietato's apps as text menus](apps.md#in-a-terminal) this Pietato's own: Home goes
+  to their first screen then, never to the apps.
 - If your controller is Bluetooth, put it in pairing mode and pick it in Settings > Bluetooth, or
   under Bluetooth on the web page. Keyboards and headphones pair the same way. While headphones or a
   speaker are connected, sound plays through them (to hear the TV instead, pick it in Settings >

@@ -84,6 +84,7 @@ TERMINAL = {
     "left":   [e.KEY_LEFT],
     "right":  [e.KEY_RIGHT],
 }
+TERMINAL_HOME = [e.KEY_F1]         # HOME, where the terminal UI is this Pietato's own: its first screen (tui.py)
 REPEAT = {e.KEY_UP, e.KEY_DOWN, e.KEY_LEFT, e.KEY_RIGHT, e.KEY_BACKSPACE}
 REPEAT_DELAY = 0.40
 REPEAT_RATE = 0.06

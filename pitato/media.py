@@ -1779,6 +1779,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 job()
             except Exception as ex:                    # (never the main loop's end)
                 print(f"soon: {ex!r}", flush=True)
+        if self.term_fetching:
+            self.term_tick(now)                        # (the terminal UI's first screen's prices: fetched no longer)
         if self.net_done or self.net_changed:
             self.net_tick()
         if self.net_saving or self.net_saved:

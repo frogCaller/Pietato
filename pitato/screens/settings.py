@@ -209,11 +209,14 @@ class SettingsScreen:
             self.set_setting("accent_rgb", rgb_text(accent_for(self.setting("accent"), "Dark")))   # the one you had)
             self.set_setting(key, value)
         else:
+            was = self.setting(key)
             self.set_setting(key, value)
             if (key, value) == ("start", "Desktop"):   # (how to come back, said as it's picked)
                 self.toast("It starts in the desktop. Pietato's in the desktop's menu", 5)
-            elif (key, value) == ("start", TERMINAL_UI):   # (what that is, said as it's picked: tui.py)
-                self.toast("It starts in the terminal, with Pietato's apps as text menus", 5)
+            elif (key, value) == ("start", TERMINAL_UI):   # (the terminal UI, this Pietato's own from now on: to it
+                self.soon(self.term_switch)                #  at once, the home screen left. tui.py, termui.py)
+            elif key == "start" and was == TERMINAL_UI and value in ("Home screen", "Game"):   # (...and the home
+                self.soon(self.term_back)                  #  screen its own again: to that at once, too)
 
     def settings_root_index(self, key):
         """Where a row is on Settings' first page, to go back to."""

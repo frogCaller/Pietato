@@ -1741,11 +1741,15 @@ fi
 # --------------------------------------------------------------------------
 # Pietato in a terminal (tui.py): its apps as text menus, the pietato command, for anyone who'd rather stay in the
 # terminal. It asks media mode what the web page asks, on this machine only, so it works on the console and over SSH
-# alike. Settings > At start-up > Terminal UI starts it on the console as it signs you in there: /etc/profile.d has
-# the console's shell look (at the settings file first, so nobody else's sign-in waits on Python starting).
+# alike. Settings > At start-up > Terminal UI makes it this Pietato's own: it starts on the console as it signs you
+# in there (/etc/profile.d has the console's shell look: at the settings file first, so nobody else's sign-in waits
+# on Python starting), and the home screen is never come to. The console's terminal: the first console's, or
+# fbterm's on a handheld whose kernel has no console on its screen (fbterm signs you in there itself).
 step "Installing the terminal UI (the pietato command)"
 install -d /usr/local/share/pitato /etc/profile.d
-install -m 644 "$HERE/pitato/tui.py" /usr/local/share/pitato/tui.py
+# (The same one is left as it is: a terminal UI that's running starts again as the new one when its file changes.)
+cmp -s "$HERE/pitato/tui.py" /usr/local/share/pitato/tui.py \
+  || install -m 644 "$HERE/pitato/tui.py" /usr/local/share/pitato/tui.py
 cat > /usr/local/bin/pietato <<'TUI'
 #!/bin/sh
 # Pietato's apps as text menus, in this terminal (setup.sh's: tui.py).
@@ -1754,15 +1758,23 @@ TUI
 chmod 755 /usr/local/bin/pietato
 cat > /etc/profile.d/pietato.sh <<'ATSTART'
 # Pietato's terminal UI, as you're signed in on the console (setup.sh's): only where Settings > At start-up is
-# Terminal UI and Pietato's on, only on the console's own terminal (never one opened over SSH), and not in a shell
-# that sudo or su started there.
-if [ "$(tty 2> /dev/null)" = /dev/tty1 ] && [ -x /usr/local/bin/pietato ] \
+# Terminal UI and Pietato's on, only on the console's own terminal (the first console's, or fbterm's on a handheld
+# whose kernel has none on its screen: never one opened over SSH), and not in a shell that sudo or su started there.
+pietato_by=$(cat "/proc/$PPID/comm" 2> /dev/null)
+pietato_on=$(tty 2> /dev/null)
+case "$pietato_by" in
+  fbterm) pietato_on=/dev/tty1 ;;
+  login) pietato_up=$(sed 's/.*) //' "/proc/$PPID/stat" 2> /dev/null | cut -d ' ' -f 2)
+         if [ "$(cat "/proc/$pietato_up/comm" 2> /dev/null)" = fbterm ]; then pietato_on=/dev/tty1; fi ;;
+esac
+if [ "$pietato_on" = /dev/tty1 ] && [ -x /usr/local/bin/pietato ] \
     && grep -qs '"start": *"Terminal UI"' /var/lib/pitato/state.json; then
-  case "$(cat "/proc/$PPID/comm" 2> /dev/null)" in
+  case "$pietato_by" in
     sudo | su) ;;
     *) if systemctl -q is-enabled pitato 2> /dev/null; then /usr/local/bin/pietato --at-start; fi ;;
   esac
 fi
+unset pietato_by pietato_on pietato_up
 ATSTART
 chmod 644 /etc/profile.d/pietato.sh
 

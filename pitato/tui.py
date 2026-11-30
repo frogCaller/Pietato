@@ -1,29 +1,41 @@
 #!/usr/bin/env python3
-"""Pietato in a terminal: its apps as text menus, for anyone who'd rather stay in the terminal (setup.sh installs it as
-the pietato command; Settings > At start-up > Terminal UI starts it on the Pi's own console). It runs on the Pi, in any
-terminal there: its console, or one opened over SSH. It asks media mode what the web page asks, through the same door
-on this machine only (control.py), so it does nothing media mode doesn't do already: a song or a station picked here
-plays on the Pi, and the Pi's in the terminal still. On its own: Python's own curses, nothing to install, run as you.
+"""Pietato in a terminal: its apps as text menus, for anyone who'd rather stay in the terminal, and for a handheld
+whose screen is a terminal's (setup.sh installs it as the pietato command; Settings > At start-up > Terminal UI makes
+it this Pietato's own: it starts on the console, and the home screen is never come to). It runs on the Pi, in any
+terminal there: its console (or fbterm, on a handheld whose kernel has none), or one opened over SSH. It asks media
+mode what the web page asks, through the same door on this machine only (control.py), so it does nothing media mode
+doesn't do already: a song or a station picked here plays on the Pi, and the Pi's in the terminal still. On its own:
+Python's own curses, nothing to install, run as you.
 
-Its first screen is a dashboard: what's playing, your music, the stations, this Pi's numbers (how busy, how full, how
-hot) and the Bot's last words, each a panel under its heading. Enter brings up the menu: Now playing, Music (your
-~/Music, by folder), Radio, the Bot (typed to), System and Settings so far. Each has the whole screen, under its name
-and a line across; a mark beside the row you're on, another beside what's playing; what the keys do on the last line.
-Now playing has the sound as bars, moving with the music as media mode hears it (v hides them).
+Its first screen is this machine at a glance: how busy its CPU is, with something that turns under the numbers (a
+donut, a cube, a fire, a face: g for the next), its memory and its disks; the weather and your
+prices (media mode's: Weather's town, Finance's stocks and coins), the network and what's running. Two columns in a
+terminal wide enough, three in a very wide one, a page at a time in a narrow one. Enter brings up the menu: Now
+playing, Music (your ~/Music, by folder), Radio, the Bot (typed to), System and Settings so far. Each has the whole
+screen, under its name and a line across; a mark beside the row you're on, another beside what's playing; what the
+keys do on the last line. Now playing has the sound as bars, moving with the music as media mode hears it (v hides
+them).
 
 Keys: Enter opens the menu, and what you're on; the arrows move (right goes in too, left back out); Backspace and Esc
 go back; Tab is Now playing, Space pauses, + and - are the volume, n and p the next one and the one before, / looks
 for something in a list, q leaves. In the Pi's terminal a controller's buttons are those keys already (the d-pad the
 arrows, A Enter, B Backspace, START Esc, X Tab, L and R a page up and down, SELECT q, Y Ctrl+C: asked first, as q is),
-so it needs no keyboard."""
+so it needs no keyboard; and where this is the Pietato's own, its HOME is the first screen (F1)."""
+import collections
+import datetime
+import functools
+import glob
 import http.client
+import itertools
 import json
 import locale
+import math
 import os
 import pwd
 import queue
 import random
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -42,11 +54,20 @@ AWAY_EVERY = 2.0                               # ...and at a media mode that isn
 SHOWN_EVERY = {"bot": 1.5, "system": 3.0}      # ...and at what the app on the screen shows, where that changes itself
 TICK = 0.05                                    # seconds a key's waited for while an answer's on its way
 NOTE_FOR = 3.5                                 # seconds something said stays on the bottom line
-HOME_EVERY = 5.0                               # ...and at System's numbers and the Bot, for the first screen's panels
-PANEL_LEAST = 3                                # lines a panel's list is cut to, at least, to make room for another
+CODE_OLD = 300.0                               # this program's own file changed (an update), and media mode not
+                                               # started again since: seconds till it starts again as it anyway
+HOME_STEP = 1.0                                # the first screen: seconds between looks at this machine's numbers
+GLANCE_EVERY = 30.0                            # ...and between asking media mode for its weather and prices
+ART_FPS = 15                                   # ...its art: frames a second at most, and never more of the CPU than
+ART_SHARE = 5                                  #    about a fifth of one core (a frame's time, this many times over)
+HISTORY = 300                                  # ...looks kept for a graph (five minutes of them)
+TWO_COLS, WIDE, THREE_COLS = 70, 90, 150       # ...cells across for two columns (with weather or prices to show),
+                                               #    for two whatever there is, and for three
+REAL_FS = {"ext2", "ext3", "ext4", "xfs", "btrfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "f2fs", "zfs", "jfs"}
+SKIP_MOUNTS = ("/snap", "/var/lib/docker", "/run", "/sys", "/proc", "/dev")   # ...disks that aren't yours to fill,
+SKIP_IFACES = ("veth", "docker", "br-", "virbr", "vnet", "cni", "flannel", "kube")   # and networks that aren't real
 MENU_W = 44                                    # cells across the menu's box...
 MENU_EDGE = 10                                 # ...and of the screen left at each side of it, or it's right across
-TWO_COLS = 70                                  # the first screen's panels side by side, in a terminal this wide
 LEAST = (30, 12)                               # the smallest terminal it draws in (wide, tall)
 BODY_MOST = 100                                # cells across that an app's list is drawn in, at most
 BARS_FPS = 15                                  # Now playing's bars: frames a second (the looks media mode sends)
@@ -58,15 +79,22 @@ COUNT_FOR = 30.0                               # seconds a folder's count of the
 SAY_MOST = 400                                 # characters said to the Bot at once (web.py's)
 
 APPS = [("now", "Now playing"), ("music", "Music"), ("radio", "Radio"), ("bot", "Bot"), ("system", "System"),
-        ("settings", "Settings"), None, ("home", "Home screen"), ("quit", "Quit")]   # the menu (None: a gap in it)
+        ("settings", "Settings"), None, ("quit", "Quit")]   # the menu (None: a gap in it). The home screen isn't in
+                                                            # it: the terminal UI never brings that up
 # The marks it's drawn with: where you are, what's playing, a bar's two parts, the line beside a heading, what goes
-# between a few things said on one line, the menu's box, and Now playing's bars (levels: a cell from empty to full,
-# in eighths; cap: the peak over a bar). FINE where the screen has them all; ASCII where it has nothing else; on the
-# Pi's own console, each one its typeface has (marks_for).
+# between a few things said on one line, the menu's box, Now playing's bars and the first screen's graphs (levels:
+# a cell from empty to full, in eighths; cap: the peak over a bar), and the first screen's own (what comes in and
+# goes out, a degree, nothing, a price up and down, from one to another, and the blocks a face is drawn in). FINE
+# where the screen has them all; ASCII where it has nothing else; on the Pi's own console, each one its typeface
+# has (marks_for).
 FINE = {"ell": "…", "sel": "›", "play": "♪", "on": "━", "off": "─", "rule": "─", "sep": "  ·  ",
-        "tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "hz": "─", "vt": "│", "levels": " ▁▂▃▄▅▆▇█", "cap": "▔"}
+        "tl": "┌", "tr": "┐", "bl": "└", "br": "┘", "hz": "─", "vt": "│", "levels": " ▁▂▃▄▅▆▇█", "cap": "▔",
+        "down": "↓ ", "up": "↑ ", "deg": "°", "dash": "—", "rise": "▲ ", "fall": "▼ ", "to": "–",
+        "block": "█", "upper": "▀", "lower": "▄"}
 ASCII = {"ell": "...", "sel": ">", "play": "*", "on": "#", "off": ".", "rule": "-", "sep": " | ",
-         "tl": "+", "tr": "+", "bl": "+", "br": "+", "hz": "-", "vt": "|", "levels": " ..--==##", "cap": "-"}
+         "tl": "+", "tr": "+", "bl": "+", "br": "+", "hz": "-", "vt": "|", "levels": " ..--==##", "cap": "-",
+         "down": "rx ", "up": "tx ", "deg": "", "dash": "-", "rise": "+", "fall": "-", "to": "-",
+         "block": "#", "upper": "#", "lower": "#"}
 G = dict(FINE)                                 # the ones in use: main() says which (use_marks)
 # ...and the marks in words from elsewhere (a song's name, what the Bot says), written with ones such a screen has
 TYPESET = {"…": "...", "‘": "'", "’": "'", "‚": ",", "“": '"', "”": '"', "„": '"', "‐": "-", "‑": "-", "–": "-",
@@ -100,12 +128,28 @@ class Away(Exception):
     """Media mode isn't answering, or said no: why, in words to show."""
 
 
+CODE = os.path.abspath(__file__)                   # this program's own file
+
+
+def code_mark(path=None):
+    """What tells this program's file from another put in its place: an update's (setup.sh puts the new one where
+    this one was). None: it isn't there to look at just now."""
+    try:
+        st = os.stat(path or CODE)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
 # ---- text, by how wide it is on the screen ---------------------------------------------------------------------------
 def plain(text):
-    """text as this terminal can draw it (PLAIN): everywhere text is measured or cut, so it lines up as it's drawn."""
-    return text.translate(PLAIN) if PLAIN or PLAIN.encoding else text
+    """text as this terminal can draw it (PLAIN): everywhere text is measured or cut, so it lines up as it's drawn.
+    (Plain ASCII is drawn as it is on any of them, and most of what's drawn is that: it's told apart first, since
+    the first screen draws itself again every second.)"""
+    return text if text.isascii() or not (PLAIN or PLAIN.encoding) else text.translate(PLAIN)
 
 
+@functools.lru_cache(maxsize=4096)
 def wide(ch):
     """The cells a character takes: 2 (Chinese, Japanese and Korean ones, and the like), 0 (a mark on the one before
     it), else 1."""
@@ -115,12 +159,16 @@ def wide(ch):
 
 
 def width(text):
-    return sum(wide(ch) for ch in plain(text))
+    text = plain(text)
+    return len(text) if text.isascii() else sum(wide(ch) for ch in text)
 
 
 def clean(text):
     """One line of it: a tab, a new line or anything else a terminal acts on, a space."""
-    return "".join(" " if unicodedata.category(ch) in ("Cc", "Cs", "Zl", "Zp") else ch for ch in plain(str(text)))
+    text = plain(str(text))
+    if text.isascii() and text.isprintable():
+        return text
+    return "".join(" " if unicodedata.category(ch) in ("Cc", "Cs", "Zl", "Zp") else ch for ch in text)
 
 
 def clip(text, w):
@@ -245,7 +293,8 @@ def bar_parts(pct, w):
 def bar_line(label, lw, pct, w, suffix, hot=90.0):
     """A line of a panel: what it is, a bar of how much (red from hot on), and the number: its pieces."""
     on, off = bar_parts(pct, max(3, w - lw - 2 - width(suffix)))
-    return [(f"{label:<{lw}} ", "dim"), (on, "warn" if pct >= hot else "plain"), (off, "dim"), (" " + suffix, "plain")]
+    return [(f"{label:<{lw}} "[:lw + 1], "dim"), (on, "warn" if pct >= hot else "chart"), (off, "dim"),
+            (" " + suffix, "plain")]
 
 
 def spread(look, n):
@@ -263,8 +312,10 @@ def spread(look, n):
 class Pi:
     """Media mode's door on this machine (control.py): asked as the web page asks it, with its key."""
 
-    def __init__(self, where=CONTROL, key_file=CONTROL_KEY):
+    def __init__(self, where=CONTROL, key_file=CONTROL_KEY, console=False):
         self.where, self.key_file, self.key = where, key_file, None
+        self.console = console                         # this is on the Pi's own screen: media mode's told so with
+                                                       # all it's asked (a controller's HOME is this one's, then)
 
     def read_key(self):
         try:
@@ -279,6 +330,8 @@ class Pi:
         try:
             data = None if body is None else json.dumps(body).encode()
             headers = {"X-Pitato-Key": self.read_key() if self.key is None else self.key}
+            if self.console:
+                headers["X-Pitato-Terminal"] = "console"
             if data is not None:
                 headers["Content-Type"] = "application/json"
             conn.request(method, path, body=data, headers=headers)
@@ -516,6 +569,13 @@ class Grid:
                 self.cells[y][x + 1], self.styles[y][x + 1] = "", style
             x += k
 
+    def raw(self, y, x, text, style="plain"):
+        """text at (x, y) as it is, a cell a character (the art's own letters): nothing looked at, cut at the edge."""
+        if 0 <= y < self.rows and 0 <= x < self.cols:
+            text = text[:self.cols - x]
+            self.cells[y][x:x + len(text)] = list(text)
+            self.styles[y][x:x + len(text)] = [style] * len(text)
+
     def show(self):
         pass
 
@@ -592,23 +652,28 @@ class Canvas:
         grey, warnings red."""
         cu, n = self.curses, self.colours
         A = {"plain": cu.A_NORMAL, "bold": cu.A_BOLD, "dim": cu.A_DIM, "title": cu.A_BOLD, "accent": cu.A_BOLD,
-             "mark": cu.A_BOLD, "warn": cu.A_BOLD, "sel": cu.A_REVERSE}
-        try:
+             "mark": cu.A_BOLD, "warn": cu.A_BOLD, "sel": cu.A_REVERSE, "chart": cu.A_NORMAL, "up": cu.A_NORMAL,
+             "down": cu.A_BOLD}                        # (chart: the first screen's bars, graphs and art, white; up
+        try:                                           #  and down: a price's way, green and red)
             if n >= 256:
                 acc = colour_256(rgb)
                 dark = sum(rgb) > 300                  # (a light accent: dark letters on it; a dark one: light)
                 for k, (fg, bg) in {1: (acc, -1), 2: (16 if dark else 231, acc), 3: (167, -1), 4: (244, -1),
-                                    5: (255, -1)}.items():
+                                    5: (255, -1), 6: (78, -1)}.items():
                     cu.init_pair(k, fg, bg)
                 A.update(accent=cu.color_pair(1) | cu.A_BOLD, mark=cu.color_pair(1), sel=cu.color_pair(2),
-                         warn=cu.color_pair(3), dim=cu.color_pair(4), title=cu.color_pair(5) | cu.A_BOLD)
+                         warn=cu.color_pair(3), dim=cu.color_pair(4), title=cu.color_pair(5) | cu.A_BOLD,
+                         chart=cu.color_pair(5), up=cu.color_pair(6), down=cu.color_pair(3))
             elif n >= 8:
                 acc = colour_8(rgb)
                 cu.init_pair(1, acc, -1)
                 cu.init_pair(2, cu.COLOR_BLACK, acc)
                 cu.init_pair(3, cu.COLOR_RED, -1)
+                cu.init_pair(4, cu.COLOR_WHITE, -1)
+                cu.init_pair(5, cu.COLOR_GREEN, -1)
                 A.update(accent=cu.color_pair(1) | cu.A_BOLD, mark=cu.color_pair(1) | cu.A_BOLD,
-                         sel=cu.color_pair(2), warn=cu.color_pair(3) | cu.A_BOLD)
+                         sel=cu.color_pair(2), warn=cu.color_pair(3) | cu.A_BOLD, chart=cu.color_pair(4),
+                         title=cu.color_pair(4) | cu.A_BOLD, up=cu.color_pair(5), down=cu.color_pair(3))
         except cu.error:
             pass
         self.attrs = A
@@ -633,6 +698,14 @@ class Canvas:
         except self.curses.error:                      # (the last cell of the last line: written, and it says so)
             pass
 
+    def raw(self, y, x, text, style="plain"):
+        cols, rows = self.size()
+        if 0 <= y < rows and 0 <= x < cols:
+            try:
+                self.scr.addstr(y, x, text[:cols - x], self.attrs.get(style, 0))
+            except (self.curses.error, UnicodeError, ValueError):
+                pass
+
     def show(self):
         if self.park:
             cols, rows = self.size()
@@ -648,7 +721,7 @@ def key_names(curses):
     return {curses.KEY_UP: "up", curses.KEY_DOWN: "down", curses.KEY_LEFT: "left", curses.KEY_RIGHT: "right",
             curses.KEY_ENTER: "enter", curses.KEY_BACKSPACE: "back", curses.KEY_PPAGE: "pgup",
             curses.KEY_NPAGE: "pgdn", curses.KEY_HOME: "home", curses.KEY_END: "end", curses.KEY_RESIZE: "resize",
-            curses.KEY_DC: "del", curses.KEY_BTAB: "tab"}
+            curses.KEY_DC: "del", curses.KEY_BTAB: "tab", curses.KEY_F1: "f1"}
 
 
 TYPED = {"\n": "enter", "\r": "enter", "\x7f": "back", "\b": "back", "\x1b": "esc", "\t": "tab", "\x03": "quit"}
@@ -1077,7 +1150,7 @@ class MusicScreen(Screen):
         return os.path.join(self.app.home, "Music")
 
     def look(self, rel=None):
-        """The folder it's in, listed again (rel: another of them; "" is ~/Music itself, the dashboard's)."""
+        """The folder it's in, listed again (rel: another of them; "" is ~/Music itself, asked for as this starts)."""
         self.looked = self.app.clock()
         rel = self.level.data if rel is None else rel
         if not isinstance(rel, str):                   # (All songs: looked for once, as it's opened)
@@ -1219,8 +1292,8 @@ class RadioScreen(Screen):
         return row.data[0] == "station" and row.data[1]["src"] == src
 
     def look(self, first=False):
-        """Its first list, asked for again while that's the one it's on (first: whichever it's on, for the
-        dashboard)."""
+        """Its first list, asked for again while that's the one it's on (first: whichever it's on, as this
+        starts)."""
         self.looked = self.app.clock()
         if len(self.levels) == 1 or first:
             self.levels[0].status = "" if self.levels[0].rows else "looking"
@@ -1630,19 +1703,657 @@ def prefs_keep(path, prefs):
         pass
 
 
+# ---- this machine's numbers, and the art beside them: the first screen's -------------------------------------------
+def read_text(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def to_num(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def price_of(p):
+    """A price, in as many figures as it wants: 91,250 / 681.24 / 0.1532 / 0.000021."""
+    if p >= 10000:
+        return f"{p:,.0f}"
+    if p >= 1:
+        return f"{p:,.2f}"
+    return f"{p:.4f}" if p >= 0.01 else f"{p:.6f}"
+
+
+def resample(vals, n):
+    """vals as n of them at most: each the mean of the ones it stands for."""
+    vals = list(vals)
+    if n <= 0:
+        return []
+    if len(vals) <= n:
+        return vals
+    step, out = len(vals) / n, []
+    for i in range(n):
+        a = int(i * step)
+        part = vals[a:max(a + 1, int((i + 1) * step))]
+        out.append(sum(part) / len(part))
+    return out
+
+
+def chart(vals, w, h, vmin=0.0, vmax=None, floor=False):
+    """A graph h rows tall and w cells wide, the newest of vals at its right: its rows, top first (floor: the least
+    of them still shows, a sliver)."""
+    if w <= 0 or h <= 0:
+        return []
+    vals = list(vals)[-w:]
+    if vmax is None:
+        vmax = max(vals) if vals else 1.0
+    span, levels = (vmax - vmin) or 1.0, G["levels"]
+    top, rows = len(levels) - 1, []
+    for r in range(h):
+        base, out = (h - 1 - r) * top, [" "] * (w - len(vals))
+        for v in vals:
+            e = (v - vmin) / span * h * top
+            out.append(levels[int(max(0, min(top, round((max(e, 1) if floor else e) - base))))])
+        rows.append("".join(out))
+    return rows
+
+
+def ipv4(name):
+    """A network interface's address ("" if it has none)."""
+    try:
+        import fcntl
+        import struct
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            got = fcntl.ioctl(s.fileno(), 0x8915, struct.pack("256s", name[:15].encode()))   # SIOCGIFADDR
+        return socket.inet_ntoa(got[20:24])
+    except (OSError, ImportError, ValueError):
+        return ""
+
+
+def gpus_now():
+    """An NVIDIA card or two, as nvidia-smi says they are: [{i, name, util, mu, mt, temp, pw, pl}]."""
+    import subprocess
+    p = subprocess.run(["nvidia-smi", "--query-gpu=index,name,utilization.gpu,memory.used,memory.total,"
+                        "temperature.gpu,power.draw,power.limit", "--format=csv,noheader,nounits"],
+                       capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+    if p.returncode != 0:
+        said = (p.stderr or p.stdout).strip().splitlines()
+        raise RuntimeError(said[0] if said else f"nvidia-smi exit {p.returncode}")
+    out = []
+    for line in p.stdout.strip().splitlines():
+        f = [x.strip() for x in line.split(",")]
+        if len(f) >= 8:
+            out.append({"i": f[0], "name": f[1].replace("NVIDIA ", "").replace("GeForce ", ""), "util": to_num(f[2]),
+                        "mu": to_num(f[3]), "mt": to_num(f[4]), "temp": to_num(f[5]), "pw": to_num(f[6]),
+                        "pl": to_num(f[7])})
+    return out
+
+
+def power_now():
+    """A Raspberry Pi's power, as vcgencmd says it is: (in words, True if something's wrong now)."""
+    import subprocess
+    said = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=5,
+                          stdin=subprocess.DEVNULL).stdout
+    v = int(said.strip().split("=")[1], 16)
+    now = [name for bit, name in ((0x1, "under-voltage"), (0x2, "freq capped"), (0x4, "throttled"),
+                                  (0x8, "temp limit")) if v & bit]
+    return (", ".join(now), True) if now else ("ok, issues since boot" if v & 0xF0000 else "ok", False)
+
+
+class Feed(threading.Thread):
+    """Something asked for every so often on a thread of its own (a program that takes a while to answer): the last
+    answer's kept (data), and why there isn't one (error)."""
+
+    def __init__(self, every, ask):
+        super().__init__(daemon=True, name="pietato-feed")
+        self.every, self.ask = every, ask
+        self.data, self.error = None, None
+
+    def run(self):
+        while True:
+            try:
+                self.data, self.error = self.ask(), None
+            except Exception as ex:                    # (whatever it is: asked again, the last answer kept)
+                self.error = clean(str(ex) or type(ex).__name__)[:40]
+            time.sleep(self.every)
+
+
+class Machine:
+    """This machine's numbers, for the first screen: how busy its CPU is (each core of it, and over the last few
+    minutes), its load, speed and heat, its memory, its disks and how hard they're worked, its network, what's
+    running on it, and a handheld's battery. Read from /proc and /sys each time it's looked at (sample): nothing's
+    asked of media mode for these, which a program run as you can read for itself. root: a folder to read them under
+    instead (the tests')."""
+
+    def __init__(self, root="", statvfs=os.statvfs, addr=ipv4, clock=time.monotonic):
+        self.root, self.statvfs, self.addr, self.clock = root, statvfs, addr, clock
+        self.host, self.kernel = socket.gethostname(), os.uname().release
+        self.os, self.model = self.os_name(), self.cpu_model()
+        self.temp_path = self.find_temp()
+        self.freq_paths = glob.glob(root + "/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq")
+        try:
+            self.hz, self.page = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
+        except (ValueError, OSError):
+            self.hz, self.page = 100, 4096
+        self.total, self.cores, self.hist = 0.0, [], collections.deque(maxlen=HISTORY)
+        self.load, self.freq, self.temp, self.up = (0.0, 0.0, 0.0), None, None, 0.0
+        self.mem, self.disks, self.io = (0, 0, 0, 0), [], (0.0, 0.0)
+        self.ifaces, self.rx, self.tx = [], 0.0, 0.0
+        self.hist_rx, self.hist_tx = collections.deque(maxlen=HISTORY), collections.deque(maxlen=HISTORY)
+        self.procs, self.battery = [], None
+        self.users, self.cmds = {}, {}
+        self.feeds = {}                                # what a program's asked for (Feed): "pi" its power, "gpu"
+        self.looks = 0
+        self.was = {"cpu": self.cpu_snap(), "net": self.net_snap(), "io": self.io_snap(), "procs": {},
+                    "at": clock(), "procs_at": clock()}
+
+    def start(self, which=shutil.which):
+        """The programs asked now and then, where they're here: a Pi's power (vcgencmd), an NVIDIA card (nvidia-smi)."""
+        if not self.root and not self.feeds:
+            for name, program, every, ask in (("pi", "vcgencmd", 5, power_now), ("gpu", "nvidia-smi", 2, gpus_now)):
+                if which(program):
+                    self.feeds[name] = Feed(every, ask)
+                    self.feeds[name].start()
+
+    # -- what it is --
+    def os_name(self):
+        for line in read_text(self.root + "/etc/os-release").splitlines():
+            if line.startswith("PRETTY_NAME="):
+                return line.split("=", 1)[1].strip().strip('"')
+        return "Linux"
+
+    def cpu_model(self):
+        model = read_text(self.root + "/proc/device-tree/model").strip("\x00 \n")
+        if model:
+            return model
+        for line in read_text(self.root + "/proc/cpuinfo").splitlines():
+            k, _, v = line.partition(":")
+            if k.strip() in ("model name", "Model", "Hardware", "cpu model"):
+                return " ".join(v.split())
+        return os.uname().machine
+
+    def find_temp(self):
+        prefer, found = ["k10temp", "zenpower", "coretemp", "cpu_thermal", "cpu-thermal", "soc_thermal"], {}
+        for h in glob.glob(self.root + "/sys/class/hwmon/hwmon*"):
+            name = read_text(h + "/name").strip()
+            if name in prefer and os.path.exists(h + "/temp1_input"):
+                found.setdefault(name, h + "/temp1_input")
+        for name in prefer:
+            if name in found:
+                return found[name]
+        zones = sorted(glob.glob(self.root + "/sys/class/thermal/thermal_zone*"))
+        for z in zones:
+            if any(k in read_text(z + "/type").strip().lower() for k in ("cpu", "x86_pkg", "soc")):
+                return z + "/temp"
+        return zones[0] + "/temp" if zones else None
+
+    # -- read --
+    def cpu_snap(self):
+        out = {}
+        for line in read_text(self.root + "/proc/stat").splitlines():
+            if not line.startswith("cpu"):
+                break
+            p = line.split()
+            try:
+                v = [int(x) for x in p[1:9]]
+            except ValueError:
+                continue
+            if len(v) >= 5:
+                out[p[0]] = (sum(v), v[3] + v[4])
+        return out
+
+    def net_snap(self):
+        out = {}
+        for line in read_text(self.root + "/proc/net/dev").splitlines()[2:]:
+            name, _, rest = line.partition(":")
+            f = rest.split()
+            if len(f) >= 9 and f[0].isdigit() and f[8].isdigit():
+                out[name.strip()] = (int(f[0]), int(f[8]))
+        return out
+
+    def io_snap(self):
+        try:
+            whole = {d for d in os.listdir(self.root + "/sys/block")
+                     if not d.startswith(("loop", "ram", "zram", "sr", "fd", "dm-", "md"))}
+        except OSError:
+            whole = set()
+        rd = wr = 0
+        for line in read_text(self.root + "/proc/diskstats").splitlines():
+            p = line.split()
+            if len(p) >= 10 and p[2] in whole and p[5].isdigit() and p[9].isdigit():
+                rd, wr = rd + int(p[5]), wr + int(p[9])
+        return rd * 512, wr * 512
+
+    def read_mem(self):
+        m = {}
+        for line in read_text(self.root + "/proc/meminfo").splitlines():
+            k, _, v = line.partition(":")
+            try:
+                m[k] = int(v.split()[0]) * 1024
+            except (IndexError, ValueError):
+                pass
+        total, swap = m.get("MemTotal", 0), m.get("SwapTotal", 0)
+        return total, total - m.get("MemAvailable", m.get("MemFree", 0)), swap, swap - m.get("SwapFree", 0)
+
+    def read_disks(self):
+        out, seen = [], set()
+        for line in read_text(self.root + "/proc/mounts").splitlines():
+            p = line.split()
+            if len(p) < 3:
+                continue
+            dev, mnt, fs = p[0], p[1].replace("\\040", " "), p[2]
+            if not (fs in REAL_FS or (fs == "overlay" and mnt == "/")) or dev in seen or mnt.startswith(SKIP_MOUNTS):
+                continue
+            try:
+                s = self.statvfs(mnt)
+            except OSError:
+                continue
+            size = s.f_blocks * s.f_frsize
+            if size <= 0:
+                continue
+            used, free = (s.f_blocks - s.f_bfree) * s.f_frsize, s.f_bavail * s.f_frsize
+            seen.add(dev)
+            out.append((mnt, used, size, used / (used + free) * 100 if used + free else 0))
+        return sorted(out, key=lambda d: (d[0] != "/", d[0]))
+
+    def read_battery(self):
+        """(percent, "charging" / "full" / "") of this machine's own battery; None: it hasn't one."""
+        for d in sorted(glob.glob(self.root + "/sys/class/power_supply/*")):
+            if read_text(d + "/type").strip() != "Battery" or read_text(d + "/scope").strip() == "Device":
+                continue                               # (not a battery, or a controller's or a mouse's)
+            cap = to_num(read_text(d + "/capacity").strip())
+            if cap is not None:
+                status = read_text(d + "/status").strip().lower()
+                return int(cap), status if status in ("charging", "full") else ""
+        return None
+
+    def wireless(self):
+        out = {}
+        for line in read_text(self.root + "/proc/net/wireless").splitlines()[2:]:
+            name, _, rest = line.partition(":")
+            f = rest.split()
+            v = to_num(f[2].rstrip(".")) if len(f) >= 3 else None
+            if v is not None:
+                out[name.strip()] = v
+        return out
+
+    def read_procs(self, since):
+        """What's running: [(pid, its name, percent of a core, bytes of memory, whose, when it started)]."""
+        cur, rows = {}, []
+        try:
+            pids = [p for p in os.listdir(self.root + "/proc") if p.isdigit()]
+        except OSError:
+            pids = []
+        for pid in pids:
+            try:
+                with open(f"{self.root}/proc/{pid}/stat", "rb") as fh:
+                    s = fh.read().decode("utf-8", "replace")
+                uid = os.stat(f"{self.root}/proc/{pid}").st_uid
+            except OSError:
+                continue
+            a, b = s.find("("), s.rfind(")")
+            f = s[b + 2:].split()
+            if len(f) < 22:
+                continue
+            try:
+                ticks, start, rss = int(f[11]) + int(f[12]), f[19], int(f[21]) * self.page
+            except ValueError:
+                continue
+            cur[(pid, start)] = ticks
+            was = self.was["procs"].get((pid, start))
+            cpu = 0.0 if was is None else max(0, ticks - was) / self.hz / since * 100
+            rows.append((int(pid), s[a + 1:b], cpu, rss, uid, start))
+        self.was["procs"] = cur
+        return rows
+
+    def sample(self, procs=True):
+        """Looked at again: everything as it is now, and what's happened since the last look. procs: what's running
+        too (every one of them is read: not while nobody's looking at them)."""
+        now = self.clock()
+        since = max(1e-3, now - self.was["at"])
+        cur = self.cpu_snap()
+
+        def busy(k):
+            if k not in self.was["cpu"] or k not in cur:
+                return 0.0
+            t, idle = cur[k][0] - self.was["cpu"][k][0], cur[k][1] - self.was["cpu"][k][1]
+            return 0.0 if t <= 0 else max(0.0, min(100.0, 100.0 * (t - idle) / t))
+        self.total = busy("cpu")
+        self.cores = [busy(k) for k in sorted((k for k in cur if k != "cpu" and k[3:].isdigit()),
+                                              key=lambda k: int(k[3:]))]
+        self.hist.append(self.total)
+        net, wifi, rows, rx_all, tx_all = self.net_snap(), self.wireless(), [], 0.0, 0.0
+        for name, (rx, tx) in net.items():
+            if name == "lo" or name.startswith(SKIP_IFACES):
+                continue
+            state = read_text(f"{self.root}/sys/class/net/{name}/operstate").strip()
+            ip = self.addr(name)
+            if state == "down" or (state != "up" and not ip):
+                continue
+            was_rx, was_tx = self.was["net"].get(name, (rx, tx))
+            r, t = max(0, rx - was_rx) / since, max(0, tx - was_tx) / since
+            rx_all, tx_all = rx_all + r, tx_all + t
+            rows.append((name, ip, r, t, wifi.get(name)))
+        self.ifaces, self.rx, self.tx = sorted(rows, key=lambda r: (not r[1], r[0])), rx_all, tx_all
+        self.hist_rx.append(rx_all)
+        self.hist_tx.append(tx_all)
+        io = self.io_snap()
+        self.io = (max(0, io[0] - self.was["io"][0]) / since, max(0, io[1] - self.was["io"][1]) / since)
+        self.mem = self.read_mem()
+        try:
+            self.load = tuple(float(x) for x in read_text(self.root + "/proc/loadavg").split()[:3])
+        except ValueError:
+            pass
+        self.up = to_num(read_text(self.root + "/proc/uptime").split(" ")[0]) or 0.0
+        vals = [v for v in (to_num(read_text(p).strip()) for p in self.freq_paths) if v]
+        if vals:
+            self.freq = sum(vals) / len(vals) / 1e6    # (kHz, as GHz)
+        else:
+            mhz = [to_num(ln.split(":")[1]) for ln in read_text(self.root + "/proc/cpuinfo").splitlines()
+                   if ln.startswith("cpu MHz") and ":" in ln]
+            mhz = [v for v in mhz if v]
+            self.freq = sum(mhz) / len(mhz) / 1000 if mhz else None
+        t = to_num(read_text(self.temp_path).strip()) if self.temp_path else None
+        self.temp = None if t is None else t / 1000
+        if self.looks % 5 == 0:
+            self.disks = self.read_disks()
+        if self.looks % 10 == 0:
+            self.battery = self.read_battery()
+        if procs:
+            self.procs = self.read_procs(max(1e-3, now - self.was["procs_at"]))
+            self.was["procs_at"] = now
+        self.was.update(cpu=cur, net=net, io=io, at=now)
+        self.looks += 1
+
+    # -- named --
+    def user(self, uid):
+        if uid not in self.users:
+            try:
+                self.users[uid] = pwd.getpwuid(uid).pw_name
+            except KeyError:
+                self.users[uid] = str(uid)
+        return self.users[uid]
+
+    def cmd(self, pid, start, comm):
+        """What a program was started as (its own name, in brackets, where that isn't said)."""
+        key = (pid, start)
+        if key not in self.cmds:
+            if len(self.cmds) > 4096:
+                self.cmds.clear()
+            said = read_text(f"{self.root}/proc/{pid}/cmdline").replace("\0", " ").strip()
+            if said:
+                exe, _, rest = said.partition(" ")
+                said = (os.path.basename(exe) if exe.startswith("/") else exe) + (" " + rest if rest else "")
+            self.cmds[key] = "".join(ch if ch.isprintable() else " " for ch in said or f"[{comm}]")
+        return self.cmds[key]
+
+
+# What fills the room under the CPU's numbers: a thing that turns, faster the busier the CPU is.
+class Donut:
+    """The spinning ASCII ring. It spins faster as the CPU gets busier."""
+    RAMP = ".,-~:;=!*#$@"
+    animated = True
+
+    def __init__(self):
+        self.a, self.b, self.size = 1.0, 1.0, None
+
+    def advance(self, dt, load):
+        self.a += dt * (0.5 + 2.5 * load / 100)
+        self.b += dt * (0.25 + 1.25 * load / 100)
+
+    def prepare(self, w, h):
+        self.size = (w, h)
+        self.k2 = 5.0
+        self.k1 = min(w, 1.8 * h) * self.k2 * 3 / (8 * 3)
+        nt = max(16, min(90, int(self.k1 * 2.2 * 0.7)))
+        npi = max(48, min(314, int(self.k1 * 6.5 * 0.7)))
+        self.geo = []                                  # (each point's terms that don't change as it spins)
+        for i in range(nt):
+            th = i * 6.2832 / nt
+            ct, st = math.cos(th), math.sin(th)
+            ox = 2 + ct
+            for j in range(npi):
+                ph = j * 6.2832 / npi
+                cp, sp = math.cos(ph), math.sin(ph)
+                self.geo.append((ox * cp, ox * sp, st, cp * ct, ct * sp))
+
+    def render(self, w, h):
+        if (w, h) != self.size:
+            self.prepare(w, h)
+        ca, sa, cb, sb = math.cos(self.a), math.sin(self.a), math.cos(self.b), math.sin(self.b)
+        sasb, casb, sacb, cacb = sa * sb, ca * sb, sa * cb, ca * cb
+        la, lb = ca + sacb, cacb - sa
+        k1, k2, xc, yc, ky = self.k1, self.k2, w / 2, h / 2, self.k1 * 0.5
+        n = w * h
+        zb, out, ramp = [0.0] * n, [" "] * n, self.RAMP
+        for u, v, oy, p1, p2 in self.geo:
+            ooz = 1.0 / (k2 + ca * v + sa * oy)
+            xp = int(xc + k1 * ooz * (cb * u + sasb * v - casb * oy))
+            if 0 <= xp < w:
+                yp = int(yc - ky * ooz * (sb * u - sacb * v + cacb * oy))
+                if 0 <= yp < h:
+                    i = yp * w + xp
+                    if ooz > zb[i]:                    # (the nearest point has the cell)
+                        zb[i] = ooz
+                        lum = sb * p1 - la * p2 + lb * oy
+                        out[i] = ramp[min(11, int(lum * 8))] if lum > 0 else "."
+        return ["".join(out[r * w:(r + 1) * w]) for r in range(h)]
+
+
+class Cube:
+    """A shaded cube, tumbling. It turns faster as the CPU gets busier."""
+    RAMP = ".,-~:;=!*#$@"
+    animated = True
+
+    def __init__(self):
+        self.a, self.b, self.size = 0.6, 0.3, None
+
+    def advance(self, dt, load):
+        k = 0.4 + 2.0 * load / 100
+        self.a += dt * k
+        self.b += dt * k * 0.63
+
+    def prepare(self, w, h):
+        self.size = (w, h)
+        self.k2 = 4.5
+        self.k1 = min(0.95 * w, 1.9 * h)               # (a corner turned right at you may just touch the edge)
+        n = max(6, min(120, int(self.k1 * 1.1)))       # points along each edge
+        self.pts = []
+        for k in range(3):
+            for s in (-1.0, 1.0):
+                for i in range(n):
+                    for j in range(n):
+                        p = [-1 + 2 * (i + 0.5) / n, -1 + 2 * (j + 0.5) / n]
+                        p.insert(k, s)
+                        nrm = [0.0, 0.0]
+                        nrm.insert(k, s)
+                        self.pts.append(tuple(p + nrm))
+
+    def render(self, w, h):
+        if (w, h) != self.size:
+            self.prepare(w, h)
+        ca, sa, cb, sb = math.cos(self.a), math.sin(self.a), math.cos(self.b), math.sin(self.b)
+        (r0, r1, r2), (s0, s1, s2), (t0, t1, t2) = (cb, sb * sa, sb * ca), (0.0, ca, -sa), (-sb, cb * sa, cb * ca)
+        k1, k2, xc, yc, ky = self.k1, self.k2, w / 2, h / 2, self.k1 * 0.5
+        top = len(self.RAMP) - 1
+        zb, out, ramp = [0.0] * (w * h), [" "] * (w * h), self.RAMP
+        for x, y, z, nx, ny, nz in self.pts:
+            ooz = 1.0 / (k2 + t0 * x + t1 * y + t2 * z)
+            xp = int(xc + k1 * ooz * (r0 * x + r1 * y + r2 * z))
+            if 0 <= xp < w:
+                yp = int(yc - ky * ooz * (s0 * x + s1 * y + s2 * z))
+                if 0 <= yp < h:
+                    i = yp * w + xp
+                    if ooz > zb[i]:
+                        zb[i] = ooz                    # (lit from above, on the side that faces you)
+                        lum = 0.6 * (s0 * nx + s1 * ny + s2 * nz) - 0.8 * (t0 * nx + t1 * ny + t2 * nz)
+                        out[i] = ramp[min(top, int(lum * (top + 1)))] if lum > 0 else ramp[0]
+        return ["".join(out[i * w:(i + 1) * w]) for i in range(h)]
+
+
+class Fire:
+    """Flames, the way Doom's title screen did them. They burn higher as the CPU gets busier."""
+    RAMP = " .:-=+*#%@"
+    animated = True
+    STEP, HOT = 1 / 20, 36.0
+
+    def __init__(self):
+        self.size, self.t, self.load = None, 0.0, 0.0
+
+    def advance(self, dt, load):
+        self.t = min(self.t + dt, 3 * self.STEP)
+        self.load = load
+
+    def render(self, w, h):
+        if (w, h) != self.size:
+            self.size = (w, h)
+            self.heat = [[0.0] * w for _ in range(h)] + [[self.HOT] * w]   # (the bottom row, hidden, burns)
+        reach = max(2.0, h * (0.5 + 0.5 * self.load / 100))    # rows the flames climb
+        cool = 2 * self.HOT / reach                    # (twice the average cooling a row)
+        rnd = random.random
+        while self.t >= self.STEP:
+            self.t -= self.STEP
+            heat = self.heat
+            for y in range(h):
+                below, row = heat[y + 1], heat[y]
+                for x in range(w):
+                    src = min(w - 1, max(0, x + int(rnd() * 3) - 1))   # (it drifts a little either way)
+                    row[x] = max(0.0, below[src] - rnd() * cool)
+        ramp, top, k = self.RAMP, len(self.RAMP) - 1, (len(self.RAMP) - 0.01) / self.HOT
+        return ["".join(ramp[min(top, int(v * k))] for v in row) for row in self.heat[:h]]
+
+
+class Face:
+    """A face: it looks about, blinks, and now and then is happy, cool or sad, with something to say under it. Drawn
+    in blocks where the screen has them (the Pi's console has), in #s where it hasn't."""
+    RAMP = " ▀▄█"
+    BRIGHT = "▀▄█#"                                    # (the face itself: bold)
+    animated = True
+    FW, FH = 32, 14                                    # the face in dots (a dot: one cell wide, half a row tall)
+    SAY = {"look": ["Looking around ...", "Hmm ...", "What's out there?", "Scanning ...", "Just watching ..."],
+           "happy": ["Life is good!", "Happy to see you!", "This is fun!", "Yay!"],
+           "cool": ["Cool.", "Feeling cool.", "Too cool for this.", "Deal with it."],
+           "sad": ["Nobody wants to play with me ...", "I'm sad ...", "Feeling lonely ...", "Sigh ..."]}
+    TEXT = {"look": "(o_o)", "left": "(o_o )", "right": "( o_o)", "happy": "(^_^)", "cool": "(-B_B)", "sad": "(T_T )",
+            "blink": "(-_-)"}
+
+    def __init__(self):
+        self.t = 0.0
+        self.mood, self.mood_until = "look", 4.0
+        self.look, self.look_until = 0, 1.5            # -1 left, 0 ahead, 1 right
+        self.blink_at = 3.0
+        self.said = random.choice(self.SAY["look"])
+
+    def advance(self, dt, load):
+        self.t += dt
+        t = self.t
+        if t >= self.mood_until:                       # (looking about, mostly; a mood now and then)
+            if self.mood == "look":
+                self.mood, self.mood_until = random.choice(["happy", "cool", "sad"]), t + random.uniform(4, 6)
+            else:
+                self.mood, self.mood_until = "look", t + random.uniform(8, 14)
+                self.look, self.look_until = 0, t + 1.0
+            self.said = random.choice(self.SAY[self.mood])
+        if self.mood == "look" and t >= self.look_until:
+            self.look = random.choice([-1, 1] if self.look == 0 else [0, 0, -self.look])
+            self.look_until = t + random.uniform(1.2, 3.0)
+        if t >= self.blink_at + 0.15:
+            self.blink_at = t + random.uniform(2.5, 6.0)
+
+    def blinks(self):
+        return self.mood in ("look", "happy") and self.blink_at <= self.t < self.blink_at + 0.15
+
+    def face(self):
+        """The face now: the dots of it that are lit, {(x, y)}."""
+        px, W, H, mood = set(), self.FW, self.FH, self.mood
+        look = self.look if mood == "look" else 0
+        for y in range(H):                             # (its sides: the face looks about, they stay)
+            d = round(3 * ((y - (H - 1) / 2) / ((H - 1) / 2)) ** 2)
+            px |= {(1 + d, y), (2 + d, y), (W - 2 - d, y), (W - 3 - d, y)}
+        cx, ey = W // 2 + 2 * look, 5
+        for ex in (cx - 6, cx + 6):
+            if self.blinks():
+                px |= {(ex + dx, ey) for dx in range(-3, 4)}
+            elif mood == "happy":
+                px |= {(ex + dx, ey - 1 + abs(dx) * 2 // 3) for dx in range(-3, 4)}
+            elif mood == "cool":                       # (dark glasses)
+                px |= {(ex + dx, ey + dy) for dx in range(-3, 4) for dy in range(-1, 3)}
+            elif mood == "sad":                        # (a tear running down)
+                px |= {(ex + dx, ey) for dx in range(-3, 4)} | {(ex, ey + 1)}
+                drop = ey + 2 + int(self.t * 6 + (ex > cx) * 2) % 6
+                if drop < H - 1:
+                    px.add((ex, drop))
+            else:                                      # (round eyes, looking where it looks)
+                px |= {(ex + dx, ey + dy) for dx in range(-3, 4) for dy in range(-3, 4)
+                       if 2.3 <= math.hypot(dx, dy) <= 3.3}
+                px |= {(ex + look + dx, ey + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if abs(dx) + abs(dy) < 2}
+        if mood == "cool":
+            px |= {(x, ey - 1) for x in range(cx - 3, cx + 3)} | {(x, ey - 1) for x in range(5, cx - 9)} | {(5, ey)}
+            px |= {(cx + dx, 10) for dx in range(-3, 3)} | {(cx + 3, 9)}             # (a smirk)
+        elif mood == "sad":
+            px |= {(cx + dx, 9 + round(2 * (dx / 4) ** 2)) for dx in range(-4, 5)}   # (a frown)
+        elif mood == "happy":
+            px |= {(cx + dx, 11 - round(2 * (dx / 4) ** 2)) for dx in range(-4, 5)}  # (a smile)
+        else:
+            px |= {(cx + dx, 10) for dx in range(-2, 3)}
+        return px
+
+    def render(self, w, h):
+        full, upper, lower = G["block"], G["upper"], G["lower"]
+        half = upper != lower                          # (half blocks, here: two dots to a cell, one over the other)
+        say = self.said
+        if w >= self.FW and h >= (self.FH // 2 if half else self.FH) + 2:
+            px = self.face()
+            if half:
+                art = ["".join(full if (x, y) in px and (x, y + 1) in px else upper if (x, y) in px else
+                               lower if (x, y + 1) in px else " " for x in range(self.FW))
+                       for y in range(0, self.FH, 2)]
+            else:
+                art = ["".join(full if (x, y) in px else " " for x in range(self.FW)) for y in range(self.FH)]
+        else:                                          # (no room for the big one: the face in a few letters)
+            key = "blink" if self.blinks() else self.mood if self.mood != "look" else \
+                {-1: "left", 1: "right"}.get(self.look, "look")
+            art = [self.TEXT[key]]
+        said = wrap(say, max(8, w - 2))[:max(0, min(2, h - len(art) - 1))]
+        lines = art + ([""] + said if said else [])
+        rows = [" " * w] * max(0, (h - len(lines)) // 2) + [line.center(w)[:w] for line in lines]
+        return (rows + [" " * w] * h)[:h]
+
+
+ARTS = [("donut", Donut), ("cube", Cube), ("fire", Fire), ("face", Face)]   # (in the order g goes through them)
+
+
 # ---- the whole of it -------------------------------------------------------------------------------------------------
 class App:
-    """The terminal UI. Its first screen is a dashboard: what's playing, your music, the stations, this Pi's numbers
-    and the Bot's last words, each a panel under its heading. Enter brings the menu up over it, and an app picked
-    there has the whole screen, under a heading of its own. What's playing and what the keys do are on the last two
-    lines."""
+    """The terminal UI. Its first screen is this machine at a glance (its CPU, memory, disks and network, what's
+    running, the weather and your prices), each a panel under its heading. Enter brings the menu up over it, and an
+    app picked there has the whole screen, under a heading of its own. What's playing and what the keys do are on the
+    last two lines."""
 
     def __init__(self, pi, canvas, home, jobs=None, wall=time.time, clock=time.monotonic, state_file=STATE_FILE,
-                 prefs=None):
+                 prefs=None, machine=None, code=code_mark):
         self.pi, self.c, self.home, self.state_file = pi, canvas, home, state_file
         self.jobs = jobs or Jobs()
         self.wall, self.clock = wall, clock
+        self.code, self.born = code, code()            # this program's own file, as it was started from: an update
+        self.newer, self.again = None, False           # puts another in its place ([its mark, when that was first
+                                                       # seen, media mode back since]), and it starts again as it
         self.prefs_file, self.prefs = prefs, prefs_read(prefs) if prefs else {}
+        self.machine, self.sampled = machine, None     # this machine's numbers (the first screen's: read here, made
+                                                       # when it first shows), and the second they were last read in
+        self.glance, self.glance_at = None, -1e9       # media mode's weather and prices, and when it was asked
+        names = [n for n, _ in ARTS]                   # the art under the CPU's numbers: which (g: the next; kept),
+        self.art_i = names.index(self.prefs["art"]) if self.prefs.get("art") in names else 0
+        self.arts, self.art_at = {}, clock()           # ...each made as it's first shown; when it last moved
+        self.art_req = self.art_rect = None            # ...the room the CPU's panel asks for it, and where that is
+        self.art_next, self.art_due = 0.0, False       # ...when its next frame is due, and that it is
+        self.art_looks = {}                            # ...how each of its letters is drawn (by what it's drawn with)
+        self.sort, self.page, self.npages = "cpu", 0, 1   # what's running, by which; a narrow terminal's pages
+        self.procs_on = True                           # (what's running is on the screen: read, while it is)
         self.bars = Bars(pi, clock)                    # Now playing's bars: the sound, and how they're drawn
         self.bars_on = self.prefs.get("bars") is not False   # ...shown (v hides them, and that's kept)
         self.bars_next, self.bars_due = 0.0, False     # ...when their next frame is due, and that it is
@@ -1663,6 +2374,8 @@ class App:
         self.body_h = 10
         self.drawn_at = None                           # what the clock and what's playing said, as last drawn
         self.ask_looks()
+        self.screens["music"].look("")                 # (your music and the stations, asked for as it starts: there
+        self.screens["radio"].look(first=True)         #  already when they're opened, for keys pressed at once)
         self.shown()
 
     # -- media mode --
@@ -1710,6 +2423,22 @@ class App:
             self.state, self.state_at = got, self.clock()
         if (self.away, self.state) != was:
             self.dirty = True
+        self.code_look(back=bool(was[0]) and not self.away)
+
+    def code_look(self, back=False):
+        """After an update, this starts again as the new terminal UI: its own file isn't the one it was started from
+        (looked at as often as media mode's asked what's playing), has been the same new one for two looks (not one
+        still being written), and media mode's back from the update's restart of it (back) or hasn't been restarted
+        for a good while. Never while media mode's away: the new one would start with nothing to ask."""
+        mark = self.code()
+        if mark is None or mark == self.born:
+            self.newer = None
+        elif self.newer is None or self.newer[0] != mark:
+            self.newer = [mark, self.clock(), back]
+        else:
+            self.newer[2] = self.newer[2] or back
+            if not self.away and (self.newer[2] or self.clock() - self.newer[1] >= CODE_OLD):
+                self.again = self.done = True
 
     def player(self, do):
         """One of Now playing's buttons."""
@@ -1765,11 +2494,8 @@ class App:
         s = self.app()
         if s is not None:
             s.shown()
-        else:                                          # (the dashboard: this Pi's numbers and the Bot's words, which
-            self.screens["system"].look()              #  it asks for again every so often; your music and the
-            self.screens["bot"].look()                 #  stations, as they are when it comes onto the screen)
-            self.screens["music"].look("")
-            self.screens["radio"].look(first=True)
+        else:                                          # (the first screen: this machine's numbers read at once, the
+            self.sampled, self.glance_at = None, -1e9  #  weather and prices asked for)
         self.dirty = True
 
     def go(self, by):
@@ -1782,17 +2508,20 @@ class App:
                 return
 
     def pick(self):
-        """What the menu's on, opened: it has the screen (Home screen and Quit do their thing)."""
+        """What the menu's on, opened: it has the screen (Quit asks first)."""
         what = APPS[self.menu][0]
         self.menu_at, self.menu = self.menu, None
         if what == "quit":
             self.leave()
-        elif what == "home":
-            self.jobs.run("mode", lambda: self.pi.post("mode", to="media"),
-                          lambda got, why: self.say(why or "The home screen's on the Pi's screen. HOME and left "
-                                                    "comes back here", "warn" if why else "plain"))
         else:
             self.view, self.was = what, None
+            self.shown()
+
+    def first(self):
+        """The first screen, from wherever (a controller's HOME, on a Pietato that's the terminal UI's own: F1)."""
+        self.asking = self.menu = None
+        if self.view != "home":
+            self.view, self.was = "home", None
             self.shown()
 
     def leave(self):
@@ -1813,6 +2542,8 @@ class App:
         self.dirty = True
         if k == "resize":
             return
+        if k == "f1":
+            return self.first()
         if self.asking is not None:                    # (a question: Enter says yes, anything that goes back, no)
             words, yes = self.asking
             if k in ("enter", "y", "Y"):
@@ -1848,9 +2579,15 @@ class App:
                 self.pick()
             elif k in ("esc", "back", "left"):
                 self.menu_at, self.menu = self.menu, None
-        elif s is None:                                # (the dashboard: Enter, or a controller's START, for the menu)
-            if k in ("enter", "right", "esc", "up", "down"):
+        elif s is None:                                # (the first screen: Enter, or a controller's START, for the
+            if k in ("left", "right") and self.npages > 1:   # menu; a narrow terminal's pages; its art; what's
+                self.page = (self.page + (1 if k == "right" else -1)) % self.npages   # running, by which)
+            elif k in ("enter", "right", "esc", "up", "down"):
                 self.menu = self.menu_at
+            elif k in ("g", "pgdn", "pgup"):
+                self.art_step(-1 if k == "pgup" else 1)
+            elif k == "s":
+                self.sort = "mem" if self.sort == "cpu" else "cpu"
         elif not s.key(k) and k in ("left", "back", "esc", "quit"):
             self.view, self.was = self.was or "home", None   # (out of the app: the dashboard again; or, from Now
             self.shown()                                     #  playing, where Tab came to it from)
@@ -1866,6 +2603,8 @@ class App:
         for s, each in self.looks_due():
             if now - s.looked >= each:
                 s.look()
+        if self.app() is None and not self.away:       # (the first screen: this machine looked at again, the weather
+            self.home_tick(now)                        #  and prices asked for, its art a frame on)
         self.bars.want(self.bars_live())               # (Now playing's bars: listened to while they're on the screen
         if self.bars.said:                             #  and it plays. Media mode has none to give: laid out
             self.bars.said, self.dirty = False, True   #  without them)
@@ -1881,6 +2620,29 @@ class App:
             self.drawn_at = at
             self.dirty = True
 
+    def mach(self):
+        """This machine's numbers (made, and its slow programs started, when they're first wanted)."""
+        if self.machine is None:
+            self.machine = Machine()
+            self.machine.start()
+        return self.machine
+
+    def home_tick(self, now):
+        sec = int(self.wall() / HOME_STEP)             # (read as the clock's second turns: the two drawn at once)
+        if sec != self.sampled:
+            self.mach().sample(self.procs_on)
+            self.sampled, self.dirty = sec, True
+        if now - self.glance_at >= GLANCE_EVERY:
+            self.glance_at = now
+            self.jobs.run("glance", lambda: self.pi.get("/glance"), self.got_glance, quick=True)
+        if self.art_rect is not None and self.art().animated and now >= self.art_next:
+            self.art_due = True
+
+    def got_glance(self, got, why):
+        """Media mode's weather and prices (None: one from before it gave them, or it isn't answering: none shown)."""
+        if got is not None and got != self.glance:
+            self.glance, self.dirty = got, True
+
     def bars_box(self):
         """Where Now playing's bars are on the screen now, or None (it isn't on it, or they aren't)."""
         s = self.app()
@@ -1893,27 +2655,34 @@ class App:
                     and not self.bars.none)
 
     def frame(self):
-        """The bars a frame on: they alone are drawn again, the rest of the screen as it is."""
-        self.bars_due = False
+        """What moves a frame on, and nothing else drawn again: Now playing's bars; the first screen's art (with the
+        menu over it, if that's up). The art's never more than about a fifth of one of the CPU's cores: its next
+        frame waits that long."""
+        art = self.art_due
+        self.bars_due = self.art_due = False
         if self.bars_box() is not None:
             self.app().draw_bars(self.c)
             self.c.show()
+        if art and self.app() is None and self.art_rect is not None and not self.away:
+            began = time.perf_counter()
+            self.draw_art(self.c)
+            if self.menu is not None:
+                self.draw_menu(self.c, *self.c.size())
+            self.c.show()
+            self.art_next = self.clock() + max(1.0 / ART_FPS, (time.perf_counter() - began) * ART_SHARE)
 
     def looks_due(self):
         """What's on the screen that changes by itself, and how often each is asked for again: [(the app, seconds)].
-        The app that has the screen, if it's one of those; for the dashboard, this Pi's numbers and the Bot."""
-        if self.away:
-            return []
+        The app that has the screen, if it's one of those (the first screen sees to its own: home_tick)."""
         s = self.app()
-        if s is None:
-            return [(self.screens["system"], HOME_EVERY), (self.screens["bot"], HOME_EVERY)]
-        return [(s, s.every)] if s.every else []
+        return [(s, s.every)] if s is not None and s.every and not self.away else []
 
     def wait(self):
         """Seconds till there's something to do by itself (a key's taken when it comes): an answer on its way, the
         next look at media mode or at what's on the screen, what's said going off the last line, a song's next
-        second, the clock's next minute; Now playing's bars' next frame, while they move. Nothing in between:
-        sitting there, it takes next to none of the Pi's CPU."""
+        second, the clock's next minute; Now playing's bars' next frame, while they move; on the first screen, the
+        next second (this machine's looked at again) and its art's next frame. Nothing in between: sitting in an
+        app, it takes next to none of the Pi's CPU (the first screen's art takes what it's allowed: ART_SHARE)."""
         if self.jobs.out():
             return TICK
         now = self.clock()
@@ -1925,6 +2694,10 @@ class App:
         if p and not p.get("paused"):
             due.append(1.0 - self.pos() % 1.0)
         due += [s.looked + each - now for s, each in self.looks_due()]
+        if self.app() is None and not self.away:       # (the first screen: its next look at this machine, as the
+            due += [HOME_STEP - self.wall() % HOME_STEP, self.glance_at + GLANCE_EVERY - now]   # second turns; and
+            if self.art_rect is not None and self.art().animated:                               # its art's next
+                due.append(self.art_next - now)                                                 # frame)
         if self.bars_live() != self.bars.wanted:       # (just on the screen, or just off it: listened to, or not, now)
             due.append(0.0)
         elif self.bars_box() is not None and self.bars.moving(now):
@@ -1990,82 +2763,330 @@ class App:
                                       f"{size_of(used):>6} / {size_of(total):<6}{pct:4.0f}%"))
         return lines
 
-    def sys_notes(self, w):
-        """...and the rest in a few words, as many to a line as fit: how hot, how long it's been up, where it is on
-        the network."""
-        n, groups = self.nums(), []
-        if n.get("temp") is not None:
-            groups.append([("temp ", "dim"), (f"{n['temp']:.0f}°C", "warn" if n["temp"] >= 80 else "plain")])
-        if n.get("up") is not None:
-            groups.append([("up ", "dim"), (lasted(n["up"]), "plain")])
-        if n.get("ip"):
-            groups.append([("ip ", "dim"), (str(n["ip"]), "plain")])
-        if n.get("ssid"):
-            groups.append([("wifi ", "dim"), (str(n["ssid"]), "plain")]
-                          + ([(f" {n['dbm']} dBm", "dim")] if n.get("dbm") is not None else []))
-        lines, line, used = [], [], 0
+    # -- the first screen: this machine at a glance. Each panel: (its heading, what's said beside it, its lines); h:
+    #    the rows it's to fill (the one in its column that takes up the room), or None --
+    def art(self):
+        name, kind = ARTS[self.art_i % len(ARTS)]
+        if name not in self.arts:
+            self.arts[name] = kind()
+        return self.arts[name]
+
+    def art_step(self, by=1):
+        """The next art (g), or the one before: kept for the next time this is started."""
+        self.art_i = (self.art_i + by) % len(ARTS)
+        self.prefs["art"] = ARTS[self.art_i][0]
+        if self.prefs_file:
+            prefs_keep(self.prefs_file, self.prefs)
+        self.say("art: " + ARTS[self.art_i][0])
+
+    def hist_chart(self, vals, w, h, vmax, top, bottom=""):
+        """A graph of the last while, h rows tall: what its top stands for beside its first row, its foot's its last."""
+        return [[(f"{top if i == 0 else bottom if i == h - 1 else '':>5} ", "dim"), (row, "chart")]
+                for i, row in enumerate(chart(vals, w - 6, h, vmax=vmax))]
+
+    def p_cpu(self, w, h):
+        m, full, aw = self.machine, w, 0
+        if h is not None and w >= 60 and h >= 6:       # (wide and short: the art beside the numbers, as big as the
+            aw = max(20, min(w // 2, int(h * 2.4)))    #  panel's tall, not under them)
+            w = full - aw - 2
+        lines = [bar_line("all", 4, m.total, w, f"{m.total:3.0f}%")]
+        groups = [[("load ", "dim"), ("%.2f %.2f %.2f" % tuple(m.load), "plain")]]
+        if m.freq:
+            groups.append([("freq ", "dim"), (f"{m.freq:.2f} GHz", "plain")])
+        if m.temp is not None:
+            groups.append([("temp ", "dim"), (f"{m.temp:.0f}{G['deg']}C", "warn" if m.temp >= 80 else "chart")])
+        power = getattr(m.feeds.get("pi"), "data", None)
+        if power:
+            groups.append([("power ", "dim"), (str(power[0]), "warn" if power[1] else "plain")])
+        line, used = [], 0                             # (as many of those to a row as fit)
         for g in groups:
             size = sum(width(text) for text, _ in g)
             if line and used + 3 + size > w:
                 lines.append(line)
                 line, used = [], 0
-            line += ([("   ", "plain")] if line else []) + g
-            used += size + (3 if used else 0)
-        return lines + ([line] if line else [])
+            if line:
+                line.append(("   ", "plain"))
+                used += 3
+            line += g
+            used += size
+        lines.append(line)
+        n = 0 if full < 40 else len(m.cores)           # (a narrow column: room for the art, not for each core)
+        if 1 < n <= 16:
+            per = 4 if w >= 76 else 2 if w >= 38 else 1
+            for i in range(0, n, per):
+                row = []
+                for j in range(i, min(n, i + per)):
+                    on, off = bar_parts(m.cores[j], w // per - 10)
+                    row += [(f"{j:>2} ", "dim"), (on, "warn" if m.cores[j] >= 90 else "chart"), (off, "dim"),
+                            (f" {m.cores[j]:3.0f}%  ", "plain")]
+                lines.append(row)
+        elif n > 16:                                   # (a great many: a little graph of them all)
+            spaced = 2 * n - 1 <= w - 6
+            for k, row in enumerate(chart(m.cores, n, 2, vmax=100, floor=True)):
+                lines.append([(f"{(f'{n:>3} ' if k == 0 else 'cpus'):>5} ", "dim"),
+                              (" ".join(row) if spaced else row, "chart")])
+        if aw:
+            self.art_req = ("beside", aw, h)
+            room = h - len(lines) - 1
+            if room >= 2:                              # (room under the numbers: how busy it's been)
+                lines += [[]] + self.hist_chart(m.hist, w, room, 100, "100%", "0%")
+            return "CPU", m.model, lines
+        room = 4 if h is None else h - len(lines) - 1
+        if room >= 3:
+            self.art_req = (len(lines) + 1, room)      # (rows left empty here: the art's drawn in them)
+            lines += [[] for _ in range(room + 1)]
+        elif room >= 1:
+            lines += [[]] + self.hist_chart(m.hist, w, room, 100, "100%", "0%")
+        return "CPU", m.model, lines
 
-    # -- the dashboard's panels: each (its heading, what's said beside it, its lines, how it's cut short) --
-    def p_now(self, w):
-        p = self.playing()
-        kind = {"radio": "radio", "audio": "music"}.get(p["kind"], "on the screen") if p else ""
-        return "Now playing", kind, self.now_head(w) + self.now_foot(w), None
+    def p_mem(self, w, h):
+        total, used, swap, swapped = self.machine.mem
+        pct = used / total * 100 if total else 0
+        lines = [bar_line("ram", 4, pct, w, f"{size_of(used):>6} / {size_of(total):<6}{pct:4.0f}%")]
+        if swap:
+            pct = swapped / swap * 100
+            lines.append(bar_line("swap", 4, pct, w, f"{size_of(swapped):>6} / {size_of(swap):<6}{pct:4.0f}%"))
+        return "Memory", f"{size_of(total - used)} available", lines
 
-    def p_system(self, w):
-        got = self.screens["system"].got
-        if got is None:
-            return "System", "", [[("asking" + G["ell"], "dim")]], None
-        lines = self.sys_bars(w) + self.sys_notes(w)
-        if not lines:                                  # (a media mode from before it said its numbers: its words)
-            named = max([width(r[0]) for r in got.get("rows") or []] or [0])
-            lines = [[(f"{clip(what, named):<{named}}  ", "dim"), (much, "warn" if bad else "plain")]
-                     for what, much, bad in got.get("rows") or []]
-        return "System", str(self.nums().get("board") or ""), lines, None
+    def p_disk(self, w, h):
+        m, thin = self.machine, w < 46                 # (thin: a small screen's column)
+        lw = min(9 if thin else 12, max([len(d[0]) for d in m.disks] + [4]))
+        lines = []
+        for mnt, used, size, pct in m.disks:
+            label = mnt if len(mnt) <= lw else G["ell"] + mnt[-(lw - len(G["ell"])):]
+            lines.append(bar_line(label, lw, pct, w, f"{size_of(size):>5}{pct:4.0f}%" if thin else
+                                  f"{size_of(used):>6} / {size_of(size):<6}{pct:4.0f}%"))
+        lines.append([("io  " if thin else f"{'io':<{lw}} ", "dim"), ("read ", "dim"),
+                      (size_of(m.io[0]) + "/s", "plain"), ("  write " if thin else "   write ", "dim"),
+                      (size_of(m.io[1]) + "/s", "plain")])
+        return "Disks", "", lines
 
-    def p_list(self, lv, w, kinds):
-        """A list's rows of those kinds, as a panel's lines: each one's name, and what's beside it at the right; or
-        what the list says while it's empty."""
-        rows = [r for r in lv.rows if r.picks() and r.data[0] in kinds]
-        if not rows:
-            said = lv.status + G["ell"] if lv.status else next((r.text for r in lv.rows if r.kind == "note"), "")
-            return [[(said, "dim")]] if said else []
-        return [ends(r.text, "dim" if r.faint else "plain", r.right, w) for r in rows]
+    def p_net(self, w, h):
+        m, thin = self.machine, w < 46
+        lw = max([len(i[0]) for i in m.ifaces] + [3])
+        rw, sp = (7, " ") if thin else (8, "  ")
+        lines = []
+        for name, ip, rx, tx, dbm in m.ifaces:
+            line = [(f"{name:<{lw}}{sp}", "dim"), (f"{ip or G['dash']:<15}", "plain"), (sp + G["down"], "dim"),
+                    (f"{size_of(rx) + '/s':>{rw}}", "plain"), (sp + G["up"], "dim"),
+                    (f"{size_of(tx) + '/s':>{rw}}", "plain")]
+            if dbm is not None and sum(width(text) for text, _ in line) + 9 <= w:
+                line.append((f"  {dbm:.0f} dBm", "dim"))
+            lines.append(line)
+        if not m.ifaces:
+            lines.append([("no active interfaces", "dim")])
+        room = None if h is None else h - len(lines) - 1
+        for name, hist in (("in", m.hist_rx), ("out", m.hist_tx)):
+            seen = list(hist)[-(w - 6):]
+            most = max(seen or [0])
+            if room is not None and room >= 5:         # (room for it: each a graph a few rows tall, its top said)
+                lines += [[]] + self.hist_chart(hist, w, (room - 1) // 2, most or 1, size_of(most), name)
+            else:
+                rows = chart(seen, w - 6, 1, vmax=most or 1)
+                lines += ([[]] if name == "in" else []) + [[(f"{name:>5} ", "dim"), (rows[0] if rows else "", "chart")]]
+        return "Network", f"{G['down']}{size_of(m.rx)}/s   {G['up']}{size_of(m.tx)}/s", lines
 
-    def p_music(self, w):
-        """Your music: what's in ~/Music, its folders first (the first of it, where there's a lot)."""
-        lv = self.screens["music"].levels[0]
-        songs = next((r.right for r in lv.rows if r.picks() and r.data[0] == "shuffle"), "")
-        return "Music", songs, self.p_list(lv, w, ("folder", "song")) or [[("no music yet", "dim")]], "head"
+    def p_gpu(self, w, h):
+        feed = self.machine.feeds["gpu"]
+        if not feed.data:
+            return "GPU", "", [[(feed.error or "loading" + G["ell"], "dim")]]
+        lines, watts = [], 0.0
+        for g in feed.data:
+            right = [f"{g['temp']:.0f}{G['deg']}C"] if g["temp"] is not None else []
+            if g["pw"] is not None:
+                watts += g["pw"]
+                right.append(f"{g['pw']:.0f}/{g['pl']:.0f} W" if g["pl"] else f"{g['pw']:.0f} W")
+            said = "   ".join(right)
+            lines.append([(f"{g['i']}  ", "dim"), (g["name"], "plain"),
+                          (" " * max(1, w - width(f"{g['i']}  {g['name']}") - width(said)), "plain"),
+                          (said, "warn" if g["temp"] is not None and g["temp"] >= 85 else "dim")])
+            util = g["util"] or 0
+            mem = g["mu"] / g["mt"] * 100 if g["mu"] is not None and g["mt"] else 0
+            much = f" {g['mu'] / 1024:.1f}/{g['mt'] / 1024:.0f}G" if g["mt"] and g["mu"] is not None else ""
+            bw = max(4, (w - 8 - 5 - 7 - len(much)) // 2)
+            (u_on, u_off), (m_on, m_off) = bar_parts(util, bw), bar_parts(mem, bw)
+            lines.append([("   util ", "dim"), (u_on, "chart"), (u_off, "dim"), (f" {util:3.0f}%", "plain"),
+                          ("   mem ", "dim"), (m_on, "warn" if mem >= 95 else "chart"), (m_off, "dim"),
+                          (much, "plain")])
+        return "GPU", f"{watts:.0f} W total" if watts else "", lines
 
-    def p_radio(self, w):
-        """The stations: yours, then Pietato's."""
-        lv = self.screens["radio"].levels[0]
-        return "Radio", "free stations", self.p_list(lv, w, ("station",)) or [[("no stations", "dim")]], "head"
+    def hour_of(self, hhmm):
+        """A time of day as media mode says it (06:32), as this Pietato's clock is set: 6:32 am, or as it is."""
+        try:
+            h, m = (int(x) for x in str(hhmm).split(":")[:2])
+        except ValueError:
+            return str(hhmm)
+        return f"{h:02}:{m:02}" if self.h24 else f"{h % 12 or 12}:{m:02} {'am' if h < 12 else 'pm'}"
 
-    def p_bot(self, w):
-        """The Bot's last words, and yours to it."""
-        bot = self.screens["bot"]
-        you = bot.you()
-        lead = max(width(you), width(clip(self.bot_name, 10))) + 2
-        lines = [[(f"{who:<{lead}}", "dim" if who == you else "mark"), (part, style)]
-                 for who, part, style in bot.said_lines(w, lead) if who or part]   # (no gaps between, in a panel)
-        return self.bot_name, bot.heading(), lines or [[("say something to it: enter, then Bot", "dim")]], "tail"
+    def p_weather(self, w, h):
+        g, deg = self.glance["weather"], G["deg"]
+
+        def n0(v):
+            return G["dash"] if not isinstance(v, (int, float)) else f"{v:.0f}"
+        if not isinstance(g.get("temp"), (int, float)):   # (no town set, or none had yet: said)
+            return "Weather", str(g.get("place") or ""), [[(str(g.get("error") or "loading" + G["ell"]), "dim")]]
+        lines = [[(f"{n0(g['temp'])}{deg}{g.get('unit') or ''}", "bold"), ("  " + str(g.get("words") or ""), "plain")],
+                 [("feels ", "dim"), (n0(g.get("feels")) + deg, "plain"), ("   humidity ", "dim"),
+                  (n0(g.get("humidity")) + "%", "plain"), ("   wind ", "dim"),
+                  (f"{n0(g.get('wind'))} {g.get('wunit') or ''} {g.get('wdir') or ''}".rstrip(), "plain")]]
+        if g.get("sunrise") and g.get("sunset"):
+            lines.append([("sunrise ", "dim"), (self.hour_of(g["sunrise"]), "plain"), ("   sunset ", "dim"),
+                          (self.hour_of(g["sunset"]), "plain")])
+        ahead = [v for v in g.get("hours") or [] if isinstance(v, (int, float))]
+        if len(ahead) > 1:
+            label, ends_ = f"next {len(ahead)}h ", f"  {min(ahead):.0f}{deg}{G['to']}{max(ahead):.0f}{deg}"
+            sw = max(0, min(len(ahead), w - len(label) - width(ends_)))
+            row = chart(resample(ahead, sw), sw, 1, vmin=min(ahead), vmax=max(ahead), floor=True)
+            lines.append([(label, "dim"), (row[0] if row else "", "chart"), (ends_, "dim")])
+        days = [d for d in g.get("days") or [] if isinstance(d, (list, tuple)) and len(d) >= 5][:5]
+        if days:
+            lines += [[], [(f"{'':<6}{'hi':>5}{'lo':>5}{'rain':>6}", "dim")]]
+        for i, (day, words, hi, lo, rain) in enumerate(days):
+            try:
+                name = "Today" if i == 0 else datetime.date.fromisoformat(str(day)).strftime("%a")
+            except ValueError:
+                name = str(day)
+            lines.append([(f"{name:<6}", "dim"), (f"{n0(hi) + deg:>5}", "plain"), (f"{n0(lo) + deg:>5}", "dim"),
+                          (f"{(n0(rain) + '%' if isinstance(rain, (int, float)) else ''):>6}", "dim"),
+                          ("   " + str(words or ""), "plain")])
+        return "Weather", str(g.get("place") or "") + (" (stale)" if g.get("error") else ""), lines
+
+    def p_markets(self, w, h):
+        rows = [r for r in self.glance["markets"] if isinstance(r, dict) and r.get("label")]
+        lw = min(10, max([len(str(r["label"])) for r in rows] + [3]))
+        lines, newest = [], None
+        for r in rows:
+            name, price, by = str(r["label"])[:lw], r.get("price"), r.get("change")
+            if not isinstance(price, (int, float)):
+                lines.append([(f"{name:<{lw}}", "bold"), ("   " + ("unavailable" if r.get("tried") else
+                                                                   "loading" + G["ell"]), "dim")])
+                continue
+            if isinstance(r.get("at"), (int, float)):
+                newest = max(newest or 0, r["at"])
+            way = "plain" if not isinstance(by, (int, float)) else "down" if by < 0 else "up"
+            moved = "" if way == "plain" else (G["rise"] if by >= 0 else G["fall"]) + f"{abs(by):.2f}%"
+            line = [(f"{name:<{lw}}", "bold"), (f"{price_of(price):>13}", "plain"), (f"{moved:>10}", way)]
+            hist = [v for v in r.get("hist") or [] if isinstance(v, (int, float))]
+            sw = w - lw - 13 - 10 - 3
+            if sw >= 6 and len(hist) > 1:
+                row = chart(resample(hist, sw), sw, 1, vmin=min(hist), vmax=max(hist), floor=True)
+                line += [("   ", "plain"), (row[0], "dim" if way == "plain" else way)]
+            lines.append(line)
+        when = ""
+        if newest:
+            t = time.localtime(newest)
+            when = "as of " + self.hour_of(f"{t.tm_hour}:{t.tm_min}")
+        return "Markets", when, lines
+
+    def p_procs(self, w, h):
+        m, by, thin = self.machine, 2 if self.sort == "cpu" else 3, w < 46   # (thin: no room for whose each is)
+        rows = sorted(m.procs, key=lambda r: (r[by], r[3]), reverse=True)
+        total = m.mem[0] or 1
+        lines = [[(f"{'PID':>7}" if thin else f"{'PID':>7}  {'USER':<9}", "dim"),
+                  (f"{'CPU%':>6}", "plain" if by == 2 else "dim"), (f"{'MEM%':>6}", "plain" if by == 3 else "dim"),
+                  (f"{'RSS':>7}  COMMAND", "dim")]]
+        for pid, comm, cpu, rss, uid, start in rows[:10 if h is None else max(0, h - 1)]:
+            lines.append([(f"{pid:>7}" if thin else f"{pid:>7}  {clip(m.user(uid), 9):<9}", "dim"),
+                          (f"{cpu:>6.1f}{rss / total * 100:>6.1f}{size_of(rss):>7}  ", "plain"),
+                          (m.cmd(pid, start, comm), "plain")])
+        return "Processes", f"{len(rows)} running, by {self.sort}", lines
+
+    def has(self, name):
+        """A panel has something to show: an NVIDIA card's, where there's one; the weather and the prices, once
+        media mode's said them (one from before it did, or one that's away: neither's shown)."""
+        if name == "gpu":
+            return "gpu" in self.machine.feeds
+        if name in ("weather", "markets"):
+            return isinstance(self.glance, dict) and bool(self.glance.get(name))
+        return True
+
+    def draw_home(self, c, y0, h, cols):
+        """The first screen's panels, in columns: three in a very wide terminal, two in a wide one (or one that has
+        the weather or prices to show: a GPi Case's gets the same two, narrower), and in a narrower one a page at a
+        time (left and right). In each column one panel (starred) takes up the room the others leave."""
+        self.mach()
+        two = cols >= TWO_COLS and (self.has("weather") or self.has("markets"))
+        self.npages = 1
+        if cols >= THREE_COLS:
+            layout = [["cpu*", "mem", "disk"], ["net*", "gpu"], ["weather", "markets", "procs*"]]
+        elif cols >= WIDE or two:
+            layout = [["cpu*", "mem", "disk", "gpu"], ["weather", "markets", "net", "procs*"]]
+        else:
+            pages = [p for p in (["cpu*", "mem", "disk"], ["weather", "markets", "net*"], ["gpu", "procs*"])
+                     if any(self.has(n.rstrip("*")) for n in p)]
+            self.npages = len(pages)
+            self.page %= self.npages
+            layout = [pages[self.page]]
+        gap = 3
+        widths = [(cols - gap * (len(layout) - 1)) // len(layout)] * len(layout)
+        if cols < WIDE and len(layout) == 2:           # (the right-hand one as wide as the weather wants)
+            widths[1] = min(cols - gap - 28, max(44, int(cols * 0.55)))
+            widths[0] = cols - gap - widths[1]
+        self.art_req = self.art_rect = None
+        self.procs_on = False
+        for k, column in enumerate(layout):
+            x = sum(widths[:k]) + gap * k
+            w = widths[k] if k < len(layout) - 1 else cols - x
+            names = [n for n in column if self.has(n.rstrip("*"))]
+            grows = next((n for n in names if n.endswith("*")), None)
+            out = {n: getattr(self, "p_" + n)(w, None) for n in names if n != grows}
+            if grows:
+                used = sum(1 + len(v[2]) for v in out.values()) + len(names) - 1
+                out[grows] = getattr(self, "p_" + grows[:-1])(w, max(1, h - used - 1))
+            y = y0
+            for n in names:
+                if y >= y0 + h:
+                    break
+                title, note, lines = out[n]
+                rule(c, y, x, w, title, note)
+                y += 1
+                if n == "cpu*" and self.art_req:
+                    if self.art_req[0] == "beside":    # (at the right of the panel)
+                        rect = (y, x + w - self.art_req[1], self.art_req[1], min(self.art_req[2], y0 + h - y))
+                    else:                              # (in the rows left empty under its numbers)
+                        at = y + self.art_req[0]
+                        rect = (at, x, w, min(self.art_req[1], y0 + h - at))
+                    self.art_rect = rect if rect[3] >= 3 else None
+                if n == "procs*":
+                    self.procs_on = True
+                for line in lines:
+                    if y >= y0 + h:
+                        break
+                    segs(c, y, x, w, line)
+                    y += 1
+                y += 1
+
+    def draw_art(self, c):
+        """The art a frame on, in its room: the faintest of the letters it's drawn with dim, the strongest bold."""
+        if self.art_rect is None:
+            return
+        y, x, w, h = self.art_rect
+        art, now = self.art(), self.clock()
+        art.advance(min(0.5, max(0.0, now - self.art_at)), self.machine.total)
+        self.art_at = now
+        look = self.art_looks.get(art.RAMP)
+        if look is None:
+            n = len(art.RAMP)
+            look = {ch: "dim" if k < n * 0.35 else "title" if k >= n * 0.8 else "chart"
+                    for k, ch in enumerate(art.RAMP)}
+            look.update({ch: "title" for ch in getattr(art, "BRIGHT", "")})
+            look[" "] = "plain"
+            self.art_looks[art.RAMP] = look
+        for i, row in enumerate(art.render(w, h)[:h]):
+            at = x
+            for style, run in itertools.groupby(row[:w], look.get):
+                text = "".join(run)
+                c.raw(y + i, at, text, style or "plain")
+                at += len(text)
 
     # -- drawn --
     def hints(self):
         """What the keys do, for the last line: the dashboard's, or the app's; and q only where it isn't a letter."""
         s = self.app()
         if s is None:
-            return ([("enter", "menu"), ("tab", "now playing")] + ([("space", "pause")] if self.playing() else [])
-                    + [("q", "quit")])
+            return ([("enter", "menu")] + ([("left/right", "page")] if self.npages > 1 else [])
+                    + [("tab", "now playing")] + ([("space", "pause")] if self.playing() else [])
+                    + [("g", "art"), ("s", "sort"), ("q", "quit")])
         tab = [] if isinstance(s, NowScreen) else [("tab", "now playing")]
         if s.typing is not None:                       # (a line being typed)
             if s.typing_for[0] != "find":
@@ -2083,110 +3104,77 @@ class App:
             return c.show()
         self.body_h = body = rows - 4
         s = self.app()
+        y = rows - 1
+        p = self.playing()
+        long = self.asking is not None and width(self.asking[0]) > cols - 24
         if s is None:
             self.draw_top(c, cols)
         else:                                          # (an app: its name, a line across, and where in it you are)
             rule(c, 0, 0, cols, self.bot_name if isinstance(s, BotScreen) else s.name, s.heading())
+        self.art_rect = None if s is not None or self.away else self.art_rect
         if self.away:
             c.put(2, 2, clip(self.away, cols - 4), "dim" if self.away == NOT_YET else "warn")
             c.put(3, 2, clip("It's asked again every couple of seconds.", cols - 4), "dim")
-        elif s is None:
-            self.draw_home(c, 2, body, cols)
+        elif s is None:                                # (the first screen: down to the last line, or to the one
+            self.draw_home(c, 2, body + (0 if p or long else 1), cols)   # over it that says what's playing)
+            self.draw_art(c)
+            self.art_next = self.clock() + 1.0 / ART_FPS
         else:                                          # (no wider than reads well: what's beside a name, not a
             s.draw(c, 0, 2, min(cols, BODY_MOST), body)   # monitor's width away from it)
         # the last two lines: what's playing; and a question, something said, or what the keys do
-        y = rows - 1
-        p = self.playing()
-        long = self.asking is not None and width(self.asking[0]) > cols - 24
         if long:                                       # (a long question: on a line of its own, its keys under it)
             c.put(y - 1, 0, clip(self.asking[0], cols), "bold")
-        elif p and s is not None and not isinstance(s, NowScreen):
+        elif p and not isinstance(s, NowScreen):
             mark = "paused: " if p.get("paused") else G["play"] + " "
-            c.put(y - 1, 2, clip(f"{mark}{clean(p.get('song') or p.get('title') or '')}  {clock(self.pos())}",
-                                 cols - 4), "plain")
+            c.put(y - 1, 2 if s is not None else 0,
+                  clip(f"{mark}{clean(p.get('song') or p.get('title') or '')}  {clock(self.pos())}", cols - 4), "plain")
+        paged = f"page {self.page + 1}/{self.npages}" if s is None and self.npages > 1 and not self.away else ""
         if self.asking is not None:
             x = 0 if long else segs(c, y, 0, cols, [(self.asking[0], "bold")]) + 3
             self.keys_line(c, y, x, [("enter", "yes"), ("esc", "no")], cols)
         elif self.note[0]:
-            c.put(y, 0, clip(self.note[0], cols), "warn" if self.note[2] == "warn" else "plain")
+            c.put(y, 0, clip(self.note[0], cols - (len(paged) + 2 if paged else 0)),
+                  "warn" if self.note[2] == "warn" else "plain")
         else:
-            self.keys_line(c, y, 0, self.hints(), cols)
+            self.keys_line(c, y, 0, self.hints(), cols - (len(paged) + 2 if paged else 0))
+        if paged:                                      # (a narrow terminal: which of its pages this is)
+            c.put(y, cols - len(paged), paged, "dim")
         if self.menu is not None:
             self.draw_menu(c, cols, rows)
         c.show()
 
     def draw_top(self, c, cols):
-        """The dashboard's first line: whose this is (the accent's), what it runs and how long it's been up; at its
-        right, a handheld's battery, the day and the time (in a narrow terminal: as much of those as leaves room for
-        its name)."""
-        n = self.nums()
+        """The first screen's first line: whose this is (the accent's), what it runs and how long it's been up; at
+        its right, a handheld's battery, the day and the time (in a narrow terminal: as much of those as leaves room
+        for its name)."""
+        m = self.machine
         t = time.localtime(self.wall())
-        hour = time.strftime("%H:%M", t) if self.h24 else time.strftime("%I:%M %p", t).lstrip("0")
+        hour = time.strftime("%H:%M:%S", t) if self.h24 else time.strftime("%I:%M:%S %p", t).lstrip("0")
         day = [(f"{time.strftime('%a %b', t)} {t.tm_mday}   ", "bold")]
-        bat = n.get("battery")                         # (red once it's low, and not charging)
+        bat = m.battery if m is not None else None     # (red once it's low, and not charging)
         power = [("battery ", "dim"), (f"{bat[0]}%", "warn" if bat[0] <= 15 and not bat[1] else "bold"),
-                 (" charging" if bat[1] else "", "dim"), ("   ", "plain")] if bat else []
+                 (" " + bat[1] if bat[1] else "", "dim"), ("   ", "plain")] if bat else []
         for right in (power + day, power, day, []):
             right = right + [(hour, "bold")]
             took = sum(width(text) for text, _ in right)
             if width(self.name) + 2 + took <= cols:
                 break
-        said = [str(n["os"])] if n.get("os") else []
-        said += ["up " + lasted(n["up"])] if n.get("up") is not None else []
         room = cols - took - 2
-        parts = [(clip(self.name, room), "accent")]
-        for words in said:                             # (each of the rest that fits whole)
-            if sum(width(text) for text, _ in parts) + width(G["sep"] + words) <= room:
-                parts.append((G["sep"] + words, "dim"))
-        segs(c, 0, 0, room, parts)
-        segs(c, 0, cols - took, took, right)
-
-    def draw_home(self, c, y0, h, cols):
-        """The dashboard: its panels, each under its heading; in two columns where the terminal's wide enough (what
-        plays in one, this Pi in the other). The Bot's is there once it's set up."""
-        bot = ["bot"] if (self.screens["bot"].got or {}).get("ready") else []
-        if cols >= TWO_COLS:
-            left = (cols - 3) // 2
-            self.column(c, 0, y0, left, h, ["now", "music"] + (["radio"] if bot else []))
-            self.column(c, left + 3, y0, cols - left - 3, h, ["system"] + (bot or ["radio"]))
-        else:
-            self.column(c, 0, y0, cols, h, ["now", "system", "music", "radio"] + bot)
-
-    def column(self, c, x, y0, w, h, names):
-        """Panels down a column, w by h cells from (x, y0). Where they don't all fit, the lists among them are cut
-        short, the longest first (a list: its first rows, and how many more there are; what's been said: the last
-        of it, from where someone starts), and what still doesn't fit is left off the end."""
-        panels = [getattr(self, "p_" + name)(w) for name in names]
-        room = [len(p[2]) for p in panels]
-        while sum(room) + 2 * len(room) - 1 > h:       # (each: its heading, its lines, and a gap before the next)
-            k = max((k for k, p in enumerate(panels) if p[3] and room[k] > PANEL_LEAST), key=lambda k: room[k],
-                    default=None)
-            if k is None:
+        named = clip(self.name, room)
+        said = [m.os, m.kernel, "up " + lasted(m.up)] if m is not None else []
+        for some in (said, said[:1] + said[2:], said[:1], []):   # (all of the rest, if it fits whole: else without
+            rest = "".join(G["sep"] + words for words in some)   #  its kernel, then without how long it's been up)
+            if width(named) + width(rest) <= room:
                 break
-            room[k] -= 1
-        y = y0
-        for (title, right, lines, cut), n in zip(panels, room):
-            n = min(n, y0 + h - y - 1)                 # (the rows there are under its heading)
-            if n < 1 or (cut and n < min(len(lines), 2)):
-                break                                  # (no room for it, or for more than a line of a list)
-            if cut == "tail" and n < len(lines):
-                lines = lines[-n:]
-                while not lines[0][0][0].strip() and any(line[0][0].strip() for line in lines[1:]):
-                    lines = lines[1:]                  # (not from the middle of what someone said)
-            elif cut and n < len(lines):
-                lines = lines[:n - 1] + [[(f"+ {len(lines) - n + 1} more", "dim")]]
-            rule(c, y, x, w, title, right)
-            for line in lines[:n]:
-                y += 1
-                segs(c, y, x, w, line)
-            y += 2
+        segs(c, 0, 0, room, [(named, "accent"), (rest, "dim")])
+        segs(c, 0, cols - took, took, right)
 
     def menu_note(self, what):
         """What's said beside one of the menu's apps."""
         p = self.playing()
         if what == "now" and p:
             return clip(("paused: " if p.get("paused") else G["play"] + " ") + clean(p.get("song") or p["title"]), 22)
-        return "on the Pi's screen" if what == "home" else ""
+        return ""
 
     def draw_menu(self, c, cols, rows):
         """The menu, in a box over what's there: the apps, a mark on the one it's on; what its keys do, in its
@@ -2198,7 +3186,7 @@ class App:
         bw = MENU_W if cols - MENU_W >= 2 * MENU_EDGE else cols   # (a narrow terminal: right across it, no slivers
                                                                   #  of what's under it at its sides)
         y0, x0 = max(0, (rows - len(shown) - 2) // 2), max(0, (cols - bw) // 2)
-        title, hint = " Pietato ", " enter open   esc back "
+        title, hint = " Launch ", " enter open   esc back "
         segs(c, y0, x0, bw, [(G["tl"] + G["hz"], "dim"), (title, "title"),
                              (G["hz"] * (bw - width(title) - 3) + G["tr"], "dim")])
         for i, (k, it) in enumerate(shown):
@@ -2244,6 +3232,42 @@ def starts_here(state_file=STATE_FILE):
     except (OSError, ValueError, AttributeError):
         return False
     return isinstance(got, dict) and got.get("start") == TERMINAL_UI
+
+
+def under_fbterm(pid=None, proc="/proc"):
+    """This is in fbterm (a handheld's terminal on its screen, where its kernel has no console of its own there):
+    fbterm is somewhere up the line of programs that started it."""
+    pid = os.getppid() if pid is None else pid
+    for _ in range(12):
+        try:
+            with open(f"{proc}/{pid}/comm") as f:
+                if f.read().strip() == "fbterm":
+                    return True
+            with open(f"{proc}/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if pid <= 1:
+            return False
+    return False
+
+
+def has_terminfo(name, dirs=None):
+    """This machine has notes on a terminal by that name (curses can be told it's one)."""
+    dirs = dirs or [os.environ.get("TERMINFO", ""), os.path.expanduser("~/.terminfo"), "/etc/terminfo",
+                    "/lib/terminfo", "/usr/share/terminfo", "/usr/lib/terminfo"]
+    return any(d and (os.path.exists(os.path.join(d, name[0], name))
+                      or os.path.exists(os.path.join(d, f"{ord(name[0]):x}", name))) for d in dirs)
+
+
+def on_console(fd=0, fbterm=False):
+    """This is on the machine's own screen: the first console's terminal, or fbterm (which is only ever there)."""
+    if fbterm:
+        return True
+    try:
+        return os.ttyname(fd) == "/dev/tty1"
+    except (OSError, AttributeError):
+        return False
 
 
 def console_font(fd=0):
@@ -2303,7 +3327,7 @@ def use_marks(marks, have=None, encoding=""):
         PLAIN.update(str.maketrans(TYPESET))
 
 
-def run(scr, curses, pi, home, state_file, prefs=None):
+def run(scr, curses, pi, home, state_file, prefs=None, machine=None):
     names = key_names(curses)
     curses.raw()                                       # (Ctrl+C a key like any other: a controller's Y, in the Pi's
     curses.noecho()                                    #  terminal, and it's asked first, as q is)
@@ -2316,12 +3340,12 @@ def run(scr, curses, pi, home, state_file, prefs=None):
         seen = False                                   #  goes next is drawn)
     except curses.error:                               # (a terminal that can't put its cursor out of sight: kept in
         seen = True                                    #  the corner, out of the way)
-    app = App(pi, Canvas(scr, curses, seen), home, state_file=state_file, prefs=prefs)
+    app = App(pi, Canvas(scr, curses, seen), home, state_file=state_file, prefs=prefs, machine=machine)
     while not app.done:
         app.tick()
         if app.dirty:
             app.draw()
-        elif app.bars_due:
+        elif app.bars_due or app.art_due:
             app.frame()
         wait = app.wait()
         scr.timeout(max(1, int(wait * 1000)))
@@ -2333,6 +3357,7 @@ def run(scr, curses, pi, home, state_file, prefs=None):
                 break                                  # dropped with no word of it: this goes too, not round and round)
             continue
         app.key(key_of(got, names))
+    return app.again
 
 
 def main(argv=None):
@@ -2368,7 +3393,13 @@ def main(argv=None):
     where = os.environ.get("PIETATO_CONTROL")
     host, _, port = (where or "").rpartition(":")
     key_file = os.environ.get("PIETATO_KEY") or CONTROL_KEY
-    pi = Pi((host, int(port)) if port.isdigit() and host else CONTROL, key_file)
+    # fbterm (a handheld's terminal, where its kernel has none on the screen) says it's the Linux console, but it draws
+    # what that can't: every mark, and 256 colours once curses is told it's fbterm
+    fbterm = under_fbterm() if os.environ.get("PIETATO_FBTERM") is None else os.environ["PIETATO_FBTERM"] == "1"
+    if fbterm and os.environ.get("TERM") == "linux" and has_terminfo("fbterm"):
+        os.environ["TERM"] = "fbterm"
+    pi = Pi((host, int(port)) if port.isdigit() and host else CONTROL, key_file,
+            console=on_console(sys.stdin.fileno(), fbterm) or os.environ.get("PIETATO_CONSOLE") == "1")
     home = os.environ.get("PIETATO_HOME") or pietato_home(key_file)
     prefs = os.environ.get("PIETATO_PREFS") or os.path.join(   # (what's kept for the next time: yours, in your home)
         os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "pietato", "terminal.json")
@@ -2382,8 +3413,8 @@ def main(argv=None):
             curses.setupterm("xterm-256color", sys.__stdout__.fileno())
         if not curses.tigetstr("cup"):                 # (one that can't put a letter where it's told to: Emacs's own)
             raise curses.error("it can't put letters where they go")
-        have = console_font(sys.stdin.fileno())        # (the Pi's own console says what its typeface has)
-        console = have is not None or (os.environ.get("TERM") or "").startswith("linux")
+        have = None if fbterm else console_font(sys.stdin.fileno())   # (the Pi's own console says what its typeface
+        console = not fbterm and (have is not None or (os.environ.get("TERM") or "").startswith("linux"))   # has)
         use_marks(marks_for(charset, have, console), have, charset)
         scr = curses.initscr()
     except curses.error as ex:
@@ -2392,9 +3423,10 @@ def main(argv=None):
     try:
         if hasattr(curses, "set_escdelay"):
             curses.set_escdelay(50)
-        run(scr, curses, pi, home, state_file, prefs)
+        proc = os.environ.get("PIETATO_PROC")          # (this machine's numbers read under another folder: the tests')
+        again = run(scr, curses, pi, home, state_file, prefs, Machine(root=proc) if proc else None)
     except KeyboardInterrupt:
-        pass
+        again = False
     finally:
         try:
             scr.keypad(False)
@@ -2403,6 +3435,14 @@ def main(argv=None):
             curses.endwin()
         except curses.error:
             pass
+    if again:                                          # (an update's put a new terminal UI in this one's place: it
+        try:                                           #  goes on as that one, in the same terminal, started plainly)
+            sys.stdout.flush()
+            python = sys.executable or "/usr/bin/python3"
+            os.execv(python, [python, CODE])
+        except OSError as ex:
+            print(f"pietato: the new one couldn't be started ({ex}). Type pietato to start it", file=sys.stderr)
+            return 1
     return 0
 
 

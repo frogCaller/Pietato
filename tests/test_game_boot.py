@@ -199,9 +199,17 @@ def start_choices(m):
 real_has_desktop = g.has_desktop
 settings(start="Home screen")
 m = g.Media()
+import pitato.screens.termui as TU
+signed_in = []                                         # (the console's never signed in again for real here)
+TU.console_unit = lambda: "getty@tty1.service"
+TU.console_again = lambda unit: signed_in.append(unit) or True
 m.settings_pick("start", "Terminal UI")
-check(f"Terminal UI picked: kept, and it says what that is ({m.msg!r})", m.setting("start") == "Terminal UI"
-      and m.msg == "It starts in the terminal, with Pietato's apps as text menus")
+waiting = len(m.soon_jobs), list(signed_in)
+m.tick()
+check(f"Terminal UI picked: kept, and it's gone to at once, at media mode's next turn: the terminal UI's started on "
+      f"the console ({waiting}, then {signed_in}); the terminal UI's this Pietato's own from then on "
+      f"({m.term_only()})", m.setting("start") == "Terminal UI" and waiting == (1, [])
+      and signed_in == ["getty@tty1.service"] and m.term_only() and not m.active)
 m.settings_pick("start", "Home screen")
 check(f"no desktop here: At start-up's choices as they were ({start_choices(m)})",
       start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game"])
