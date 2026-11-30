@@ -286,6 +286,11 @@ async def web():
         await ph.wait_for_selector(".set-walls .wall-sw", timeout=8000)
         rows = await ph.evaluate("""(() => { const t = Array.from(document.querySelectorAll(".set-walls .wall-sw"),
           (b) => Math.round(b.getBoundingClientRect().top)); return Array.from(new Set(t), (y) => t.filter((v) => v === y).length); })()""")
+        seg = await ph.evaluate("""(() => { const s = document.querySelector('.seg[aria-label="At start-up"]');
+          const r = s.getBoundingClientRect(), c = s.closest(".set-row").getBoundingClientRect();
+          return [s.querySelectorAll("button").length, Math.round(r.right), Math.round(c.right)]; })()""")
+        check(f"...At start-up's four choices on a phone: inside their card, on a second line where one won't do, not "
+              f"out over its edge ({seg})", seg[0] == 4 and seg[1] <= seg[2])
         wide = await ph.evaluate("document.documentElement.scrollWidth")
         check(f"...Settings > Appearance > Background on a phone: four across, nothing wider than it ({rows}, {wide})",
               rows == [4] * 5 and wide <= 390)

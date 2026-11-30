@@ -1,5 +1,6 @@
 """Settings > At start-up's Game: the Pi starts in the game you played last, from where you were (the Game Boy feeling).
-Its choices: Home screen, Terminal, Game. With Game, the app's loop (app.py, as the Pi starts it) opens media mode
+Its choices: Home screen, Terminal, Terminal UI (the terminal, with Pietato's text menus in it: test_tui.py), Game.
+With Game, the app's loop (app.py, as the Pi starts it) opens media mode
 and the game played last that's still there, picking up where you were, with no song over it (even with Random song
 at start-up on); none played yet: the home screen, saying so; a new screen size to ask about first: no game over it.
 The power switch, with the game going: where you are saved (the game ended, as when you leave it) before the Pi
@@ -176,8 +177,8 @@ def until(cond, secs=5.0):
 
 # ---- the setting ------------------------------------------------------------------------------------------------
 choices = {k: c for k, _, c in g.SETTINGS}["start"]
-check(f"At start-up: Home screen, Terminal (as they were: one press from the first), and Game ({choices})",
-      choices == ["Home screen", "Terminal", "Game"])
+check(f"At start-up: Home screen, Terminal (as they were: one press from the first), Terminal UI and Game ({choices})",
+      choices == ["Home screen", "Terminal", "Terminal UI", "Game"])
 settings(start="Game", start_song="On")
 m = g.Media()
 check(f"...Game: media mode at start-up, the game too, and no song over it, even with Random song at start-up on "
@@ -186,8 +187,9 @@ settings(start="Game", resolution_try="1920x1080")
 m = g.Media()
 check("...a new screen size to ask about first: media mode for that, no game over it", m.boot_media and not m.boot_game)
 settings(start="Home screen")
-check("...Home screen and Terminal, as they were", g.Media().boot_media and not g.Media().boot_game
-      and (settings(start="Terminal") or not g.Media().boot_media))
+check("...Home screen and Terminal, as they were; Terminal UI starts in the terminal too",
+      g.Media().boot_media and not g.Media().boot_game and (settings(start="Terminal") or not g.Media().boot_media)
+      and (settings(start="Terminal UI") or not (g.Media().boot_media or g.Media().boot_game)))
 
 # ---- At start-up > Desktop: on a system with a desktop, as the machine starts ---------------------------------------
 def start_choices(m):
@@ -197,11 +199,15 @@ def start_choices(m):
 real_has_desktop = g.has_desktop
 settings(start="Home screen")
 m = g.Media()
+m.settings_pick("start", "Terminal UI")
+check(f"Terminal UI picked: kept, and it says what that is ({m.msg!r})", m.setting("start") == "Terminal UI"
+      and m.msg == "It starts in the terminal, with Pietato's apps as text menus")
+m.settings_pick("start", "Home screen")
 check(f"no desktop here: At start-up's choices as they were ({start_choices(m)})",
-      start_choices(m) == ["Home screen", "Terminal", "Game"])
+      start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game"])
 g.has_desktop = lambda: True                           # (a system with a desktop it can start: system.py)
 check(f"a system with a desktop: Desktop too, after the rest ({start_choices(m)})",
-      start_choices(m) == ["Home screen", "Terminal", "Game", "Desktop"])
+      start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game", "Desktop"])
 m.settings_pick("start", "Desktop")
 check(f"...picked: kept, and it says how to come back from the desktop ({m.msg!r})", m.setting("start") == "Desktop"
       and m.msg == "It starts in the desktop. Pietato's in the desktop's menu"
@@ -236,7 +242,7 @@ settings(start="Desktop")
 m = g.Media()
 check(f"its desktop gone since: the home screen at start-up, and Desktop not among its choices ({m.setting('start')})",
       m.setting("start") == "Home screen" and m.boot_media and not m.boot_desktop
-      and start_choices(m) == ["Home screen", "Terminal", "Game"]
+      and start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game"]
       and m.desktop_back() == "Restarting the computer comes back to Pietato")
 g.has_desktop = real_has_desktop
 

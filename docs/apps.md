@@ -463,3 +463,29 @@ water's surface along the top. Settings > Share with other Pietatos needs to be 
 If your screens have frames, or space between them, Arrange's Space between screens sliders set how much, as a
 share of a screen's width (Across) and height (Down). A fish keeps swimming through that space unseen, so it comes
 out on the next screen where it would through real glass.
+
+## In a terminal
+
+If you'd rather stay in the terminal, type `pietato` there: Pietato's apps as text menus, on the Pi's own console
+or in a terminal opened over SSH. It opens on a dashboard: what's playing, your music, the stations, this Pi's
+numbers and the Bot's last words. Its apps so far are Now playing, Music, Radio, the Bot (you type to it), System
+and Settings. A song or a station you pick plays on the Pi, and the Pi stays in the terminal.
+
+- Enter brings up the menu, and opens what you're on. The arrow keys move (right goes in too, and left comes back
+  out), and Backspace or Esc goes back. Tab is Now playing, Space pauses, + and - are the volume, N and P are the
+  next one and the one before, / looks for something in a list, and Q leaves it. What the keys do where you are
+  is on the last line.
+- On the Pi's console a controller works it with no keyboard: the d-pad moves, A is Enter, B goes back, X is Now
+  playing, L and R go a page up and down, and Select leaves it. Home still goes to the home screen, and Home with
+  Left comes back.
+- To start in it, set Settings > At start-up to Terminal UI: the Pi starts in the console with it open. Leaving
+  it leaves you in the console as usual, and `pietato` opens it again.
+- Music is your Music folder, by folder. Pick a song and it plays, then the rest of its folder after it. Shuffle
+  all plays everything in the folder and the ones inside it, and All songs lists them together.
+- Now playing shows the sound as bars that move with the music: your own songs on any Pi, and a station you start
+  from here. V hides them, and they stay hidden till V shows them again.
+- Settings changes what the web page's Settings does. A few things still say they're set on the web page or
+  the home screen: WiFi, your town for the weather, signing in to Plex, Jellyfin and RetroAchievements, and
+  adding a Pi-hole.
+- It's drawn in your Settings > Appearance > Accent color, or the nearest colour the terminal has (the Pi's
+  console has eight). The console is drawn with the marks its typeface has, and plainer ones for the rest.

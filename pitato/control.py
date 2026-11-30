@@ -3,6 +3,8 @@ import hmac
 import json
 import os
 import secrets
+import select
+import socket
 import threading
 import urllib.parse
 
@@ -100,11 +102,37 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
             self.end_headers()
             self.wfile.write(body)
 
+        def hung_up(self):
+            """Whoever asked has hung up: nothing more's to come from them, and their end's closed."""
+            try:
+                look = select.poll()
+                look.register(self.connection, select.POLLIN)
+                return bool(look.poll(0)) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
+        def stream(self, feed):
+            """An answer that goes on: lines, as feed(write, gone) writes them, till whoever asked hangs up (gone()
+            says so at once; a line that can't be written does too)."""
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.close_connection = True
+            try:
+                feed(self.wfile.write, self.hung_up)
+            except OSError:                            # (hung up: the end of it)
+                pass
+            except Exception as ex:
+                print(f"web page asked for {self.path}: {ex!r}", flush=True)
+
         def do_GET(self):
             if not self.allowed():
                 return
             u = urllib.parse.urlsplit(self.path)
             q = dict(urllib.parse.parse_qsl(u.query))
+            if u.path == "/bars":                      # (the terminal UI's Now playing: the sound as bars, while it
+                return self.stream(media.term_bars)    #  listens. Not the web page's to ask: webui.py passes none on)
             try:
                 if u.path == "/state":
                     return self.reply(200, media.web_state())
@@ -164,6 +192,8 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, {"peers": media.pie.peer_rows()})
                 if u.path == "/settings":
                     return self.reply(200, media.web_settings())
+                if u.path == "/system":                # (the terminal UI's System: this Pi's numbers and buttons)
+                    return self.reply(200, media.web_system())
                 if u.path == "/places":                # (towns, for Weather's location: it asks the internet)
                     return self.reply(200, media.web_find_place(q.get("q", "")))
                 if u.path == "/friendpic":

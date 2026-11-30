@@ -877,6 +877,8 @@ class WebScreen:
                     todo.append(it)
             if not todo or i is None:
                 return {"error": "That can't be played"}
+            if cmd.get("stay") is True and self.term_plays(todo, i):   # (the terminal UI's, in the terminal: a song
+                return {"ok": True, "title": todo[i]["title"]}        #  or a station plays there: screens/termui.py)
             if not self.web_ready() or (self.no_screen() and todo[i]["kind"] not in LISTEN_KINDS):
                 return {"error": "There's no screen to play it on"}   # (none at all, or none for a video)
             if self.web_tab(str(cmd.get("where") or "")) is None and self.view == "home":
@@ -899,6 +901,8 @@ class WebScreen:
             return self.web_net_save(str(cmd.get("path") or ""))
         if c == "player":
             return self.web_player(str(cmd.get("do") or ""))
+        if c == "system":                              # (the terminal UI's System: one of its buttons)
+            return self.web_system_do(cmd)
         if c == "learn":
             if cmd.get("stop"):
                 self.cancel_learn()

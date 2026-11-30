@@ -206,8 +206,9 @@ class MusicScreen:
     def sound_share_args(self):
         """What MPlayer's told for a station, so its bars can follow it (the sound it plays, shared: ear.py's Tap):
         nothing where it can't (an MPlayer without the filter, a file it couldn't write, or it stopped for it), or
-        where there are no bars (bars_here)."""
-        if self.sound_share_off or not self.bars_here() or not mplayer_exports():
+        where there are no bars: none of Now playing's own (bars_here), and no terminal UI listening for its own
+        (termui.py: a terminal's bars cost a slow Pi next to nothing)."""
+        if self.sound_share_off or not (self.bars_here() or self.term_listens()) or not mplayer_exports():
             return []
         you = as_you()[1]
         uid, gid = you.get("user"), you.get("group")

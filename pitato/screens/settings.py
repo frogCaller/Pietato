@@ -7,7 +7,7 @@ import threading
 import time
 
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
-from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
+from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TERMINAL_UI, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
 from .dualeye import DUAL_KEYS
 from .hats import EINK_HAT, OLED_HAT
@@ -212,6 +212,8 @@ class SettingsScreen:
             self.set_setting(key, value)
             if (key, value) == ("start", "Desktop"):   # (how to come back, said as it's picked)
                 self.toast("It starts in the desktop. Pietato's in the desktop's menu", 5)
+            elif (key, value) == ("start", TERMINAL_UI):   # (what that is, said as it's picked: tui.py)
+                self.toast("It starts in the terminal, with Pietato's apps as text menus", 5)
 
     def settings_root_index(self, key):
         """Where a row is on Settings' first page, to go back to."""
