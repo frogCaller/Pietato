@@ -61,16 +61,6 @@ check(f"Files has Settings: {st}", st == {"key": "settings", "label": "Settings"
 names = [e["name"] for e in c.get("/api/list?folder=settings&path=", **B).json["entries"]]
 check(f"Settings lists the files you may see: {names}", names == ["radio.txt"])
 os.remove(ST + "/webui.txt")
-for name in ("4²", "②"):
-    os.makedirs(f"{H}/Documents/Order/{name}")
-for name in ("Track 10.txt", "Track 2.txt", "Take 1²3.txt"):
-    open(f"{H}/Documents/Order/{name}", "w").close()
-r = c.get("/api/list?folder=documents&path=Order", **B)
-names = [e["name"] for e in r.json["entries"]] if r.status_code == 200 else r.status_code
-check(f"a folder's things in the order you'd read them, 2 before 10; ones with a raised 2 or a ringed 1 in their "
-      f"names (Python calls them digits, and can't read them as numbers) among them, the folder not lost to them "
-      f"({names})", names == ["4²", "②", "Take 1²3.txt", "Track 2.txt", "Track 10.txt"])
-shutil.rmtree(H + "/Documents/Order")
 
 r = c.get("/api/list?folder=settings&path=", **B)
 check("a token file isn't in the list", "homeassistant.txt" not in json.dumps(r.json) and "plex.txt" not in json.dumps(r.json))

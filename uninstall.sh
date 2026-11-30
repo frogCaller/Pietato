@@ -87,7 +87,6 @@ modprobe -r snd-aloop 2> /dev/null || true
 
 # its programs, the emulators it built, and what it kept for itself
 rm -f /usr/local/bin/pitato.py /var/log/pitato-update.log
-rm -f /usr/local/bin/pietato /etc/profile.d/pietato.sh     # (the terminal UI's command, and its start on the console)
 rm -f /usr/local/bin/pietato-back /usr/local/share/applications/pietato.desktop \
   /usr/share/polkit-1/actions/org.pietato.back.policy    # (Pietato in a desktop's menu: setup.sh's)
 rmdir /usr/local/share/applications 2> /dev/null || true
