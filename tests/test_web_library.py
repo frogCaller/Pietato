@@ -282,15 +282,18 @@ async def web():
         check(f"what's playing, on a phone: over the bottom bar, clear of it ({spot})", spot[0] <= spot[1] and spot[0] > spot[2] - 200)
         wide = await ph.evaluate("document.documentElement.scrollWidth")
         check(f"...nothing wider than the phone ({wide})", wide <= 390)
+        has_desktop = g.has_desktop
+        g.has_desktop = lambda: True                   # (a machine with a desktop: At start-up has Desktop too)
         await ph.tap(".dock button[data-view='settings']")
         await ph.wait_for_selector(".set-walls .wall-sw", timeout=8000)
+        g.has_desktop = has_desktop
         rows = await ph.evaluate("""(() => { const t = Array.from(document.querySelectorAll(".set-walls .wall-sw"),
           (b) => Math.round(b.getBoundingClientRect().top)); return Array.from(new Set(t), (y) => t.filter((v) => v === y).length); })()""")
         seg = await ph.evaluate("""(() => { const s = document.querySelector('.seg[aria-label="At start-up"]');
           const r = s.getBoundingClientRect(), c = s.closest(".set-row").getBoundingClientRect();
           return [s.querySelectorAll("button").length, Math.round(r.right), Math.round(c.right)]; })()""")
-        check(f"...At start-up's four choices on a phone: inside their card, on a second line where one won't do, not "
-              f"out over its edge ({seg})", seg[0] == 4 and seg[1] <= seg[2])
+        check(f"...At start-up's four choices on a phone (a machine with a desktop has four): inside their card, on a "
+              f"second line where one won't do, not out over its edge ({seg})", seg[0] == 4 and seg[1] <= seg[2])
         wide = await ph.evaluate("document.documentElement.scrollWidth")
         check(f"...Settings > Appearance > Background on a phone: four across, nothing wider than it ({rows}, {wide})",
               rows == [4] * 5 and wide <= 390)

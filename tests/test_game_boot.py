@@ -1,6 +1,5 @@
 """Settings > At start-up's Game: the Pi starts in the game you played last, from where you were (the Game Boy feeling).
-Its choices: Home screen, Terminal, Terminal UI (the terminal, with Pietato's text menus in it: test_tui.py), Game.
-With Game, the app's loop (app.py, as the Pi starts it) opens media mode
+Its choices: Home screen, Terminal, Game. With Game, the app's loop (app.py, as the Pi starts it) opens media mode
 and the game played last that's still there, picking up where you were, with no song over it (even with Random song
 at start-up on); none played yet: the home screen, saying so; a new screen size to ask about first: no game over it.
 The power switch, with the game going: where you are saved (the game ended, as when you leave it) before the Pi
@@ -9,9 +8,11 @@ one: tests/run.py --list) saving every moment here (every minute on a Pi), kille
 started again: it picks up from the last one.
 At start-up's Desktop, on a system with a desktop it can start (not among its choices on any other): as the machine
 starts, Pietato stops and the desktop starts in its place; Pietato started again after that (from the desktop's menu,
-Restart media mode, an update) opens on the home screen; its desktop gone since: the home screen."""
-import json, os, signal, shutil, sys, threading, time
-from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
+Restart media mode, an update) opens on the home screen; its desktop gone since: the home screen.
+An earlier Pietato had a fourth choice, Terminal UI (its menus as text, in the terminal), and that's gone: a Pietato
+left on it starts on the home screen, and setup.sh takes what it installed off again."""
+import json, os, re, signal, shutil, sys, threading, time
+from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g  # noqa: E402
 from evdev import ecodes as e  # noqa: E402
@@ -177,8 +178,8 @@ def until(cond, secs=5.0):
 
 # ---- the setting ------------------------------------------------------------------------------------------------
 choices = {k: c for k, _, c in g.SETTINGS}["start"]
-check(f"At start-up: Home screen, Terminal (as they were: one press from the first), Terminal UI and Game ({choices})",
-      choices == ["Home screen", "Terminal", "Terminal UI", "Game"])
+check(f"At start-up: Home screen, Terminal (as they were: one press from the first), and Game ({choices})",
+      choices == ["Home screen", "Terminal", "Game"])
 settings(start="Game", start_song="On")
 m = g.Media()
 check(f"...Game: media mode at start-up, the game too, and no song over it, even with Random song at start-up on "
@@ -187,9 +188,8 @@ settings(start="Game", resolution_try="1920x1080")
 m = g.Media()
 check("...a new screen size to ask about first: media mode for that, no game over it", m.boot_media and not m.boot_game)
 settings(start="Home screen")
-check("...Home screen and Terminal, as they were; Terminal UI starts in the terminal too",
-      g.Media().boot_media and not g.Media().boot_game and (settings(start="Terminal") or not g.Media().boot_media)
-      and (settings(start="Terminal UI") or not (g.Media().boot_media or g.Media().boot_game)))
+check("...Home screen and Terminal, as they were", g.Media().boot_media and not g.Media().boot_game
+      and (settings(start="Terminal") or not g.Media().boot_media))
 
 # ---- At start-up > Desktop: on a system with a desktop, as the machine starts ---------------------------------------
 def start_choices(m):
@@ -199,23 +199,11 @@ def start_choices(m):
 real_has_desktop = g.has_desktop
 settings(start="Home screen")
 m = g.Media()
-import pitato.screens.termui as TU
-signed_in = []                                         # (the console's never signed in again for real here)
-TU.console_unit = lambda: "getty@tty1.service"
-TU.console_again = lambda unit: signed_in.append(unit) or True
-m.settings_pick("start", "Terminal UI")
-waiting = len(m.soon_jobs), list(signed_in)
-m.tick()
-check(f"Terminal UI picked: kept, and it's gone to at once, at media mode's next turn: the terminal UI's started on "
-      f"the console ({waiting}, then {signed_in}); the terminal UI's this Pietato's own from then on "
-      f"({m.term_only()})", m.setting("start") == "Terminal UI" and waiting == (1, [])
-      and signed_in == ["getty@tty1.service"] and m.term_only() and not m.active)
-m.settings_pick("start", "Home screen")
 check(f"no desktop here: At start-up's choices as they were ({start_choices(m)})",
-      start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game"])
+      start_choices(m) == ["Home screen", "Terminal", "Game"])
 g.has_desktop = lambda: True                           # (a system with a desktop it can start: system.py)
 check(f"a system with a desktop: Desktop too, after the rest ({start_choices(m)})",
-      start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game", "Desktop"])
+      start_choices(m) == ["Home screen", "Terminal", "Game", "Desktop"])
 m.settings_pick("start", "Desktop")
 check(f"...picked: kept, and it says how to come back from the desktop ({m.msg!r})", m.setting("start") == "Desktop"
       and m.msg == "It starts in the desktop. Pietato's in the desktop's menu"
@@ -250,9 +238,61 @@ settings(start="Desktop")
 m = g.Media()
 check(f"its desktop gone since: the home screen at start-up, and Desktop not among its choices ({m.setting('start')})",
       m.setting("start") == "Home screen" and m.boot_media and not m.boot_desktop
-      and start_choices(m) == ["Home screen", "Terminal", "Terminal UI", "Game"]
+      and start_choices(m) == ["Home screen", "Terminal", "Game"]
       and m.desktop_back() == "Restarting the computer comes back to Pietato")
 g.has_desktop = real_has_desktop
+
+# ---- an earlier Pietato's Terminal UI: gone -------------------------------------------------------------------------
+settings(start="Terminal UI")                      # (picked on an earlier Pietato, which had one)
+m = g.Media()
+was_it = m.setting("start"), m.boot_media, start_choices(m)
+m.settings_pick("start", "Terminal")
+check(f"At start-up left on Terminal UI by an earlier Pietato, whose terminal UI is gone: the home screen at start-up "
+      f"({was_it[:2]}), its choices as they are for any other ({was_it[2]}); another picked is kept "
+      f"({m.setting('start')})", was_it == ("Home screen", True, ["Home screen", "Terminal", "Game"])
+      and not m.boot_game and not m.boot_desktop and m.setting("start") == "Terminal")
+setup = open(ROOT + "/setup.sh").read()
+off = setup[setup.index("# (An earlier Pietato's terminal UI"):setup.index('step "Installing the web page')]
+off = off[:off.rindex("# ----")]
+T = S + "/earlier"
+there = off.replace("/usr/local/bin/pietato", T + "/bin/pietato") \
+    .replace("/usr/local/share/pitato/tui.py", T + "/share/pitato/tui.py") \
+    .replace("/etc/profile.d/pietato.sh", T + "/profile.d/pietato.sh").replace(" /root;", f" {T}/root;")
+run_lines = [line for line in there.splitlines() if line.strip() and not line.startswith("#")]
+places = re.findall(r"(?<![\w$\"}])/[\w./-]+", "\n".join(run_lines))
+assert len(run_lines) == 5 and all(p.startswith(T + "/") or p == "/dev/null" for p in places), (run_lines, places)
+for d in ("bin", "share/pitato/pitato", "profile.d", "home/u/.config/pietato", "root/.config/pietato",
+          "root/.config/other"):
+    os.makedirs(f"{T}/{d}")
+ITS = ["bin/pietato", "share/pitato/tui.py", "profile.d/pietato.sh", "home/u/.config/pietato/terminal.json",
+       "root/.config/pietato/terminal.json"]
+KEPT = ["bin/pitato.py", "share/pitato/webui.py", "share/pitato/pitato/media.py", "profile.d/locale.sh",
+        "root/.config/pietato/yours.txt", "root/.config/other/terminal.json"]
+for f in ITS + KEPT:
+    open(f"{T}/{f}", "w").write("x")
+
+
+def take_off():
+    """setup.sh's own lines for it, run on a folder made to look like the places they clear."""
+    job = real_popen(["bash", "-c", f"set -e\nUSER_HOME={T}/home/u\n{there}"], stdin=g.subprocess.DEVNULL)
+    return job.wait(30)
+
+
+first = take_off(), [f for f in ITS if os.path.exists(f"{T}/{f}")], [f for f in KEPT if not os.path.exists(f"{T}/{f}")]
+dirs = os.path.isdir(T + "/home/u/.config/pietato"), os.path.isdir(T + "/root/.config/pietato")
+again = take_off()
+undo = open(ROOT + "/uninstall.sh").read()
+check(f"...and setup.sh (an update runs it) takes off what that one installed: the pietato command, its tui.py, what "
+      f"started it on the console, and what it kept in your home ({first[0]}: left of them {first[1]}); nothing "
+      f"else there goes ({first[2]}), a folder of its own only once it's empty ({dirs}); run again with none of it "
+      f"there: no complaint ({again}). uninstall.sh takes the command and its start off too",
+      first == (0, [], []) and dirs == (False, True) and again == 0
+      and "rm -f /usr/local/bin/pietato /etc/profile.d/pietato.sh " in undo)
+left = [f for f in ("pitato/tui.py", "pitato/screens/termui.py", "tests/test_tui.py") if os.path.exists(f"{ROOT}/{f}")]
+names = [w for w in ("TERMINAL_UI", "TermScreen", "termui") if w in open(ROOT + "/pitato/media.py").read()
+         + open(ROOT + "/pitato/config.py").read()]
+check(f"none of its own files is left in Pietato ({left}), and nothing of media mode's names it ({names})",
+      left == [] and names == [])
 
 # ---- the Pi starting: the game played last, from where you were ---------------------------------------------------
 gone = f"{GAMES}/gb/Deleted Since.gb"
