@@ -327,9 +327,11 @@ stays dark.
 The bars follow this Pi's songs and radio stations, the same at any volume. With them picked, music takes a
 moment longer to start, as it does for the [OLED](#oled-screen)'s.
 
-On a Whisplay HAT, **Light**, under Rotate, flashes the HAT's coloured light on each beat of your music, in the
-accent colour (as near as the light gets: it has red, green and blue, each on or off). With it on, music takes a
-moment longer to start, as with the bars. The HAT's button is for talking to the [Bot](bot.md): hold it while you
+On a Whisplay HAT, **Light**, under Rotate, flashes the HAT's coloured light on each beat of your music. With it on,
+music takes a moment longer to start, as with the bars. **Light colour**, under it, is the accent colour (as near as
+the light gets: it has red, green and blue, each on or off) or Custom: your own, with red, green and blue sliders, as
+Accent color has. The light flashes once in it as you change it. A mix of red, green and blue is made by switching
+each on and off as a flash goes, so it may shimmer a little. The HAT's button is for talking to the [Bot](bot.md): hold it while you
 talk and let go when you're done, or press it once and it listens till you stop, as after "hey potato". While the
 bot is talking, the button stops it first. It hears you with the HAT's microphones, with Settings > Bot > Listens
 on Auto (as it comes) or On. Its speaker and microphones are a sound card of their own once PiSugar's driver for

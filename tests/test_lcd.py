@@ -1305,9 +1305,19 @@ async def browse():
         beat = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "On the beat" and m.lcd_led_on(), 5)
         await pg.wait_for_selector(".set-row[data-key='lcd_led'] .seg button[aria-pressed=true]:has-text('beat')",
                                    timeout=5000)      # (the page shows it so: Off's a choice to press again)
+        await pg.locator(".set-row[data-key='lcd_led_colour'] .seg button", has_text="Custom").click()
+        custom = await asyncio.to_thread(until, lambda: m.setting("lcd_led_colour") == "Custom", 5)
+        await pg.wait_for_selector(".set-row[data-key='lcd_led_r'] input[type=range]", timeout=5000)
+        await pg.eval_on_selector(".set-row[data-key='lcd_led_r'] input[type=range]", """(e) => {
+          e.value = '200'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }""")
+        red = await asyncio.to_thread(until, lambda: (m.setting("lcd_led_rgb") or "").startswith("200,"), 5)
+        await pg.locator(".set-row[data-key='lcd_led_colour'] .seg button", has_text="Accent").click()
+        back = await asyncio.to_thread(until, lambda: m.setting("lcd_led_colour") == "Accent", 5)
         await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="Off").click()
         off = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "Off" and not m.lcd_led_on(), 5)
-        check(f"...its Light row's On the beat pressed there, then Off: each kept ({beat}, {off})", beat and off)
+        check(f"...its Light row's On the beat pressed there; then its Light colour row's Custom, its red slider moved "
+              f"to 200 ({m.setting('lcd_led_rgb')}), and Accent again; then Off: each kept ({beat}, {custom}, {red}, "
+              f"{back}, {off})", beat and custom and red and back and off)
         await pg.locator(".set-row[data-key='hat']").scroll_into_view_if_needed()
         await pg.screenshot(path=S + "/lcd_web.png")
         await pg.set_viewport_size({"width": 390, "height": 844})

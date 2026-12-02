@@ -41,6 +41,15 @@ def hex_of(rgb):
     return "#%02x%02x%02x" % tuple(rgb)
 
 
+def byte_of(value):
+    """A slider's value, as the web page sends it: a whole number from 0 to 255 (None: it isn't one)."""
+    whole = isinstance(value, int) or isinstance(value, float) and value.is_integer() \
+        or isinstance(value, str) and value.strip().isdigit()
+    if isinstance(value, bool) or not whole or not 0 <= int(float(value)) <= 255:
+        return None
+    return int(float(value))
+
+
 def words_list(text, pattern, upper=False):
     """A list with commas between: each one tidied, checked, once. (the list, or None: one isn't right.)"""
     out = []
@@ -125,6 +134,8 @@ class WebSettingsScreen:
                 hats.append(self.web_lcd_turn_row(root["lcd_turn"][1]))
             if "lcd_led" in root:
                 hats.append(self.web_lcd_led_row(root["lcd_led"][1]))
+            if "lcd_led_colour" in root:           # (...and its colour: the accent's or your own, its sliders)
+                hats += self.web_lcd_colour_rows(root["lcd_led_colour"][1])
             if "hat_flip" in root:                 # (upside down: there while one of the two is on)
                 hats.append(self.web_flip_row(root["hat_flip"][1]))
             sec("hats", "HATs", hats)
@@ -408,7 +419,8 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led") \
+                   "share", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led",
+                   "lcd_led_colour") \
                 or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
         handler = getattr(self, "web_set_" + key, None)
@@ -429,13 +441,32 @@ class WebSettingsScreen:
         """One of your own accent's sliders, set on the web page: its red, green or blue, 0 to 255."""
         if self.setting("accent") != CUSTOM:
             return {"error": "Pick Custom for Accent color first"}
-        whole = isinstance(value, int) or isinstance(value, float) and value.is_integer() \
-            or isinstance(value, str) and value.strip().isdigit()
-        if isinstance(value, bool) or not whole or not 0 <= int(float(value)) <= 255:
+        v = byte_of(value)
+        if v is None:
             return {"error": "From 0 to 255"}
         rgb = list(custom_rgb())
-        rgb[[k for k, _ in ACCENT_PARTS].index(key)] = int(float(value))
+        rgb[[k for k, _ in ACCENT_PARTS].index(key)] = v
         self.set_setting("accent_rgb", rgb_text(rgb))
+        self.dirty = True
+        return {"ok": True}
+
+    def web_set_lcd_led_r(self, value, cmd):
+        return self.web_led_part("lcd_led_r", value)
+
+    def web_set_lcd_led_g(self, value, cmd):
+        return self.web_led_part("lcd_led_g", value)
+
+    def web_set_lcd_led_b(self, value, cmd):
+        return self.web_led_part("lcd_led_b", value)
+
+    def web_led_part(self, key, value):
+        """One of the Whisplay HAT's light's own colour's sliders, set on the web page: 0 to 255 (screens/lcd.py)."""
+        if not any(r["key"] == key for r in self.web_lcd_colour_rows(["Accent", CUSTOM])):
+            return {"error": "Pick Custom for Light colour first"}
+        v = byte_of(value)
+        if v is None:
+            return {"error": "From 0 to 255"}
+        self.lcd_led_part(key, v)
         self.dirty = True
         return {"ok": True}
 

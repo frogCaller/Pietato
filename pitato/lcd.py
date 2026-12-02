@@ -125,6 +125,11 @@ GAME_GONE = 3.0              # ...and with no game at all for this long, its fil
 GAME_NEVER = 30.0            # ...or this long, if the game it was made for never came (it's still starting, till then)
 LIGHT_FLASH = 0.09           # the Whisplay HAT's light: seconds it's on for a beat
 LIGHT_LATE = 0.5             # ...a beat this many seconds gone by the time it's looked at: passed over
+LIGHT_MIX = 0.001            # ...a colour that's a mix (each of red, green and blue on for its share of the flash,
+                             # switched on and off as it goes): looked at again this soon
+LIGHT_LEAST = 0.01           # ...a share smaller than this: none (a flash is too short to show it), or all of it
+LIGHT_GAMMA = 2.2            # a colour's red, green and blue (0 to 255, as a screen shows them) as shares of the flash:
+                             # as bright as they look on a screen
 BUTTON_PIN = 17              # the Whisplay HAT's button: high while it's pressed (a resistor of its own holds it low)
 BUTTON_STEADY = 15000        # ...microseconds it's to stay as it is to count (its contacts bounce)
 GPIO_V2_LINE_FLAG_INPUT = 1 << 2               # (linux/gpio.h)
@@ -280,16 +285,36 @@ def panel(board, path=LCD_SPI, chips=None):
 
 
 # ---- the Whisplay HAT's light, and its button ------------------------------------------------------------------------
+def light_levels(rgb):
+    """A colour (red, green and blue, 0 to 255) as the light makes it: the share of a flash each is on, 0 to 1."""
+    out = []
+    for v in rgb:
+        share = (max(0, min(255, int(v))) / 255) ** LIGHT_GAMMA
+        out.append(0.0 if share < LIGHT_LEAST else 1.0 if share > 1 - LIGHT_LEAST else round(share, 4))
+    return tuple(out)
+
+
+def light_mixed(levels):
+    """A colour the light makes by switching (some of red, green or blue, not all or none of it)."""
+    return any(0 < v < 1 for v in levels)
+
+
 class Blinker:
-    """The HAT's light, flashed for each beat as it's heard (flash: when, by clock; its colour: red, green and blue,
-    each on or off, as the light has no in-between): on at that moment, off a moment later. On a thread of its own
-    (run), or a step at a time (the tests)."""
+    """The HAT's light, flashed for each beat as it's heard (flash: when, by clock; its colour: the share of the flash
+    each of red, green and blue is on, 0 to 1): on at that moment, off a moment later. The light has no in-between, so
+    a colour that's a mix is made by switching each on and off as the flash goes, on while its time on is behind its
+    share (however late its thread's woken, it catches up). On a thread of its own (run), or a step at a time (the
+    tests)."""
 
     def __init__(self, panel, clock=time.monotonic, run=True):
         self.panel, self.clock = panel, clock
         self.cv = threading.Condition()
         self.due = []                                 # [(when, colour)], soonest first
         self.off_at = 0.0                             # when it goes dark again (0: it's dark)
+        self.levels = None                            # the flash that's lit: its colour
+        self.on = (0, 0, 0)                           # ...red, green and blue, each on or off now
+        self.lit_for = [0.0, 0.0, 0.0]                # ...how long each has been on in it
+        self.began = self.looked = 0.0                # ...when it began, and when it was last looked at
         self.closed = False
         self.thread = None
         if run:
@@ -299,9 +324,14 @@ class Blinker:
     def flash(self, when, colour):
         with self.cv:
             if not self.closed:
-                self.due.append((when, tuple(colour)))
+                self.due.append((when, tuple(min(1.0, max(0.0, float(v))) for v in colour)))
                 self.due.sort(key=lambda d: d[0])
                 self.cv.notify()
+
+    def set(self, on):
+        if on != self.on:
+            self.panel.led(*on)
+            self.on = on
 
     def step(self, now):
         """What's due by now, done: seconds till something's next due (None: nothing is)."""
@@ -311,13 +341,27 @@ class Blinker:
             if now - when <= LIGHT_LATE:
                 lit = colour
         if lit is not None:
-            self.panel.led(*lit)
+            self.levels, self.lit_for, self.began, self.looked = lit, [0.0, 0.0, 0.0], now, now
             self.off_at = now + LIGHT_FLASH
+            self.mix(now)
         elif self.off_at and now >= self.off_at:
-            self.panel.led(0, 0, 0)
-            self.off_at = 0.0
+            self.levels, self.off_at = None, 0.0
+            self.set((0, 0, 0))
+        elif self.levels is not None:
+            self.mix(now)
         soon = [t for t in ((self.due[0][0] if self.due else None), self.off_at or None) if t is not None]
+        if self.levels is not None and light_mixed(self.levels):
+            soon.append(now + LIGHT_MIX)
         return max(0.0, min(soon) - now) if soon else None
+
+    def mix(self, now):
+        """The lit flash's red, green and blue, each on or off till it's next looked at: on while its time on would
+        be behind its share of the flash by then."""
+        gone = max(0.0, now - self.looked)
+        self.lit_for = [t + gone * o for t, o in zip(self.lit_for, self.on)]
+        self.looked = now
+        by = now - self.began + LIGHT_MIX
+        self.set(tuple(1 if v >= 1 or (v > 0 and t < v * by) else 0 for v, t in zip(self.levels, self.lit_for)))
 
     def run(self):
         with self.cv:
@@ -339,6 +383,7 @@ class Blinker:
             self.thread.join(1)
         try:
             self.panel.led(0, 0, 0)
+            self.on = (0, 0, 0)
         except OSError:
             pass
 

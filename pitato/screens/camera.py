@@ -5,7 +5,7 @@ import time
 from ..theme import ACCENT, BG, BODY, MUTED, ROW, TEXT, WARN
 from ..net import cam_address, cam_host, cam_key
 from ..library import LIBRARY
-from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_size, read_cameras, turn_picture
+from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_picture, fit_size, read_cameras, turn_picture
 from ..bot import friend_face
 
 CAM_PAGE_FOR = 1.0           # seconds the page's top and buttons are kept, as new pictures come: then drawn afresh
@@ -407,9 +407,9 @@ class CameraScreen:
             self.toast("Saved to Pictures", 3)
 
     def render_camera(self, picture_only=False):
-        """The camera's picture, as big as it fits, with what's going on over it. picture_only: a new picture
-        and nothing else: it goes on the page as last drawn (its top and its buttons, kept a moment), and just
-        that part of the screen is written."""
+        """The camera's picture, as big as it fits (full screen: filling it), with what's going on over it.
+        picture_only: a new picture and nothing else: it goes on the page as last drawn (its top and its buttons, kept
+        a moment), and just that part of the screen is written."""
         from ..fine import Image, ImageDraw, made_fine, scale
         F = self.fonts
         cam = self.camera
@@ -423,6 +423,7 @@ class CameraScreen:
         s = scale()
         cam.fit_to = (AW * s, AH * s)               # (the picture's made this size as it comes: as finely as the
                                                     # screen's drawn, twice the menus' size on a 4K TV)
+        cam.fit_fill = full                         # (...filling the whole screen: its edges cut off, no black bars)
         base = self.cam_base
         if picture_only and cam.addr and base is not None and base[0].size == (W, H) and base[3] == full \
                 and time.monotonic() - base[1] < CAM_PAGE_FOR:
@@ -446,11 +447,14 @@ class CameraScreen:
             self.cam_base = (img.copy(), time.monotonic(), tag, full)
 
         frame = cam.frame
-        if frame is not None:                       # the live picture, as big as it fits
-            fsize = fit_size(frame.width, frame.height, (AW * s, AH * s))
+        if frame is not None:                       # the live picture, as big as it fits (full screen: filling it)
+            area = (AW * s, AH * s)
+            fsize = (int(area[0]), int(area[1])) if full else fit_size(frame.width, frame.height, area)
             fitted = cam.fitted
             if fitted and fitted[0] is frame and fitted[1] is not None and fitted[1].size == fsize:
                 pic = fitted[1]                     # (made that size on the camera's thread)
+            elif full:
+                pic = fit_picture(frame, area, fill=True)
             else:
                 pic = frame if fsize == frame.size else frame.resize(fsize, Image.BILINEAR)
             pic = made_fine(pic, s)

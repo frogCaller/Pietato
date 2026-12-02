@@ -11,7 +11,7 @@ button: pressed, what you say next goes to your bot (as Talk to it); held while 
 goes as one as it's let go (listen.py's let_go: the wake phrase said anyway left out; held on and on, it goes by
 itself); pressed quickly, it listens till you stop; the bot talking, stopped first; listening off, no microphone, a
 game on: said. Its screen put out while it's held: let go."""
-import errno, json, os, shutil, sys, threading, time, wave
+import errno, json, os, random, shutil, sys, threading, time, wave
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
 import ctypes
@@ -23,7 +23,7 @@ import pitato.media as MM
 import pitato.oled as O
 import pitato.screens.lcd as SL
 import pitato.screens.oled as SO
-from pitato.config import SETTINGS_PAGES
+from pitato.config import LED_PARTS, SETTINGS_PAGES
 from pitato.theme import ACCENTS
 
 S = SP + "/t_lcd_hat"
@@ -148,6 +148,93 @@ b = L.Blinker(Lamp(fail=True))
 b.flash(time.monotonic(), (1, 0, 0))
 check("...its pins gone (an error setting them): its thread ends, quietly", until(lambda: not b.thread.is_alive(), 2))
 b.close()
+
+
+# ---- a colour that's a mix: each of red, green and blue switched on and off for its share of the flash ---------------
+lv = {rgb: L.light_levels(rgb) for rgb in ((255, 128, 0), (0, 0, 0), (10, 250, 255))}
+check(f"a colour as shares of a flash, as bright as it looks on a screen: half of green, a fifth or so; a little, "
+      f"none; nearly all, nearly all ({lv})", lv[(255, 128, 0)] == (1.0, round((128 / 255) ** 2.2, 4), 0.0)
+      and lv[(0, 0, 0)] == (0.0, 0.0, 0.0) and lv[(10, 250, 255)] == (0.0, round((250 / 255) ** 2.2, 4), 1.0)
+      and L.light_mixed(lv[(255, 128, 0)]) and not L.light_mixed((1, 0, 1)) and not L.light_mixed((0, 0, 0)))
+
+
+class Timed:
+    """A light that keeps when each change to it was made, by the clock it's given."""
+
+    def __init__(self, clock):
+        self.clock, self.calls = clock, []
+
+    def led(self, r, gr, b):
+        self.calls.append((self.clock(), (r, gr, b)))
+
+
+def on_times(calls, start, end):
+    """How long each of red, green and blue was on, from start to end."""
+    out, state, at = [0.0, 0.0, 0.0], (0, 0, 0), start
+    for t, now_on in calls:
+        t = min(max(t, start), end)
+        out = [o + (t - at) * v for o, v in zip(out, state)]
+        state, at = now_on, t
+    return [o + (end - at) * v for o, v in zip(out, state)]
+
+
+def flashed(levels, late=None, at=200.0):
+    """A flash in this colour, a step at a time, each step as the Blinker asks (late: how much later each is, as a
+    busy thread's would be): (what was set, and when; the waits it asked for; when it went dark)."""
+    now = [at]
+    lamp = Timed(lambda: now[0])
+    b = L.Blinker(lamp, clock=lambda: now[0], run=False)
+    b.flash(at, levels)
+    waits = []
+    while True:
+        w = b.step(now[0])
+        if w is None:
+            break
+        waits.append(w)
+        now[0] += w + (late() if late else 0.0)
+    return lamp.calls, waits, lamp.calls[-1][0]
+
+
+calls, waits, end = flashed((1.0, 0.25, 0.0))
+got = on_times(calls, 200.0, end)
+flips = sum(1 for (_, a), (_, c) in zip(calls, calls[1:]) if a[1] != c[1])
+ms = [round(x * 1000, 1) for x in got]
+check(f"a mix (all of red, a quarter of green): each on for its share of the flash ({ms} ms of "
+      f"{(end - 200.0) * 1000:.0f}), green switched on and off as it goes ({flips} times; looked at every "
+      f"{max(waits) * 1000:.1f} ms at most), then dark", abs(end - 200.0 - L.LIGHT_FLASH) < 1e-6
+      and abs(got[0] - L.LIGHT_FLASH) < 1e-6 and abs(got[1] - 0.25 * L.LIGHT_FLASH) < 0.002 and got[2] == 0
+      and flips >= 10 and max(waits) <= L.LIGHT_MIX + 1e-9 and calls[-1][1] == (0, 0, 0))
+calls, waits, end = flashed((0, 1, 0))
+check(f"...one that isn't a mix (all of green): on, then off, nothing between ({calls}), looked at again only to go "
+      f"dark ({waits})", [c for _, c in calls] == [(0, 1, 0), (0, 0, 0)] and len(waits) == 1
+      and abs(waits[0] - L.LIGHT_FLASH) < 1e-9)
+rng = random.Random(5)
+stall = [0.012]
+
+
+def late():
+    """Its thread woken up to 3 ms late, and once (early in the flash) 12 ms late."""
+    extra, stall[0] = rng.uniform(0, 0.003) + stall[0], 0.0
+    return extra
+
+
+rng.uniform(0, 1)
+calls, waits, end = flashed((0.0, 0.5, 0.2), late=late, at=300.0)
+got = on_times(calls, 300.0, end)
+want = [0.0, 0.5 * (end - 300.0), 0.2 * (end - 300.0)]
+check(f"...its thread woken late, now and then (once by 12 ms): each one's time on catches up with its share, as near "
+      f"as a step ({[round(x * 1000, 1) for x in got]} ms; its share: {[round(x * 1000, 1) for x in want]})",
+      got[0] == 0 and abs(got[1] - want[1]) < 0.004 and abs(got[2] - want[2]) < 0.004)
+lamp = Timed(time.monotonic)
+b = L.Blinker(lamp)
+b.flash(time.monotonic() + 0.02, (1.0, 0.25, 0.0))
+done_ = until(lambda: len(lamp.calls) > 2 and lamp.calls[-1][1] == (0, 0, 0), 2.0)
+start, end = lamp.calls[0][0], lamp.calls[-1][0]
+got = on_times(lamp.calls, start, end)
+b.close()
+check(f"...on its own thread: the same, as near as its timing gets ({[round(x * 1000, 1) for x in got]} ms of "
+      f"{(end - start) * 1000:.0f})", done_ and abs(got[0] - (end - start)) < 0.002
+      and abs(got[1] - 0.25 * (end - start)) < 0.01 and got[2] == 0 and 0.085 <= end - start < 0.2)
 
 
 # ---- Button: what's asked of the kernel, and its news ----------------------------------------------------------------
@@ -572,6 +659,71 @@ check(f"a song with a kick drum each half second, on party mode's player ({on_pa
       f"blue ({ {c for _, c in flashes} })",
       on_party == "PartyProc" and len(due) >= 6 and not missed and max(errs or [9]) < 0.04
       and {c for _, c in flashes} == {(0, 0, 1)})
+del m.lcd_blink.due[:]
+
+# its own colour: Light colour, Custom, and its sliders (the Pi's Settings, and the web page)
+SETTINGS = next(k for k, t in enumerate(g.LIBRARY) if t.get("type") == "settings")
+m.view, m.tab, m.set_page = "list", SETTINGS, "hats"
+
+
+def keys():
+    return [k for k, _, _ in m.settings_rows()]
+
+
+LED = [k for k, _ in LED_PARTS]
+wr = web_rows()
+row = wr.get("lcd_led_colour") or {}
+check(f"Light on the beat: its Light colour row under it, here ({keys()}) and on the web page ({row.get('value')!r} of "
+      f"{row.get('choices')}): the accent's, no sliders", keys()[keys().index("lcd_led") + 1] == "lcd_led_colour"
+      and not set(LED) & set(keys()) and row.get("value") == "Accent" and row.get("choices") == ["Accent", "Custom"]
+      and row.get("label") == "Light colour" and not set(LED) & set(wr))
+m.set_sel = keys().index("lcd_led_colour")
+m.press("right")
+first = list(m.lcd_blink.due)
+wr = web_rows()
+at = keys().index("lcd_led_colour")
+check(f"...Custom (▶): your own colour, the accent's to start with ({m.setting('lcd_led_rgb')}), with red, green and "
+      f"blue sliders under it here ({keys()[at + 1:at + 4]}) and on the web page "
+      f"({[(wr.get(k) or {}).get('value') for k in LED]}); the light flashed once in it, to see ({first})",
+      m.setting("lcd_led_colour") == "Custom" and m.setting("lcd_led_rgb") == "96,170,228"
+      and keys()[at + 1:at + 4] == LED and [(wr.get(k) or {}).get("value") for k in LED] == [96, 170, 228]
+      and all((wr.get(k) or {}).get("kind") == "range" and (wr[k]["min"], wr[k]["max"]) == (0, 255) for k in LED)
+      and len(first) == 1 and first[0][1] == L.light_levels((96, 170, 228)))
+del m.lcd_blink.due[:]
+m.set_sel = keys().index("lcd_led_r")
+m.press("right")
+m.press("right")
+m.press("left")
+shown = list(m.lcd_blink.due)
+m.dirty = True
+m.flush()                                              # (its sliders drawn, as Accent color's are)
+check(f"...its red slider moved with ◀▶ ({m.setting('lcd_led_rgb')}), the light flashed in it at each step "
+      f"({len(shown)})", m.setting("lcd_led_rgb") == "101,170,228" and len(shown) == 3
+      and shown[-1][1] == L.light_levels((101, 170, 228)))
+del m.lcd_blink.due[:]
+said = [m.web_settings_do({"key": "lcd_led_g", "value": 40}), m.web_settings_do({"key": "lcd_led_b", "value": 300}),
+        m.web_settings_do({"key": "lcd_led_b", "value": True})]
+check(f"...its green slider set on the web page ({said[0]}: {m.setting('lcd_led_rgb')}), and flashed in; 300, or not "
+      f"a number: not taken ({said[1:]})", said[0] == {"ok": True} and m.setting("lcd_led_rgb") == "101,40,228"
+      and said[1] == said[2] == {"error": "From 0 to 255"} and len(m.lcd_blink.due) == 1)
+del m.lcd_blink.due[:]
+t = time.monotonic() + 0.1
+m.music_beat(t, 1.0)
+check(f"...a beat flashes it in your own colour ({m.lcd_blink.due})",
+      m.lcd_blink.due == [(t, L.light_levels((101, 40, 228)))])
+del m.lcd_blink.due[:]
+m.settings_pick("lcd_led_colour", "Accent")
+m.music_beat(t, 1.0)
+gone = web_rows()
+check(f"...back to Accent: the accent's again ({m.lcd_blink.due}), its sliders gone, and the web page's not taken "
+      f"there ({m.web_settings_do({'key': 'lcd_led_r', 'value': 10})})", [c for _, c in m.lcd_blink.due]
+      == [(0, 0, 1), (0, 0, 1)] and not set(LED) & set(keys()) and not set(LED) & set(gone)
+      and m.web_settings_do({"key": "lcd_led_r", "value": 10}) == {"error": "Pick Custom for Light colour first"})
+m.settings_pick("lcd_led", "Off")
+off_keys = keys()
+m.settings_pick("lcd_led", "On the beat")
+check(f"...Light off: no Light colour row ({off_keys})", "lcd_led_colour" not in off_keys and "lcd_led" in off_keys)
+m.view = "home"
 del m.lcd_blink.due[:]
 
 # its button: talking to your bot

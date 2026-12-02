@@ -24,19 +24,22 @@ works them (USB or Bluetooth), or the web page. What draws on a screen for itsel
 programs, Chromium), and says so. With a TV plugged in the menus stay on the TV, and it's dark; one plugged in later
 takes them from it (not in the middle of a game). It's lit as media mode starts, and dark when that's left.
 One more row while it's on: Rotate, for a screen that sits on its side or the other way up. On a Whisplay HAT: Light,
-its coloured light flashed in the accent colour on each beat of your music; and its button, held while you talk to
-your bot (as the Bot page's Talk to it: let go, and it's sent; pressed and let go, it listens till you stop)."""
+its coloured light flashed on each beat of your music; Light colour, the accent's or your own (red, green and blue
+sliders, as Accent color's: a mix of them made by switching each on and off as a flash goes, lcd.py's Blinker); and its
+button, held while you talk to your bot (as the Bot page's Talk to it: let go, and it's sent; pressed and let go, it
+listens till you stop)."""
 import errno
 import glob
 import os
 import time
 
 from ..asyou import as_you
-from ..config import EINK_CHOICES, HATS, LCD_CHOICES, OLED_CHOICES, SETTINGS_PAGES, TURN_DEGREES
+from ..config import EINK_CHOICES, HATS, LCD_CHOICES, LED_PARTS, OLED_CHOICES, SETTINGS_PAGES, TURN_DEGREES
 from ..face import face_colours, face_state, face_wait
 from ..glow import PI_MODEL
 from ..lcd import (BOARD_NAMES, LCD_SPI, PRICE_ROWS, Blinker, Button, LcdFb, LcdShow, fps_for, lcd_face, lcd_prices,
-                   lcd_size, lcd_time, lcd_weather, panel)
+                   lcd_size, lcd_time, lcd_weather, light_levels, panel)
+from ..theme import CUSTOM, rgb_of, rgb_text
 from ..screen import NoScreen
 from ..system import read_file
 from .oled import OLED_SETTLE, QUIET_TURN, RESTART
@@ -123,7 +126,38 @@ class LcdScreen:
             return
         if self.party is not None and not self.party.get("lead"):
             t -= self.party_clock() - time.monotonic()   # (the leader's clock, as this one's)
-        blink.flash(t, LIGHT_FOR.get(self.accent_shared(), (1, 1, 1)))
+        blink.flash(t, self.lcd_led_levels())
+
+    def lcd_led_rgb(self):
+        """Its light's own colour (Light colour: Custom): red, green and blue, 0 to 255 (the accent's till it's
+        set)."""
+        return rgb_of(self.setting("lcd_led_rgb")) or tuple(self.dual_accent())
+
+    def lcd_led_levels(self):
+        """Its light's colour for a flash: the accent's (as near as it gets: LIGHT_FOR), or your own (Custom: a mix of
+        red, green and blue, as the light makes it)."""
+        if self.setting("lcd_led_colour") == CUSTOM:
+            return light_levels(self.lcd_led_rgb())
+        return LIGHT_FOR.get(self.accent_shared(), (1, 1, 1))
+
+    def lcd_led_colour_pick(self, value):
+        """Its Light colour row: Accent, or Custom (your own: the accent's, the first time). Flashed once in it."""
+        if value == CUSTOM and not rgb_of(self.setting("lcd_led_rgb")):
+            self.set_setting("lcd_led_rgb", rgb_text(self.dual_accent()))
+        self.set_setting("lcd_led_colour", CUSTOM if value == CUSTOM else "Accent")
+        self.lcd_led_show()
+
+    def lcd_led_part(self, key, value):
+        """One of its own colour's sliders (LED_PARTS): its red, green or blue, 0 to 255. Flashed once in it."""
+        rgb = list(self.lcd_led_rgb())
+        rgb[[k for k, _ in LED_PARTS].index(key)] = max(0, min(255, int(value)))
+        self.set_setting("lcd_led_rgb", rgb_text(rgb))
+        self.lcd_led_show()
+
+    def lcd_led_show(self):
+        """Its light flashed once, now, in its colour (just picked: to see it)."""
+        if self.lcd_blink is not None:
+            self.lcd_blink.flash(time.monotonic(), self.lcd_led_levels())
 
     def lcd_hat_start(self, screen):
         """A Whisplay HAT just lit: its light (dark till a beat), and its button."""
@@ -562,8 +596,21 @@ class LcdScreen:
             return None
         value = self.setting("lcd_led")
         return dict(key="lcd_led", label="Light", kind="choice", value=value if value in choices else "Off",
-                    choices=list(choices), note="The HAT's light, flashed on each beat of your music, in the accent "
-                                                "colour.")
+                    choices=list(choices), note="The HAT's light, flashed on each beat of your music.")
+
+    def web_lcd_colour_rows(self, choices):
+        """...its Light colour row there (while it's on the beat), and your own colour's sliders (Custom)."""
+        if self.web_lcd_led_row(["Off"]) is None or self.setting("lcd_led") != LIGHT_BEAT:
+            return []
+        value = CUSTOM if self.setting("lcd_led_colour") == CUSTOM else "Accent"
+        rows = [dict(key="lcd_led_colour", label="Light colour", kind="choice", value=value, choices=list(choices),
+                     note="The accent colour, or your own. The light has no in-between: a mix of red, green and blue "
+                          "is made by switching each on and off as a flash goes, so it may shimmer.")]
+        if value == CUSTOM:
+            rgb = self.lcd_led_rgb()
+            rows += [dict(key=k, label=name, kind="range", value=int(rgb[i]), min=0, max=255)
+                     for i, (k, name) in enumerate(LED_PARTS)]
+        return rows
 
     def web_lcd_turn_row(self, choices):
         """Its Rotate row there (while it's the HAT)."""

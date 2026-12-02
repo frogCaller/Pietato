@@ -20,4 +20,6 @@ side, press Y on it in your list of cameras to rotate its picture. If it turns t
 steer it, press START on it there for its settings: Flip left and right, Flip up and down, and how fast it
 turns.
 
-On a camera's picture, SELECT shows it on the whole screen, and SELECT again goes back, as on Apps' pages.
+On a camera's picture, SELECT shows it on the whole screen, and SELECT again goes back, as on Apps' pages. On the
+whole screen it fills it, edge to edge: where the picture is another shape than the screen (a camera turned on its
+side, or a screen that's upright), a little of its edges is cut off instead.

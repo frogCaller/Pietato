@@ -1,10 +1,11 @@
 """A camera's picture on the whole screen (screens/camera.py): SELECT on it, as on Apps' pages, and again to come back.
-Full screen: just the picture, as big as it fits, black round it; no status bar or tabs, no buttons along the bottom,
+Full screen: just the picture, filling the screen; no status bar or tabs, no buttons along the bottom,
 no camera's name; a notice low down, where the buttons would be. A new picture from the camera: just it drawn again
 (the whole screen's its part), the same as the page drawn afresh. Kept for next time, and for every camera; your
 cameras' list as ever. On a camera that turns: SELECT let go quickly is full screen, held long it's Follow me, as
 before. The hints along the bottom don't say it (as Apps' pages don't); the notice does. On a 1.69 inch LCD that's
-the Pi's screen, turned on its side: the picture the right way up, filling it."""
+the Pi's screen, upright or turned on its side, and with the camera turned on its side too: the picture the right way
+up, filling it edge to edge (its edges cut off where it's another shape, no black bars)."""
 import io, json, os, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
@@ -273,17 +274,28 @@ def glass_seen(turn):
 
 
 tv = m.fb
-m.fb = L.LcdFb(Glass(), turn=90, run=False)
-m.forget_drawn(); m.fine_scale()
+for turn in (0, 90):
+    m.fb = L.LcdFb(Glass(), turn=turn, run=False)
+    m.forget_drawn(); m.fine_scale()
+    m.cam_base = None
+    m.msg = None
+    redraw()
+    seen = glass_seen(turn)
+    w, h = seen.size
+    check(f"the LCD {'on its side (Rotate 90°)' if turn else 'upright'}: the picture fills the whole of it, edge to "
+          f"edge, no black bars ({seen.size}; its 4:3 cut a little at its sides), the right way up ({quarters(seen)})",
+          seen.size == ((280, 240) if turn else (240, 280)) and quarters(seen) == UPRIGHT
+          and rows_are_picture(seen, [0, 2, h // 4, 3 * h // 4, h - 3, h - 1]))
+cam.set_turn(cam.addr, 90)
 m.cam_base = None
 m.msg = None
 redraw()
 seen = glass_seen(90)
-band = np.asarray(seen)[:12].max()
-check(f"the LCD, on its side (Rotate 90°): the picture as big as it fits on the whole of it, all its width "
-      f"({seen.size}; 4:3, so black above and below: {band}), the right way up ({quarters(seen)})",
-      seen.size == (280, 240) and quarters(seen, (0, 15, 280, 225)) == UPRIGHT and band < 16
-      and rows_are_picture(seen, [20, 100, 140, 220]))
+cam.set_turn(cam.addr, 0)
+check(f"...the camera turned on its side too (Y): its picture's upright now, and still fills it, cut at its top and "
+      f"bottom instead ({seen.size}; turned: {quarters(seen)})", seen.size == (280, 240)
+      and quarters(seen) == ("blue", "red", "white", "green") and rows_are_picture(seen, [0, 2, 60, 180, 237, 239]))
+m.cam_base = None
 tap("select")
 m.msg = None
 redraw()

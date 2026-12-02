@@ -78,14 +78,23 @@ def fit_size(w, h, area):
     return max(int(w * s), 1), max(int(h * s), 1)
 
 
-def fit_picture(im, area):
-    """A picture made as big as fits in area (w, h), its shape kept (None: no area)."""
+def fit_picture(im, area, fill=False):
+    """A picture made as big as fits in area (w, h), its shape kept (None: no area). fill: as big as fills all of it,
+    what's beyond its sides (or its top and bottom) cut off, the same each side."""
     if im is None or not area or area[0] < 1 or area[1] < 1:
         return None
+    from PIL import Image
+    if fill:
+        aw, ah = int(area[0]), int(area[1])
+        w, h = im.size
+        if (w, h) == (aw, ah):
+            return im
+        cw, ch = (h * aw / ah, h) if w * ah > h * aw else (w, w * ah / aw)   # (the part of it that's the area's shape)
+        x0, y0 = (w - cw) / 2, (h - ch) / 2
+        return im.resize((aw, ah), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
     size = fit_size(im.width, im.height, area)
     if size == im.size:
         return im
-    from PIL import Image
     return im.resize(size, Image.BILINEAR)
 
 
@@ -440,6 +449,7 @@ class Camera:
         self.frame = None            # the newest picture (PIL image)
         self.jpeg = None             # ...as it came (a camera without a shutter: the photo)
         self.fit_to = None           # (w, h): where the Camera tab shows it, for...
+        self.fit_fill = False        # ...filling all of it (full screen: its edges cut off where it's another shape)
         self.fitted = None           # ...(the newest picture, it made that size): made on the camera's thread
         self.frame_at = 0.0
         self.no_stream = set()       # the Pis whose camera has no stream: their picture's fetched instead
@@ -876,13 +886,13 @@ class Camera:
         was = self.connecting or self.frame is None   # (back, or the first: the whole screen's drawn again)
         turn = self.turn_of(self.addr)
         frame = turn_picture(rgb, turn)
-        fitted = fit_picture(frame, self.fit_to)
+        fitted = fit_picture(frame, self.fit_to, self.fit_fill)
         with self.lock:
             if gen != self.gen:
                 return
             if self.turn_of(self.addr) != turn:        # (rotated meanwhile: this picture as it's turned now, not
                 frame = turn_picture(rgb, self.turn_of(self.addr))   # the way it was a moment ago)
-                fitted = fit_picture(frame, self.fit_to)
+                fitted = fit_picture(frame, self.fit_to, self.fit_fill)
             self.raw, self.jpeg, self.frame_at, self.reached = rgb, data, time.monotonic(), True
             self.frame, self.fitted, self.connecting = frame, (frame, fitted), False
         (self.on_frame if self.on_frame is not None and not was else self.on_change)()

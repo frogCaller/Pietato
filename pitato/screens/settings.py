@@ -7,11 +7,11 @@ import threading
 import time
 
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
-from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
+from ..config import ACCENT_PARTS, ACCENT_STEP, LED_PARTS, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
 from .dualeye import DUAL_KEYS
 from .hats import EINK_HAT, LCD_HATS, OLED_HAT
-from .lcd import WHISPLAY
+from .lcd import LIGHT_BEAT, WHISPLAY
 from ..system import has_desktop, is_pc, nm, nm_why, run_out, wifi_dev, wifi_saved, wifi_scan
 from ..screen import (SQUARE_SIZES, boot_resolution, bt_output_name, bt_outputs, hdmi_screens, res_name,
                       resolution_choices, set_boot_video, set_terminal_turn, set_turn, sound_away, sound_cards,
@@ -110,6 +110,8 @@ class SettingsScreen:
                 continue
             elif key == "lcd_led" and self.hat_now() != WHISPLAY:   # (...the Whisplay HAT's light)
                 continue
+            elif key == "lcd_led_colour" and (self.hat_now() != WHISPLAY or self.setting("lcd_led") != LIGHT_BEAT):
+                continue                               # (...and its colour, while it's on the beat)
             elif key == HAT_FLIP:
                 if not self.hat_on():
                     continue
@@ -117,6 +119,8 @@ class SettingsScreen:
             here.append((key, label, choices))
             if key == "accent" and self.setting("accent") == CUSTOM:   # (your own colour: its sliders, under it)
                 here += [(k, name, None) for k, name in ACCENT_PARTS]
+            if key == "lcd_led_colour" and self.setting("lcd_led_colour") == CUSTOM:   # (...and the light's)
+                here += [(k, name, None) for k, name in LED_PARTS]
         return here
 
     def settings_root_rows(self):
@@ -208,6 +212,8 @@ class SettingsScreen:
             self.lcd_turn_pick(value)                  # (...and which way up it is)
         elif key == "lcd_led":
             self.lcd_led_pick(value)                   # (...and the Whisplay HAT's light)
+        elif key == "lcd_led_colour":
+            self.lcd_led_colour_pick(value)            # (...its colour)
         elif key == "hat":
             self.hat_pick(value)                       # (HATs: the one on the Pi's pins)
         elif key == "dualeye":
@@ -278,6 +284,9 @@ class SettingsScreen:
                 self.pad_swap()
         elif key in dict(ACCENT_PARTS) and name in ("left", "right"):   # (your own accent's sliders: held, on and on)
             self.accent_nudge(key, ACCENT_STEP if name == "right" else -ACCENT_STEP)
+        elif key in dict(LED_PARTS) and name in ("left", "right"):   # (...and the Whisplay HAT's light's)
+            v = self.lcd_led_rgb()[[k for k, _ in LED_PARTS].index(key)]
+            self.lcd_led_part(key, v + (ACCENT_STEP if name == "right" else -ACCENT_STEP))
         elif name in ("left", "right") and extra and not repeat:
             cur = self.settings_now(key)
             i = extra.index(cur) if cur in extra else 0
@@ -327,11 +336,13 @@ class SettingsScreen:
         self.set_setting("accent_rgb", rgb_text(rgb))
 
     def accent_slider(self, d, key, label, y, rh, mid, on):
-        """One of your own accent's sliders: its name (a little in, under Accent color's), the line it slides along
-        (lit in its own colour as far as it's up), its knob, and the number."""
+        """One of your own accent's sliders (or the Whisplay HAT's light's own colour's): its name (a little in, under
+        Accent color's), the line it slides along (lit in its own colour as far as it's up), its knob, and the
+        number."""
         F, W = self.fonts, self.fb.w
-        i = [k for k, _ in ACCENT_PARTS].index(key)
-        v = custom_rgb()[i]
+        parts = ACCENT_PARTS if key in dict(ACCENT_PARTS) else LED_PARTS
+        i = [k for k, _ in parts].index(key)
+        v = (custom_rgb() if parts is ACCENT_PARTS else self.lcd_led_rgb())[i]
         d.text((48, mid), label, font=F["row"], fill=TEXT if on else BODY, anchor="lm")
         x1 = W - 28 - 46
         x0 = x1 - min(280, int(W * 0.42))
@@ -913,7 +924,7 @@ class SettingsScreen:
                     d.ellipse((x0 - 30, mid - 9, x0 - 12, mid + 9), fill=face if key == "f_colour" else back,
                               outline=LINE)
                 continue
-            if key in dict(ACCENT_PARTS):              # (your own accent's sliders)
+            if key in dict(ACCENT_PARTS) or key in dict(LED_PARTS):   # (your own accent's sliders, or the light's)
                 self.accent_slider(d, key, label, y, rh, mid, on)
                 continue
             d.text((30, mid), label, font=F["row"], fill=TEXT if on else BODY, anchor="lm")
