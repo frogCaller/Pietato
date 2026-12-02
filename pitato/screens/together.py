@@ -18,7 +18,7 @@ from ..games import CORE_DIRS, find_core, find_games, GameRun, games_dir, save_n
 from ..handoff import (clean_ident, copy_game, copy_place, GAME_COPY_MOST, game_ident, HANDOFF_ASK, HANDOFF_GO,
                        local_game, not_sent, TOKEN)
 from ..netplay import NET_PORT
-from ..screen import aplay_device, screen_turn, sound_place
+from ..screen import aplay_device, sound_place
 from ..theme import BODY, LINE, MUTED, ROW, TEXT
 from .handoff import ONE_FILE
 from .. import savesync
@@ -228,10 +228,9 @@ class TogetherScreen:
                         "state": "on" if link or not host else "asked", "since": time.monotonic()}
         place = sound_place(self.setting("sound"))
         try:
-            turn = screen_turn()
             run.start(core, sound=aplay_device(None, place[0]), volume=self.volume,
                       picture=self.game_picture(g["system"]), resume=False, cheevos=False, saves=folder,
-                      options=options, net=net, **({"turn": turn} if turn else {}))
+                      options=options, net=net, **self.game_where())
         except OSError as ex:
             print(f"together: couldn't start {g['path']}: {ex}", flush=True)
             self.view = "list"

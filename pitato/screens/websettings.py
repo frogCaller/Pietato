@@ -113,15 +113,19 @@ class WebSettingsScreen:
         if "turn" in root:
             rows.append(choice("turn"))
         sec("screen", "Screen", rows)
-        if "hats" in root:                         # (Waveshare HATs: the one on the Pi's pins, then its own rows)
+        if "hats" in root:                         # (HATs: the one on the Pi's pins, then its own rows)
             hats = [self.web_hat_row()]
             if "oled" in root:
                 hats.append(self.web_oled_row())
             if "eink" in root:
                 hats.append(self.web_eink_row())
+            if "lcd" in root:                      # (a 1.69 inch LCD's: what it shows, and which way up it is)
+                hats.append(self.web_lcd_row())
+            if "lcd_turn" in root:
+                hats.append(self.web_lcd_turn_row(root["lcd_turn"][1]))
             if "hat_flip" in root:                 # (upside down: there while one of the two is on)
                 hats.append(self.web_flip_row(root["hat_flip"][1]))
-            sec("hats", "Waveshare HATs", hats)
+            sec("hats", "HATs", hats)
         battery = choice("battery")
         if battery["value"] not in ("On", "Off"):
             battery["value"], battery["note"] = "Auto", self.saver_why()   # (Auto: on or off now, and why)
@@ -402,7 +406,7 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "oled", "eink", "hat_flip", "hat", "dualeye") \
+                   "share", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn") \
                 or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
         handler = getattr(self, "web_set_" + key, None)

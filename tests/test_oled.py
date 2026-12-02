@@ -806,7 +806,7 @@ def web_rows():
 # where it can be
 MODEL = S + "/model"
 open(MODEL, "w").write("Raspberry Pi 4 Model B Rev 1.5\x00")
-check(f"this machine (no Pi): no Waveshare HATs in Settings > Screen (the OLED's page), here or on the web page "
+check(f"this machine (no Pi): no HATs in Settings > Screen (the OLED's page), here or on the web page "
       f"({m.oled_can()})", not m.oled_can() and "hats" not in rows() and "hat" not in web_rows()
       and "oled" not in web_rows() and rows()[0] == "screen")
 SO.PI_MODEL, SO.is_pc, SO.is_handheld = MODEL, (lambda: False), (lambda: False)
@@ -814,11 +814,11 @@ m.case = None
 r = rows()
 m.set_page = "hats"
 hats = m.settings_rows()
-check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare HATs, the last of its rows: a page of its own, where "
-      f"the 2.23 OLED is one of the HATs to pick (the e-ink and the DualEye's eyes the others: test_eink.py, "
-      f"test_dualeye.py), none to begin with ({hats})",
+check(f"a Pi on a TV or monitor: Settings > Screen > HATs, the last of its rows: a page of its own, where "
+      f"the 2.23 OLED is one of the HATs to pick (the e-ink, the DualEye's eyes and the two 1.69 inch LCDs the "
+      f"others: test_eink.py, test_dualeye.py, test_lcd.py), none to begin with ({hats})",
       m.oled_can() and r[-1] == "hats" and r[0] == "screen" and "oled" not in r
-      and hats == [("hat", "HAT", ["None", "DualEye", "2.23 OLED", "2.13 e-ink"])]
+      and hats == [("hat", "HAT", ["None", "DualEye", "2.23 OLED", "2.13 e-ink", "1.69 LCD", "Whisplay"])]
       and "oled" not in [k for k, _, _ in m.settings_root_rows()])
 check("...no row for what it shows with no music (nor a setting for it): Off, to begin with",
       "oled_quiet" not in r and "oled_quiet" not in g.SETTINGS_DEFAULT and g.SETTINGS_DEFAULT["oled"] == "Off"
@@ -1102,8 +1102,8 @@ m.oled_wires = make_wires
 # the web page's Settings
 wr = web_rows()
 hats = [(s["title"], [r["key"] for r in s["rows"]]) for s in m.web_settings()["sections"] if s["id"] == "hats"]
-check(f"the web page's Settings: Waveshare HATs, a part of its own, its HAT row with the 2.23 OLED to pick "
-      f"({hats}); no row of the OLED's own while it isn't the one", hats == [("Waveshare HATs", ["hat"])]
+check(f"the web page's Settings: HATs, a part of its own, its HAT row with the 2.23 OLED to pick "
+      f"({hats}); no row of the OLED's own while it isn't the one", hats == [("HATs", ["hat"])]
       and wr["hat"]["value"] == "None" and "2.23 OLED" in wr["hat"]["choices"] and "oled" not in wr
       and "status" not in wr["hat"])
 said = m.web_settings_do({"key": "hat", "value": "2.23 OLED"})

@@ -99,8 +99,9 @@ def run(ui, media, control=None, stop=None):
                              or media.remote_home()):
             menu_held.clear()
             return
-        if media.active:                              # (HOME on its own here once went to the terminal: said how now)
-            media.toast("For the terminal, hold HOME and press ◀", 3)
+        if media.active:                              # (HOME on its own here once went to the terminal: said how now;
+            if not media.lcd_screen():                # not on a 1.69 inch LCD as its screen, which has no way there)
+                media.toast("For the terminal, hold HOME and press ◀", 3)
             return
         toggle()
 
@@ -139,7 +140,8 @@ def run(ui, media, control=None, stop=None):
             elif not hot["used"]:
                 hot["used"] = True
                 if name == "left":                     # (HOME and ◀: the terminal)
-                    toggle("terminal")
+                    if media.terminal_can():           # (not from a 1.69 inch LCD: it can't show it)
+                        toggle("terminal")
                     return
                 if name == "right" and media.konami_listen():   # (HOME and ▶: the box for one of your codes)
                     return
@@ -697,6 +699,7 @@ def main():
     media.oled_start()                             # (Settings > Screen > Waveshare 2.23 OLED: its bars, or a picture)
     media.eink_start()                             # (...or Waveshare 2.13 e-ink, there instead)
     media.dual_start()                             # (...or Waveshare DualEye's eyes)
+    media.lcd_start()                              # (...or a 1.69 inch LCD: Waveshare's module, or a Whisplay HAT's)
     media.lamps_start()                            # (lights of your own on the network, an ESP32's LED: found)
     media.chromium_leftover()                      # (Chromium, if the last Pietato left it running: closed)
     control = Control()

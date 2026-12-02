@@ -60,8 +60,11 @@ OLED_CHOICES = ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each 
                                                    # Waveshare 2.23 OLED: what it shows (screens/oled.py)
 EINK_CHOICES = ["Off", "Everything", "Time", "Weather", "Prices", "Face", "Each in turn"]   # ...and Waveshare 2.13
                                                    # e-ink (screens/eink.py)
-HATS = ["None", "DualEye", "2.23 OLED", "2.13 e-ink"]   # Settings > Screen > Waveshare HATs: the one on the Pi's pins
-                                                       # (screens/hats.py)
+LCD_CHOICES = ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each in turn",    # ...and a 1.69 inch LCD
+               "Menus and games"]                  # (Waveshare's module, or a Whisplay HAT's: screens/lcd.py; its
+                                                   # last: this Pietato's own screen, on a Pi with no other)
+HATS = ["None", "DualEye", "2.23 OLED", "2.13 e-ink", "1.69 LCD", "Whisplay"]   # Settings > Screen > HATs: the one
+                                                       # on the Pi's pins (screens/hats.py; the last two: lcd.py's)
 SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page of its own). (Where you are and the
                # temperature's units are Weather's: START there)
     ("wifi", "WiFi", None),
@@ -97,7 +100,7 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
         ("resolution", "Resolution", None),   # a TV or monitor's: the sizes it takes (not there on the GPi Case)
         ("turn", "Rotate screen", ["Off", "90°", "180°", "270°"]),   # a screen on its side: the picture turned
                                                                     # clockwise (not there on the GPi Case's own)
-        ("hats", "Waveshare HATs", None),     # a page of its own: which of Waveshare's HATs is on the Pi's pins,
+        ("hats", "HATs", None),               # a page of its own: which HAT or little screen is on the Pi's pins,
                                               # and how it's set (only on a Pi with its pins free: screens/hats.py)
     ],
     "hats": [                                 # (Screen's own page)
@@ -109,6 +112,10 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
                                                        # (screens/oled.py)
         ("eink", "What it shows", EINK_CHOICES[1:]),   # the 2.13 e-Paper HAT's: all of that at once, or one of them
                                                        # (screens/eink.py)
+        ("lcd", "What it shows", LCD_CHOICES[1:]),     # a 1.69 inch LCD's (Waveshare's module, or the Whisplay
+                                                       # HAT's): the OLED's, in colour (screens/lcd.py)
+        ("lcd_turn", "Rotate", ["Off", "90°", "180°", "270°"]),   # ...and which way up it is, for one that sits on
+                                                                  # its side: its picture turned clockwise
         ("hat_flip", "OLED or e-ink upside down", ["Off", "On"]),   # ...whichever of the two is on, for a Pi that
                                                                     # sits the other way up (while one of them is)
     ],
@@ -137,7 +144,8 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "bounce_speed": "0.80", "bounce_space": "4", "bounce_tone": "5",
                     "bounce_drone": "0",              # (...its Bounce: screens/bounce.py)
                     "seq_tune": "", "seq_sounds": "",  # (...its Sequencer: screens/sequencer.py)
-                    "oled": "Off", "eink": "Off", "hat_flip": "Off", "dualeye": "Off"}
+                    "oled": "Off", "eink": "Off", "hat_flip": "Off", "dualeye": "Off",
+                    "lcd": "Off", "lcd_board": "1.69 LCD", "lcd_turn": "Off"}   # (a 1.69 inch LCD: screens/lcd.py)
 TURN_DEGREES = {"Off": 0, "90°": 90, "180°": 180, "270°": 270}   # Settings > Screen > Rotate screen's choices
 HOME_STYLE_WAS = {"Original": "Bright", "Style 2": "Glass", "Style 3": "Glass", "Style 4": "Cards",   # (earlier names,
                   "Minimal": "Glass"}                                                               # and one gone)

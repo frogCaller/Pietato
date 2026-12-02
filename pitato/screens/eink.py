@@ -22,7 +22,7 @@ from .oled import RESTART
 
 EINK_OFF, EINK_ALL, EINK_TURN = EINK_CHOICES[0], EINK_CHOICES[1], EINK_CHOICES[-1]
 EINK_LABEL = next(label for key, label, _ in SETTINGS_PAGES["hats"] if key == "eink")   # (its row's name: Settings >
-                                                                                         # Screen > Waveshare HATs')
+                                                                                         # Screen > HATs')
 EINK_NOTES = {errno.EBUSY: "Its pins are in use", errno.ENODEV: "No GPIO here"}
 EINK_LOOKS = ("idle", "happy", "sad", "cool", "curious")   # the Bot's looks that last a while (the rest, what it's
                                                            # doing this second, are gone before paper's caught up)
@@ -86,6 +86,8 @@ class EinkScreen:
             said = "The LED backlight is off: the e-ink uses its pin"
         if self.dual_drop():
             said = "The eyes are off: the e-ink uses their pins"
+        if self.lcd_drop():                            # (a 1.69 inch LCD: screens/lcd.py)
+            said = "The LCD is off: the e-ink uses its pins"
         self.eink_start()
         if self.eink is not None:
             if said:
@@ -287,7 +289,7 @@ class EinkScreen:
         """Its row in the web page's Settings (None where there can't be one)."""
         if not self.eink_can():
             return None
-        if self.eink_shows() == EINK_OFF:              # (it isn't the HAT: Waveshare HATs' own row picks it)
+        if self.eink_shows() == EINK_OFF:              # (it isn't the HAT: HATs' own row picks it)
             return None
         row = dict(key="eink", label=EINK_LABEL, kind="choice", value=self.eink_shows(), choices=list(EINK_CHOICES[1:]),
                    note="The e-ink's: everything at once (the date, the weather, the time, and the song that's "

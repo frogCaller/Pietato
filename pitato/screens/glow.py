@@ -400,6 +400,7 @@ class GlowScreen:
             self.oled_pick("Off")
         ink = key == "glow_on" and value == "On" and self.eink_drop()
         eyes = key == "glow_on" and value == "On" and self.dual_drop()   # (the DualEye module's eyes: the same pin)
+        lcd = key == "glow_on" and value == "On" and self.lcd_drop()     # (...or a 1.69 inch LCD: screens/lcd.py)
         self.set_setting(key, value)
         if key == "glow_on":
             if value == "On":
@@ -416,6 +417,8 @@ class GlowScreen:
             self.toast("The e-ink is off: the LEDs use its pin", 4)
         elif eyes:
             self.toast("The eyes are off: the LEDs use their pin", 4)
+        elif lcd:
+            self.toast("The LCD is off: the LEDs use its pin", 4)
         return took
 
     # -- the grid ----------------------------------------------------------------------------------------------------

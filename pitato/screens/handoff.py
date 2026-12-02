@@ -949,7 +949,7 @@ class HandoffScreen:
         if got is None:
             return {"ok": False, "error": "What's that?"}
         kind, title, src, pos = got
-        if not self.web_ready() or (self.no_screen() and kind not in LISTEN_KINDS):   # (none, or none for a video)
+        if not self.web_ready() or (self.no_video() and kind not in LISTEN_KINDS):   # (none, or none for a video)
             return {"ok": False, "error": "There's no screen to show it on"}
         it = {"kind": kind, "src": src, "title": title, "key": "handoff:" + title, "label": f"{title} (from {host})"}
         if kind == "audio":                            # (a song: its cover there comes too, for Now playing)

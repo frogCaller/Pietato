@@ -1,4 +1,4 @@
-"""Settings > Screen > Waveshare HATs > DualEye (pitato/dualeye.py, screens/hats.py): Waveshare's 0.71inch DualEye LCD
+"""Settings > Screen > HATs > DualEye (pitato/dualeye.py, screens/hats.py): Waveshare's 0.71inch DualEye LCD
 Module on this Pi's pins, as a pair of eyes. Only on a Pi with its pins free, as the OLED HAT (screens/oled.py): one
 on a TV or monitor, or with no screen at all, not one in a GPi Case, a PC or a handheld. The module is on the Pi's SPI
 and pins that the OLED HAT, the e-ink HAT and an LED backlight's LEDs use too: one of them at a time, so turning the
@@ -10,7 +10,7 @@ their colour (the accent colour, as it comes; the Bot's own, as its Character ha
 or robot; dark or skin lids; round, cat or heart pupils; blinking by themselves or not; how bright; and each eye
 turned and mirrored as the module sits, the two swapped if they're the wrong way round. Its buttons: a blink (or a
 wink), and Which is which (L and R on them, with a bar along each one's top). Its first row turns them on or off, as
-Waveshare HATs' own does.
+HATs' own does.
 What each eye shows: itself, or in its place the time, a clock, the weather, your prices, what's playing, how the Pi's
 doing, the web page's address (a QR code), a message (typed there), a timer (started there), or each in turn
 (eyeinfo.py). A message or a timer goes on an eye of its own if neither shows it yet (the right one). And they dance to
@@ -121,7 +121,7 @@ class DualEyeScreen:
         return self.oled_can()
 
     def dual_on(self):
-        """The eyes are on (Settings > Screen > Waveshare HATs: DualEye)."""
+        """The eyes are on (Settings > Screen > HATs: DualEye)."""
         return self.setting("dualeye") == "On"
 
     def dual_setting(self, key):
@@ -141,7 +141,7 @@ class DualEyeScreen:
         return ""
 
     def dual_pick(self, value):
-        """The eyes turned on or off (Waveshare HATs' DualEye, here or on the web page, or Library > Eyes' own row). On:
+        """The eyes turned on or off (HATs' DualEye, here or on the web page, or Library > Eyes' own row). On:
         the LED backlight, the OLED or the e-ink, whichever's on, goes off (the same pins), and that's said; or how
         they're set, if nothing was."""
         self.set_setting("dualeye", "On" if value == "On" else "Off")
@@ -157,6 +157,8 @@ class DualEyeScreen:
             said = "The OLED is off: the eyes use its pins"
         if self.eink_drop():
             said = "The e-ink is off: the eyes use its pins"
+        if self.lcd_drop():                            # (a 1.69 inch LCD: screens/lcd.py)
+            said = "The LCD is off: the eyes use its pins"
         self.dual_start()
         if self.dual is not None:
             self.toast(said or "How the eyes look: the web page's Library > Eyes", 4)
@@ -175,7 +177,7 @@ class DualEyeScreen:
         return was
 
     def dual_start(self):
-        """The eyes lit (Waveshare HATs: DualEye), if they can be. The Pi's SPI not on: turned on in config.txt, for
+        """The eyes lit (HATs: DualEye), if they can be. The Pi's SPI not on: turned on in config.txt, for
         the next start."""
         if self.dual is not None or not self.dual_on() or not self.dual_can():
             return
@@ -456,8 +458,10 @@ class DualEyeScreen:
             e.beat(t, strength)
 
     def music_sound(self, pcm, t, gain):
-        """(...) What it plays, as it's heard: the OLED's bars (screens/oled.py), and how loud it is, for the eyes."""
+        """(...) What it plays, as it's heard: the OLED's bars (screens/oled.py), a 1.69 inch LCD's (screens/lcd.py),
+        and how loud it is, for the eyes."""
         self.oled_heard(pcm, t, gain)
+        self.lcd_heard(pcm, t, gain)
         e = self.dual
         if e is None or not self.dual_beats_wanted():
             return

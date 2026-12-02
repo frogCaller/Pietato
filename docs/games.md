@@ -14,7 +14,8 @@ to your favourites (or takes it out). START searches all your games by name.
 In a game, Home opens its menu: save or load a state, start over, the players, the volume, the picture
 size, the AI player (see [the Bot](bot.md)), or quit. For the picture, Fit keeps the game's shape, Sharp uses
 whole pixels, and Fill fills the screen: on a TV an N64 game is drawn wide, and the others are
-stretched. Each console keeps its own. Quitting keeps your place for next time. If you want to play
+stretched. Each console keeps its own. (A Pi with no TV can play them on a
+[1.69 inch LCD](apps.md#169-inch-lcd).) Quitting keeps your place for next time. If you want to play
 with someone, plug in or pair a second controller: the one that started the game is player 1, and the
 next one to press a button is player 2 (an N64, Dreamcast, GameCube or Wii game takes four).
 

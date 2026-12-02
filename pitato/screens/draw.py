@@ -23,6 +23,8 @@ PAD_HUES = {"A": "Red", "B": "White", "X": "Pink", "Y": "Gold"}   # a hint's A, 
                              # button has (the Soundboard's too), by its name in theme.py's ACCENTS
 KEY_GAP = 4                  # px between a hint's two buttons (A B, L R)
 HINT_GAPS = (18, 44)         # px between the hints along the bottom: at least, at most (spread over the room there is)
+HINT_TIGHT, HINT_EDGE = 8, 6   # ...on a screen too narrow for them (a 1.69 inch LCD's menus): this close, the last ones
+                               # left out if that's still not enough; and none nearer the screen's right edge than this
 TAB_PAD = 11                 # px of its pill either side of the name of the tab that's up
 WIFI_SIZE = (20, 16)         # the WiFi mark on the status bar: px across, down
 WIFI_MARKS = {}              # ...its shapes, kept: {(how strong, struck through, how fine): (lit, unlit)}
@@ -337,6 +339,10 @@ class DrawScreen:
             shown.append((it[0], it[1], len(it) > 2 and bool(it[2]), w))
             at += w + gap
         end = W - 28 if plain else W - 20
+        if not credit and x + sum(s[3] for s in shown) + gap * (len(shown) - 1) > W - HINT_EDGE:
+            gap = min(gap, HINT_TIGHT)                 # (they'd run off the screen: closer, then fewer; never cut)
+            while len(shown) > 1 and x + sum(s[3] for s in shown) + gap * (len(shown) - 1) > W - HINT_EDGE:
+                shown.pop()
         note = bool(right) and not credit and at - (10 if plain else 0) + d.textlength(right, font=font) < end
         if not plain and len(shown) > 1:               # (spread over the room there is, up to so far apart)
             free = (room if credit else end - (d.textlength(right, font=font) + 16 if note else 0)) - x

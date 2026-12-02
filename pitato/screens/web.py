@@ -206,6 +206,8 @@ class WebScreen:
             if self.no_screen():                       # (no screen, and nothing drawn yet: black, for a moment)
                 from PIL import Image
                 img = Image.new("RGB", (fb.w, fb.h))
+            elif self.lcd_screen():                    # (a 1.69 inch LCD as its screen: the game that's on it)
+                img = fb.grab(640)
             else:
                 img = grab_screen(640)
             buf = io.BytesIO()
@@ -877,7 +879,7 @@ class WebScreen:
                     todo.append(it)
             if not todo or i is None:
                 return {"error": "That can't be played"}
-            if not self.web_ready() or (self.no_screen() and todo[i]["kind"] not in LISTEN_KINDS):
+            if not self.web_ready() or (self.no_video() and todo[i]["kind"] not in LISTEN_KINDS):
                 return {"error": "There's no screen to play it on"}   # (none at all, or none for a video)
             if self.web_tab(str(cmd.get("where") or "")) is None and self.view == "home":
                 self.view = "list"

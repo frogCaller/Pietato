@@ -10,7 +10,7 @@ from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE
 from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
 from .dualeye import DUAL_KEYS
-from .hats import EINK_HAT, OLED_HAT
+from .hats import EINK_HAT, LCD_HATS, OLED_HAT
 from ..system import has_desktop, is_pc, nm, nm_why, run_out, wifi_dev, wifi_saved, wifi_scan
 from ..screen import (SQUARE_SIZES, boot_resolution, bt_output_name, bt_outputs, hdmi_screens, res_name,
                       resolution_choices, set_boot_video, set_terminal_turn, set_turn, sound_away, sound_cards,
@@ -86,7 +86,7 @@ class SettingsScreen:
     def settings_here(self, rows):
         """These rows, as they are on this Pietato: Sound's outputs are this Pi's (and Bluetooth headphones connected
         to it), Resolution is there for a TV or monitor, Rotate screen for any screen but the GPi Case's own (unless
-        it's turned already: to turn it back), and Waveshare HATs on a Pi with its pins free (screens/hats.py): what
+        it's turned already: to turn it back), and HATs on a Pi with its pins free (screens/hats.py): what
         the OLED or the e-ink shows while it's the one that's on, with upside down under it, named for it."""
         here = []
         for key, label, choices in rows:
@@ -99,11 +99,13 @@ class SettingsScreen:
             elif key == "turn" and getattr(self, "case", None) and not self.res_info() \
                     and self.setting("turn") in (None, "Off"):
                 continue
-            elif key == "hats" and not self.oled_can():   # (Waveshare HATs: a Pi with its pins free)
+            elif key == "hats" and not self.oled_can():   # (HATs: a Pi with its pins free)
                 continue
             elif key == "oled" and self.hat_now() != OLED_HAT:   # (...the one that's on: its own rows)
                 continue
             elif key == "eink" and self.hat_now() != EINK_HAT:
+                continue
+            elif key in ("lcd", "lcd_turn") and self.hat_now() not in LCD_HATS:   # (a 1.69 inch LCD's: screens/lcd.py)
                 continue
             elif key == HAT_FLIP:
                 if not self.hat_on():
@@ -119,7 +121,7 @@ class SettingsScreen:
         return self.settings_here(SETTINGS)
 
     def settings_page_rows(self, page):
-        """One of its pages of settings: Appearance ("appearance"), Screen ("display"), or Screen's Waveshare HATs
+        """One of its pages of settings: Appearance ("appearance"), Screen ("display"), or Screen's HATs
         ("hats")."""
         return self.settings_here(SETTINGS_PAGES[page])
 
@@ -197,8 +199,12 @@ class SettingsScreen:
             self.oled_pick(value)                      # (the OLED HAT: lit, or dark)
         elif key == "eink":
             self.eink_pick(value)                      # (the e-Paper HAT: drawn on, or white and off)
+        elif key == "lcd":
+            self.lcd_pick(value)                       # (a 1.69 inch LCD: what it shows)
+        elif key == "lcd_turn":
+            self.lcd_turn_pick(value)                  # (...and which way up it is)
         elif key == "hat":
-            self.hat_pick(value)                       # (Waveshare HATs: the one on the Pi's pins)
+            self.hat_pick(value)                       # (HATs: the one on the Pi's pins)
         elif key == "dualeye":
             self.dual_pick(value)                      # (the DualEye module's eyes: lit, or dark)
         elif key in DUAL_KEYS:
@@ -219,7 +225,7 @@ class SettingsScreen:
         return keys.index(key) if key in keys else 0
 
     def settings_top(self, page):
-        """Where a page of settings is on Settings' first page (Screen's Waveshare HATs: Screen's row)."""
+        """Where a page of settings is on Settings' first page (Screen's HATs: Screen's row)."""
         for _ in range(4):
             parent, sel = self.settings_place(page)
             if parent == "root":
@@ -798,7 +804,7 @@ class SettingsScreen:
                  "friend": "Bot  ›  Settings" if self.bot_settings else "Settings  ›  Bot",
                  "f_models": "Bot  ›  Model", "f_voices": "Bot  ›  Voice",
                  "appearance": "Settings  ›  Appearance", "display": "Settings  ›  Screen",
-                 "hats": "Settings  ›  Screen  ›  Waveshare HATs",
+                 "hats": "Settings  ›  Screen  ›  HATs",
                  "resolution": "Settings  ›  Screen  ›  Resolution"}.get(self.set_page, "Settings")
         d.text((20, self.LIST_TOP + 10), crumb, font=F["small"], fill=MUTED, anchor="lm")
         boot = boot_resolution() if self.set_page == "resolution" else None
@@ -917,6 +923,7 @@ class SettingsScreen:
                      self.saver_value() if key == "battery" else
                      self.oled_value() if key == "oled" else
                      self.eink_value() if key == "eink" else
+                     self.lcd_value() if key == "lcd" else
                      self.hat_value() if key == "hat" else
                      self.res_value() if key == "resolution" else self.setting(key))
             x1 = W - 28

@@ -55,7 +55,7 @@ Pietato starts on a home screen of apps:
   and controller, plus two pages that A opens and B closes. Appearance has the home screen's background and
   style, the accent color (one of eight, or Custom: your own, from its red, green and blue sliders, the colour
   showing as you move them, here and on the web page), the apps' pages and full screen apps. Screen has the
-  video size, a TV or monitor's resolution, turning the picture and Waveshare HATs, a page of its own
+  video size, a TV or monitor's resolution, turning the picture and HATs, a page of its own
 - Settings > Appearance > Background changes the home screen's background: dark ones, colourful ones like
   Sunset, Candy and Arcade, pale ones like Sky, Peach and Mint, or a picture of yours. ◀▶ go through them, and
   A shows them all to pick from
@@ -66,11 +66,13 @@ Pietato starts on a home screen of apps:
   the same, and L and R still switch apps
 - If your screen is mounted on its side or upside down, Settings > Screen > Rotate screen turns the picture
   to match: the apps, games, videos and the console
-- Settings > Screen > Waveshare HATs picks which HAT is on the Pi's pins, one at a time since they share them:
+- Settings > Screen > HATs picks which HAT is on the Pi's pins, one at a time since they share them:
   - **DualEye**: Waveshare's 0.71inch DualEye module, as a pair of eyes ([Eyes](#eyes))
   - **2.23 OLED**: bars that move with your music, the time, the weather, prices or the Bot's face
     ([OLED screen](#oled-screen))
   - **2.13 e-ink**: the time, the weather, prices and the Bot's face on paper ([E-ink screen](#e-ink-screen))
+  - **1.69 LCD** and **Whisplay**: a 1.69 inch colour screen, Waveshare's module or the one on PiSugar's Whisplay
+    HAT, showing what the OLED shows, in colour, or the menus and your games ([1.69 inch LCD](#169-inch-lcd))
 - On a 1080p or 4K TV, a Pi 4 or 5 (or a PC) draws the menus in the TV's finer detail, so text, icons and
   pictures stay sharp
 - On a battery (in a GPi Case, or on a laptop), the screen goes dark after three minutes with nothing
@@ -219,7 +221,7 @@ Brightness slider is the board's own. Keep it dim, since that board gets hot whe
 
 A [Waveshare 2.23inch OLED HAT](https://www.waveshare.com/wiki/2.23inch_OLED_HAT) on the Pi can show bars that
 move with your music, the time, the weather, prices or the Bot's face. Press the HAT onto the Pi's pins, wired as
-it comes (SPI), pick 2.23 OLED in Settings > Screen > Waveshare HATs, and pick what it shows with ◀▶ on What it
+it comes (SPI), pick 2.23 OLED in Settings > Screen > HATs, and pick what it shows with ◀▶ on What it
 shows, under it. The first time, it turns on the Pi's SPI if it isn't on, and asks you to restart.
 
 - **Music bars**: bars that move with the music. While nothing plays, it shows the time.
@@ -233,10 +235,11 @@ A picture is a little dimmer than the bars, and moves a little each minute so it
 While it's on, **OLED upside down** shows under it. It turns the picture round, for a Pi that sits the other way
 up. Picked again later, it shows what it showed last.
 
-Waveshare HATs is there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then). It
+HATs is there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then). It
 isn't on a Pi in a GPi Case, whose screen uses those pins, or on a PC or a handheld. The HAT uses the pin an
 [LED backlight](#led-backlight)'s LEDs are wired to, so turning one on turns the other off. The
-[e-ink HAT](#e-ink-screen) and the [DualEye](#eyes) go on the same pins, so it's one HAT at a time. ESP32 boards'
+[e-ink HAT](#e-ink-screen), the [DualEye](#eyes) and a [1.69 inch LCD](#169-inch-lcd) go on the same pins, so it's
+one HAT at a time. ESP32 boards'
 LEDs work alongside it.
 
 About the bars:
@@ -253,7 +256,7 @@ About the bars:
 
 A [Waveshare 2.13inch e-Paper HAT](https://www.waveshare.com/wiki/2.13inch_e-Paper_HAT_Manual) on the Pi can show
 the time, the weather, prices and the Bot's face on paper, which needs no light of its own. Press the HAT onto the
-Pi's pins, pick 2.13 e-ink in Settings > Screen > Waveshare HATs, and pick what it shows with ◀▶ on What it shows,
+Pi's pins, pick 2.13 e-ink in Settings > Screen > HATs, and pick what it shows with ◀▶ on What it shows,
 under it. The first time, it turns on the Pi's SPI if it isn't on, and asks you to restart. It's for the V4 panel, the one sold now (it says so on a
 label on its back). An older V3 isn't supported.
 
@@ -271,9 +274,69 @@ itself up: when you pick something, and every so often after that. With another 
 first, since whatever is left on paper stays there with the power off.
 
 The setting is there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then). It
-isn't on a Pi in a GPi Case, or on a PC or a handheld. The HAT uses the same pins as the [OLED HAT](#oled-screen)
-and the [DualEye](#eyes), and the pin an [LED backlight](#led-backlight)'s LEDs are wired to, so it's one of them
+isn't on a Pi in a GPi Case, or on a PC or a handheld. The HAT uses the same pins as the [OLED HAT](#oled-screen),
+the [DualEye](#eyes) and a [1.69 inch LCD](#169-inch-lcd), and the pin an [LED backlight](#led-backlight)'s LEDs
+are wired to, so it's one of them
 at a time: turning one on turns the others off.
+
+## 1.69 inch LCD
+
+A 1.69 inch colour screen (240x280) on the Pi can show bars that move with your music, the time, the weather,
+prices or the Bot's face, or be the Pi's own screen for the menus and your games. Two kinds work: Waveshare's
+[1.69inch LCD Module](https://www.waveshare.com/wiki/1.69inch_LCD_Module), wired to the Pi's pins, and the screen
+on PiSugar's [Whisplay HAT](https://docs.pisugar.com/docs/product-wiki/whisplay/overview), which presses onto
+them. Wire Waveshare's module the way Waveshare does:
+
+| Module | Pi |
+| --- | --- |
+| VCC | 3.3V (pin 1) |
+| GND | GND (pin 6) |
+| DIN | GPIO 10 (pin 19) |
+| CLK | GPIO 11 (pin 23) |
+| CS | GPIO 8 (pin 24) |
+| DC | GPIO 25 (pin 22) |
+| RST | GPIO 27 (pin 13) |
+| BL | GPIO 18 (pin 12) |
+
+Then pick 1.69 LCD or Whisplay in Settings > Screen > HATs, and pick what it shows with ◀▶ on What it shows,
+under it. It lights a moment after you stop on it. The first time, it turns on the Pi's SPI if it isn't on, and
+asks you to restart. Nothing needs installing.
+
+- **Music bars**: bars that move with the music, in the accent colour. While nothing plays, it shows the time.
+- **Time**: the time, with the day and the date.
+- **Weather**: the Weather app's, for where you set it, with today's high and low and the next three days.
+- **Prices**: your Finance app's stocks and coins, five at a time (four with the screen on its side).
+- **Face**: the Bot's, in its Character's own colours. It blinks and looks around.
+- **Each in turn**: the time, the weather, your prices and the face, one after another.
+- **Menus and games**: the LCD as this Pietato's own screen, on a Pi with nothing plugged into HDMI.
+
+**Rotate**, under it, turns the picture for a screen that sits on its side or the other way up.
+
+With **Menus and games**, the menus are on the LCD at half their usual size, and your [games](games.md) play on
+it. Work it with a USB or Bluetooth [controller](controllers.md), or from the [web page](web-page.md). Set Rotate
+to 90° or 270° to hold it on its side: the shape games are, and the way the menus fit best (upright, a few pages
+are cut a little at the sides). In a game's menu, Picture picks how it's shown: Fit fills the screen's width, and
+Sharp gives each of the game's pixels one of the screen's, which a Game Boy Advance, NES or Super Nintendo game
+fits. The game and its sound keep their own speed, and the LCD shows as many of its pictures a second as its
+wiring carries, more on a Whisplay HAT than on Waveshare's module.
+
+A video, Apps' programs, Chromium and the terminal draw on a screen for themselves, and can't draw on this one. A
+video can still play on the web page, with Play here. With a TV plugged in, the menus are on the TV and the LCD
+stays dark.
+
+The bars follow this Pi's songs and radio stations, the same at any volume. With them picked, music takes a
+moment longer to start, as it does for the [OLED](#oled-screen)'s.
+
+On a Whisplay HAT, Pietato uses the screen. Its button and its coloured light aren't used yet. Its speaker and
+microphones are a sound card of their own once PiSugar's driver for them is installed, and Settings > Sound lists
+it with the others. If PiSugar's own `whisplay-daemon` service is running, stop it first
+(`sudo systemctl disable --now whisplay-daemon`), since it draws on the same screen.
+
+The two are there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then), not on a
+Pi in a GPi Case, a PC or a handheld. They use the same pins as the [OLED HAT](#oled-screen), the
+[e-ink HAT](#e-ink-screen) and the [DualEye](#eyes), and the pin an [LED backlight](#led-backlight)'s LEDs are
+wired to, so it's one of them at a time. Waveshare's module also has its backlight on the pin a sound card on the
+Pi's pins (a DAC HAT) uses for its clock, so it's one or the other.
 
 ## Eyes
 
@@ -295,7 +358,7 @@ pins:
 | BL1 | GPIO 24 (pin 18) |
 | BL2 | GPIO 23 (pin 16) |
 
-Then pick DualEye in Settings > Screen > Waveshare HATs. The first time, it turns on the Pi's SPI if it isn't on,
+Then pick DualEye in Settings > Screen > HATs. The first time, it turns on the Pi's SPI if it isn't on,
 and asks you to restart. Nothing needs installing.
 
 How they look is the web page's Library > Eyes:

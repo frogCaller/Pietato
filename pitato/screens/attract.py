@@ -29,7 +29,7 @@ from ..config import CACHE_DIR
 from ..games import FAST_PI_ONLY, find_core, find_games, GameRun, games_dir, plain_title, save_name, SAVES_FOLDER
 from ..gameai import GameAI
 from ..library import LIBRARY
-from ..screen import aplay_device, screen_turn, sound_place
+from ..screen import aplay_device, sound_place
 from ..theme import ACCENT, BG, LINE, MUTED, TEXT
 from .progs import prog_path
 
@@ -304,10 +304,9 @@ class AttractScreen:
         run.attract = True
         place = sound_place(self.setting("sound"))
         try:
-            turn = screen_turn()
             run.start(find_core(g["system"]), sound=aplay_device(None, place[0]), volume=0,
                       picture=self.game_picture(g["system"]), resume=resume, cheevos=False, saves=saves,
-                      **({"turn": turn} if turn else {}))
+                      **self.game_where())
         except OSError as ex:
             print(f"bored: couldn't start {g['path']}: {ex}", flush=True)
             a["bad"].add(g["path"])

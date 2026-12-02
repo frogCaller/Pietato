@@ -107,6 +107,7 @@ from .screens.oled import OledScreen
 from .screens.eink import EinkScreen
 from .screens.dualeye import DualEyeScreen
 from .screens.hats import HatScreen
+from .screens.lcd import LcdScreen
 from .screens.music import MusicScreen
 
 _SAVING = threading.Lock()     # (state.json written one at a time: the shrinker's and radio's threads save too)
@@ -123,7 +124,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen,
-            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, HatScreen,
+            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
             SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
@@ -953,26 +954,31 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         return isinstance(self.fb, NoScreen)
 
     def needs_screen(self, what):
-        """Something that draws on the screen itself (a video, a game, one of Apps' programs, Chromium), asked for
-        where there's none: said, on the web page too, and True."""
-        if not self.no_screen():
+        """Something that draws on the screen itself (a video, one of Apps' programs, Chromium), asked for where
+        there's none, or none it can draw on (a 1.69 inch LCD as this Pietato's screen: only Pietato draws on that,
+        its menus and a game's pictures): said, on the web page too, and True."""
+        if not self.no_video():
             return False
-        self.web_said = f"There's no screen here for {what}"
+        self.web_said = f"This screen can't show {what}" if self.lcd_screen() else f"There's no screen here for {what}"
         self.toast(self.web_said, 4)
         return True
 
     def screen_tick(self, now):
-        """No screen: looked for every few seconds. One's there now (a TV plugged in since): the menus go on it, where
-        they were."""
-        if now < self.screen_look or not self.no_screen():
+        """No screen, or only a 1.69 inch LCD as this Pietato's: one's looked for every few seconds. One's there now (a
+        TV plugged in since): the menus go on it, where they were, and the LCD's dark. (Not in the middle of a game
+        on the LCD: once that's over.)"""
+        if now < self.screen_look or not self.no_video():
             return
         self.screen_look = now + SCREEN_LOOK
+        if self.lcd_screen() and self.game is not None:
+            return
         try:
             fb = Framebuffer()
         except Exception:                              # (none yet)
             return
         print("a screen's turned up: the menus are on it now", flush=True)
-        self.fb = fb
+        was, self.fb = self.fb, fb
+        self.lcd_left(was)                             # (the LCD, if it had them: dark)
         self.rest_end()                                # (awake, if it was resting with nobody at the web page)
         self.forget_drawn()                            # (the menus may be another size on it)
         self.fine_scale()
@@ -1022,6 +1028,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.fb = NoScreen()                   # draw on. The menus are drawn all the same, for the web page)
                 self.screen_look = time.monotonic() + SCREEN_LOOK
                 print(f"no screen ({ex}): the menus are drawn for the web page", flush=True)
+                try:
+                    self.lcd_start()                   # (...and on a 1.69 inch LCD, set to be this Pietato's screen)
+                except Exception as ex:                # (never media mode's end: the web page has the menus)
+                    print(f"lcd: not this Pietato's screen: {ex!r}", flush=True)
             if getattr(self.fb, "power", None):        # (on, whatever it was left as: a rest that didn't end)
                 self.fb.power(True)
             self.fine_scale()
@@ -1135,6 +1145,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.glow_stop()                               # (the LED backlight's LEDs dark)
         self.oled_stop()                               # (...and the OLED screen)
         self.dual_stop()                               # (...and the DualEye module's eyes)
+        self.lcd_stop()                                # (...and a 1.69 inch LCD)
         self.oled_out_stop()
         self.ear_stop()                                # (...and Now playing's ear for the beat)
         self.lamps_stop()
@@ -1798,6 +1809,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.oled_tick(now)                            # (your others' OLEDs: this one's music, as bars)
         self.eink_tick(now)                            # (an e-ink's weather and prices: fetched when they're due)
         self.dual_tick(now)                            # (the DualEye module's eyes: as the Bot looks, and as set)
+        self.lcd_tick(now)                             # (a 1.69 inch LCD: lit a moment after it's picked, kept up)
         self.board_tick(now)                           # (Apps > Soundboard: its player, with its page; its sounds)
         self.band_tick(now)                            # (Apps > Band: its player, the others in it, each bar ahead)
         if self.prog is not None:

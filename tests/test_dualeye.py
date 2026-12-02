@@ -20,7 +20,7 @@ filling the screen, a phone's photo the right way up, one that isn't a picture o
 irises (no pupil over it). Following you: they look where you are (the camera's right their left; mirrored, the other
 way), surprised to see you after a while, their pupils bigger as you come nearer, sleepy and then asleep with nobody
 there, awake again; not, once it's off. What's moving in a camera's picture; OpenCV's face finder's biggest face; a
-camera watched on a thread of its own. Then media mode: Settings > Screen > Waveshare HATs (a page of its own, only
+camera watched on a thread of its own. Then media mode: Settings > Screen > HATs (a page of its own, only
 on a Pi with its pins free; B back to Screen, then Settings): DualEye picked with the Pi's SPI off (turned on in
 config.txt, a restart asked for), then lit; the OLED, the e-ink and the LED backlight turned off for them, and they
 for each of those (the OLED back as it was); None; their colour the accent colour to begin with (as it changes), or
@@ -33,7 +33,7 @@ yours; Remove; one that's been taken away); Look only with a camera plugged in (
 while a game's on; taken out, not followed); the Bot bored: the eyes go through it all, dancing to a beat of their
 own with no music on (or stay as they are); the page itself (its Eyes tab: the eyes as they look, their settings, a
 mood tapped, a blink, a message shown and a timer started, a picture picked from Pick one and Removed; and Settings'
-own Waveshare HATs); dark as Pietato goes."""
+own HATs); dark as Pietato goes."""
 import ctypes, errno, io, os, shutil, sys, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -938,6 +938,9 @@ real_toast = m.toast
 m.toast = lambda text, *a, **k: (toasts.append(text), real_toast(text, *a, **k))[1]
 
 
+ALL_HATS = ["None", "DualEye", "2.23 OLED", "2.13 e-ink", "1.69 LCD", "Whisplay"]   # (the last two: test_lcd.py's)
+
+
 def rows():
     return [k for k, _, _ in m.settings_rows()]
 
@@ -952,7 +955,7 @@ def sections():
 
 MODEL = S + "/model"
 open(MODEL, "w").write("Raspberry Pi 4 Model B Rev 1.5\x00")
-check(f"this machine (no Pi): no Waveshare HATs in Settings > Screen, here or on the web page, nor an Eyes tab in its "
+check(f"this machine (no Pi): no HATs in Settings > Screen, here or on the web page, nor an Eyes tab in its "
       f"Library ({m.dual_can()}; {rows()})", not m.dual_can() and "hats" not in rows() and "hats" not in sections()
       and "hat" not in web_rows() and m.web_catalog()["dual"] is False and m.web_dual()["rows"] == []
       and "error" in m.web_settings_do({"key": "dual_mood", "value": "Happy"})
@@ -961,24 +964,22 @@ SO.PI_MODEL, SO.is_pc, SO.is_handheld = MODEL, (lambda: False), (lambda: False)
 SD.PI_MODEL = MODEL
 m.case = None
 r = rows()
-check(f"a Pi on a TV or monitor: Settings > Screen ends with Waveshare HATs, a page of its own (the OLED's, the "
+check(f"a Pi on a TV or monitor: Settings > Screen ends with HATs, a page of its own (the OLED's, the "
       f"e-ink's and the eyes' rows are in it, not on Screen) ({m.settings_rows()[-1]})",
-      r[-1] == "hats" and m.settings_rows()[-1] == ("hats", "Waveshare HATs", None)
+      r[-1] == "hats" and m.settings_rows()[-1] == ("hats", "HATs", None)
       and not {"oled", "eink", "dualeye", "hat_flip"} & set(r) and m.settings_page_value("hats") == "None"
       and "hats" not in [k for k, _, _ in m.settings_root_rows()])
 m.set_sel = r.index("hats")
 m.press("a")
 check(f"...A: its page, a row for which HAT is on the Pi's pins, None to begin with ({m.settings_rows()})",
-      m.set_page == "hats" and m.set_sel == 0 and m.settings_rows() == [("hat", "HAT", ["None", "DualEye", "2.23 OLED",
-                                                                                         "2.13 e-ink"])]
+      m.set_page == "hats" and m.set_sel == 0 and m.settings_rows() == [("hat", "HAT", ALL_HATS)]
       and m.hat_value() == "None" and g.SETTINGS_DEFAULT["dualeye"] == "Off")
 m.dirty = True
 m.flush()
 FB.last.convert("RGB").save(S + "/settings_hats_none.png")
-check(f"...on the web page: Settings has Waveshare HATs, a part of its own, after Screen ({list(sections())}), and its "
+check(f"...on the web page: Settings has HATs, a part of its own, after Screen ({list(sections())}), and its "
       f"Library an Eyes tab", list(sections()).index("hats") == list(sections()).index("screen") + 1
-      and sections()["hats"] == ["hat"] and web_rows()["hat"]["choices"] == ["None", "DualEye", "2.23 OLED",
-                                                                              "2.13 e-ink"]
+      and sections()["hats"] == ["hat"] and web_rows()["hat"]["choices"] == ALL_HATS
       and web_rows()["hat"]["value"] == "None" and m.web_catalog()["dual"] is True)
 m.case = "2w"
 in_case = m.dual_can(), "hats" in rows(), "hats" in sections(), m.web_catalog()["dual"]
@@ -1010,7 +1011,7 @@ check(f"▶ DualEye, with the Pi's SPI off: turned on in config.txt (for the nex
       f"({m.hat_value()!r}; {toasts[-1:]})", m.setting("dualeye") == "On" and m.dual is None
       and m.hat_now() == "DualEye" and m.hat_value() == "Restart the Pi" and "dtparam=spi=on" in conf
       and "dtparam=audio=on" in conf and toasts[-1] == "Restart the Pi to turn its SPI on for the eyes" and not made
-      and m.settings_rows() == [("hat", "HAT", ["None", "DualEye", "2.23 OLED", "2.13 e-ink"])])
+      and m.settings_rows() == [("hat", "HAT", ALL_HATS)])
 lib = {x["key"]: x for x in m.web_dual()["rows"]}
 check(f"...on the web page too: its row says so, and Library > Eyes has a button for the restart "
       f"({web_rows()['hat'].get('status')!r})", web_rows()["hat"].get("status") == "Restart the Pi to turn its "
@@ -1035,7 +1036,7 @@ m.press("b")
 back1 = m.set_page, [k for k, _, _ in m.settings_rows()][m.set_sel]
 m.press("b")
 back2 = m.set_page, [k for k, _, _ in m.settings_rows()][m.set_sel]
-check(f"B: back to Screen, on Waveshare HATs' row ({back1}); B again: Settings, on Screen's ({back2})",
+check(f"B: back to Screen, on HATs' row ({back1}); B again: Settings, on Screen's ({back2})",
       back1 == ("display", "hats") and back2 == ("root", "display"))
 m.set_page, m.set_sel = "hats", 0
 check(f"...left from its page (another tab), Settings comes back on Screen's row ({m.settings_top('hats')})",
@@ -1409,8 +1410,10 @@ check("...DualEye: the e-ink's set to Off for them", m.dual is not None and m.se
 m.settings_pick("hat", "2.13 e-ink")
 check("...the e-ink again: the eyes go off", m.dual is None and m.setting("dualeye") == "Off"
       and m.setting("eink") == "Everything")
-m.press("right")
-check(f"▶ None (round again): whichever's on, off ({m.hat_value()})", m.hat_value() == "None"
+for _ in range(3):                                     # (past the two 1.69 inch LCDs: neither's lit on the way)
+    m.press("right")
+check(f"▶▶▶ None (round again, past the two LCDs): whichever's on, off ({m.hat_value()})", m.hat_value() == "None"
+      and m.lcd is None and m.setting("lcd") == "Off"
       and m.setting("eink") == "Off" and m.dual is None and m.oled is None and m.setting("oled") == "Off")
 m.settings_pick("hat", "DualEye")
 m.glow_start = lambda: None                            # (the LEDs themselves: test_glow.py's)
@@ -1625,17 +1628,17 @@ async def browse():
         await pg.screenshot(path=S + "/dualeye_web_phone.png", full_page=True)
         await pg.set_viewport_size({"width": 1180, "height": 900})
         await pg.goto(f"http://127.0.0.1:{web.server_port}/#settings")
-        await pg.wait_for_selector(".set-row[data-key='hat'] .seg button", timeout=10000)
+        await pg.wait_for_selector(".set-row[data-key='hat'] select", timeout=10000)
         hats = await pg.evaluate("""(() => {
           const row = document.querySelector(".set-row[data-key='hat']");
           const sec = row.closest('.set-sec');
-          return {buttons: [...row.querySelectorAll('.seg button')].map((b) => b.textContent),
-                  on: [...row.querySelectorAll('.seg button[aria-pressed=true]')].map((b) => b.textContent),
+          const sel = row.querySelector('select');
+          return {buttons: [...sel.options].map((o) => o.textContent), on: [sel.value],
                   title: sec ? sec.textContent.slice(0, 40) : ''};
         })()""")
-        check(f"Settings on the web page: Waveshare HATs, its HAT row, DualEye picked ({hats})",
-              hats["buttons"] == ["None", "DualEye", "2.23 OLED", "2.13 e-ink"] and hats["on"] == ["DualEye"]
-              and "Waveshare HATs" in hats["title"])
+        check(f"Settings on the web page: HATs, its HAT row (six to pick from: a list of them, not buttons), DualEye "
+              f"picked ({hats})", hats["buttons"] == ALL_HATS and hats["on"] == ["DualEye"]
+              and "HATs" in hats["title"])
         await pg.locator(".set-row[data-key='hat']").scroll_into_view_if_needed()
         await pg.screenshot(path=S + "/hats_web.png")
         check(f"...no errors on the page ({oops})", not oops)

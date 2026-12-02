@@ -34,8 +34,10 @@ USB or Bluetooth controller there.
 
 A Pi with no screen at all works too. Use it from the [web page](web-page.md), whose Screen shows its menus.
 Music and radio play as ever, and LED backlights and an OLED's bars follow them. An
-[e-ink HAT](apps.md#e-ink-screen) can show the time, the weather and the song that's playing. A video or a game
-needs a screen, so turn on Play here to have it on the web page instead.
+[e-ink HAT](apps.md#e-ink-screen) can show the time, the weather and the song that's playing, and a
+[1.69 inch LCD](apps.md#169-inch-lcd) the time, the weather, prices or the Bot's face in colour. A video or a game
+needs a screen, so turn on Play here to have it on the web page instead. A 1.69 inch LCD can also be the Pi's own
+screen, with the menus and your games on it.
 
 ## Running it again
 

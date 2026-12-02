@@ -16,7 +16,7 @@ from ..games import find_core, find_games, GAME_SYSTEMS, GameRun, games_dir, sav
 from ..handoff import (clean_ident, copy_game, copy_place, GAME_COPY_MOST, game_ident, HANDOFF_GO, local_game,
                        not_sent, TOKEN)
 from ..netplay import NET_PORT, WATCH_PORT
-from ..screen import aplay_device, screen_turn, sound_place
+from ..screen import aplay_device, sound_place
 from .handoff import ONE_FILE
 from .together import gone_words, NET_SYSTEMS, together_post
 
@@ -252,10 +252,9 @@ class LobbyScreen:
         run.watching = {"with": who, "url": url}
         place = sound_place(self.setting("sound"))
         try:
-            turn = screen_turn()
             run.start(core, sound=aplay_device(None, place[0]), volume=self.volume,
                       picture=self.game_picture(g["system"]), resume=False, cheevos=False, saves=folder, watch=spec,
-                      **({"turn": turn} if turn else {}))
+                      **self.game_where())
         except OSError as ex:
             print(f"lobby: couldn't start {g['path']}: {ex}", flush=True)
             self.view = "home"

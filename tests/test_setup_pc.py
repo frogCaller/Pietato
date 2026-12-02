@@ -6,7 +6,9 @@ game folders for every system; Chromium from Ubuntu (chromium-browser: its snap)
 (multi-user.target) and says System > Desktop starts the desktop; the Loopback card's module from
 linux-modules-extra when it isn't there; the desktop's PipeWire told to leave the Loopback card alone; BlueALSA left
 out (PipeWire has Bluetooth's sound); config.txt and the GPi Case's overlays untouched. Without a desktop (Ubuntu
-Server): none of the desktop's, BlueALSA in. An update: the start-up target left as it is."""
+Server): none of the desktop's, BlueALSA in. An update: the start-up target left as it is. And what's said of it:
+nothing in the README or on the project's web page, which are a Raspberry Pi's (not every computer runs it well);
+how to set one up is in docs/pc.md."""
 import os, re, shutil, subprocess, sys
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 F = SP + "/setupspin/full"
@@ -117,4 +119,12 @@ open(SP + "/out/setup_pc_update.out", "w").write(out)
 check(f"an update: no questions, and the start-up target left as you have it (exit {report(out, 'SETUP EXIT')})",
       report(out, "SETUP EXIT") == "0" and not any("set-default" in s for s in stub)
       and "[Y/n]" not in out and "[y/N]" not in out)
+
+# ---- what's said of it: the README and the project's web page are a Raspberry Pi's ----
+for name in ("README.md", "docs/index.html"):
+    page = open(f"{ROOT}/{name}", encoding="utf-8").read()
+    said = sorted(set(re.findall(r"\b(?:Ubuntu|Debian|PCs?)\b|pc\.md", page)))
+    check(f"{name} doesn't promise a PC, Ubuntu or Debian ({said})", not said)
+check("...how to set one up is still written down, in docs/pc.md",
+      "Ubuntu 24.04" in open(ROOT + "/docs/pc.md", encoding="utf-8").read())
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

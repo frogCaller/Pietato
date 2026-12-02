@@ -73,7 +73,8 @@ class HomeScreen:
         elif name == "start" and not repeat and self.playing_now():
             self.view, self.now_from = "now", "home"
         elif name == "y" and not repeat:               # (here only: B is back everywhere else)
-            return "exit"
+            if self.terminal_can():                    # (not from a 1.69 inch LCD: it can't show the terminal)
+                return "exit"
         self.home_sel = sel
         self.dirty = True
         return None
@@ -683,7 +684,8 @@ class HomeScreen:
         if self.now_popped():                          # (START opens it any time; said while it's up)
             hints.append(("START", "Now playing"))
         hints += self.lobby_hints()                    # (X: watch another's game; SELECT: join it)
-        hints.append(("Y", "Terminal"))
+        if not self.lcd_screen():                      # (a 1.69 inch LCD as its screen: no terminal to go to)
+            hints.append(("Y", "Terminal"))
         name_sel, tab_sel = apps[sel]
         about = HOME_ICONS.get(name_sel, (None, ""))[1]
         if not about and tab_sel is not None:

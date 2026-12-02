@@ -10,6 +10,7 @@ import subprocess
 import termios
 import time
 
+from ..lcd import LcdFb
 from ..library import MEDIA_VT
 from ..screen import NoScreen, terminal_turn_now
 from .player import quiet_child
@@ -100,6 +101,9 @@ class ProgScreen:
             return
         if isinstance(self.fb, NoScreen):              # (no screen: nowhere for the console to draw it)
             self.toast(f"There's no screen here for {name}", 4)
+            return
+        if isinstance(self.fb, LcdFb):                 # (a 1.69 inch LCD as its screen: only Pietato draws on that)
+            self.toast(f"This screen can't show {name}", 4)
             return
         own = PROG_OWN.get(name)
         path = prog_path(name)

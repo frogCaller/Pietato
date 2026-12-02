@@ -44,7 +44,7 @@ OLED_LOOK = 2.0              # seconds between looks for your others' OLEDs (whe
 OLED_CATCH = 60.0            # seconds into a song that it's still moved to party mode's player, when one turns up
 OLED_OUT_QUIET = 10.0        # seconds with no music for them: its bars' sender is let go of
 OLED_LABEL = next(label for key, label, _ in SETTINGS_PAGES["hats"] if key == "oled")   # (its row's name: Settings >
-                                                                                         # Screen > Waveshare HATs')
+                                                                                         # Screen > HATs')
 OLED_NOTES = {errno.EBUSY: "Its pins are in use", errno.ENODEV: "No GPIO here"}
 RESTART = "Restart the Pi"   # its note, with SPI just turned on in config.txt
 HAT_FLIP = "hat_flip"        # Settings > Screen's row under the two HATs' own: the one that's on, upside down
@@ -83,8 +83,9 @@ class OledScreen:
         return v if v in OLED_CHOICES else OLED_CHOICES[0]
 
     def hat_on(self):
-        """Which of the two HATs is on: "OLED", "E-ink", or "" (neither: no row for which way up it is)."""
-        if not self.oled_can():
+        """Which of the two HATs is on: "OLED", "E-ink", or "" (neither: no row for which way up it is; nor while an
+        LCD's just been picked in its place, and has its own rows there: screens/lcd.py)."""
+        if not self.oled_can() or self.lcd_waits():
             return ""
         if self.oled_shows() != OLED_CHOICES[0]:
             return "OLED"
@@ -198,6 +199,7 @@ class OledScreen:
             self.glow_pick("glow_on", "Off")
         ink = self.eink_drop()                         # (an e-Paper HAT goes on the same pins: let go of)
         eyes = self.dual_drop()                        # (...and the DualEye module's eyes)
+        lcd = self.lcd_drop()                          # (...and a 1.69 inch LCD: screens/lcd.py)
         self.oled_start()
         if self.oled is not None:
             self.oled_listen()                         # (your others' music, as bars: taken for its bars alone)
@@ -213,6 +215,8 @@ class OledScreen:
                 self.toast("The e-ink is off: the OLED uses its pins", 4)
             elif eyes:
                 self.toast("The eyes are off: the OLED uses their pins", 4)
+            elif lcd:
+                self.toast("The LCD is off: the OLED uses its pins", 4)
         elif self.oled_note == RESTART:
             self.toast("Restart the Pi to turn its SPI on for the OLED", 5)
         elif self.oled_note:
@@ -440,7 +444,7 @@ class OledScreen:
         """Its row in the web page's Settings (None where there can't be one)."""
         if not self.oled_can():
             return None
-        if self.oled_shows() == OLED_CHOICES[0]:      # (it isn't the HAT: Waveshare HATs' own row picks it)
+        if self.oled_shows() == OLED_CHOICES[0]:      # (it isn't the HAT: HATs' own row picks it)
             return None
         row = dict(key="oled", label=OLED_LABEL, kind="choice", value=self.oled_shows(),
                    choices=list(OLED_CHOICES[1:]),

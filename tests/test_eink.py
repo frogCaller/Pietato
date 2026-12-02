@@ -8,7 +8,7 @@ drawn: whole as it's turned on and as you pick something (even while its picture
 picture changes, nothing while it's the same, never two in a hurry, whole again once it's had enough partial ones (a
 new kind of picture counting for more), white and asleep before it's let go of (unless it's wanted again by then, or
 another HAT's to have its pins). Its pictures: everything at once, the time, the weather, your prices, the Bot's
-face. And media mode: Settings > Screen > Waveshare HATs > 2.13 e-ink only on a Pi with its pins free, with its own
+face. And media mode: Settings > Screen > HATs > 2.13 e-ink only on a Pi with its pins free, with its own
 rows while it's the HAT (what it shows; upside down, the OLED's too); each choice's picture, as the clock, the
 weather, your prices, the Bot and what's playing have it; each in turn, a minute each; one at a time with the OLED
 and the LED backlight; the Pi's SPI not on, its pins taken; the web page's Settings; and white as Pietato goes."""
@@ -978,7 +978,7 @@ def on_row(key):
 # where it can be
 MODEL = S + "/model"
 open(MODEL, "w").write("Raspberry Pi 4 Model B Rev 1.5\x00")
-check(f"this machine (no Pi): no Waveshare HATs in Settings > Screen (the e-ink's page), here or on the web page "
+check(f"this machine (no Pi): no HATs in Settings > Screen (the e-ink's page), here or on the web page "
       f"({m.eink_can()})", not m.eink_can() and "hats" not in rows() and "eink" not in web_rows()
       and "hat" not in web_rows() and "hat_flip" not in rows())
 SO.PI_MODEL, SO.is_pc, SO.is_handheld = MODEL, (lambda: False), (lambda: False)
@@ -986,10 +986,10 @@ m.case = None
 r = rows()
 m.set_page = "hats"
 hats = rows()
-check(f"a Pi on a TV or monitor: Settings > Screen > Waveshare HATs, the last of its rows, where the 2.13 e-ink is the "
-      f"last of the HATs to pick: its own row there while it's the one, all it can show to cycle through "
+check(f"a Pi on a TV or monitor: Settings > Screen > HATs, the last of its rows, where the 2.13 e-ink is one "
+      f"of the HATs to pick: its own row there while it's the one, all it can show to cycle through "
       f"({m.settings_rows()})", m.eink_can() and r[-1] == "hats" and hats == ["hat"]
-      and m.settings_rows()[0][2][-1] == "2.13 e-ink" and g.EINK_CHOICES == CHOICES
+      and m.settings_rows()[0][2][3] == "2.13 e-ink" and g.EINK_CHOICES == CHOICES
       and "eink" not in [k for k, _, _ in m.settings_root_rows()])
 check("...Off, to begin with; its own rows (what it shows, upside down) not there till it's on, and none for which "
       "panel it is", (g.SETTINGS_DEFAULT["eink"], g.SETTINGS_DEFAULT["hat_flip"]) == ("Off", "Off")
@@ -1269,21 +1269,30 @@ until(lambda: len(fw.frames()) > n and fw.last()[0] == "full", 3)
 n = len(fw.frames())
 on_row("hat")
 m.press("right")
-off_now = m.setting("eink"), m.eink_value(), m.eink.going(), fw.closed
-m.press("left")
-check(f"HAT ▶ from 2.13 e-ink: None (round again), but not white yet (the row may be on its way past: {off_now}); "
-      f"◀ back to it: the same paper carries on, as it was (Everything), drawn whole, never made white",
-      off_now == ("Off", "Off", True, False) and m.setting("eink") == "Everything" and m.eink_lit()
-      and drawn(fw, "full", ALL_NOW) and len(made) == 1 and "white" not in [f[0] for f in fw.frames()[n:]])
 m.press("right")
-check(f"▶: None, and left there: its own rows go ({rows()})", m.setting("eink") == "Off" and rows() == ["hat"])
+past = m.hat_now(), m.setting("eink"), m.eink_lit(), fw.closed, m.lcd
+m.press("right")
+off_now = m.setting("eink"), m.eink_value(), m.eink.going(), fw.closed
+for _ in range(3):
+    m.press("left")
+check(f"HAT ▶▶ from 2.13 e-ink, past the two 1.69 inch LCDs (test_lcd.py): neither's lit on the way, and the paper's "
+      f"left as it is till one is ({past})", past == ("Whisplay", "Everything", True, False, None))
+check(f"...▶: None (round again), but not white yet (the row may be on its way past: {off_now}); "
+      f"◀◀◀ back to it: the same paper carries on, as it was (Everything), drawn whole, never made white",
+      off_now == ("Off", "Off", True, False) and m.setting("eink") == "Everything" and m.eink_lit()
+      and m.hat_now() == "2.13 e-ink" and m.setting("lcd") == "Off"
+      and drawn(fw, "full", ALL_NOW) and len(made) == 1 and "white" not in [f[0] for f in fw.frames()[n:]])
+for _ in range(3):
+    m.press("right")
+check(f"▶▶▶: None, and left there: its own rows go ({rows()})", m.setting("eink") == "Off" and rows() == ["hat"])
 gone = until(lambda: m.eink.closed and fw.closed, 3)
 check(f"...made white a moment later (what's on paper stays for good), put to sleep, and let go of ({gone})", gone
       and fw.frames()[-1][0] == "white" and fw.log[-2:] == [("c", 0x10, 0x01), ("close",)] and not m.eink_lit()
       and m.eink_value() == "Off")
-m.press("left")
+for _ in range(3):
+    m.press("left")
 fw = made[-1][1]
-check(f"◀ from None: round to 2.13 e-ink, as it was (Everything): new wires had, and drawn ({len(made)})",
+check(f"◀◀◀ from None: round to 2.13 e-ink, as it was (Everything): new wires had, and drawn ({len(made)})",
       len(made) == 2 and m.eink_lit() and m.setting("eink") == "Everything"
       and until(lambda: fw.last()[0] == "full", 3))
 m.eink_pick("Time")
@@ -1483,10 +1492,10 @@ def hats_keys():
 
 
 wr = web_rows()
-check(f"the web page's Settings: Waveshare HATs, its HAT row with the 2.13 e-ink to pick ({wr['hat']['choices']}); "
+check(f"the web page's Settings: HATs, its HAT row with the 2.13 e-ink to pick ({wr['hat']['choices']}); "
       f"no row of the e-ink's own while it isn't the one", wr["hat"]["kind"] == "choice"
       and wr["hat"]["value"] == "None"
-      and wr["hat"]["choices"][-1] == "2.13 e-ink" and hats_keys() == ["hat"] and "eink" not in wr
+      and wr["hat"]["choices"][3] == "2.13 e-ink" and hats_keys() == ["hat"] and "eink" not in wr
       and "status" not in wr["hat"])
 said = m.web_settings_do({"key": "hat", "value": "2.13 e-ink"})
 fw = made[-1][1]

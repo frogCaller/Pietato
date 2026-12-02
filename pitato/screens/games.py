@@ -484,9 +484,7 @@ class GameScreen:
         run = GameRun(g, on_change=self.game_changed)
         place = sound_place(self.setting("sound"))     # (Bluetooth headphones, if they're on: sound_tick moves it)
         try:
-            turn = screen_turn()                       # (a screen on its side: the game's turned too)
-            if turn:
-                more["turn"] = turn
+            more.update(self.game_where())             # (a screen on its side: the game's turned too)
             run.start(core, sound=aplay_device(None, place[0]), volume=self.volume, picture=picture, options=options,
                       **more)
         except OSError as ex:
@@ -502,6 +500,16 @@ class GameScreen:
         used = getattr(self, "input_pad", None)       # the controller that started it: player 1 (from the web page or
         self.game_players = {used.path: 0} if used is not None and self.pads and \
             self.pads.by_path.get(used.path) is used else {}      # a keyboard: the first controller pressed)
+
+    def game_where(self):
+        """Where a game draws, as GameRun.start takes it: the screen, turned as it is (one on its side: Settings >
+        Screen > Rotate screen). A 1.69 inch LCD that's this Pietato's screen: a file of its own, whose pictures are
+        sent on to it (screens/lcd.py). OSError: that file couldn't be made."""
+        own = self.lcd_game_fb()
+        if own:
+            return {"fb": own}
+        turn = screen_turn()
+        return {"turn": turn} if turn else {}
 
     def game_boot(self):
         """Settings > At start-up's Game, as the Pi starts: the game you played last, from where you were (saved as
@@ -1261,7 +1269,7 @@ class GameScreen:
         run = self.game
         if (run.state != "on" or not run.pause()) and not self.together_waiting(run):
             return                                     # (still starting, or busy: HOME again in a moment)
-        bg = screen_picture()                          # the game, dimmed, behind the menu
+        bg = self.fb.grab() if self.lcd_screen() else screen_picture()   # the game, dimmed, behind the menu
         if bg is not None:
             from PIL import ImageEnhance, ImageOps
             s = scale()

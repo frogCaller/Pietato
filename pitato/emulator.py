@@ -138,6 +138,7 @@ AUTO_SLOW = 180          # Pi: the game stops for it) is saved this often instea
 LOG_EVERY = 30           # seconds between lines in the log on how it's keeping up
 SLOW_WINDOW, SLOW_SHARE = 300, 0.2   # frames looked back on, and the share undrawn that's "slow"
 BIG_SCREEN_MOST = 640 * 480 * 2   # pixels of picture, at most, on a big screen (a Pi Zero keeps up)
+PLAIN_SCREEN = re.compile(r".+:\d+x\d+:(16|32)")   # --fb as a plain file's: its path, its size, its bits a pixel
 EARLY_END = 600          # frames: a game that ends itself sooner than this didn't really start (PPSSPP finds out
                          # a PSP game won't boot only once it's running)
 PEEK_MOST = 16384        # bytes one peek reads, at most (an AI player's small look: where you are, a menu's cursor)
@@ -412,8 +413,8 @@ def picture_size(sw, sh, w, h, aspect, mode, most=None, whole=True):
     if mode == "Fill":
         k = math.sqrt(most / (sw * sh)) if most and sw * sh > most else 1.0
         return max(1, int(sw * k)), max(1, int(sh * k))
-    if mode == "Sharp":
-        k = max(1, min(sw // w, sh // h))
+    if mode == "Sharp" and w <= sw and h <= sh:       # (a picture bigger than the screen: no whole pixels to be had,
+        k = max(1, min(sw // w, sh // h))              # so as big as fits, below)
         while most and k > 1 and w * k * h * k > most:
             k -= 1
         return w * k, h * k
@@ -474,6 +475,8 @@ class Screen:
 
     def __init__(self, dev="/dev/fb0", turn=0):
         test = os.environ.get("PITATO_FB")         # (the tests: path:WxH:bits, a plain file)
+        if not test and PLAIN_SCREEN.fullmatch(dev):   # (...or named so: a 1.69 inch LCD's, whose pictures media
+            test = dev                                 # mode sends on to it, pitato/lcd.py's LcdFb)
         if test:
             path, size, bits = test.rsplit(":", 2)
             w, h = (int(v) for v in size.split("x"))
