@@ -204,7 +204,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.net_saving = None       # ...the one now: {"src", "name", "done", "size"}
         self.net_saved = collections.deque()   # ...how each went, for the screen's thread to say
         self.camera = Camera()
-        self.camera.on_select = self.camera_select
+        self.camera.on_select = self.camera_full_flip       # (SELECT let go quickly, on one that turns)
+        self.camera.on_start_hold = self.camera_start_hold  # (START held, on one that turns)
         self.cam_list = False        # the Camera tab shows your cameras rather than one's picture
         self.cam_sel = 0
         self.cam_menu = None         # a camera's settings (START on your cameras): {"addr", "sel"}
@@ -1123,6 +1124,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.ttyfd = None
             self.console_cursor(True)                  # (the console as it was, cursor and all)
         if self.fb:
+            if self.lcd_screen():
+                self.lcd_hat_stop()                    # (a Whisplay HAT's light and button first: they share its pins)
             self.fb.close()
             self.fb = None
         subprocess.run(["chvt", self.prev_vt])

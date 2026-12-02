@@ -1,6 +1,7 @@
-"""Describe: SELECT on the Camera tab (or Describe on the web page) has the bot look through that
-camera and say what it sees, out loud and over the picture. Pretend Ollama (gemma3 can see, llama
-can't), a pretend PiE-ink camera that turns ("Garage"), a picture link ("Porch"), and one that's off."""
+"""Describe: X on the Camera tab (holding START, on a camera that turns), or Describe on the web page, has the bot
+look through that camera and say what it sees, out loud and over the picture. (SELECT there is full screen now:
+test_cam_full.py.) Pretend Ollama (gemma3 can see, llama can't), a pretend PiE-ink camera that turns ("Garage"), a
+picture link ("Porch"), and one that's off."""
 import io, json, os, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -199,22 +200,23 @@ m.switch_tab(1)
 check(f"the Camera tab, on Porch: {cam.addr}", m.on_camera_page() and cam.addr == PORCH)
 check("Porch's picture", settle(lambda: cam.frame is not None and cam.jpeg is not None))
 
-# ---- no bot: SELECT does what it did -----------------------------------------------------------------------
+# ---- no bot: X does what it did -----------------------------------------------------------------------------
 redraw()
-check(f"no bot: no Describe in the footer {footer()}", all(k != "SEL" for k, *_ in footer()))
-tap("select")
-check(f"...and SELECT on a camera that doesn't turn: {cam.action!r}", cam.action == "This camera doesn't turn"
+check(f"no bot: no Describe in the footer {footer()}", all(label != "Describe" for _, label, *_ in footer()))
+tap("x")
+check(f"...and X on a camera that doesn't turn: {cam.action!r}", cam.action == "This camera doesn't turn"
       and m.cam_bot is None)
 
 # ---- a bot that can't see -------------------------------------------------------------------------------------
 bot(server="127.0.0.1:11559", model="llama3.2:3b", voice="en_US-amy-low")
 redraw()
-check(f"a bot: SEL Describe in the footer {footer()}", ("SEL", "Describe") in footer())
+check(f"a bot: X Describe in the footer {footer()}", ("X", "Describe") in footer())
 slow["secs"] = 0.5
-m.press("select")
-check("SELECT: it's looking", m.cam_bot and m.cam_bot["busy"] and m.cam_bot["addr"] == PORCH and fr.busy)
+m.press("x")
+check("X: it's looking", m.cam_bot and m.cam_bot["busy"] and m.cam_bot["addr"] == PORCH and fr.busy
+      and not m.camera_full())
 snap("looking")
-m.release("select")
+m.release("x")
 check("...and says why it can't see", settle(lambda: not fr.busy and m.cam_bot and not m.cam_bot["busy"]))
 slow["secs"] = 0.0
 told = m.cam_bot
@@ -223,7 +225,7 @@ check(f"over the picture: {told['text']!r}", told["error"] and told["text"] == "
 check("...and it knows llama can't see now", fr.vision.get("llama3.2:3b") is False and not fr.sees())
 snap("cant_see")
 n = len(asked)
-tap("select")
+tap("x")
 check("again (you asked it to look): it tries again, and says so", settle(lambda: not fr.busy) and len(asked) == n + 1
       and m.cam_bot["error"])
 
@@ -231,10 +233,10 @@ check("again (you asked it to look): it tries again, and says so", settle(lambda
 bot(server="127.0.0.1:11559", model="gemma3:4b", voice="en_US-amy-low")
 asked.clear()
 slow["secs"] = 0.6
-tap("select")
-check("SELECT: looking", settle(lambda: fr.busy and fr.doing == "Looking…", 2))
-tap("select")
-check(f"SELECT while it looks: {m.msg!r}", m.msg == "Still looking")
+tap("x")
+check("X: looking", settle(lambda: fr.busy and fr.doing == "Looking…", 2))
+tap("x")
+check(f"X while it looks: {m.msg!r}", m.msg == "Still looking")
 check("it answers", settle(lambda: not fr.busy and not m.cam_bot["busy"]))
 slow["secs"] = 0.0
 q = asked[-1]
@@ -250,15 +252,15 @@ check(f"...and in the conversation, with what it looked at: {last['kind']}, {las
       last["who"] == "friend" and last["kind"] == "remark" and last["text"] == SAYS and last.get("seen") == "Porch"
       and os.path.exists(g.FRIEND_PICS + "/" + last["pic"] + ".jpg"))
 redraw()
-check(f"while it talks: SEL Stop {footer()}", ("SEL", "Stop") in footer())
+check(f"while it talks: X Stop {footer()}", ("X", "Stop") in footer())
 snap("said")
 m.msg, cam.action = None, ""                     # (a picture without the test's notices)
 snap("clean")
 pics["clean"].save(SP + "/describe_clean.png")
-tap("select")
-check("SELECT while it talks: quiet", stopped and not m.voice.speaking)
+tap("x")
+check("X while it talks: quiet", stopped and not m.voice.speaking)
 redraw()
-check("...and SEL Describe again", ("SEL", "Describe") in footer())
+check("...and X Describe again", ("X", "Describe") in footer())
 told["until"] = time.monotonic() - 0.5
 settle(lambda: False, 0.2)
 snap("gone")
@@ -267,7 +269,7 @@ check("the words go after a while", m.cam_bot["until"] < time.monotonic())
 # ---- no voice: the words, and a note how to hear them --------------------------------------------------------------
 bot(server="127.0.0.1:11559", model="gemma3:4b")
 said.clear()
-tap("select")
+tap("x")
 check("no voice: it answers", settle(lambda: not fr.busy and not m.cam_bot["busy"]))
 check(f"...not said, and a note: {m.cam_bot['note']!r}", not said and m.cam_bot["note"] == "Pick a voice in Settings > Bot"
       and m.cam_bot["text"] == SAYS)
@@ -276,7 +278,7 @@ snap("no_voice")
 # ---- something playing: not over it ---------------------------------------------------------------------------------
 bot(server="127.0.0.1:11559", model="gemma3:4b", voice="en_US-amy-low")
 m.proc = type("P", (), {"poll": lambda self: None})()
-tap("select")
+tap("x")
 check("with music playing: it answers", settle(lambda: not fr.busy and not m.cam_bot["busy"]))
 check(f"...not said over it: {m.cam_bot['note']!r}", not said and m.cam_bot["note"] == "Not while something's playing")
 m.proc = None
@@ -288,20 +290,23 @@ check("...and the bot says it can't see", settle(lambda: not fr.busy and not m.c
 check(f"   {m.cam_bot['text']!r}", m.cam_bot["error"] and m.cam_bot["text"] == "I can't see anything: the camera Shed didn't answer")
 check("...which isn't over Porch's picture (another camera's)", g.cam_key(m.cam_bot["addr"]) != g.cam_key(cam.addr))
 
-# ---- a camera that turns: SELECT let go quickly, held, and START ----------------------------------------------------------
+# ---- a camera that turns: START held (Describe), let go quickly (home); SELECT held (Follow me) ----------------------
 m.press("r"); m.release("r")
 check(f"R: Garage, which turns: {cam.addr}", cam.addr == GARAGE)
 check("its picture", settle(lambda: cam.frame is not None and cam.info and cam.steers))
 redraw()
-check(f"footer: {footer()}", footer()[:4] == [("X Y", "Zoom"), ("A", "Photo"), ("START", "Home"), ("SEL", "Describe")]
-      and footer()[4][:2] == ("Hold SEL", "Follow"))
+check(f"footer: {footer()}", footer()[:3] == [("X Y", "Zoom"), ("A", "Photo"), ("Hold START", "Describe")]
+      and footer()[3][:2] == ("Hold SEL", "Follow") and len(footer()) == 4)
 said.clear()
-m.press("select")
-check("SELECT down on one that turns: nothing yet", not fr.busy)
-m.release("select")
-check("...let go: it looks", fr.busy or m.cam_bot["addr"] == GARAGE)
-check("...and says it", settle(lambda: not fr.busy and not m.cam_bot["busy"]) and said == [SAYS]
-      and m.cam_bot["addr"] == GARAGE)
+ptz.clear()
+m.press("start")
+check("START down on one that turns: nothing yet", not fr.busy and m.cam_bot["addr"] != GARAGE)
+settle(lambda: False, g.CAM_HOLD + 0.3)
+check("...held: it looks", fr.busy or m.cam_bot["addr"] == GARAGE)
+m.release("start")
+check("...and says it, and the camera isn't sent home", settle(lambda: not fr.busy and not m.cam_bot["busy"])
+      and said == [SAYS] and m.cam_bot["addr"] == GARAGE and ("/api/ptz/home", {}) not in ptz
+      and cam.speed == "normal")
 m.voice.speaking = False
 ptz.clear()
 m.press("select"); settle(lambda: False, g.CAM_HOLD + 0.3); m.release("select")
@@ -314,14 +319,47 @@ snap("garage_follow")
 ptz.clear()
 tap("start")
 check(f"START let go quickly: home ({ptz})", settle(lambda: ("/api/ptz/home", {}) in ptz, 2) and cam.speed == "normal")
-m.press("start"); settle(lambda: False, g.CAM_HOLD + 0.3); m.release("start")
-check(f"START held: the next speed ({cam.speed}), and not home", cam.speed == "fast" and ptz.count(("/api/ptz/home", {})) == 1)
-# without a bot, SELECT is the speed again
+# without a bot, START held is the speed, as it was
 bot()
 redraw()
-check(f"no bot: SEL Speed {footer()[3]}", footer()[3] == ("SEL", "Speed"))
+check(f"no bot: START Home and Hold START Speed {footer()}",
+      footer()[2:4] == [("START", "Home"), ("Hold START", "Speed")])
+m.press("start"); settle(lambda: False, g.CAM_HOLD + 0.3); m.release("start")
+check(f"START held: the next speed ({cam.speed}), and not home",
+      cam.speed == "fast" and ptz.count(("/api/ptz/home", {})) == 1 and not fr.busy)
 tap("select")
-check(f"...and SELECT: the next speed ({cam.speed})", cam.speed == "slow" and not fr.busy)
+check(f"...and SELECT let go quickly: full screen, not the speed ({cam.speed})",
+      cam.speed == "fast" and m.camera_full())
+tap("select")
+check("...and back", not m.camera_full())
+# with a bot, the speed's in its settings (START on it in your list)
+
+
+def row_of(addr):
+    """Where a camera is in your list."""
+    return next(i for i, (kind, e) in enumerate(m.cam_rows())
+                if kind == "cam" and g.cam_key(e["addr"]) == g.cam_key(addr))
+
+
+bot(server="127.0.0.1:11559", model="gemma3:4b", voice="en_US-amy-low")
+tap("b")
+m.cam_sel = row_of(GARAGE)
+tap("start")
+rows = m.cam_menu_rows()
+check(f"Garage's settings: its turning speed among them ({rows})", m.cam_menu is not None
+      and ("speed", "Turning speed", "Fast") in rows)
+m.cam_menu["sel"] = [r[0] for r in rows].index("speed")
+tap("right")
+check(f"...▶: the next ({cam.speed})", cam.speed == "slow" and ("speed", "Turning speed", "Slow") in m.cam_menu_rows())
+tap("left"); tap("left")
+check(f"...◀ twice: back past it ({cam.speed})", cam.speed == "normal")
+tap("b")
+m.cam_sel = row_of(PORCH)
+tap("start")
+check(f"...a camera that doesn't turn: no speed in its settings ({m.cam_menu_rows()})",
+      [r[0] for r in m.cam_menu_rows()] == ["turn"])
+tap("b")
+bot()
 
 # ---- the web page ------------------------------------------------------------------------------------------------------------
 w = m.web_cameras()

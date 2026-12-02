@@ -11,6 +11,7 @@ from ..config import ACCENT_PARTS, ACCENT_STEP, SETTINGS, SETTINGS_PAGES, TURN_D
 from .oled import HAT_FLIP
 from .dualeye import DUAL_KEYS
 from .hats import EINK_HAT, LCD_HATS, OLED_HAT
+from .lcd import WHISPLAY
 from ..system import has_desktop, is_pc, nm, nm_why, run_out, wifi_dev, wifi_saved, wifi_scan
 from ..screen import (SQUARE_SIZES, boot_resolution, bt_output_name, bt_outputs, hdmi_screens, res_name,
                       resolution_choices, set_boot_video, set_terminal_turn, set_turn, sound_away, sound_cards,
@@ -106,6 +107,8 @@ class SettingsScreen:
             elif key == "eink" and self.hat_now() != EINK_HAT:
                 continue
             elif key in ("lcd", "lcd_turn") and self.hat_now() not in LCD_HATS:   # (a 1.69 inch LCD's: screens/lcd.py)
+                continue
+            elif key == "lcd_led" and self.hat_now() != WHISPLAY:   # (...the Whisplay HAT's light)
                 continue
             elif key == HAT_FLIP:
                 if not self.hat_on():
@@ -203,6 +206,8 @@ class SettingsScreen:
             self.lcd_pick(value)                       # (a 1.69 inch LCD: what it shows)
         elif key == "lcd_turn":
             self.lcd_turn_pick(value)                  # (...and which way up it is)
+        elif key == "lcd_led":
+            self.lcd_led_pick(value)                   # (...and the Whisplay HAT's light)
         elif key == "hat":
             self.hat_pick(value)                       # (HATs: the one on the Pi's pins)
         elif key == "dualeye":

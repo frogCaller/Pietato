@@ -5,7 +5,8 @@ Pietato's own menus and your games (LcdFb, below).
 The wiring. Both are on the Pi's SPI (its MOSI, clock and CE0: GPIO 10, 11 and 8). Waveshare's module: its D/C on
 GPIO 25, its reset on GPIO 27 and its backlight on GPIO 18 (lit while that's high). The Whisplay HAT's own: its D/C on
 GPIO 27, its reset on GPIO 4 and its backlight on GPIO 22 (lit while that's low); the HAT's coloured light is on GPIO
-25, 24 and 23 (lit while they're low), held high here so it stays dark. The SPI is written to as it is
+25, 24 and 23 (lit while they're low), held high here so it stays dark but for the beats (Blinker), and its button on
+GPIO 17 (high while it's pressed: Button). The SPI is written to as it is
 (/dev/spidev0.0), and the pins are the kernel's own GPIO lines (/dev/gpiochipN), as for the OLED HAT (oled.py), so
 nothing needs installing. What goes to each screen is what its maker's own driver sends: the same start-up, then the
 picture (16 bits a pixel, RGB565, the high byte first), only the part of it that's changed.
@@ -18,6 +19,7 @@ only as it changes."""
 import fcntl
 import mmap
 import os
+import select
 import struct
 import threading
 import time
@@ -121,6 +123,14 @@ GAME_SURE = 1 / 30           # ...and between looks at the picture itself, whate
 GAME_QUIET = 1.0             # ...which have stopped coming once there's been none this long
 GAME_GONE = 3.0              # ...and with no game at all for this long, its file's let go of
 GAME_NEVER = 30.0            # ...or this long, if the game it was made for never came (it's still starting, till then)
+LIGHT_FLASH = 0.09           # the Whisplay HAT's light: seconds it's on for a beat
+LIGHT_LATE = 0.5             # ...a beat this many seconds gone by the time it's looked at: passed over
+BUTTON_PIN = 17              # the Whisplay HAT's button: high while it's pressed (a resistor of its own holds it low)
+BUTTON_STEADY = 15000        # ...microseconds it's to stay as it is to count (its contacts bounce)
+GPIO_V2_LINE_FLAG_INPUT = 1 << 2               # (linux/gpio.h)
+GPIO_V2_LINE_FLAG_EDGES = (1 << 4) | (1 << 5)  # ...told of each rise and fall
+ATTR_DEBOUNCE = 3                              # ...GPIO_V2_LINE_ATTR_ID_DEBOUNCE
+LINE_EVENT, EVENT_KIND, EVENT_RISING = 48, 8, 1   # ...a gpio_v2_line_event's size, where its kind is, a rise's
 
 
 def fps_for(model):
@@ -231,8 +241,18 @@ class Panel:
             self.lit = bool(on)
             self.lines.set(bl=self.on_level if self.lit else 1 - self.on_level)
 
+    def has_led(self):
+        """It has a coloured light of its own (the Whisplay HAT)."""
+        return "red" in self.lines.names
+
+    def led(self, red, green, blue):
+        """That light: each of its colours on or off (lit while its pin's low). Nothing, on a board without one."""
+        if self.has_led():
+            self.lines.set(red=0 if red else 1, green=0 if green else 1, blue=0 if blue else 1)
+
     def close(self):
-        """Dark, and off: its backlight off, the screen off and asleep; and its wires let go of."""
+        """Dark, and off: its backlight off, the screen off and asleep; and its wires let go of. (Its coloured light's
+        Blinker's: dark as that's put out, first.)"""
         try:
             self.light(False)
             self.command(SCREEN_OFF)
@@ -257,6 +277,134 @@ def panel(board, path=LCD_SPI, chips=None):
         spi.close()
         lines.close()
         raise
+
+
+# ---- the Whisplay HAT's light, and its button ------------------------------------------------------------------------
+class Blinker:
+    """The HAT's light, flashed for each beat as it's heard (flash: when, by clock; its colour: red, green and blue,
+    each on or off, as the light has no in-between): on at that moment, off a moment later. On a thread of its own
+    (run), or a step at a time (the tests)."""
+
+    def __init__(self, panel, clock=time.monotonic, run=True):
+        self.panel, self.clock = panel, clock
+        self.cv = threading.Condition()
+        self.due = []                                 # [(when, colour)], soonest first
+        self.off_at = 0.0                             # when it goes dark again (0: it's dark)
+        self.closed = False
+        self.thread = None
+        if run:
+            self.thread = threading.Thread(target=self.run, daemon=True, name="lcd-light")
+            self.thread.start()
+
+    def flash(self, when, colour):
+        with self.cv:
+            if not self.closed:
+                self.due.append((when, tuple(colour)))
+                self.due.sort(key=lambda d: d[0])
+                self.cv.notify()
+
+    def step(self, now):
+        """What's due by now, done: seconds till something's next due (None: nothing is)."""
+        lit = None
+        while self.due and self.due[0][0] <= now:
+            when, colour = self.due.pop(0)
+            if now - when <= LIGHT_LATE:
+                lit = colour
+        if lit is not None:
+            self.panel.led(*lit)
+            self.off_at = now + LIGHT_FLASH
+        elif self.off_at and now >= self.off_at:
+            self.panel.led(0, 0, 0)
+            self.off_at = 0.0
+        soon = [t for t in ((self.due[0][0] if self.due else None), self.off_at or None) if t is not None]
+        return max(0.0, min(soon) - now) if soon else None
+
+    def run(self):
+        with self.cv:
+            while not self.closed:
+                try:
+                    wait = self.step(self.clock())
+                except OSError as ex:                 # (its pins gone: dark, and nothing more)
+                    print(f"lcd: its light: {ex}", flush=True)
+                    return
+                self.cv.wait(wait)
+
+    def close(self):
+        """Dark, its thread ended (before its screen's let go of: they share their pins)."""
+        with self.cv:
+            self.closed = True
+            self.due = []
+            self.cv.notify()
+        if self.thread is not None:
+            self.thread.join(1)
+        try:
+            self.panel.led(0, 0, 0)
+        except OSError:
+            pass
+
+
+class Button:
+    """The HAT's button, as the kernel tells of it (each press and each letting go, steady for BUTTON_STEADY first):
+    on_press(True) as it's pressed, on_press(False) as it's let go, from a thread of its own. OSError: no such pin, or
+    another program has it (PiSugar's service, say). fd: the tests' (a pipe the kernel's events are written to)."""
+
+    def __init__(self, on_press, chips=None, pin=BUTTON_PIN, fd=None):
+        self.on_press, self.down, self.closed = on_press, False, False
+        if fd is None:
+            chip = pi_chip(chips, pin)
+            req = bytearray(LINE_REQUEST)
+            struct.pack_into("I", req, 0, pin)
+            struct.pack_into("31s", req, REQ_CONSUMER, b"pietato-button")
+            struct.pack_into("Q", req, REQ_FLAGS, GPIO_V2_LINE_FLAG_INPUT | GPIO_V2_LINE_FLAG_EDGES)
+            struct.pack_into("I", req, REQ_ATTRS, 1)                      # (one more thing said: how steady)
+            struct.pack_into("IIQQ", req, REQ_ATTR0, ATTR_DEBOUNCE, 0, BUTTON_STEADY, 1)
+            struct.pack_into("I", req, REQ_LINES, 1)
+            try:
+                fcntl.ioctl(chip, GPIO_V2_GET_LINE_IOCTL, req)
+            finally:
+                os.close(chip)
+            fd = struct.unpack_from("i", req, REQ_FD)[0]
+        self.fd = fd
+        self.stop_r, self.stop_w = os.pipe()          # (its thread woken to end)
+        self.thread = threading.Thread(target=self.run, daemon=True, name="lcd-button")
+        self.thread.start()
+
+    def run(self):
+        buf = b""
+        while not self.closed:
+            try:
+                ready = select.select([self.fd, self.stop_r], [], [])[0]
+                if self.stop_r in ready or self.closed:
+                    return
+                got = os.read(self.fd, LINE_EVENT * 16)
+            except OSError:
+                return
+            if not got:
+                return
+            buf += got
+            while len(buf) >= LINE_EVENT:
+                kind = struct.unpack_from("I", buf, EVENT_KIND)[0]
+                buf = buf[LINE_EVENT:]
+                down = kind == EVENT_RISING
+                if down != self.down:
+                    self.down = down
+                    try:
+                        self.on_press(down)
+                    except Exception as ex:           # (never its thread's end)
+                        print(f"lcd: its button: {ex!r}", flush=True)
+
+    def close(self):
+        self.closed = True
+        try:
+            os.write(self.stop_w, b"x")
+        except OSError:
+            pass
+        self.thread.join(1)
+        for fd in (self.fd, self.stop_r, self.stop_w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 def rgb565(rgb):

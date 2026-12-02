@@ -23,7 +23,9 @@ would be) on a Pi with no other: nothing on HDMI. The menus are on it, small, an
 works them (USB or Bluetooth), or the web page. What draws on a screen for itself can't draw there (a video, Apps'
 programs, Chromium), and says so. With a TV plugged in the menus stay on the TV, and it's dark; one plugged in later
 takes them from it (not in the middle of a game). It's lit as media mode starts, and dark when that's left.
-One more row while it's on: Rotate, for a screen that sits on its side or the other way up."""
+One more row while it's on: Rotate, for a screen that sits on its side or the other way up. On a Whisplay HAT: Light,
+its coloured light flashed in the accent colour on each beat of your music; and its button, held while you talk to
+your bot (as the Bot page's Talk to it: let go, and it's sent; pressed and let go, it listens till you stop)."""
 import errno
 import glob
 import os
@@ -33,13 +35,19 @@ from ..asyou import as_you
 from ..config import EINK_CHOICES, HATS, LCD_CHOICES, OLED_CHOICES, SETTINGS_PAGES, TURN_DEGREES
 from ..face import face_colours, face_state, face_wait
 from ..glow import PI_MODEL
-from ..lcd import (BOARD_NAMES, LCD_SPI, PRICE_ROWS, LcdFb, LcdShow, fps_for, lcd_face, lcd_prices, lcd_size,
-                   lcd_time, lcd_weather, panel)
+from ..lcd import (BOARD_NAMES, LCD_SPI, PRICE_ROWS, Blinker, Button, LcdFb, LcdShow, fps_for, lcd_face, lcd_prices,
+                   lcd_size, lcd_time, lcd_weather, panel)
 from ..screen import NoScreen
 from ..system import read_file
 from .oled import OLED_SETTLE, QUIET_TURN, RESTART
 
 LCD_OFF, LCD_BARS, LCD_TURN, LCD_MENUS = LCD_CHOICES[0], LCD_CHOICES[1], LCD_CHOICES[-2], LCD_CHOICES[-1]
+WHISPLAY = BOARD_NAMES[1]         # the HAT with a light and a button of its own
+LIGHT_BEAT = "On the beat"        # its Light row's (Off, or this)
+BUTTON_HOLD = 0.4                 # seconds its button's held for, at least, to be held while you talk (let go: sent)
+LIGHT_FOR = {"Blue": (0, 0, 1), "Teal": (0, 1, 1), "Green": (0, 1, 0), "Purple": (1, 0, 1), "Pink": (1, 0, 1),
+             "Red": (1, 0, 0), "Gold": (1, 1, 0), "White": (1, 1, 1)}   # its light in each accent colour, as near as
+                                    # it gets: red, green and blue each on or off (your own: the named one nearest it)
 LCD_PICTURES = tuple(LCD_CHOICES[2:-1])  # a picture in place of its bars, whatever plays: Time to Face, Each in turn
 LCD_HATS = tuple(HATS[-len(BOARD_NAMES):])   # its two boards, as Settings > Screen > HATs names them
 LCD_LABEL = next(label for key, label, _ in SETTINGS_PAGES["hats"] if key == "lcd")   # (its rows' names: Settings >
@@ -63,6 +71,9 @@ class LcdScreen:
     lcd_said = False         # (what went wrong drawing it: said once)
     lcd_seen = 0.0           # when its weather, its prices and its colour were last looked at
     lcd_catch_at = 0.0       # its bars just picked: when music that's playing is moved over for them (0: not)
+    lcd_blink = None         # a Whisplay HAT's light (lcd.Blinker), while it's lit
+    lcd_press = None         # ...and its button (lcd.Button)
+    lcd_pressed = 0.0        # ...when it was pressed to talk to your bot (0: it isn't)
 
     def lcd_menus(self):
         """It's set to be this Pietato's own screen (its What it shows row: Menus and games)."""
@@ -89,6 +100,94 @@ class LcdScreen:
             return True
         self.toast("This screen can't show the terminal", 4)
         return False
+
+    # -- the Whisplay HAT's light and button --------------------------------------------------------------------------
+    def lcd_led_on(self):
+        """Its light's to flash on the beat: Light, On the beat, on a Whisplay HAT that's lit."""
+        return (self.setting("lcd_led") == LIGHT_BEAT and self.lcd_board() == WHISPLAY
+                and self.lcd_blink is not None)
+
+    def lcd_led_pick(self, value):
+        """Its Light row: Off, or On the beat. Music that's playing is moved to party mode's player, which finds its
+        beats (as for the bars)."""
+        wanted = self.lcd_wanted()
+        self.set_setting("lcd_led", LIGHT_BEAT if value == LIGHT_BEAT else "Off")
+        if self.lcd_wanted() and not wanted:
+            self.oled_catch()
+
+    def lcd_beat(self, t, strength):
+        """(Party mode's player, as it plays.) A beat, heard at t (its clock): the light flashes then, in the accent
+        colour (as near as it gets: LIGHT_FOR)."""
+        blink = self.lcd_blink
+        if blink is None or not self.lcd_led_on():
+            return
+        if self.party is not None and not self.party.get("lead"):
+            t -= self.party_clock() - time.monotonic()   # (the leader's clock, as this one's)
+        blink.flash(t, LIGHT_FOR.get(self.accent_shared(), (1, 1, 1)))
+
+    def lcd_hat_start(self, screen):
+        """A Whisplay HAT just lit: its light (dark till a beat), and its button."""
+        self.lcd_hat_stop()                            # (none left from before)
+        self.lcd_blink = Blinker(screen, run=getattr(self, "lcd_run", True))
+        try:
+            self.lcd_press = getattr(self, "lcd_button_make", Button)(self.lcd_button_heard)
+        except OSError as ex:                          # (PiSugar's own service has it, say: no button, all else as
+            self.lcd_press = None                      #  ever)
+            print(f"lcd: its button: {ex}", flush=True)
+
+    def lcd_hat_stop(self):
+        """...and put out (before its screen is: they share their pins). Its button held: let go."""
+        for name in ("lcd_press", "lcd_blink"):
+            part = getattr(self, name, None)
+            setattr(self, name, None)
+            if part is not None:
+                part.close()
+        if self.lcd_pressed:
+            self.lcd_pressed = 0.0
+            self.ears.let_go()
+
+    def lcd_button_heard(self, down):
+        """(Its thread.) Its button pressed (down) or let go: the main loop's to do."""
+        self.soon(lambda: self.lcd_button(down))
+        self.wake()
+
+    def lcd_button(self, down):
+        """Its button: pressed, what you say next goes to your bot, as after its wake phrase (the Bot page's Talk to
+        it); held while you talk, letting go sends it at once; pressed and let go, it listens till you stop. While the
+        bot's talking, it stops it first. Why it can't listen, said."""
+        now = time.monotonic()
+        if not down:
+            pressed, self.lcd_pressed = self.lcd_pressed, 0.0
+            if pressed:                                # (what's said goes to the bot: held, as it's let go)
+                self.ears.let_go(now - pressed >= BUTTON_HOLD)
+            return
+        self.lcd_pressed = 0.0
+        if not self.active:                            # (the terminal's: it doesn't listen then)
+            return
+        self.stir()                                    # (the screen awake, if it was resting)
+        if self.friend.busy:
+            self.toast("Still thinking about the last one", 2)
+        elif not self.ears.on:
+            self.toast(self.lcd_deaf_why(), 4)
+        else:
+            if self.voice.speaking:
+                self.voice.stop()
+            if self.ears_busy():                       # (a game, a program: it would hear that instead)
+                self.toast("Your bot can't listen just now", 3)
+            elif self.ears.wake_now(hold=True):
+                self.lcd_pressed = now
+            else:
+                self.toast(self.ears.error or "It isn't listening yet", 3)
+        self.dirty = True
+
+    def lcd_deaf_why(self):
+        """Why your bot isn't listening, for its button: Listens off, no microphone, or Vosk not here (yet)."""
+        self.friend.load(self.friend_files())          # (bot.txt as it is now)
+        if self.bot_listen_mode() == "off":
+            return "Turn on Settings > Bot > Listens"
+        if self.bot_ear() is None:
+            return "No microphone to hear you with"
+        return self.listen_refused("on") or self.ears.status() or "It isn't listening yet"
 
     def lcd_game_on(self):
         """(The LCD's own thread asks, while it's this Pietato's screen.) A game has the screen: True; False while its
@@ -128,8 +227,9 @@ class LcdScreen:
         return self.lcd is not None and self.lcd_shows() == LCD_BARS
 
     def lcd_wanted(self):
-        """It's showing its bars: music plays on party mode's player, which says when each bit of it is heard."""
-        return self.lcd_bars()
+        """It's showing its bars, or its light's to flash on the beat: music plays on party mode's player, which says
+        when each bit of it is heard, and each beat."""
+        return self.lcd_bars() or self.lcd_led_on()
 
     def lcd_fault(self):
         """Why it's dark when it should be lit ("": it's lit, or it's off; or a TV has the menus it would have,
@@ -276,6 +376,10 @@ class LcdScreen:
             self.lcd_note = LCD_NOTES.get(ex.errno) or ex.strerror or "It didn't start"
             print(f"lcd: not lit: {ex}", flush=True)
             return
+        if board == WHISPLAY:
+            self.lcd_hat_start(screen)
+            if self.lcd_led_on():                      # (its light on the beat: music that's playing moved over for
+                self.lcd_catch_at = time.monotonic() + OLED_SETTLE   # it in a moment, as for its bars)
         if self.lcd_menus():                           # (this Pietato's own screen: the menus on it, from now)
             self.fb = LcdFb(screen, turn=self.lcd_turn(), game_on=self.lcd_game_on)
             self.rest_end()                            # (awake, if it was resting with nobody at the web page)
@@ -293,6 +397,7 @@ class LcdScreen:
         """Dark, and its pins let go of. As this Pietato's screen: a game on it ends first (kept, as when it's left),
         and the menus are drawn for the web page alone again."""
         self.lcd_due, self.lcd_catch_at = 0.0, 0.0
+        self.lcd_hat_stop()
         o, self.lcd = self.lcd, None
         if o is not None:
             o.close()
@@ -314,6 +419,7 @@ class LcdScreen:
     def lcd_left(self, fb):
         """(media.py's screen_tick.) A TV's turned up and has the menus now: the LCD that had them (fb) is dark."""
         if isinstance(fb, LcdFb):
+            self.lcd_hat_stop()
             fb.close()
             self.lcd_note = TV_HAS
             print("lcd: the LCD's off: a TV has the menus", flush=True)
@@ -337,7 +443,7 @@ class LcdScreen:
             self.lcd_light()
         if self.lcd_catch_at and now >= self.lcd_catch_at:
             self.lcd_catch_at = 0.0
-            if self.lcd_bars():
+            if self.lcd_wanted():
                 self.oled_catch()
         if now - self.lcd_seen < LCD_LOOK:
             return
@@ -449,6 +555,15 @@ class LcdScreen:
             row.update(status="Restart the Pi to turn its SPI on" if restart else self.lcd_note,
                        tone="" if restart else "bad")
         return row
+
+    def web_lcd_led_row(self, choices):
+        """Its Light row there (a Whisplay HAT's, while it's lit or set to be)."""
+        if not self.lcd_can() or self.lcd_shows() == LCD_OFF or self.lcd_board() != WHISPLAY:
+            return None
+        value = self.setting("lcd_led")
+        return dict(key="lcd_led", label="Light", kind="choice", value=value if value in choices else "Off",
+                    choices=list(choices), note="The HAT's light, flashed on each beat of your music, in the accent "
+                                                "colour.")
 
     def web_lcd_turn_row(self, choices):
         """Its Rotate row there (while it's the HAT)."""

@@ -451,6 +451,8 @@ class DualEyeScreen:
         """(Party mode's player, as it plays.) A beat, heard at t (its clock): your LED backlights' (screens/glow.py)
         and the eyes'."""
         self.glow_beat(t, strength, part)
+        if part == "bass":
+            self.lcd_beat(t, strength)                 # (a Whisplay HAT's light: screens/lcd.py)
         e = self.dual
         if e is not None and part == "bass":
             if self.party is not None and not self.party.get("lead"):

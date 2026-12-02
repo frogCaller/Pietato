@@ -555,7 +555,8 @@ class PartyScreen:
         place = sound_place(self.setting("sound"))
         pre, you = as_you(home_dir())
         glow = self.glow_beats_wanted()                # (an LED grid pulsing to it: screens/glow.py; or the eyes
-        beat = self.music_beat if glow or self.dual_beats_wanted() else None   # dancing: screens/dualeye.py)
+        beat = self.music_beat if glow or self.dual_beats_wanted() or self.lcd_led_on() else None   # dancing:
+                                                                     # screens/dualeye.py; a Whisplay's light)
         player = PartyPlayer(src, at, pos=pos, device=aplay_device(None, place[0]), volume=self.volume,
                              clock=time.monotonic if lead else self.party_clock, pre=pre, you=you, on_beat=beat,
                              on_band=self.glow_band if glow else None,   # (your boards, each its own beat)

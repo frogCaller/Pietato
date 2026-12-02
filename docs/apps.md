@@ -327,10 +327,14 @@ stays dark.
 The bars follow this Pi's songs and radio stations, the same at any volume. With them picked, music takes a
 moment longer to start, as it does for the [OLED](#oled-screen)'s.
 
-On a Whisplay HAT, Pietato uses the screen. Its button and its coloured light aren't used yet. Its speaker and
-microphones are a sound card of their own once PiSugar's driver for them is installed, and Settings > Sound lists
-it with the others. If PiSugar's own `whisplay-daemon` service is running, stop it first
-(`sudo systemctl disable --now whisplay-daemon`), since it draws on the same screen.
+On a Whisplay HAT, **Light**, under Rotate, flashes the HAT's coloured light on each beat of your music, in the
+accent colour (as near as the light gets: it has red, green and blue, each on or off). With it on, music takes a
+moment longer to start, as with the bars. The HAT's button is for talking to the [Bot](bot.md): hold it while you
+talk and let go when you're done, or press it once and it listens till you stop, as after "hey potato". While the
+bot is talking, the button stops it first. It hears you with the HAT's microphones, with Settings > Bot > Listens
+on Auto (as it comes) or On. Its speaker and microphones are a sound card of their own once PiSugar's driver for
+them is installed, and Settings > Sound lists it with the others. If PiSugar's own `whisplay-daemon` service is
+running, stop it first (`sudo systemctl disable --now whisplay-daemon`), since it draws on the same screen.
 
 The two are there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then), not on a
 Pi in a GPi Case, a PC or a handheld. They use the same pins as the [OLED HAT](#oled-screen), the

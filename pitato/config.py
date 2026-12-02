@@ -116,6 +116,7 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
                                                        # HAT's): the OLED's, in colour (screens/lcd.py)
         ("lcd_turn", "Rotate", ["Off", "90°", "180°", "270°"]),   # ...and which way up it is, for one that sits on
                                                                   # its side: its picture turned clockwise
+        ("lcd_led", "Light", ["Off", "On the beat"]),   # ...and the Whisplay HAT's light, flashed on the beat
         ("hat_flip", "OLED or e-ink upside down", ["Off", "On"]),   # ...whichever of the two is on, for a Pi that
                                                                     # sits the other way up (while one of them is)
     ],
@@ -124,7 +125,7 @@ ACCENT_PARTS = (("accent_r", "Red"), ("accent_g", "Green"), ("accent_b", "Blue")
 ACCENT_STEP = 5                  # ...how far ◀▶ move one, 0 to 255 (held: on and on)
 SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "look": "Dark", "clock": "12-hour",
                     "units": "°F", "start": "Home screen", "location": None,
-                    "screen": "Fit", "sound": "Auto", "sim_full": "Off", "bot_mode": "chat",
+                    "screen": "Fit", "sound": "Auto", "sim_full": "Off", "cam_full": "Off", "bot_mode": "chat",
                     "game_picture": "Fit", "start_song": "Off", "home_style": "Glass",
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
                     "sys_view": "Dashboard", "battery": "Auto", "share": "On",
@@ -145,7 +146,8 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "bounce_drone": "0",              # (...its Bounce: screens/bounce.py)
                     "seq_tune": "", "seq_sounds": "",  # (...its Sequencer: screens/sequencer.py)
                     "oled": "Off", "eink": "Off", "hat_flip": "Off", "dualeye": "Off",
-                    "lcd": "Off", "lcd_board": "1.69 LCD", "lcd_turn": "Off"}   # (a 1.69 inch LCD: screens/lcd.py)
+                    "lcd": "Off", "lcd_board": "1.69 LCD", "lcd_turn": "Off",   # (a 1.69 inch LCD: screens/lcd.py)
+                    "lcd_led": "Off"}
 TURN_DEGREES = {"Off": 0, "90°": 90, "180°": 180, "270°": 270}   # Settings > Screen > Rotate screen's choices
 HOME_STYLE_WAS = {"Original": "Bright", "Style 2": "Glass", "Style 3": "Glass", "Style 4": "Cards",   # (earlier names,
                   "Minimal": "Glass"}                                                               # and one gone)

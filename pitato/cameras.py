@@ -456,8 +456,9 @@ class Camera:
         self.shot = None             # (small copy, path, when) of the last one taken
         self.sel_down = None         # when SELECT went down: hold = follow, tap = on_select
         self.sel_used = False
-        self.on_select = self.next_speed   # (media mode: the bot says what it sees, when there's one)
-        self.start_down = None       # when START went down: tap = home, hold = the next speed
+        self.on_select = self.next_speed   # (media mode: its picture on the whole screen, or back)
+        self.on_start_hold = self.next_speed   # (media mode: the bot says what it sees, when there's one)
+        self.start_down = None       # when START went down: tap = home, hold = on_start_hold
         self.start_used = False
         self.listening = False
         self.scanning = False
@@ -1122,13 +1123,14 @@ class Camera:
         self.action = "Going home"
         threading.Thread(target=self.post, args=("/api/ptz/home", {}), daemon=True).start()
 
-    def next_speed(self):
+    def next_speed(self, step=1):
+        """The next speed it turns at (step -1: the one before)."""
         order = ["normal", "fast", "slow"]
-        self.speed = order[(order.index(self.speed) + 1) % len(order)]
+        self.speed = order[(order.index(self.speed) + step) % len(order)]
         self.action = f"Speed: {self.speed}"
 
     def check_hold(self):
-        """Called every loop: SELECT held long enough turns Follow me on or off; START, the speed."""
+        """Called every loop: SELECT held long enough turns Follow me on or off; START, on_start_hold."""
         if self.sel_down is not None and not self.sel_used \
                 and time.monotonic() - self.sel_down >= CAM_HOLD:
             self.sel_used = True
@@ -1137,7 +1139,7 @@ class Camera:
         if self.start_down is not None and not self.start_used \
                 and time.monotonic() - self.start_down >= CAM_HOLD:
             self.start_used = True
-            self.next_speed()
+            self.on_start_hold()
             return True
         return False
 

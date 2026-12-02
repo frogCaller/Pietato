@@ -571,6 +571,9 @@ class Glass:
     def light(self, on):
         self.lit = bool(on)
 
+    def led(self, red, green, blue):                   # (a Whisplay HAT's coloured light: test_lcd_hat.py's)
+        assert not self.closed, "its light set after it was shut"
+
     def close(self):
         self.closed = True
 

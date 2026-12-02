@@ -17,4 +17,7 @@ uses a little more of the Pi than a USB camera does. It can't be steered.
 
 Pis running the camera server show up by themselves under On your network. If a camera is on its
 side, press Y on it in your list of cameras to rotate its picture. If it turns the wrong way when you
-steer it, press START on it there for its settings: Flip left and right, and Flip up and down.
+steer it, press START on it there for its settings: Flip left and right, Flip up and down, and how fast it
+turns.
+
+On a camera's picture, SELECT shows it on the whole screen, and SELECT again goes back, as on Apps' pages.

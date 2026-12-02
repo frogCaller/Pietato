@@ -5,9 +5,11 @@ comes; On listens with any there is, a webcam's or a PC's own too; Off). It wait
 or yours), and what you say after it goes to the bot, which answers out loud when it has a voice; "Talk to it" on the
 Bot page skips the phrase. It's deaf while the bot speaks or a game runs (it would hear that instead). While music
 plays, it listens for the wake phrase alone (hear.py: over a song, that's all it can hear), then for what you say
-once the music's paused or quieter. What it hears goes nowhere but to your bot. hear.py does the listening, as you rather than as root (as
-Piper does: its model comes from the internet). Vosk (its library, from its release on PyPI, checked against its known
-SHA-256) and its small English model come from their own releases the first time it listens."""
+once the music's paused or quieter. A button held while you talk (the Whisplay HAT's: wake_now's hold): all you say
+till it's let go goes to the bot as one, pauses and all, as it's let go (let_go). What it hears goes nowhere but to
+your bot. hear.py does the listening, as you rather than as root (as Piper does: its model comes from the internet).
+Vosk (its library, from its release on PyPI, checked against its known SHA-256) and its small English model come from
+their own releases the first time it listens."""
 import glob
 import hashlib
 import json
@@ -51,6 +53,8 @@ LISTENS = ("auto", "on", "off")   # Settings > Bot > Listens: while a microphone
 PATIENCE = 8.0                    # seconds after the wake phrase it waits for what you say
 LISTEN_MOST = 12.0                # ...and listens at most (music on and on: what it made out by then is what's said)
 QUIET_AFTER = 0.7                 # seconds it stays deaf after the bot stops speaking (its voice, still in the room)
+END_GRACE = 0.6                   # seconds after a button held to talk is let go: the last of what was said, made out
+HOLD_MOST = 30.0                  # ...held this long at most (let go, then: what it made out by then is what's said)
 RETRY = 5.0                       # seconds between tries when there's no microphone, or it stopped
 QUICK_STOP = 30.0                 # ...stopped this soon after it started (another program has the microphone, say):
 RETRY_MOST = 300.0                # twice as long each time, up to this (its model takes a Pi Zero a while to load)
@@ -177,6 +181,11 @@ def wake_end(heard, wake):
     return None
 
 
+def joined(*parts):
+    """What was said, one part after another."""
+    return " ".join(p for p in parts if p)
+
+
 def meaningful(text):
     """Something said, not just a noise as Vosk hears it ("the", "huh")."""
     return any(w not in FILLER for w, _ in tokens(text))
@@ -252,6 +261,9 @@ class Ears:
         self.unknown = []            # words of the wake phrase its model doesn't know
         self.heard = ""              # what it's making out after the wake phrase, so far
         self.poked = False           # "Talk to it": what's said next, without the phrase
+        self.holding = False         # ...a button held while you talk: all of what's said, till it's let go
+        self.kept = ""               # ...what's been said while it's held (each part of it Vosk finished)
+        self.ending = 0.0            # ...let go: when what's been said goes to the bot
         self.busy_until = 0.0
         self.job = None              # Vosk on its way: {"what", "pct"}
         self.got_error = ""          # why it didn't arrive
@@ -289,7 +301,8 @@ class Ears:
             self.gen += 1
             gen, self.want, self.fallback = self.gen, want, fallback
             old, self.proc = self.proc, None
-            self.state, self.error, self.heard, self.poked = "starting", "", "", False
+            self.state, self.error, self.heard, self.poked, self.ending = "starting", "", "", False, 0.0
+            self.holding, self.kept = False, ""
             self.thread = threading.Thread(target=self.run, args=(gen, wake, mic, fallback), daemon=True, name="ears")
         stop_proc(old)
         self.changed()
@@ -301,7 +314,8 @@ class Ears:
             self.gen += 1
             self.want = None
             old, self.proc = self.proc, None
-            self.state, self.error, self.heard, self.poked = "off", "", "", False
+            self.state, self.error, self.heard, self.poked, self.ending = "off", "", "", False, 0.0
+            self.holding, self.kept = False, ""
         stop_proc(old)
         if was:
             self.changed()
@@ -310,11 +324,24 @@ class Ears:
     def on(self):
         return self.want is not None
 
-    def wake_now(self):
-        """What's said next goes to the bot, no wake phrase needed. False when it isn't listening."""
+    def wake_now(self, hold=False):
+        """What's said next goes to the bot, no wake phrase needed (hold: a button held while you talk; all of what's
+        said, pauses and all, till let_go). False when it isn't listening."""
         if self.state not in ("waiting", "listening"):
             return False
+        self.holding = hold
         self.poked = True
+        return True
+
+    def let_go(self, send=True):
+        """A button held while you talk, let go: what's been said goes to the bot in a moment (END_GRACE: the last of
+        it made out), not after a pause. Pressed only a moment (not send): it listens till you stop, as Talk to it
+        does. False when it isn't listening for what you say."""
+        self.holding = False
+        if not (self.poked or self.state == "listening"):
+            return False
+        if send:
+            self.ending = time.monotonic() + END_GRACE
         return True
 
     def noisy_now(self):
@@ -417,18 +444,31 @@ class Ears:
                 self.poked = False
                 self.tell(proc, "reset")
                 armed = began = time.monotonic()
-                self.heard = ""
+                self.heard = self.kept = ""
                 self.set(gen, "listening")
             if not armed:
                 began = 0.0
+                if not self.poked:
+                    self.ending = 0.0                 # (let go after it was said: nothing more to send)
             elif not began:
                 began = time.monotonic()
-            if armed and not deaf and time.monotonic() - armed > PATIENCE:
+            if armed and self.ending and not deaf and time.monotonic() >= self.ending:
+                text, armed, self.ending = self.heard, 0.0, 0.0   # (the button let go: what it made out, as it is)
+                self.tell(proc, "reset")
+                if meaningful(text):
+                    self.deliver(gen, text)
+                else:
+                    self.set(gen, "waiting")
+            if armed and not deaf and not self.holding and time.monotonic() - armed > PATIENCE:
                 armed = 0.0                           # (nothing followed the wake phrase)
                 self.tell(proc, "reset")              # (over music: the wake phrase alone again)
-                self.set(gen, "waiting")
-            elif armed and not deaf and time.monotonic() - began > LISTEN_MOST:
-                text, armed = self.heard, 0.0         # (music on and on: what it made out, as it was)
+                if meaningful(self.kept):
+                    self.deliver(gen, self.kept)      # (...but what was said while a button was held a moment)
+                else:
+                    self.set(gen, "waiting")
+            elif armed and not deaf and time.monotonic() - began > (HOLD_MOST if self.holding else LISTEN_MOST):
+                text, armed = self.heard, 0.0         # (music on and on, or a button held on: what it made out, as
+                self.holding = False                  # it was)
                 self.tell(proc, "reset")
                 if meaningful(text):
                     self.deliver(gen, text)
@@ -459,6 +499,7 @@ class Ears:
                     if armed:
                         if part:
                             armed = time.monotonic()  # (you're still talking: it waits)
+                        part = joined(self.kept, part)   # (after what was said while a button's held)
                         if part != self.heard:
                             self.heard = part
                             self.changed()
@@ -476,6 +517,11 @@ class Ears:
         said) goes to the bot. When the wake phrase was heard (it's listening), from now on."""
         said = tokens(text)
         end = wake_end([w for w, _ in said], wake)
+        if armed and self.holding:                    # (a button held while you talk: all of it, kept till it's let
+            self.kept = joined(self.kept, " ".join(r for _, r in said[end or 0:]))   # go)
+            self.heard = self.kept
+            self.changed()
+            return time.monotonic()
         if end is not None:
             rest = " ".join(r for _, r in said[end:])
             if meaningful(rest):
@@ -485,6 +531,7 @@ class Ears:
             self.set(gen, "listening")
             return time.monotonic()
         if armed:
+            text = joined(self.kept, text)            # (a button held a moment: what was said then, first)
             if meaningful(text):
                 self.deliver(gen, text)
                 return 0.0
@@ -496,7 +543,7 @@ class Ears:
     def deliver(self, gen, text):
         if gen != self.gen:
             return
-        self.heard = ""
+        self.heard = self.kept = ""
         self.set(gen, "waiting")
         text = text[:1].upper() + text[1:]
         try:

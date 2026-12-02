@@ -1,4 +1,5 @@
-"""The Camera tab: your cameras, one camera's picture, and the bot saying what it sees."""
+"""The Camera tab: your cameras, one camera's picture (on the whole screen, if you like: SELECT), and the bot saying
+what it sees."""
 import time
 
 from ..theme import ACCENT, BG, BODY, MUTED, ROW, TEXT, WARN
@@ -8,6 +9,7 @@ from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_size, read_cameras, turn_
 from ..bot import friend_face
 
 CAM_PAGE_FOR = 1.0           # seconds the page's top and buttons are kept, as new pictures come: then drawn afresh
+FULL_BG = (0, 0, 0)          # round the picture, on the whole screen
 
 
 class CameraScreen:
@@ -44,7 +46,8 @@ class CameraScreen:
                       if not c.get("usb")]
 
     def press_cameras(self, name, repeat):
-        """The Camera tab: the live picture (B for your cameras, L R between them), or the list."""
+        """The Camera tab: the live picture (B for your cameras, L R between them, SELECT on the whole screen or back,
+        X the bot says what it sees: holding START, on one that turns, whose X zooms), or the list."""
         cam = self.camera
         if not self.cam_list:
             if name == "b":
@@ -62,9 +65,13 @@ class CameraScreen:
                 if cam.addr and not repeat:
                     self.camera_turn(cam.addr)
                 return None
-            if name == "select" and not cam.steers:   # (one that turns: when SELECT is let go)
+            if name == "select" and not cam.steers:   # (one that turns: when SELECT is let go; held, Follow me)
                 if cam.addr and not repeat:
-                    self.camera_select()
+                    self.camera_full_flip()
+                return None
+            if name == "x" and not cam.steers and self.friend.ready():   # (no bot: as it was)
+                if cam.addr and not repeat:
+                    self.camera_tell()
                 return None
             if cam.addr and not repeat:
                 cam.press(name)
@@ -113,16 +120,25 @@ class CameraScreen:
         self.dirty = True
         return None
 
-    def camera_select(self):
-        """SELECT on a camera's picture (let go quickly, on one that turns): the bot says what it
-        sees, or stops talking. With no bot, what it did before: the next speed."""
+    def camera_full(self):
+        """A camera's picture on the whole screen: no tabs, no buttons along the bottom (SELECT; kept for next
+        time)."""
+        return self.setting("cam_full") == "On"
+
+    def camera_full_flip(self):
+        """SELECT on a camera's picture (let go quickly, on one that turns): on the whole screen, or back."""
+        on = not self.camera_full()
+        self.set_setting("cam_full", "On" if on else "Off")
+        self.cam_base = None
+        if on:
+            self.toast("Full screen. SELECT again to leave it", 3)
+        self.dirty = True
+
+    def camera_tell(self):
+        """X on a camera's picture (holding START, on one that turns): the bot says what it sees, or stops
+        talking. (There's a bot.)"""
         cam = self.camera
-        if not self.friend.ready():
-            if cam.steers:
-                cam.next_speed()
-            else:
-                cam.press("select")
-        elif self.voice.speaking:
+        if self.voice.speaking:
             self.voice.stop()
         elif self.friend.busy:
             self.toast("Still looking" if (self.cam_bot or {}).get("busy")
@@ -132,6 +148,15 @@ class CameraScreen:
             if not ok:
                 self.toast(why, 3)
         self.dirty = True
+
+    def camera_start_hold(self):
+        """START held on a camera that turns: the bot says what it sees, when there's one; with none, the next
+        speed it turns at, as ever (with one: in its settings, START on it in your list)."""
+        if self.friend.ready():
+            self.camera_tell()
+        else:
+            self.camera.next_speed()
+            self.dirty = True
 
     def camera_describe(self, addr):
         """The bot looks through one of your cameras and says what it sees: out loud with a voice, and
@@ -195,15 +220,18 @@ class CameraScreen:
     # -- a camera's settings (START on it in your list) -----------------------------------------------------
     CAM_MENU_NOTES = {"flip_x": "For a camera that turns right when you press ◀",
                       "flip_y": "For a camera that turns down when you press ▲",
+                      "speed": "How fast it turns as you steer it",
                       "turn": "For a camera on its side, or upside down"}
 
     def cam_menu_rows(self):
-        """(key, label, what it is now): the d-pad's ways for one that turns, and its picture turned."""
+        """(key, label, what it is now): the d-pad's ways for one that turns, and how fast; and its picture
+        turned."""
         cam, addr = self.camera, self.cam_menu["addr"]
         rows = []
         if cam.may_steer(addr):
             rows += [("flip_x", "Flip left and right", "On" if cam.flipped(addr) else "Off"),
-                     ("flip_y", "Flip up and down", "On" if cam.flipped(addr, "y") else "Off")]
+                     ("flip_y", "Flip up and down", "On" if cam.flipped(addr, "y") else "Off"),
+                     ("speed", "Turning speed", cam.speed.capitalize())]
         return rows + [("turn", "Turn the picture", f"{cam.turn_of(addr)}°")]
 
     def press_cam_menu(self, name, repeat):
@@ -229,6 +257,8 @@ class CameraScreen:
         elif name in ("left", "right", "a"):
             if key in ("flip_x", "flip_y"):
                 self.camera_flip(menu["addr"], "y" if key == "flip_y" else "x", quiet=True)
+            elif key == "speed":
+                self.camera.next_speed(-1 if name == "left" else 1)
             else:
                 self.camera_turn(menu["addr"], -90 if name == "left" else 90, quiet=True)
         self.dirty = True
@@ -384,31 +414,36 @@ class CameraScreen:
         F = self.fonts
         cam = self.camera
         W, H = self.fb.w, self.fb.h
-        top, bottom = self.HEADER + 1, H if self.full_app() else H - self.FOOTER   # (no buttons: down to the bottom)
+        full = self.camera_full() and bool(cam.addr)   # (SELECT: just the picture, on the whole screen)
+        if full:
+            top, bottom = 0, H
+        else:
+            top, bottom = self.HEADER + 1, H if self.full_app() else H - self.FOOTER   # (no buttons: to the bottom)
         AW, AH = W, bottom - top
         s = scale()
         cam.fit_to = (AW * s, AH * s)               # (the picture's made this size as it comes: as finely as the
                                                     # screen's drawn, twice the menus' size on a 4K TV)
         base = self.cam_base
-        if picture_only and cam.addr and base is not None and base[0].size == (W, H) \
+        if picture_only and cam.addr and base is not None and base[0].size == (W, H) and base[3] == full \
                 and time.monotonic() - base[1] < CAM_PAGE_FOR:
             img = base[0].copy()
             d = ImageDraw.Draw(img)
             tag = base[2]
         else:
             picture_only = False
-            img, d = self.canvas()
-            self.header(img, d)
-            if not cam.addr:
-                self.cam_base = None
-                self.empty_state(d, "No camera chosen", "Press B to pick one or add one")
-                self.footer(d, [("B", "Cameras")])
-                self.fb.show(img)
-                return
+            img, d = self.canvas(FULL_BG if full else None)
             place = cam.place()
             tag = f"{place[0]} of {place[1]}" if place and place[1] > 1 else ""
-            self.footer(d, self.camera_hints(tag), pill=False)
-            self.cam_base = (img.copy(), time.monotonic(), tag)
+            if not full:
+                self.header(img, d)
+                if not cam.addr:
+                    self.cam_base = None
+                    self.empty_state(d, "No camera chosen", "Press B to pick one or add one")
+                    self.footer(d, [("B", "Cameras")])
+                    self.fb.show(img)
+                    return
+                self.footer(d, self.camera_hints(tag), pill=False)
+            self.cam_base = (img.copy(), time.monotonic(), tag, full)
 
         frame = cam.frame
         if frame is not None:                       # the live picture, as big as it fits
@@ -498,8 +533,8 @@ class CameraScreen:
             img.paste(small, (int(x0), int(y0)))
 
         # which camera this is, bottom left, with L R between yours when there are more
-        # (out of the way while a notice is up there)
-        if not self.msg:
+        # (out of the way while a notice is up there; on the whole screen, just the picture)
+        if not self.msg and not full:
             name = self.fit(d, cam.title, F["small_b"], W // 2)
             y = bottom - 26
             w = d.textlength(name, font=F["small_b"]) + (d.textlength(tag, font=F["small"]) + 76 if tag else 0)
@@ -513,26 +548,29 @@ class CameraScreen:
                 d.text((x, y), tag, font=F["small"], fill=MUTED, anchor="lm")
                 x += d.textlength(tag, font=F["small"]) + 8
                 self.key(d, x, y, "R")
-        self.msg_pill(d)
+        self.msg_pill(d, low=full)
         if picture_only and hasattr(self.fb, "show_part"):
             self.fb.show_part(img, (0, top, W, bottom))
         else:
             self.fb.show(img)
 
     def camera_hints(self, tag):
-        """The Camera tab's buttons, along the bottom. SELECT: the bot says what it sees, when there's one (on
-        one that turns, holding START then sets the speed, which SELECT did before); a lit key: on."""
+        """The Camera tab's buttons, along the bottom: X, the bot says what it sees, when there's one (holding START,
+        on one that turns, where X zooms it: START's Home isn't said then, for room); a lit key: on. SELECT, the
+        picture on the whole screen, isn't said: it's what SELECT does on Apps' pages, and it says so as it's
+        pressed."""
         cam = self.camera
-        bot = ("SEL", "Stop" if self.voice.speaking else "Describe") if self.friend.ready() else None
+        bot = self.friend.ready()
+        said = "Stop" if self.voice.speaking else "Describe"
         if cam.steers:
-            hints = [("X Y", "Zoom"), ("A", "Taking…" if cam.shooting else "Photo"),
-                     ("START", "Home"), bot or ("SEL", "Speed")]
+            hints = [("X Y", "Zoom"), ("A", "Taking…" if cam.shooting else "Photo")] \
+                + ([("Hold START", said)] if bot else [("START", "Home"), ("Hold START", "Speed")])
             if cam.can_follow:
                 hints.append(("Hold SEL", "Follow", cam.following))
             else:
                 hints.append(("B", "Cameras"))
         else:
-            hints = [("A", "Taking…" if cam.shooting else "Photo"), ("Y", "Rotate")] + ([bot] if bot else []) \
+            hints = [("A", "Taking…" if cam.shooting else "Photo"), ("Y", "Rotate")] + ([("X", said)] if bot else []) \
                 + [("B", "Cameras")]
             if not tag:
                 hints.append(("L R", "Tabs"))

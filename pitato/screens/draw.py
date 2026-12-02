@@ -361,19 +361,20 @@ class DrawScreen:
         if pill:
             self.msg_pill(d)
 
-    def msg_pill(self, d):
+    def msg_pill(self, d, low=False):
         """A short notice (toast) above the footer (or, while the Bot's bored, what it says: in its place). With
-        neither: a line said in your Pietatos' group chat, popped up (screens/group.py)."""
-        if self.bored_bubble(d):
+        neither: a line said in your Pietatos' group chat, popped up (screens/group.py). Low: at the foot of the
+        screen (a page on the whole screen has no buttons along the bottom)."""
+        if self.bored_bubble(d, low=low):
             return
         if not self.msg:
             if getattr(self, "group_pop", None):
-                self.group_bubble(d)
+                self.group_bubble(d, low=low)
             return
         F, W, H = self.fonts, self.fb.w, self.fb.h
         msg = self.fit(d, self.msg, F["small"], W - 72)
         mw = d.textlength(msg, font=F["small"]) + 32
-        y0 = H - self.FOOTER - 46
+        y0 = H - 48 if low else H - self.FOOTER - 46
         d.rounded_rectangle(((W - mw) / 2, y0, (W + mw) / 2, y0 + 34), radius=17, fill=PILL)
         d.text((W / 2, y0 + 17), msg, font=F["small"], fill=PILL_TEXT, anchor="mm")
 

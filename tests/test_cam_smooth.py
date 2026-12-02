@@ -188,7 +188,7 @@ check(f"...the picture made its size on the camera's thread ({fit[1].size if fit
 # the same as the whole page drawn afresh
 cam.stop()
 time.sleep(0.2)
-m.cam_base = (m.cam_base[0], time.monotonic(), m.cam_base[2])
+m.cam_base = (m.cam_base[0], time.monotonic()) + tuple(m.cam_base[2:])
 m.render_camera(picture_only=True)
 quick = m.fb.last
 m.render_camera()

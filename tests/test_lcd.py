@@ -491,6 +491,9 @@ class Screen:
     def last(self):
         return self.frames[-1] if self.frames else None
 
+    def led(self, red, green, blue):                   # (a Whisplay HAT's coloured light: test_lcd_hat.py's)
+        assert not self.closed, "its light set after it was shut"
+
     def close(self):
         self.closed = True
 
@@ -800,9 +803,10 @@ m.lcd_tick(m.lcd_due - 0.2)
 check("...a moment before it's due: still not", m.lcd is None and not made and m.lcd_waits())
 m.set_sel = 0
 m.press("right")
-check(f"▶ on to Whisplay before then: that one waits now ({m.hat_value()!r}), neither lit, the OLED still on",
-      m.hat_now() == "Whisplay" and m.setting("lcd_board") == "Whisplay" and m.lcd is None and not made
-      and m.lcd_waits() and m.oled is oled and rows() == ["hat", "lcd", "lcd_turn"])
+check(f"▶ on to Whisplay before then: that one waits now ({m.hat_value()!r}), neither lit, the OLED still on; its "
+      f"rows, with its light's (test_lcd_hat.py's) ({rows()})", m.hat_now() == "Whisplay"
+      and m.setting("lcd_board") == "Whisplay" and m.lcd is None and not made and m.lcd_waits() and m.oled is oled
+      and rows() == ["hat", "lcd", "lcd_turn", "lcd_led"])
 del toasts[:]
 m.press("right")
 m.lcd_tick(time.monotonic() + 5)
@@ -1286,9 +1290,10 @@ async def browse():
                   turned: [...turn.querySelectorAll('.seg button[aria-pressed=true]')].map((b) => b.textContent)};
         })()""")
         check(f"...Whisplay picked there: lit a moment later, by media mode's own loop ({lit}: "
-              f"{made[-1].board if made else None}), and its rows come up under the HAT's: What it shows (a list) and "
-              f"Rotate (its four, as buttons) ({mine})", lit and made[-1].board == "Whisplay"
-              and mine["rows"] == ["hat", "lcd", "lcd_turn"] and mine["shows"] == SHOWS and mine["showing"] == "Face"
+              f"{made[-1].board if made else None}), and its rows come up under the HAT's: What it shows (a list), "
+              f"Rotate (its four, as buttons) and its light's ({mine})", lit and made[-1].board == "Whisplay"
+              and mine["rows"] == ["hat", "lcd", "lcd_turn", "lcd_led"] and mine["shows"] == SHOWS
+              and mine["showing"] == "Face"
               and mine["turns"] == ["Off", "90°", "180°", "270°"] and mine["turned"] == ["Off"])
         await pg.locator(".set-row[data-key='lcd_turn'] .seg button", has_text="90°").click()
         turned = await asyncio.to_thread(until, lambda: m.setting("lcd_turn") == "90°" and m.lcd.turn == 90, 5)
@@ -1296,6 +1301,13 @@ async def browse():
         picked = await asyncio.to_thread(until, lambda: m.setting("lcd") == "Weather", 5)
         check(f"...Rotate's 90° pressed, and Weather picked from What it shows: each kept, the screen told ({turned}, "
               f"{picked})", turned and picked and len(made) == n + 1)
+        await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="On the beat").click()
+        beat = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "On the beat" and m.lcd_led_on(), 5)
+        await pg.wait_for_selector(".set-row[data-key='lcd_led'] .seg button[aria-pressed=true]:has-text('beat')",
+                                   timeout=5000)      # (the page shows it so: Off's a choice to press again)
+        await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="Off").click()
+        off = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "Off" and not m.lcd_led_on(), 5)
+        check(f"...its Light row's On the beat pressed there, then Off: each kept ({beat}, {off})", beat and off)
         await pg.locator(".set-row[data-key='hat']").scroll_into_view_if_needed()
         await pg.screenshot(path=S + "/lcd_web.png")
         await pg.set_viewport_size({"width": 390, "height": 844})
