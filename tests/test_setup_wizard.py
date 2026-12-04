@@ -2,19 +2,20 @@
 
 What each machine can have and how long it all takes (a Pi Zero 2, a Pi 4 on 64 and 32 bits, a Pi 5, a PC, the first
 Pis), as setup.sh has its parts. The questions, keys in and the screen out, on a pretend terminal: Default; Custom (the
-PlayStation in already, the PSP left out); as it was before; Esc back (what was answered after it gone from the
-screen); Change something; Not now and Ctrl+C; the GPi Case; a PC's desktop; --login's; a short terminal. Your
+PlayStation in already, the PSP left out); as it was before; Esc back (what was answered after it gone from the screen);
+Change something; Not now and Ctrl+C; the GPi Case; a Whisplay HAT; a PC's desktop; --login's; a short terminal. Your
 services, each against a pretend one, the ways they go wrong too: Home Assistant (a wrong token; Esc while it's
-checked), Pi-hole (a wrong password, signed out after; something else there), Ollama (not an address; nothing there;
-its models), Plex (a code; Esc while it waits), Jellyfin (found on the network; typed; Quick Connect off),
-RetroAchievements (a wrong password), the web page's password (not the same twice; none): each kept as Settings keeps
-it, yours only, and none of it on the screen. Python's own library only (it runs before setup.sh has put anything
-in). wizard.py ask on a real terminal (a pty), and Ctrl+C there, plain letters on the Pi's console; the screen while
-setup.sh works, from its lines, and wizard.py show on a pipe. setup.sh: what's left out (setup.conf, --default,
---without, an image) and its options. Then the real setup.sh on a pretend terminal (setupspin/full/inner.sh): Custom
-without the PlayStation, Home Assistant and the web page's password connected (its own screen and no build output on
-it, no PCSX ReARMed and no ps1 folder, kept in setup.conf, the files yours); Not now (nothing changed); Ctrl+C
-mid-build; --update after (what was left out stays out); --plain (the old way, on a terminal too)."""
+checked), Pi-hole (a wrong password, signed out after; something else there), Ollama (not an address; nothing there; its
+models), Plex (a code; Esc while it waits), Jellyfin (found on the network; typed; Quick Connect off), RetroAchievements
+(a wrong password), the web page's password (not the same twice; none): each kept as Settings keeps it, yours only, and
+none of it on the screen. Python's own library only (it runs before setup.sh has put anything in). wizard.py ask on a
+real terminal (a pty), and Ctrl+C there, plain letters on the Pi's console; the screen while setup.sh works, from its
+lines, and wizard.py show on a pipe. setup.sh: what's left out (setup.conf, --default, --without, an image) and its
+options. Then the real setup.sh on a pretend terminal (setupspin/full/inner.sh): Custom without the PlayStation, Home
+Assistant and the web page's password connected (its own screen and no build output on it, no PCSX ReARMed and no ps1
+folder, kept in setup.conf, the files yours); Not now (nothing changed); Ctrl+C mid-build; a Whisplay HAT on a Pi Zero 2
+W (its screen set up for Pietato); --update after (what was left out stays out); --plain (the old way, on a terminal
+too)."""
 import fcntl, importlib, json, os, pty, re, select, shutil, signal, stat, struct, subprocess, sys, termios
 import threading, time, types, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -284,7 +285,8 @@ if not ONLY or "questions" in ONLY:
     got, sc, t = wizard(PI4, [("snap", "enter"), "enter", "enter", ("snap", "enter")])
     check(f"Default: everything, and restart when it's done ({got})", got != "cancelled" and got == {
         "GPI": "no", "CASE": "", "MODE": "default", "LEAVE_OUT": "", "AUTOLOGIN": "yes", "DESKTOP": "pietato",
-        "REBOOT": "yes", "CONNECTED": "", "MINUTES": "152", "GO": "yes"} and not t.keys)
+        "REBOOT": "yes", "WHISPLAY": "keep", "SPI": "no", "CONNECTED": "", "MINUTES": "152", "GO": "yes"}
+          and not t.keys and "Whisplay" not in sc)
     top = sc.split("◇  This Pi ─")[0]
     words = " ".join(x[3:] for x in top.split("\n")[2:] if x.startswith("│  "))
     check(f"...it starts with a title and what Pietato is, before any question ({top!r})",
@@ -419,6 +421,51 @@ if not ONLY or "questions" in ONLY:
     check(f"--gpi: no question, the case as setup.sh works it out ({got['CASE']}, {got2['CASE']})",
           (got["GPI"], got["CASE"], got2["GPI"], got2["CASE"]) == ("yes", "2w", "yes", "2")
           and "In a GPi Case 2W:" in sc and "In a GPi Case 2:" in sc2 and "Is this Pi" not in sc + sc2)
+
+    # a Whisplay HAT on the Pi's pins (setup.sh asks on a Raspberry Pi that isn't in a case)
+    WHISPLAY_Q = "◆  Is a PiSugar Whisplay HAT on this Pi?"
+    got, sc, t = wizard(dict(ZERO2, ASK_WHISPLAY="yes"), [("snap", "up"), "enter", "enter", "enter",
+                                                          ("snap", "enter"), "enter"])
+    check(f"a Whisplay HAT: asked, No to start with; Yes ({got['WHISPLAY']}, {got['SPI']})",
+          got["WHISPLAY"] == "yes" and got["SPI"] == "no" and got["GPI"] == "no"
+          and WHISPLAY_Q + "\n│  ○ Yes\n│  ● No  a screen on HDMI, or none" in t.snaps[0]
+          and "◇  Is a PiSugar Whisplay HAT on this Pi?\n│  Yes\n" in sc)
+    check("...restarting: its screen needs it (the Pi's SPI goes on); ready: Pietato on its screen",
+          "│  ● Restart it  Pietato starts by itself (the Whisplay HAT's screen needs it)" in t.snaps[1]
+          and "│  A Whisplay HAT: Pietato on its screen" in sc)
+    got, sc, t = wizard(dict(ZERO2, ASK_WHISPLAY="yes", WHISPLAY_YES="yes", SPI="yes"),
+                        [("snap", "enter"), "enter", "enter", ("snap", "enter"), "enter"])
+    check(f"...set up for one before, or one's there: Yes to start with; SPI on already: no restart for it "
+          f"({got['WHISPLAY']}, {got['SPI']})", got["WHISPLAY"] == "yes" and got["SPI"] == "yes"
+          and WHISPLAY_Q + "\n│  ● Yes  Pietato on its screen, and its button talks to the Bot\n│  ○ No" in t.snaps[0]
+          and "│  ● Restart it  Pietato starts by itself\n" in t.snaps[1])
+    got, sc, t = wizard(dict(ZERO2, ASK_WHISPLAY="yes", WHISPLAY_YES="yes"), ["down", "enter", "enter", "enter",
+                                                                              ("snap", "enter"), "enter"])
+    check(f"...No ({got['WHISPLAY']})", got["WHISPLAY"] == "no" and "Whisplay HAT: Pietato" not in sc
+          and "│  ● Restart it  Pietato starts by itself\n" in t.snaps[0])
+    zw = dict(ZERO2, ASK_CASE="2w", ASK_WHISPLAY="yes")
+    got, sc, t = wizard(zw, ["enter", "enter", "enter", "enter", "enter"])
+    check(f"...in a GPi Case: not asked, the case has the pins ({got['GPI']}, {got['WHISPLAY']})",
+          got["GPI"] == "yes" and got["WHISPLAY"] == "keep" and "Whisplay" not in sc)
+    got, sc, t = wizard(zw, ["down", "enter", ("snap", "enter"), "enter", "enter", "enter", "enter"])
+    check(f"...not in one: asked after it ({got['GPI']}, {got['WHISPLAY']})",
+          got["GPI"] == "no" and got["WHISPLAY"] == "no" and WHISPLAY_Q in t.snaps[0]
+          and t.snaps[0].index("◇  Is this Pi in a RetroFlag GPi Case 2W?") < t.snaps[0].index(WHISPLAY_Q))
+    got, sc, t = wizard(zw, ["down", "enter", "up", "enter", "esc", ("snap", "esc"), ("snap", "up"), "enter",
+                             "enter", "enter", "enter", "enter"])
+    check(f"...Esc back to it, as answered; back to the case, in one after all: not asked now ({got['GPI']}, "
+          f"{got['WHISPLAY']})", got["GPI"] == "yes" and got["WHISPLAY"] == "keep"
+          and WHISPLAY_Q + "\n│  ● Yes" in t.snaps[0]
+          and "◆  Is this Pi in a RetroFlag GPi Case 2W?\n│  ○ Yes\n│  ● No  a screen on HDMI" in t.snaps[1]
+          and WHISPLAY_Q not in t.snaps[1] and "Whisplay" not in sc)
+    got, sc, t = wizard(dict(ZERO2, WHISPLAY="yes"), ["enter", "enter", ("snap", "enter"), "enter"])
+    got2, sc2, _ = wizard(dict(ZERO2, WHISPLAY="no", WHISPLAY_YES="yes"), ["enter", "enter", "enter", "enter"])
+    got3, sc3, _ = wizard(dict(PI4, WHISPLAY="keep"), ["enter", "enter", "enter", "enter"])
+    check(f"--whisplay, --no-whisplay, or not asked (an option, an update...): no question, as setup.sh says "
+          f"({got['WHISPLAY']}, {got2['WHISPLAY']}, {got3['WHISPLAY']})",
+          (got["WHISPLAY"], got2["WHISPLAY"], got3["WHISPLAY"]) == ("yes", "no", "keep")
+          and "Is a PiSugar Whisplay" not in sc + sc2 + sc3 and "│  A Whisplay HAT: Pietato on its screen" in sc
+          and "(the Whisplay HAT's screen needs it)" in t.snaps[0] and "Whisplay" not in sc2 + sc3)
 
     items = order(PC)
     got, sc, t = wizard(PC, ["down", "enter", *moves(items, "desktop"), ("snap", "enter"), "enter", "enter", "enter"])
@@ -926,6 +973,11 @@ if not ONLY or "show" in ONLY:
     check("...not restarting: Pietato's starting, restart when you're ready (in a GPi Case: its screen needs it)",
           sc2.endswith("└  Pietato's starting. Restart when you're ready: sudo reboot")
           and sc3.endswith("└  Restart when you're ready (sudo reboot): the case's screen and sound need it"))
+    sc4 = shown(FEED, {"REBOOT": "no", "WHISPLAY": "yes", "SPI": "no"})[0]
+    sc5 = shown(FEED, {"REBOOT": "no", "WHISPLAY": "yes", "SPI": "yes"})[0]
+    check("...a Whisplay HAT, the Pi's SPI turned on for it: its screen needs it (SPI on already: as ever)",
+          sc4.endswith("└  Restart when you're ready (sudo reboot): the Whisplay HAT's screen needs it")
+          and sc5.endswith("└  Pietato's starting. Restart when you're ready: sudo reboot"))
     sc, raw, log = shown(["==> Installing packages", "Hit:1 http://deb.debian.org bookworm InRelease",
                           "E: no network (pretend)", "", STOPPED], {"REBOOT": "yes"})
     check("stopped: where, the last of what it said, and how to finish",
@@ -1014,8 +1066,14 @@ if not ONLY or "options" in ONLY:
         (1, "--without needs the parts after it: --without ps1,neogeo"),
         (1, "There's no part called psx. The parts: classic, ps1, n64, psp, nds, dc, ps2, gc, neogeo, ngp, link, "
             "cheevos, chromium, office, toys, computers"),
-        (1, "Unknown option: --frob (use --gpi, --gpi2, --no-gpi, --login, --camera, --update, --image, --plain, "
-            "--default, --custom or --without)")])
+        (1, "Unknown option: --frob (use --gpi, --gpi2, --no-gpi, --whisplay, --no-whisplay, --login, --camera, "
+            "--update, --image, --plain, --default, --custom or --without)")])
+    flags = []
+    for a in (["--whisplay"], ["--no-whisplay"], ["--no-gpi"]):
+        r = subprocess.run(["bash", "-c", f'WHISPLAY="" GPI=""\n{args}\necho "[$WHISPLAY] [$GPI]"', "_"] + a,
+                           capture_output=True, text=True, timeout=30)
+        flags.append(r.stdout.strip())
+    check(f"...--whisplay and --no-whisplay ({flags})", flags == ["[yes] []", "[no] []", "[] [no]"])
 
 # ---- the real setup.sh, on a pretend terminal ----
 F = SP + "/setupspin/full"
@@ -1111,6 +1169,39 @@ if not ONLY or "setup" in ONLY:
     check(f"...the half-built emulator's folder gone, the answers' too, nothing built ({report(out, 'VARTMP')}, "
           f"{report(out, 'CORES')})", report(out, "VARTMP") == "[]" and "pcsx" not in report(out, "CORES"))
     check("...the terminal as it was: the cursor back", "\x1b[?25h" in out[out.rfind(STOPPED):])
+
+    zero_model = S + "/zero2w.model"
+    open(zero_model, "w").write("Raspberry Pi Zero 2 W Rev 1.0\0")
+    out, rc, took, asked = setup_run([("Is a PiSugar Whisplay HAT on this Pi?", b"\x1b[A\r"),
+                                      ("How do you want to set it up?", b"\r"),
+                                      ("Connect any of your services now?", b"\r"), ("When it's done", b"\x1b[B\r"),
+                                      ("Start setting it up?", b"\r")],
+                                     PITATO_MODEL_FILE=zero_model, STUB_ENABLED="whisplay-daemon",
+                                     PITATO_SOUND_CARDS=S + "/no-cards", PITATO_HAT_FILE=S + "/no-hat")
+    open(F + "/wizard-whisplay.out", "w").write(out)
+    sc, log = screen(out), setup_log()
+    stub = open(F + "/stub.log").read().splitlines()
+    try:
+        seed = json.loads((report(out, "SEED") or "[]")[1:-1] or "null")
+    except ValueError as ex:
+        seed = repr(ex)
+    print(f"(A Whisplay HAT: {took:.0f} s)")
+    check(f"a Raspberry Pi not in a GPi Case (--no-gpi): asked about a Whisplay HAT first; Yes, and it works by itself "
+          f"to the end ({asked} of 5, exit {report(out, 'SETUP EXIT')})", asked == 5
+          and report(out, "SETUP EXIT") == "0" and "◇  Is a PiSugar Whisplay HAT on this Pi?\n│  Yes\n" in sc
+          and re.search(r"\n◇  Setting up the Whisplay HAT +\d+:\d\d\n", sc) is not None
+          and "│  A Whisplay HAT: Pietato on its screen" in sc and STOPPED not in sc)
+    check(f"...the Pi's SPI on in config.txt, in Pietato's own part of it ({report(out, 'CONFIG')}), PiSugar's "
+          f"whisplay-daemon off", report(out, "CONFIG") == "[[all]|dtoverlay=vc4-kms-v3d||# >>> pietato led grid >>>|"
+                                  "[all]|dtparam=spi=on|# <<< pietato led grid <<<|]"
+          and "systemctl disable --now whisplay-daemon" in stub and "Turned off PiSugar's whisplay-daemon" in log)
+    check(f"...Pietato's settings for its screen, for Pietato to take in as it starts ({seed})",
+          isinstance(seed, dict) and seed.get("settings", {}).get("lcd_board") == "Whisplay"
+          and seed["settings"].get("lcd") == "Menus and games"
+          and seed.get("spi_boot") == open("/proc/sys/kernel/random/boot_id").read().strip())
+    check("...not restarting, as answered: Pietato started, and its screen needs a restart, said",
+          "systemctl restart pitato" in stub and not any(x.startswith("reboot") for x in stub)
+          and "└  Restart when you're ready (sudo reboot): the Whisplay HAT's screen needs it" in sc)
 
     out, rc, took, asked = setup_run(SETUP_ARGS="--update", SETUP_STDIN="/dev/null", SETUP_GIT="1",
                                      SETUP_CONF_INIT="ps1 neogeo")

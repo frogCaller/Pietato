@@ -140,6 +140,13 @@ class LcdScreen:
             return light_levels(self.lcd_led_rgb())
         return LIGHT_FOR.get(self.accent_shared(), (1, 1, 1))
 
+    def lcd_led_swatch(self):
+        """Its light's colour, to see on a screen (Light colour's dot): your own as you set it, or the accent's as the
+        light shows it (each of red, green and blue all on or off)."""
+        if self.setting("lcd_led_colour") == CUSTOM:
+            return tuple(int(v) for v in self.lcd_led_rgb())
+        return tuple(255 * int(v) for v in LIGHT_FOR.get(self.accent_shared(), (1, 1, 1)))
+
     def lcd_led_colour_pick(self, value):
         """Its Light colour row: Accent, or Custom (your own: the accent's, the first time). Flashed once in it."""
         if value == CUSTOM and not rgb_of(self.setting("lcd_led_rgb")):
@@ -604,12 +611,13 @@ class LcdScreen:
             return []
         value = CUSTOM if self.setting("lcd_led_colour") == CUSTOM else "Accent"
         rows = [dict(key="lcd_led_colour", label="Light colour", kind="choice", value=value, choices=list(choices),
+                     swatch="#%02x%02x%02x" % self.lcd_led_swatch(),
                      note="The accent colour, or your own. The light has no in-between: a mix of red, green and blue "
                           "is made by switching each on and off as a flash goes, so it may shimmer.")]
-        if value == CUSTOM:
+        if value == CUSTOM:                         # (its sliders: the dot by Light colour shows them as they move)
             rgb = self.lcd_led_rgb()
-            rows += [dict(key=k, label=name, kind="range", value=int(rgb[i]), min=0, max=255)
-                     for i, (k, name) in enumerate(LED_PARTS)]
+            rows += [dict(key=k, label=name, kind="range", value=int(rgb[i]), min=0, max=255, mix=i,
+                          mix_of="lcd_led_colour") for i, (k, name) in enumerate(LED_PARTS)]
         return rows
 
     def web_lcd_turn_row(self, choices):

@@ -114,6 +114,8 @@ _SAVING = threading.Lock()     # (state.json written one at a time: the shrinker
 UPDATE_STEP = 0.233            # seconds between the update screen's dots lighting up, one after another
 VT_WAKE = 0.5                  # seconds on the terminal's console, on the way to media mode's, waking a PC's screen
 SCREEN_LOOK = 5.0              # seconds between looks for a screen, where there's none (screen_tick)
+SETUP_SEED = "setup-settings.json"   # setup.sh's settings for it, beside STATE_FILE: taken in as it starts (take_setup)
+BOOT_ID = "/proc/sys/kernel/random/boot_id"   # (this start of the Pi's: the one setup.sh turned SPI on in, or not)
 
 
 class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, JellyfinScreen,
@@ -563,6 +565,39 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             pass
         for key in SETTINGS_GONE:                      # (a setting there isn't any more: forgotten)
             self.state["settings"].pop(key, None)
+        self.take_setup()
+
+    def take_setup(self):
+        """Settings setup.sh left for it, beside its own (its Whisplay HAT question: that HAT's screen as this
+        Pietato's, the other HATs off; or its screen off): taken in as it starts (ones it has, as words), kept, and
+        setup.sh's file gone. The Pi's SPI turned on for it since the Pi last started: the LCD says to restart."""
+        path = os.path.join(os.path.dirname(STATE_FILE), SETUP_SEED)
+        try:
+            with open(path) as f:
+                seed = json.load(f)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError):
+            seed = None
+        if isinstance(seed, dict) and isinstance(seed.get("settings"), dict):
+            got = {k: v for k, v in seed["settings"].items()
+                   if k in SETTINGS_DEFAULT and isinstance(v, str) and len(v) <= 60}
+            self.state["settings"].update(got)
+            print(f"setup.sh's settings taken in: {', '.join(f'{k} {v}' for k, v in got.items()) or 'none'}",
+                  flush=True)
+            self.save_state()
+            boot = seed.get("spi_boot")
+            try:
+                with open(BOOT_ID) as f:
+                    now = f.read().strip()
+            except OSError:
+                now = ""
+            if isinstance(boot, str) and boot and boot == now:
+                self.lcd_restart = True                # (SPI's in config.txt, and on once the Pi restarts)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     def save_state(self):
         try:

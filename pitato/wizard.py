@@ -71,6 +71,10 @@ class Machine:
         self.handheld = get("HANDHELD")              # an RK3326 handheld (on dArkOS): what it's called, or "" (a Pi, a PC)
         self.es = get("ES") == "yes"                 # ...that starts in dArkOS's EmulationStation now (in Pietato after)
         self.darkos = get("DARKOS_CORES")            # ...and dArkOS's own emulators (RetroArch's cores), where they are
+        self.ask_whisplay = get("ASK_WHISPLAY") == "yes"   # a Whisplay HAT on its pins: asked (a Raspberry Pi, no case)
+        self.whisplay = get("WHISPLAY")              # ...or yes or no already (--whisplay, --no-whisplay), or keep
+        self.whisplay_yes = get("WHISPLAY_YES") == "yes"   # ...the answer Enter takes (Pietato's set up for one...)
+        self.spi = get("SPI") == "yes"               # the Pi's SPI on already (a Whisplay HAT's screen needs it)
         self.mode = get("MODE")                      # default or custom (--default, --custom), or ask
         self.without = get("WITHOUT")                # --without's: no question about what goes in
         self.cores = get("CORES") or CORES
@@ -658,6 +662,7 @@ class Wizard:
         self.gpi, self.case = machine.gpi, machine.case
         if self.gpi == "yes" and not self.case:     # (--gpi: the case this Pi goes in, as setup.sh works it out)
             self.case = "2" if re.search(r"Compute Module 4( |$)", machine.model) else "2w"
+        self.whisplay = machine.whisplay        # yes, no, keep (not asked), or "" (not asked yet)
         self.mode = ""
         self.parts = set()
         self.autologin = not machine.keep_login
@@ -702,7 +707,8 @@ class Wizard:
         if m.free:
             room.append(f"{m.free / 1024:.0f} GB free" + ("" if m.pc else " on its card"))
         s.note(m.kind(), [f" {l.dot} ".join(x) for x in (what, room) if x])
-        steps = [self.ask_case, self.ask_mode, self.ask_parts, self.ask_services, self.ask_restart, self.ask_go]
+        steps = [self.ask_case, self.ask_whisplay, self.ask_mode, self.ask_parts, self.ask_services, self.ask_restart,
+                 self.ask_go]
         asked, i, marks, start = [], 0, {}, s.lines
         while i < len(steps):
             marks[i] = s.lines                   # (where its question went: back to it, and it's asked there again)
@@ -725,7 +731,8 @@ class Wizard:
         return {"GPI": self.gpi or "no", "CASE": self.case if self.gpi == "yes" else "", "MODE": self.mode,
                 "LEAVE_OUT": " ".join(left_out), "AUTOLOGIN": "yes" if self.autologin else "no",
                 "DESKTOP": "keep" if self.keep_desktop else "pietato", "REBOOT": "yes" if self.reboot else "no",
-                "CONNECTED": ", ".join(self.connected),
+                "WHISPLAY": self.whisplay if self.whisplay in ("yes", "no") else "keep",
+                "SPI": "yes" if self.m.spi else "no", "CONNECTED": ", ".join(self.connected),
                 "MINUTES": str(estimate(self.parts, self.m)), "GO": "yes"}
 
     # ---- the questions ----
@@ -743,6 +750,26 @@ class Wizard:
             return BACK
         self.gpi, self.case = got, m.ask_case if got == "yes" else ""
         return got
+
+    def ask_whisplay(self):
+        """PiSugar's Whisplay HAT on the Pi's pins: its screen as Pietato's (setup.sh sets that up). Not in a GPi Case
+        (the case has the pins), nor where setup.sh doesn't ask (an option said, an update, not a Raspberry Pi)."""
+        m = self.m
+        if self.gpi == "yes" or not m.ask_whisplay:
+            self.whisplay = "keep" if self.gpi == "yes" else m.whisplay or "keep"
+            return SKIP
+        opts = [("yes", "Yes", "Pietato on its screen, and its button talks to the Bot"),
+                ("no", "No", "a screen on HDMI, or none")]
+        yes = self.whisplay == "yes" if self.whisplay in ("yes", "no") else m.whisplay_yes   # (asked again: as you
+        got = self.s.select("Is a PiSugar Whisplay HAT on this Pi?", opts, default=0 if yes else 1)   # answered it)
+        if got is BACK:
+            return BACK
+        self.whisplay = got
+        return got
+
+    def whisplay_restart(self):
+        """Its screen needs the Pi restarted: the Pi's SPI goes on for it."""
+        return self.whisplay == "yes" and not self.m.spi
 
     def everything(self):
         return set(available(self.m, self.case))
@@ -833,7 +860,8 @@ class Wizard:
         return "services"
 
     def ask_restart(self):
-        need = " (the case's screen and sound need it)" if self.gpi == "yes" else ""
+        need = (" (the case's screen and sound need it)" if self.gpi == "yes"
+                else " (the Whisplay HAT's screen needs it)" if self.whisplay_restart() else "")
         opts = [("yes", "Restart it", f"Pietato starts by itself{need}"),
                 ("no", "Don't restart", "restart it yourself later: sudo reboot")]
         got = self.s.select("When it's done", opts, default=0 if self.reboot else 1)
@@ -849,6 +877,8 @@ class Wizard:
         lines = []
         if self.gpi == "yes":
             lines.append(f"In a GPi Case {'2W' if self.case == '2w' else '2'}: its screen, sound and power switch")
+        if self.whisplay == "yes":
+            lines.append("A Whisplay HAT: Pietato on its screen")
         if m.handheld and m.es:                    # (an RK3326 handheld on dArkOS: in EmulationStation's place)
             lines.append("Starts in Pietato, not EmulationStation (System > EmulationStation opens it)")
         lines.append({"keep": "As it is", "default": "Default: everything"}.get(self.mode, "Custom")
@@ -1364,6 +1394,8 @@ class Show:
                 self.line(f"{l.dim(l.end)}  Restarting now…")
             elif self.a.get("GPI") == "yes":
                 self.line(f"{l.dim(l.end)}  Restart when you're ready (sudo reboot): the case's screen and sound need it")
+            elif self.a.get("WHISPLAY") == "yes" and self.a.get("SPI") == "no":
+                self.line(f"{l.dim(l.end)}  Restart when you're ready (sudo reboot): the Whisplay HAT's screen needs it")
             else:
                 self.line(f"{l.dim(l.end)}  Pietato's starting. Restart when you're ready: sudo reboot")
             return

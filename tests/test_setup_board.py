@@ -38,7 +38,7 @@ def run(model, desktop, update=False, after=None):
     env = dict(os.environ, HOLD_LOG=F + "/hold.log", STUB_LOG=F + "/stub.log", PITATO_MODEL_FILE=model, SETUP_GIT="1",
                SETUP_STDIN="/dev/null" if update else SP + "/setupspin/pc_answers.txt",   # (no services; no reboot)
                STUB_DEFAULT_TARGET="graphical.target",
-               SETUP_ARGS="--update" if update else "--plain" if model == BOARD else "--no-gpi")
+               SETUP_ARGS="--update" if update else "--plain" if model == BOARD else "--no-gpi --no-whisplay")
     if model == BOARD:                                 # (no config.txt; a 64-bit ARM system, as imagebin's dpkg says)
         env.update(PC_MODE="1", EXTRA_BIN=f"{SP}/setupspin/pcbin:{SP}/setupspin/imagebin")
     if desktop:

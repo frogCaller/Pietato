@@ -16,6 +16,7 @@ from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
 import ctypes
 import numpy as np
+from PIL import Image, ImageDraw
 import pietato_all as g
 import pitato.lcd as L
 import pitato.listen as LI
@@ -671,24 +672,49 @@ def keys():
 
 
 LED = [k for k, _ in LED_PARTS]
+
+
+def px(img, rgb):
+    """How many of a picture's pixels are just this colour."""
+    a = np.asarray(img.convert("RGB")).reshape(-1, 3)
+    return int((a == np.array(rgb)).all(axis=1).sum())
+
+
+def page_dot():
+    """The Settings page drawn, Light colour picked out: how much of it is the light's colour (its dot)."""
+    m.set_sel = keys().index("lcd_led_colour")
+    m.dirty = True
+    m.flush()
+    return px(m.fb.last, m.lcd_led_swatch())
+
+
 wr = web_rows()
 row = wr.get("lcd_led_colour") or {}
+dot = page_dot()
 check(f"Light on the beat: its Light colour row under it, here ({keys()}) and on the web page ({row.get('value')!r} of "
-      f"{row.get('choices')}): the accent's, no sliders", keys()[keys().index("lcd_led") + 1] == "lcd_led_colour"
-      and not set(LED) & set(keys()) and row.get("value") == "Accent" and row.get("choices") == ["Accent", "Custom"]
-      and row.get("label") == "Light colour" and not set(LED) & set(wr))
+      f"{row.get('choices')}): the accent's, no sliders; beside it, a dot of the colour the light shows (the accent's "
+      f"as near as it gets: {m.lcd_led_swatch()}, {row.get('swatch')}; {dot} pixels of it here)",
+      keys()[keys().index("lcd_led") + 1] == "lcd_led_colour" and not set(LED) & set(keys())
+      and row.get("value") == "Accent" and row.get("choices") == ["Accent", "Custom"]
+      and row.get("label") == "Light colour" and not set(LED) & set(wr) and m.lcd_led_swatch() == (0, 0, 255)
+      and row.get("swatch") == "#0000ff" and dot >= 150)
 m.set_sel = keys().index("lcd_led_colour")
 m.press("right")
 first = list(m.lcd_blink.due)
 wr = web_rows()
 at = keys().index("lcd_led_colour")
+dot = page_dot()
 check(f"...Custom (▶): your own colour, the accent's to start with ({m.setting('lcd_led_rgb')}), with red, green and "
       f"blue sliders under it here ({keys()[at + 1:at + 4]}) and on the web page "
-      f"({[(wr.get(k) or {}).get('value') for k in LED]}); the light flashed once in it, to see ({first})",
-      m.setting("lcd_led_colour") == "Custom" and m.setting("lcd_led_rgb") == "96,170,228"
+      f"({[(wr.get(k) or {}).get('value') for k in LED]}: each of the dot's, "
+      f"{[(wr.get(k) or {}).get('mix') for k in LED]}); "
+      f"the dot that colour ({wr['lcd_led_colour'].get('swatch')}; {dot} pixels here); the light flashed once in it, "
+      f"to see ({first})", m.setting("lcd_led_colour") == "Custom" and m.setting("lcd_led_rgb") == "96,170,228"
       and keys()[at + 1:at + 4] == LED and [(wr.get(k) or {}).get("value") for k in LED] == [96, 170, 228]
       and all((wr.get(k) or {}).get("kind") == "range" and (wr[k]["min"], wr[k]["max"]) == (0, 255) for k in LED)
-      and len(first) == 1 and first[0][1] == L.light_levels((96, 170, 228)))
+      and [(wr.get(k) or {}).get("mix") for k in LED] == [0, 1, 2]
+      and all(wr[k].get("mix_of") == "lcd_led_colour" for k in LED) and wr["lcd_led_colour"].get("swatch") == "#60aae4"
+      and dot >= 150 and len(first) == 1 and first[0][1] == L.light_levels((96, 170, 228)))
 del m.lcd_blink.due[:]
 m.set_sel = keys().index("lcd_led_r")
 m.press("right")
@@ -697,9 +723,17 @@ m.press("left")
 shown = list(m.lcd_blink.due)
 m.dirty = True
 m.flush()                                              # (its sliders drawn, as Accent color's are)
+on_slider = px(m.fb.last, (101, 170, 228))
+dots = []
+for picked in (True, False):
+    strip = Image.new("RGB", (m.fb.w, 60), (0, 0, 0))
+    m.accent_slider(ImageDraw.Draw(strip), "lcd_led_g", "Green", 0, 60, 30, picked)
+    dots.append(px(strip, (101, 170, 228)))
 check(f"...its red slider moved with ◀▶ ({m.setting('lcd_led_rgb')}), the light flashed in it at each step "
-      f"({len(shown)})", m.setting("lcd_led_rgb") == "101,170,228" and len(shown) == 3
-      and shown[-1][1] == L.light_levels((101, 170, 228)))
+      f"({len(shown)}), and the dot's that colour now, beside Light colour and beside the slider you're on "
+      f"({on_slider} pixels; that one's: {dots[0]}; the others have none: {dots[1]})",
+      m.setting("lcd_led_rgb") == "101,170,228" and len(shown) == 3 and shown[-1][1] == L.light_levels((101, 170, 228))
+      and dots[0] >= 150 and on_slider >= 2 * dots[0] - 20 and dots[1] == 0)
 del m.lcd_blink.due[:]
 said = [m.web_settings_do({"key": "lcd_led_g", "value": 40}), m.web_settings_do({"key": "lcd_led_b", "value": 300}),
         m.web_settings_do({"key": "lcd_led_b", "value": True})]

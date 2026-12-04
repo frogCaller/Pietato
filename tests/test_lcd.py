@@ -1305,11 +1305,21 @@ async def browse():
         beat = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "On the beat" and m.lcd_led_on(), 5)
         await pg.wait_for_selector(".set-row[data-key='lcd_led'] .seg button[aria-pressed=true]:has-text('beat')",
                                    timeout=5000)      # (the page shows it so: Off's a choice to press again)
+        swatch = ".set-row[data-key='lcd_led_colour'] .set-swatch"
+        colour = "(e) => getComputedStyle(e).backgroundColor"
+        await pg.wait_for_selector(swatch, timeout=5000)
+        as_accent = await pg.eval_on_selector(swatch, colour)
         await pg.locator(".set-row[data-key='lcd_led_colour'] .seg button", has_text="Custom").click()
         custom = await asyncio.to_thread(until, lambda: m.setting("lcd_led_colour") == "Custom", 5)
         await pg.wait_for_selector(".set-row[data-key='lcd_led_r'] input[type=range]", timeout=5000)
+        own = tuple(m.lcd_led_rgb())
+        as_own = await pg.eval_on_selector(swatch, colour)
         await pg.eval_on_selector(".set-row[data-key='lcd_led_r'] input[type=range]", """(e) => {
-          e.value = '200'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }""")
+          e.value = '200'; e.dispatchEvent(new Event('input')); }""")
+        moving = await pg.eval_on_selector(swatch, colour)
+        kept_yet = m.setting("lcd_led_rgb")
+        await pg.eval_on_selector(".set-row[data-key='lcd_led_r'] input[type=range]",
+                                  "(e) => e.dispatchEvent(new Event('change'))")
         red = await asyncio.to_thread(until, lambda: (m.setting("lcd_led_rgb") or "").startswith("200,"), 5)
         await pg.locator(".set-row[data-key='lcd_led_colour'] .seg button", has_text="Accent").click()
         back = await asyncio.to_thread(until, lambda: m.setting("lcd_led_colour") == "Accent", 5)
@@ -1318,6 +1328,10 @@ async def browse():
         check(f"...its Light row's On the beat pressed there; then its Light colour row's Custom, its red slider moved "
               f"to 200 ({m.setting('lcd_led_rgb')}), and Accent again; then Off: each kept ({beat}, {custom}, {red}, "
               f"{back}, {off})", beat and custom and red and back and off)
+        check(f"...a dot by Light colour, the light's colour: the accent's as the light shows it ({as_accent}), your "
+              f"own ({as_own}), and as the slider moves, before it's let go ({moving}; still {kept_yet} on the Pi)",
+              as_accent == "rgb(%d, %d, %d)" % tuple(m.lcd_led_swatch()) and as_own == "rgb(%d, %d, %d)" % own
+              and moving == "rgb(200, %d, %d)" % own[1:] and not kept_yet.startswith("200,"))
         await pg.locator(".set-row[data-key='hat']").scroll_into_view_if_needed()
         await pg.screenshot(path=S + "/lcd_web.png")
         await pg.set_viewport_size({"width": 390, "height": 844})

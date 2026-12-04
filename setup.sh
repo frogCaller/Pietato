@@ -8,6 +8,8 @@
 #     (picked as the Pi starts, GPIO 18 saying which; Pietato restarts the Pi when it's
 #     docked or taken out), the case's sound, and its power switch, as the 2W's
 #   - on any other Pi: the screen on HDMI as it is
+#   - with PiSugar's Whisplay HAT on its pins (it asks): the HAT's screen as Pietato's own, SPI on for it, and
+#     PiSugar's whisplay-daemon (which draws on the same screen) turned off
 #   - on a PC (Intel or AMD, Ubuntu or Debian): every emulator built for it, and it starts in Pietato; with a desktop,
 #     the terminal instead of the desktop at start-up (System > Desktop starts the desktop till it restarts); on
 #     Debian, its non-free packages on (the SNES and Genesis emulators are there, as Raspberry Pi OS has them on)
@@ -54,6 +56,8 @@
 #   --gpi       it's in a GPi Case (don't ask): the 2W on a Pi Zero, the GPi Case 2 on a CM4
 #   --gpi2      it's in a GPi Case 2 (don't ask)
 #   --no-gpi    it isn't (don't ask)
+#   --whisplay  a Whisplay HAT is on its pins (don't ask): its screen as Pietato's
+#   --no-whisplay   there isn't one (don't ask)
 #   --login     keep asking for your password at start-up (instead of signing you in by itself)
 #   --camera    only share this Pi's camera (USB, or a camera module) on the network, for Pietato's Camera tab on
 #               another Pi (camera.py, port 5433); nothing else is installed
@@ -81,6 +85,8 @@ fi
 
 GPI=""          # yes: it's in a GPi Case (CASE says which); no: it isn't; "": ask
 CASE=""         # 2w: the GPi Case 2W (a Pi Zero 2 W); 2: the GPi Case 2 (a Compute Module 4)
+WHISPLAY=""     # yes: PiSugar's Whisplay HAT is on its pins (its screen: Pietato's); no: it isn't; keep: as it is,
+                # unasked (an update, a PC, a GPi Case...); "": ask
 CAMERA=no
 LOGIN=no
 UPDATE=no
@@ -95,6 +101,8 @@ for arg in "$@"; do
     --gpi) GPI=yes ;;
     --gpi2) GPI=yes CASE=2 ;;
     --no-gpi) GPI=no ;;
+    --whisplay) WHISPLAY=yes ;;
+    --no-whisplay) WHISPLAY=no ;;
     --login) LOGIN=yes ;;
     --camera) CAMERA=yes ;;
     --update) UPDATE=yes ;;
@@ -104,8 +112,8 @@ for arg in "$@"; do
     --custom) MODE=custom ;;
     --without) next_is=without ;;
     --without=*) WITHOUT="$WITHOUT ${arg#--without=}"; WITHOUT="${WITHOUT//,/ }" ;;
-    *) echo "Unknown option: $arg (use --gpi, --gpi2, --no-gpi, --login, --camera, --update, --image, --plain," \
-         "--default, --custom or --without)"; exit 1 ;;
+    *) echo "Unknown option: $arg (use --gpi, --gpi2, --no-gpi, --whisplay, --no-whisplay, --login, --camera," \
+         "--update, --image, --plain, --default, --custom or --without)"; exit 1 ;;
   esac
 done
 if [ "$next_is" = without ]; then echo "--without needs the parts after it: --without ps1,neogeo"; exit 1; fi
@@ -453,6 +461,35 @@ if [ -z "$GPI" ]; then
     GPI=no      # the cases take a Pi Zero (the 2W) or a Compute Module 4 (the GPi Case 2)
   fi
 fi
+# PiSugar's Whisplay HAT on its pins (a 1.69 inch screen, a button, a light, a speaker and microphones): its screen as
+# Pietato's own (Settings > Screen > HATs: Whisplay, showing Menus and games), with the Pi's SPI on for it. Asked on
+# a Raspberry Pi that isn't in a GPi Case (the case has its pins); Yes to start with if Pietato's set up for one, or
+# one's there (its name on the pins, or PiSugar's driver's sound card). Not asked on an update, or for an image
+WHISPLAY_SEED=/var/lib/pitato/setup-settings.json   # (settings for it, for Pietato to take in as it starts: media.py)
+WHISPLAY_WAS=no         # Pietato's set up for one now (its settings say so)
+if python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])).get("settings") or {}
+sys.exit(0 if s.get("lcd_board") == "Whisplay" and s.get("lcd", "Off") != "Off" else 1)' \
+     /var/lib/pitato/state.json 2> /dev/null; then
+  WHISPLAY_WAS=yes
+fi
+WHISPLAY_YES=no         # (the answer Enter takes)
+if [ "$WHISPLAY_WAS" = yes ] || grep -qis whisplay "${PITATO_HAT_FILE:-/proc/device-tree/hat/product}" \
+     "${PITATO_SOUND_CARDS:-/proc/asound/cards}"; then
+  WHISPLAY_YES=yes
+fi
+SPI_ON=no               # the Pi's SPI on in config.txt already (Pietato's own part of it, or a line of yours)
+if grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG"; then SPI_ON=yes; fi
+ASK_WHISPLAY=no
+if [ "$PC" = yes ] || [ "$HANDHELD" = yes ] || [ "$GPI" = yes ]; then
+  WHISPLAY=keep
+elif [ -z "$WHISPLAY" ]; then
+  if [ "$UPDATE" = yes ] || [ "$IMAGE" = yes ] || [[ "$MODEL" != *"Raspberry Pi"* ]]; then
+    WHISPLAY=keep
+  else
+    ASK_WHISPLAY=yes
+  fi
+fi
 case "$MODEL" in                                   # (Neo Geo games: a Pi 2 or newer)
   *"Zero 2"*) ;;
   *Zero*|"Raspberry Pi Model"*|*"Compute Module Rev"*) NEO_OLD=yes ;;   # (the first Pis, and the Zero W: too slow)
@@ -495,7 +532,8 @@ if [ "$UI" = rich ]; then
     PIETATO_W_FREE="$(df -Pm "$HERE" 2> /dev/null | awk 'NR == 2 {print $4}')" PIETATO_W_SAVED="$SAVED" \
     PIETATO_W_LEAVE_OUT="$LEAVE_OUT" PIETATO_W_KEEP_LOGIN="$KEPT" PIETATO_W_DESKTOP="$STARTS_IN_DESKTOP" \
     PIETATO_W_MODE="$MODE" PIETATO_W_WITHOUT="$WITHOUT" PIETATO_W_HANDHELD="$HANDHELD_NAME" PIETATO_W_ES="$ES_ON" \
-    PIETATO_W_DARKOS_CORES="$DARKOS_CORES" \
+    PIETATO_W_DARKOS_CORES="$DARKOS_CORES" PIETATO_W_ASK_WHISPLAY="$ASK_WHISPLAY" PIETATO_W_WHISPLAY="$WHISPLAY" \
+    PIETATO_W_WHISPLAY_YES="$WHISPLAY_YES" PIETATO_W_SPI="$SPI_ON" \
     python3 "$HERE/pitato/wizard.py" ask "$ANSWERS" || rc=$?
   answer() {       # answer KEY: the wizard's (letters, numbers and a few marks only)
     sed -n "s/^$1=//p" "$ANSWERS" 2> /dev/null | head -n 1 | tr -cd 'A-Za-z0-9 ,._:/()-'
@@ -504,6 +542,7 @@ if [ "$UI" = rich ]; then
     case "$(answer GPI)" in yes) GPI=yes ;; no) GPI=no ;; esac
     case "$(answer CASE)" in 2w) CASE=2w ;; 2) CASE=2 ;; esac
     if [ "$GPI" != yes ]; then CASE=""; fi
+    case "$(answer WHISPLAY)" in yes) WHISPLAY=yes ;; no) WHISPLAY=no ;; keep) WHISPLAY=keep ;; esac
     LEAVE_OUT="$(clean_parts "$(answer LEAVE_OUT)")"
     case "$(answer AUTOLOGIN)" in no) LOGIN=yes ;; yes) if [ "$LOGIN" != yes ]; then AUTO_AGAIN=yes; fi ;; esac
     if [ "$(answer DESKTOP)" = keep ]; then KEEP_DESKTOP=yes; fi
@@ -529,6 +568,17 @@ if [ -n "$ASK_CASE" ] && [ -z "$GPI" ]; then       # (the old way)
   fi
 fi
 if [ -z "$GPI" ]; then GPI=no; fi
+if [ "$GPI" = yes ]; then WHISPLAY=keep; fi        # (the case has the Pi's pins)
+if [ -z "$WHISPLAY" ] && [ "$ASK_WHISPLAY" = yes ]; then   # (the old way)
+  if [ "$WHISPLAY_YES" = yes ]; then
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [Y/n] " ans || ans=""
+    if [[ "$ans" =~ ^[Nn] ]]; then WHISPLAY=no; else WHISPLAY=yes; fi
+  else
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [y/N] " ans || ans=""
+    if [[ "$ans" =~ ^[Yy] ]]; then WHISPLAY=yes; else WHISPLAY=no; fi
+  fi
+fi
+if [ -z "$WHISPLAY" ]; then WHISPLAY=keep; fi
 if [ "$IMAGE" != yes ]; then                       # (what's left out, for next time: Update software too)
   install -d /var/lib/pitato
   printf '# setup.sh: what was left out (Custom, or --without), for the next time it runs (Update software too).\n# sudo bash setup.sh --default puts it all in.\nleave_out = %s\n' "$LEAVE_OUT" > "$SETUP_CONF"
@@ -554,6 +604,8 @@ elif [ "$PC" = yes ]; then
   echo "Setting up this computer. Plug in any USB or Bluetooth game controller."
 elif [ "$HANDHELD" = yes ]; then
   echo "Setting up for the $HANDHELD_NAME: its own screen, buttons and battery, and WiFi through a USB dongle."
+elif [ "$WHISPLAY" = yes ]; then
+  echo "Setting up for the Whisplay HAT's screen${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
 else
   echo "Setting up for a screen on HDMI${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
 fi
@@ -1585,6 +1637,45 @@ else
 fi
 
 # --------------------------------------------------------------------------
+# a Whisplay HAT: the Pi's SPI on for its screen, unless it's on (in Pietato's own part of config.txt, as Pietato
+# puts it there itself: uninstall.sh takes it out); PiSugar's whisplay-daemon off (it draws on the same screen); and
+# its screen as Pietato's, the other HATs off: settings left for Pietato to take in as it next starts (it may be
+# running now, and keeps its own). Set up for one before: as you have it. No, where it was: its screen off
+SPI_BOOT=""        # (SPI turned on now: this start of the Pi's, which it isn't on for yet)
+if [ "$WHISPLAY" = yes ]; then
+  step "Setting up the Whisplay HAT: its screen shows Pietato"
+  if [ -f "$CONFIG" ] && ! grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG" \
+     && ! grep -qs '^# >>> pietato led grid >>>$' "$CONFIG"; then
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+    printf '\n# >>> pietato led grid >>>\n[all]\ndtparam=spi=on\n# <<< pietato led grid <<<\n' >> "$CONFIG"
+    SPI_BOOT="$(tr -dc 'a-f0-9-' 2> /dev/null < /proc/sys/kernel/random/boot_id || true)"
+    SPI_BOOT="${SPI_BOOT:-now}"
+    echo "Turned the Pi's SPI on in $CONFIG for its screen (backup saved next to it): it's on once the Pi restarts."
+  fi
+  if systemctl is-enabled whisplay-daemon > /dev/null 2>&1 || systemctl is-active --quiet whisplay-daemon; then
+    systemctl disable --now whisplay-daemon || true
+    echo "Turned off PiSugar's whisplay-daemon, which draws on the same screen" \
+         "(sudo systemctl enable --now whisplay-daemon turns it back on)."
+  fi
+  SEED_SETTINGS=""
+  if [ "$WHISPLAY_WAS" != yes ]; then
+    SEED_SETTINGS='"lcd_board": "Whisplay", "lcd": "Menus and games", "oled": "Off", "eink": "Off",'
+    SEED_SETTINGS="$SEED_SETTINGS"' "dualeye": "Off", "glow_on": "Off"'
+  fi
+  if [ -n "$SEED_SETTINGS" ] || [ -n "$SPI_BOOT" ]; then
+    install -d /var/lib/pitato
+    printf '{"settings": {%s}, "spi_boot": "%s"}\n' "$SEED_SETTINGS" "$SPI_BOOT" > "$WHISPLAY_SEED"
+  fi
+elif [ "$WHISPLAY" = no ]; then
+  rm -f "$WHISPLAY_SEED"                           # (one from a setup.sh that stopped before Pietato took it in)
+  if [ "$WHISPLAY_WAS" = yes ]; then
+    step "Turning the Whisplay HAT's screen off in Pietato: there's no Whisplay HAT on this Pi"
+    install -d /var/lib/pitato
+    printf '{"settings": {"lcd": "Off"}}\n' > "$WHISPLAY_SEED"
+  fi
+fi
+
+# --------------------------------------------------------------------------
 step "Installing the controller and media script"
 install -m 755 "$HERE/pitato.py" /usr/local/bin/pitato.py        # (it starts the rest: the Pietato folder)
 rm -rf /usr/local/share/pitato/pitato                          # (a fresh copy: no old files left in it)
@@ -2072,6 +2163,8 @@ if [ "$UI" = rich ]; then
   echo "All set."                                  # (its own screen says what's next: restarting, or not)
 elif [ "$GPI" = yes ]; then
   echo "All set. Reboot to apply the screen and audio settings."
+elif [ -n "$SPI_BOOT" ]; then
+  echo "All set. Reboot to light the Whisplay HAT's screen."
 else
   echo "All set. Reboot to start."
 fi

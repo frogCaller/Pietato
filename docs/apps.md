@@ -300,7 +300,8 @@ them. Wire Waveshare's module the way Waveshare does:
 
 Then pick 1.69 LCD or Whisplay in Settings > Screen > HATs, and pick what it shows with ◀▶ on What it shows,
 under it. It lights a moment after you stop on it. The first time, it turns on the Pi's SPI if it isn't on, and
-asks you to restart. Nothing needs installing.
+asks you to restart. Nothing needs installing. For a Whisplay HAT, [setup.sh asks](setup.md#its-questions) if
+it's on the Pi and sets it up as the Pi's own screen (Menus and games), so there's nothing to pick.
 
 - **Music bars**: bars that move with the music, in the accent colour. While nothing plays, it shows the time.
 - **Time**: the time, with the day and the date.
@@ -335,8 +336,9 @@ each on and off as a flash goes, so it may shimmer a little. The HAT's button is
 talk and let go when you're done, or press it once and it listens till you stop, as after "hey potato". While the
 bot is talking, the button stops it first. It hears you with the HAT's microphones, with Settings > Bot > Listens
 on Auto (as it comes) or On. Its speaker and microphones are a sound card of their own once PiSugar's driver for
-them is installed, and Settings > Sound lists it with the others. If PiSugar's own `whisplay-daemon` service is
-running, stop it first (`sudo systemctl disable --now whisplay-daemon`), since it draws on the same screen.
+them is installed, and Settings > Sound lists it with the others. PiSugar's own `whisplay-daemon` service draws
+on the same screen: setup.sh turns it off when you say a Whisplay HAT is on, or turn it off yourself with
+`sudo systemctl disable --now whisplay-daemon`.
 
 The two are there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then), not on a
 Pi in a GPi Case, a PC or a handheld. They use the same pins as the [OLED HAT](#oled-screen), the

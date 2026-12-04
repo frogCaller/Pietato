@@ -352,6 +352,8 @@ class SettingsScreen:
         d.rounded_rectangle((x0, mid - 3, max(x0 + 6, at), mid + 3), radius=3, fill=hue)
         d.ellipse((at - 8, mid - 8, at + 8, mid + 8), fill=TEXT if on else BODY, outline=hue, width=2)
         d.text((W - 28, mid), str(v), font=F["row"], fill=ACCENT if on else MUTED, anchor="rm")
+        if on and parts is LED_PARTS:              # (the light's colour as it's set, beside the one you're moving)
+            d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=self.lcd_led_swatch(), outline=LINE)
         if on:
             self.tap_arrows(y, y + rh, x0, W - 28)
 
@@ -960,6 +962,8 @@ class SettingsScreen:
                 img.paste(thumb, (int(x0 - 68), int(mid - 13)))
             elif key == "accent":
                 d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=ACCENT)
+            elif key == "lcd_led_colour":              # (the Whisplay HAT's light's colour, as it is)
+                d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=self.lcd_led_swatch(), outline=LINE)
         right = None
         if self.set_page == "wifi":
             if self.wifi["status"]:

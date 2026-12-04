@@ -1042,6 +1042,8 @@
   .set-row.wide { grid-template-columns: minmax(0, 1fr); }
   .set-l { min-width: 0; }
   .set-l b { display: block; font-size: 15px; font-weight: 600; }
+  .set-swatch { display: inline-block; width: 18px; height: 18px; margin-left: 10px; border-radius: 50%;
+                vertical-align: -4px; box-shadow: 0 0 0 1.5px var(--line-3) inset; }
   .set-note { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
   .set-status { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
   .set-status.ok { color: var(--ok); }
@@ -6296,6 +6298,11 @@ function setRow(r, wide) {
   row.dataset.key = r.key;
   const l = el("div", "set-l"), c = el("div", "set-c");
   if (r.label) l.append(el("b", "", r.label));
+  if (r.swatch) {                                       // (the colour it is, beside its name: the Whisplay's light's)
+    const sw = el("span", "set-swatch");
+    sw.style.background = r.swatch;
+    (l.firstChild || l).append(sw);
+  }
   if (r.note) l.append(el("span", "set-note", r.note));
   if (r.status) {
     const st = el("span", "set-status " + (r.tone || ""));
@@ -6409,6 +6416,15 @@ function setGo(key) {
 }
 // your own accent's sliders (Settings > Appearance > Accent color: Custom), as they're moved: the colour at once on
 // Custom's swatch and all over this page, before it's kept on the Pi (as each is let go). "#rrggbb", or "" without them
+function mixPreview(of) {                              // a colour's sliders as they are, by its row's dot (the light's)
+  const rgb = [0, 0, 0];
+  for (const s of document.querySelectorAll("input[data-mix-of]")) {
+    if (s.dataset.mixOf === of) rgb[Number(s.dataset.mix)] = Math.max(0, Math.min(255, Number(s.value)));
+  }
+  for (const sw of document.querySelectorAll(".set-row .set-swatch")) {
+    if (sw.closest(".set-row").dataset.key === of) sw.style.background = "rgb(" + rgb.join(", ") + ")";
+  }
+}
 function accentPreview() {
   const parts = [...document.querySelectorAll("input[data-accent]")].sort((a, b) => a.dataset.accent - b.dataset.accent);
   if (parts.length !== 3) return "";
@@ -6679,14 +6695,20 @@ const SET_DRAW = {
     }
     const out = el("span", "range-v" + (r.max >= 100 ? " wide3" : ""), String(r.value));
     if (r.accent !== undefined) inp.dataset.accent = String(r.accent);   // (your own accent's red, green or blue)
-    inp.oninput = () => { out.textContent = inp.value; if (r.accent !== undefined) accentPreview(); };
+    if (r.mix !== undefined) { inp.dataset.mix = String(r.mix); inp.dataset.mixOf = r.mix_of; }   // (...the light's)
+    inp.oninput = () => {
+      out.textContent = inp.value;
+      if (r.accent !== undefined) accentPreview();
+      if (r.mix !== undefined) mixPreview(r.mix_of);
+    };
     inp.onchange = async () => {
       const v = Number(inp.value);
       if (v !== r.value && await setSave(r.key, v, null, true)) {
         r.value = v;
         if (r.accent !== undefined && S.info) S.info.accent = accentPreview();
-      } else if (r.accent !== undefined) {              // (not taken: the colour as it is on the Pi again)
-        inp.value = r.value; out.textContent = String(r.value); accentPreview();
+      } else if (r.accent !== undefined || r.mix !== undefined) {   // (not taken: the colour as it is on the Pi again)
+        inp.value = r.value; out.textContent = String(r.value);
+        if (r.accent !== undefined) accentPreview(); else mixPreview(r.mix_of);
       }
       unfocus(box);
     };
