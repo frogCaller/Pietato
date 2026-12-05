@@ -111,12 +111,14 @@ it's done. In party mode it leaves the party's song alone, and answers on the sc
 
 If you plug a USB microphone into the Pi (one with a free USB port: in a GPi Case, only the GPi Case 2's
 dock has one) or a PC, you can talk to it: say "hey potato" and what you want. A USB sound card with a
-microphone plugged into it counts too. It makes out what you say on
-the Pi itself with [Vosk](https://alphacephei.com/vosk/), which it downloads the first time you plug one in
-(about 45 MB). It listens while music plays or is paused: over music it only listens for its name, so
-say "hey potato" and, once the music pauses or goes quieter, what you want. It doesn't listen while it's
-talking, while you play a game, or while a video plays on a Pi Zero, 1, 2 or 3.
-Renaming it in its Character changes what you say, or set any wake phrase in Settings > Bot. Or press X
-on the Bot page and Talk to it instead, or hold a [Whisplay HAT](apps.md#169-inch-lcd)'s button while you talk.
-Set Settings > Bot > Listens to Off to stop it, or to On to have it use a webcam's microphone or a PC's built-in
+microphone plugged into it counts too. It makes out what you say on the Pi itself with
+[Vosk](https://alphacephei.com/vosk/), which it downloads the first time you plug one in (about 45 MB). It
+listens while music plays or is paused: over music it only listens for its name, so say "hey potato" and,
+once the music pauses or goes quieter, what you want. It doesn't listen while it's talking, while you play a
+game, or while a video plays on a Pi Zero, 1, 2 or 3. Renaming it in its Character changes what you say, or
+set any wake phrase in Settings > Bot. Or press X on the Bot page and Talk to it instead, or hold a
+[Whisplay HAT](apps.md#169-inch-lcd)'s button while you talk. With a Whisplay HAT, it doesn't listen for its
+wake phrase: press the button, or Talk to it, instead. Vosk's speech model takes about 300 MB of memory as
+it runs, so it's loaded only while you use it, which leaves a Pi Zero's memory free for everything else. Set
+Settings > Bot > Listens to Off to stop it, or to On to have it use a webcam's microphone or a PC's built-in
 one too.

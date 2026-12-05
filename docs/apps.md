@@ -331,15 +331,19 @@ moment longer to start, as it does for the [OLED](#oled-screen)'s.
 
 On a Whisplay HAT, **Light**, under Rotate, flashes the HAT's coloured light on each beat of your music. With it on,
 music takes a moment longer to start, as with the bars. **Light colour**, under it, is the accent colour (as near as
-the light gets: it has red, green and blue, each on or off) or Custom: your own, with red, green and blue sliders, as
-Accent color has. The light flashes once in it as you change it. A mix of red, green and blue is made by switching
-each on and off as a flash goes, so it may shimmer a little. The HAT's button is for talking to the [Bot](bot.md): hold it while you
-talk and let go when you're done, or press it once and it listens till you stop, as after "hey potato". While the
-bot is talking, the button stops it first. It hears you with the HAT's microphones, with Settings > Bot > Listens
-on Auto (as it comes) or On. Its speaker and microphones are a sound card of their own once PiSugar's driver for
-them is installed, and Settings > Sound lists it with the others. PiSugar's own `whisplay-daemon` service draws
-on the same screen: setup.sh turns it off when you say a Whisplay HAT is on, or turn it off yourself with
-`sudo systemctl disable --now whisplay-daemon`.
+the light gets: it has red, green and blue, each on or off) or Custom: your own, with red, green and blue sliders,
+as Accent color has. The light flashes once in it as you change it. A mix of red, green and blue is made by
+switching each on and off as a flash goes, so it may shimmer a little. The HAT's button is for talking to the
+[Bot](bot.md): hold it while you talk and let go when you're done, or press it once and it listens till you stop.
+With a Whisplay HAT, it doesn't listen for "hey potato": it listens when you press the button, or Talk to it on the
+Bot page. Its speech model loads as you press it and goes again half a minute after, or as soon as the bot talks, so
+a Pi Zero keeps its memory for everything else. It records from the moment you press, so you can talk straight away;
+the first time after a while, what you said takes a few seconds longer to arrive. While the bot is talking, the
+button stops it first. It hears you with the HAT's microphones, with Settings > Bot > Listens on Auto (as it comes)
+or On. Its speaker and microphones are a sound card of their own once PiSugar's driver for them is installed, and
+Settings > Sound lists it with the others. PiSugar's own `whisplay-daemon` service draws on the same screen:
+setup.sh turns it off when you say a Whisplay HAT is on, or turn it off yourself with `sudo systemctl disable --now
+whisplay-daemon`.
 
 The two are there on a Pi, with a TV on HDMI or with no screen at all (use the web page's Settings then), not on a
 Pi in a GPi Case, a PC or a handheld. They use the same pins as the [OLED HAT](#oled-screen), the

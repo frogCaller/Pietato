@@ -1,15 +1,16 @@
 """The bot listening: a USB microphone, and Vosk, which makes out what's said on the Pi itself.
 
 It listens by itself while a microphone's plugged in, once the bot's set up (Settings > Bot > Listens: Auto, as it
-comes; On listens with any there is, a webcam's or a PC's own too; Off). It waits for the wake phrase ("hey potato",
-or yours), and what you say after it goes to the bot, which answers out loud when it has a voice; "Talk to it" on the
-Bot page skips the phrase. It's deaf while the bot speaks or a game runs (it would hear that instead). While music
-plays, it listens for the wake phrase alone (hear.py: over a song, that's all it can hear), then for what you say
-once the music's paused or quieter. A button held while you talk (the Whisplay HAT's: wake_now's hold): all you say
-till it's let go goes to the bot as one, pauses and all, as it's let go (let_go). What it hears goes nowhere but to
-your bot. hear.py does the listening, as you rather than as root (as Piper does: its model comes from the internet).
-Vosk (its library, from its release on PyPI, checked against its known SHA-256) and its small English model come from
-their own releases the first time it listens."""
+comes; On listens with any there is, a webcam's or a PC's own too; Off). It waits for the wake phrase ("hey potato", or
+yours), and what you say after it goes to the bot, which answers out loud when it has a voice; "Talk to it" on the Bot
+page skips the phrase. It's deaf while the bot speaks or a game runs (it would hear that instead). While music plays, it
+listens for the wake phrase alone (hear.py: over a song, that's all it can hear), then for what you say once the music's
+paused or quieter. A button held while you talk (the Whisplay HAT's: wake_now's hold): all you say till it's let go goes
+to the bot as one, pauses and all, as it's let go (let_go). With a Whisplay HAT it listens by its button alone (start's
+button: no wake phrase), hear.py only while that's used: on a Pi Zero, Vosk's model (some 300 MB) isn't kept in memory
+for nothing (run_button). What it hears goes nowhere but to your bot. hear.py does the listening, as you rather than as
+root (as Piper does: its model comes from the internet). Vosk (its library, from its release on PyPI, checked against
+its known SHA-256) and its small English model come from their own releases the first time it listens."""
 import glob
 import hashlib
 import json
@@ -55,6 +56,11 @@ LISTEN_MOST = 12.0                # ...and listens at most (music on and on: wha
 QUIET_AFTER = 0.7                 # seconds it stays deaf after the bot stops speaking (its voice, still in the room)
 END_GRACE = 0.6                   # seconds after a button held to talk is let go: the last of what was said, made out
 HOLD_MOST = 30.0                  # ...held this long at most (let go, then: what it made out by then is what's said)
+END_TAIL = 0.25                   # ...listening by a button alone: what's said till it's let go, and this much after
+LINGER = 30.0                     # ...hear.py kept this long after it's used (its model loaded), then let go of (at
+                                  # once while the bot speaks: Piper's memory too, on a Pi Zero)
+WAIT_MOST = 90.0                  # ...its model loading, or what was said being made out, this long at most (stuck:
+                                  # given up on, and started afresh at the next press)
 RETRY = 5.0                       # seconds between tries when there's no microphone, or it stopped
 QUICK_STOP = 30.0                 # ...stopped this soon after it started (another program has the microphone, say):
 RETRY_MOST = 300.0                # twice as long each time, up to this (its model takes a Pi Zero a while to load)
@@ -264,6 +270,10 @@ class Ears:
         self.holding = False         # ...a button held while you talk: all of what's said, till it's let go
         self.kept = ""               # ...what's been said while it's held (each part of it Vosk finished)
         self.ending = 0.0            # ...let go: when what's been said goes to the bot
+        self.button = False          # it listens by a button alone (a Whisplay HAT's): hear.py only while it's used
+        self.press = 0.0             # ...pressed at (the clock's time): what's said from then on
+        self.end_at = 0.0            # ...let go: what's said till then goes to the bot
+        self.kick = threading.Event()   # ...pressed or let go: its thread's told
         self.busy_until = 0.0
         self.job = None              # Vosk on its way: {"what", "pct"}
         self.got_error = ""          # why it didn't arrive
@@ -291,19 +301,23 @@ class Ears:
             self.changed()
 
     # on and off
-    def start(self, wake, mic="", fallback=True):
+    def start(self, wake, mic="", fallback=True, button=False):
         """Listening for the wake phrase, from the microphone picked (a card's id; "": the first there is; with
-        fallback, the first there is while that one isn't plugged in). Started afresh when any of them changes."""
+        fallback, the first there is while that one isn't plugged in); or (button) by a button alone (run_button).
+        Started afresh when any of them changes."""
         want = (wake, mic)
         with self.lock:
-            if self.want == want and self.fallback == fallback and self.thread is not None and self.thread.is_alive():
+            if self.want == want and self.fallback == fallback and self.button == button and self.thread is not None \
+                    and self.thread.is_alive():
                 return
             self.gen += 1
-            gen, self.want, self.fallback = self.gen, want, fallback
+            gen, self.want, self.fallback, self.button = self.gen, want, fallback, button
             old, self.proc = self.proc, None
-            self.state, self.error, self.heard, self.poked, self.ending = "starting", "", "", False, 0.0
-            self.holding, self.kept = False, ""
-            self.thread = threading.Thread(target=self.run, args=(gen, wake, mic, fallback), daemon=True, name="ears")
+            self.state = "waiting" if button else "starting"   # (by a button: ready for it, hear.py or not)
+            self.error, self.heard, self.poked, self.ending = "", "", False, 0.0
+            self.holding, self.kept, self.press, self.end_at = False, "", 0.0, 0.0
+            self.thread = threading.Thread(target=self.run_button if button else self.run,
+                                           args=(gen, wake, mic, fallback), daemon=True, name="ears")
         stop_proc(old)
         self.changed()
         self.thread.start()
@@ -315,7 +329,8 @@ class Ears:
             self.want = None
             old, self.proc = self.proc, None
             self.state, self.error, self.heard, self.poked, self.ending = "off", "", "", False, 0.0
-            self.holding, self.kept = False, ""
+            self.holding, self.kept, self.press, self.end_at = False, "", 0.0, 0.0
+        self.kick.set()                               # (a thread waiting for a button: it ends)
         stop_proc(old)
         if was:
             self.changed()
@@ -326,7 +341,16 @@ class Ears:
 
     def wake_now(self, hold=False):
         """What's said next goes to the bot, no wake phrase needed (hold: a button held while you talk; all of what's
-        said, pauses and all, till let_go). False when it isn't listening."""
+        said, pauses and all, till let_go). False when it isn't listening. By a button alone (run_button): what's
+        said from now, hear.py started for it if it isn't there (its model loading meanwhile), and tried again after
+        trouble (a microphone plugged back in, say)."""
+        if self.button:
+            if not self.on:
+                return False
+            self.holding, self.press, self.end_at, self.poked = hold, time.monotonic(), 0.0, True
+            self.set(self.gen, "listening", "")
+            self.kick.set()
+            return True
         if self.state not in ("waiting", "listening"):
             return False
         self.holding = hold
@@ -336,11 +360,15 @@ class Ears:
     def let_go(self, send=True):
         """A button held while you talk, let go: what's been said goes to the bot in a moment (END_GRACE: the last of
         it made out), not after a pause. Pressed only a moment (not send): it listens till you stop, as Talk to it
-        does. False when it isn't listening for what you say."""
+        does. False when it isn't listening for what you say. (By a button alone: what's said till now, and END_TAIL
+        after, all of it, its model loaded or not.)"""
         self.holding = False
         if not (self.poked or self.state == "listening"):
             return False
-        if send:
+        if send and self.button:
+            self.end_at = time.monotonic() + END_TAIL
+            self.kick.set()
+        elif send:
             self.ending = time.monotonic() + END_GRACE
         return True
 
@@ -406,6 +434,150 @@ class Ears:
             self.set(gen, "error", why)
             quick = quick + 1 if time.monotonic() - started < QUICK_STOP else 0
             self.nap(gen, min(RETRY * 2 ** quick, RETRY_MOST))
+
+    def run_button(self, gen, wake, mic, fallback=True):
+        """Listening by a button alone (start's button: a Whisplay HAT's), on its own thread: hear.py only while it's
+        used. Pressed (wake_now): hear.py started, recording from then while its model loads (--button), or told to
+        start again if it's still here; what's said goes to the bot as the button has it (hear_once). Then it waits
+        for the next press, hear.py kept a while (LINGER: its model loaded, recording nothing), and let go of after
+        that, or as soon as the bot speaks (it can't listen then anyway): on a Pi Zero, its memory's wanted."""
+        words = wake_words(wake)
+        proc, idle = None, 0.0
+        try:
+            while gen == self.gen:
+                self.kick.wait(0.5)
+                self.kick.clear()
+                if gen != self.gen:
+                    break
+                if not self.poked:
+                    if proc is not None and (proc.poll() is not None or time.monotonic() - idle > LINGER
+                                             or self.busy_now()):
+                        stop_proc(proc)                # (not used for a while: its memory, back)
+                        with self.lock:
+                            if self.proc is proc:
+                                self.proc = None
+                        proc = None
+                    continue
+                if not have_vosk():
+                    self.poked = False
+                    self.set(gen, "error", "Vosk isn't on the Pi: turn Listens off and on again")
+                    continue
+                device = mic_device(mic, fallback)
+                if not device:
+                    self.poked = False
+                    self.set(gen, "error", "No microphone: plug one in")
+                    continue
+                fresh = proc is None or proc.poll() is not None
+                if fresh:
+                    stop_proc(proc)
+                    try:
+                        proc = subprocess.Popen(["nice", "-n", "5", sys.executable, "-I", HEAR, vosk_lib(), model_dir(),
+                                                 device, "--button"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                stderr=subprocess.DEVNULL, cwd="/", **as_user())
+                    except OSError as ex:
+                        proc = None
+                        self.poked = False
+                        self.set(gen, "error", f"It couldn't start listening ({ex.strerror or ex})")
+                        continue
+                    with self.lock:
+                        if gen != self.gen:
+                            break
+                        self.proc = proc
+                elif not self.tell(proc, "start"):
+                    fresh = True
+                why = self.hear_once(gen, proc, fresh, words)
+                idle = time.monotonic()
+                if why:
+                    stop_proc(proc)
+                    with self.lock:
+                        if self.proc is proc:
+                            self.proc = None
+                    proc = None
+                    self.set(gen, "error", why)
+        finally:
+            if proc is not None:
+                stop_proc(proc)
+                with self.lock:
+                    if self.proc is proc:
+                        self.proc = None
+
+    def hear_once(self, gen, proc, fresh, wake=()):
+        """(run_button) Once: what's said from the press, held till it's let go (all of it, as one, made out to the
+        time it was let go: hear.py's "end"), or pressed a moment till you stop; the wake phrase, said anyway, left
+        out. "" once it's passed on (or nothing was said), or why hear.py stopped (or got stuck). fresh: hear.py just
+        started (its model loading: what you say meanwhile is kept, and made out once it's loaded)."""
+        out = proc.stdout.fileno()
+        buf, loaded, told_end, spoke = b"", not fresh, 0.0, 0.0
+        self.poked = False
+        self.heard = self.kept = ""
+        self.set(gen, "listening", "")
+        began = time.monotonic()
+        while gen == self.gen:
+            now = time.monotonic()
+            if self.poked and not told_end:           # (pressed again as it listens: the same listen goes on)
+                self.poked = False
+            if (told_end or not loaded) and now - (told_end or began) > WAIT_MOST:
+                return "It got stuck: press the button again"   # (hear.py: stopped, and started afresh next time)
+            if self.end_at and self.end_at != told_end:   # (let go: all of what's said till then)
+                told_end = self.end_at
+                if not self.tell(proc, f"end {told_end:.3f}"):
+                    return "It stopped listening"
+            if self.holding and not told_end and now - self.press > HOLD_MOST:
+                self.holding, self.end_at = False, now  # (held on and on: let go, then)
+                continue
+            if loaded and not told_end and not self.holding and now - max(began, spoke) > PATIENCE:
+                self.tell(proc, "idle")               # (pressed a moment, and nothing said)
+                return self.pass_on(gen, self.kept)
+            ready, _, _ = select.select([out], [], [], 0.1)
+            if not ready:
+                continue
+            chunk = os.read(out, 65536)
+            if not chunk:
+                return "It stopped listening"
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                if "error" in msg:
+                    return str(msg["error"])[:120]
+                if msg.get("ready"):
+                    loaded, began = True, time.monotonic()   # (pressed a moment: it waits from now)
+                elif "partial" in msg:
+                    part = str(msg["partial"])[:300]
+                    if part:
+                        spoke = time.monotonic()
+                    part = joined(self.kept, part)
+                    if part != self.heard:
+                        self.heard = part
+                        self.changed()
+                elif "final" in msg:
+                    said = tokens(str(msg["final"])[:600])
+                    end = wake_end([w for w, _ in said], wake) if wake else None
+                    text = joined(self.kept, " ".join(r for _, r in said[end or 0:]))
+                    if msg.get("end"):                # (let go, and all of it made out)
+                        return self.pass_on(gen, text)
+                    spoke = time.monotonic()
+                    if told_end or self.holding:      # (held: kept till it's let go)
+                        self.kept = self.heard = text
+                        self.changed()
+                    elif meaningful(text):            # (pressed a moment: you've stopped)
+                        self.tell(proc, "idle")
+                        return self.pass_on(gen, text)
+        return ""
+
+    def pass_on(self, gen, text):
+        """(hear_once) What was said, to the bot, if it's anything; then it waits for the button again."""
+        if meaningful(text):
+            self.deliver(gen, text)
+        else:
+            self.heard = self.kept = ""
+            self.set(gen, "waiting")
+        return ""
 
     def nap(self, gen, secs):
         end = time.monotonic() + secs

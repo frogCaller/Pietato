@@ -222,8 +222,8 @@ class BotScreen:
             self.toast("A name of two letters or more, like Potato", 3)
             return
         if self.friend_set(wake=phrase):
-            self.toast(f"It's {self.bot_name()}. Say \"{phrase}\", then what you want" if self.ears.on
-                       else f"It's {self.bot_name()}", 3)
+            self.toast(f"It's {self.bot_name()}. Say \"{phrase}\", then what you want"
+                       if self.ears.on and not self.ears.button else f"It's {self.bot_name()}", 3)
 
     def say_aloud(self, text=None):
         """A reply said out loud: the last one when none is given (not over something playing, which
@@ -439,7 +439,22 @@ class BotScreen:
         if ear is None:
             self.ears.stop()
         else:                                          # (Auto: only the one it picked, never another in its place)
-            self.ears.start(self.bot_wake(), ear, fallback=self.bot_listen_mode() == "on")
+            self.ears.start(self.bot_wake(), ear, fallback=self.bot_listen_mode() == "on",
+                            button=self.ear_button(ear))
+
+    def ear_button(self, ear):
+        """It listens with ear by a Whisplay HAT's button alone (no wake phrase: screens/lcd.py's lcd_button_listens),
+        not a web page's microphone."""
+        return ear != WEB_MIC and self.lcd_button_listens()
+
+    def talk_how(self, then=False):
+        """How you talk to your bot: say its wake phrase (then: and then what you want), or, with a Whisplay HAT, hold
+        its button and talk."""
+        if self.ears.button:
+            return "Hold the Whisplay HAT's button and talk to your bot"
+        if then:
+            return f"Say \"{self.bot_wake()}\", then what you want"
+        return f"Say \"{self.bot_wake()}\" to talk to your bot"
 
     def listen_get(self, quiet=False):
         """Vosk and its model on their way (once at a time), and said so (unless quiet)."""
@@ -463,6 +478,9 @@ class BotScreen:
         self.mics_next = now + MIC_LOOK
         mode = self.bot_listen_mode()
         ear = self.bot_ear()
+        if e.on and ear is not None and e.button != self.ear_button(ear):
+            self.listen_now()                          # (a Whisplay HAT picked, or put away: its button, or the
+                                                       # wake phrase)
         if e.got_error and not e.job and self.listen_tries and now - self.listen_tried > LISTEN_AGAIN and ear is not None:
             self.listen_tries -= 1
             e.got_error = ""
@@ -487,13 +505,13 @@ class BotScreen:
             self.listen_tries = LISTEN_TRIES
         self.listen_now()
         if plugged and e.on and ear != WEB_MIC and not self.proc_owns_screen():
-            self.toast(f"Say \"{self.bot_wake()}\" to talk to your bot", 4)
+            self.toast(self.talk_how(), 4)
 
     def listen_arrived(self):
         """Vosk arrived (the main loop): listening, and it says how to talk to it."""
         self.listen_now()
         if self.ears.on and self.active and not self.proc_owns_screen():
-            self.toast(f"Say \"{self.bot_wake()}\" to talk to your bot", 4)
+            self.toast(self.talk_how(), 4)
 
     def ears_busy(self):
         """Not now: the bot is speaking, a game or a program has the screen (it would hear that
@@ -552,6 +570,9 @@ class BotScreen:
         elif was[0] == "listening" and self.msg == "Listening…":
             self.msg = None
             self.dirty = True
+        if e.button and now[0] == "error" and was[0] == "listening" and now[1]:
+            self.toast(now[1], 5)                     # (its button just pressed: why it couldn't hear, wherever you
+            return                                    # are)
         if not (self.on_friend_page() or self.on_bot_settings()):
             return                                    # (its troubles: where you'd look for them)
         if now[1] and now[1] != was[1]:
@@ -607,7 +628,7 @@ class BotScreen:
             if busy:                                  # (just now, listen_get said so)
                 self.toast(f"Still getting {job['what']}", 2)
         elif e.on:
-            self.toast(f"Say \"{self.bot_wake()}\", then what you want", 4)
+            self.toast(self.talk_how(then=True), 4)
         else:
             self.toast(self.listen_note()[0], 4)      # (why not now: no microphone, no bot yet)
         return True
@@ -622,7 +643,8 @@ class BotScreen:
             self.toast("A word or two, like hey potato", 3)
             return
         if self.friend_set(wake=phrase):
-            self.toast(f"Say \"{phrase}\", then what you want" if self.ears.on else f"Wake phrase: {phrase}", 3)
+            self.toast(f"Say \"{phrase}\", then what you want" if self.ears.on and not self.ears.button
+                       else f"Wake phrase: {phrase}", 3)
 
     def listen_mic_step(self, d):
         """Settings > Bot > Microphone: the next one (Auto: the first there is)."""
@@ -653,6 +675,8 @@ class BotScreen:
         if e.state == "error":
             return e.error, False
         if e.state in ("waiting", "listening"):
+            if e.button:
+                return "It listens while you hold the HAT's button", True
             return f"Listening for \"{self.bot_wake()}\"", True
         return "Starting to listen…", False
 

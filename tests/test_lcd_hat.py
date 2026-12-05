@@ -10,7 +10,10 @@ nor with Light off; music on party mode's player for it, and a real song's kicks
 button: pressed, what you say next goes to your bot (as Talk to it); held while you talk, all of it, pauses and all,
 goes as one as it's let go (listen.py's let_go: the wake phrase said anyway left out; held on and on, it goes by
 itself); pressed quickly, it listens till you stop; the bot talking, stopped first; listening off, no microphone, a
-game on: said. Its screen put out while it's held: let go."""
+game on: said. Its screen put out while it's held: let go. With a Whisplay HAT, your bot listens by its button alone
+(no wake phrase: Vosk's model loaded only while it's used), not a web page's microphone; switched to and from as the
+HAT's picked and put away; said so (how to talk to it, Settings > Bot's note); trouble after a press said wherever
+you are; a question of its own waits for the button."""
 import errno, json, os, random, shutil, sys, threading, time, wave
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -22,6 +25,7 @@ import pitato.lcd as L
 import pitato.listen as LI
 import pitato.media as MM
 import pitato.oled as O
+import pitato.screens.bot as SB
 import pitato.screens.lcd as SL
 import pitato.screens.oled as SO
 from pitato.config import LED_PARTS, SETTINGS_PAGES
@@ -837,6 +841,64 @@ press(False)
 check(f"...not listening yet (its model loading): said ({toasts})", toasts == ["It isn't listening yet"]
       and not ears.poked)
 ears.want, ears.state = None, "off"
+
+# by its button alone, with a Whisplay HAT: no wake phrase, and Vosk's model loaded only while it's used
+HAT_MIC = "plughw:CARD=whisplaysound"
+starts = []
+ears.start = lambda wake, mic="", fallback=True, button=False: starts.append((mic, button))
+have_was, SB.have_vosk = SB.have_vosk, lambda: True
+m.bot_ear = lambda: HAT_MIC
+m.listen_now()
+hat = m.lcd_button_listens()
+m.bot_ear = lambda: LI.WEB_MIC
+m.listen_now()
+check(f"the Whisplay HAT: your bot listens by its button alone, Vosk's model loaded only while it's used ({hat}, "
+      f"{starts[:1]}); a web page's microphone: as ever ({starts[1:]})", hat
+      and starts == [(HAT_MIC, True), (LI.WEB_MIC, False)])
+m.bot_ear = lambda: HAT_MIC
+ears.want, ears.state, ears.button = ("hey potato", HAT_MIC), "waiting", False
+del starts[:]
+m.listen_tick(time.monotonic() + 3600)
+picked = list(starts)
+ears.button = True
+del starts[:]
+m.hat_now = lambda: L.BOARD_NAMES[0]                  # (a 1.69 inch LCD: no button)
+m.listen_tick(time.monotonic() + 7200)
+del m.hat_now
+m.mics_next = 0.0
+check(f"...listening for its wake phrase as the HAT's picked: by its button, at the next look ({picked[:1]}); the "
+      f"HAT put away: its wake phrase again ({starts[:1]})", picked[:1] == [(HAT_MIC, True)]
+      and starts[:1] == [(HAT_MIC, False)])
+ears.button = True
+how, note = m.talk_how(), m.listen_note()
+ears.button = False
+check(f"...said so: how to talk to it ({how!r}, not {m.talk_how()!r}), and Settings > Bot's note ({note})",
+      how == "Hold the Whisplay HAT's button and talk to your bot" and m.talk_how() == 'Say "hey potato" to talk to '
+      'your bot' and note == ("It listens while you hold the HAT's button", True))
+m.view = "home"
+said = []
+for button in (True, False):
+    ears.button, ears.state, ears.error = button, "listening", ""
+    m.ears_tick()
+    del toasts[:]
+    ears.state, ears.error = "error", "The microphone stopped"
+    m.ears_tick()
+    said.append(list(toasts))
+check(f"...trouble once its button's pressed: said wherever you are ({said[0]}); listening for its wake phrase, only "
+      f"where you'd look for it, as ever ({said[1]})", said == [["The microphone stopped"], []])
+ears.want, ears.state, ears.error, ears.poked = ("hey potato", HAT_MIC), "waiting", "", False
+pressed = []
+for button in (True, False):
+    ears.button, ears.poked = button, False
+    m.assist_ask("Shut down the Pi?", lambda: "")
+    pressed.append(ears.poked)
+m.assist_pending = None
+check(f"...a question of its own (\"say yes to go ahead\"): you press its button to answer, it doesn't listen by "
+      f"itself ({pressed[0]}); listening for its wake phrase, it does, as ever ({pressed[1]})",
+      pressed == [False, True])
+del ears.start, m.bot_ear
+SB.have_vosk = have_was
+ears.want, ears.state, ears.button, ears.poked, ears.error = None, "off", False, False, ""
 
 # put out: its button and its light before its screen
 m.web_settings_do({"key": "lcd_led", "value": "On the beat"})

@@ -125,7 +125,8 @@ m.stop()
 
 # the bot's ears
 starts = []
-m.ears.start = lambda wake, mic="", fallback=True: (starts.append(mic), setattr(m.ears, "want", (wake, mic)))
+m.ears.start = lambda wake, mic="", fallback=True, button=False: (starts.append(mic),
+                                                                   setattr(m.ears, "want", (wake, mic)))
 m.ears.stop = lambda: (starts.append(None), setattr(m.ears, "want", None))
 m.friend.conf["listen"] = "on"                       # (Listens: On)
 g.have_vosk = lambda: True

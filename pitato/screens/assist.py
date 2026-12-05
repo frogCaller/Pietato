@@ -412,7 +412,7 @@ class AssistScreen:
         straight after: no wake phrase needed), for a little while. do() gives what it says as it does it (quiet: shown,
         not said, as the game or what you watch has the speaker)."""
         self.assist_pending = {"do": do, "what": what, "quiet": quiet, "until": time.monotonic() + ASKED_FOR}
-        if self.ears.on:
+        if self.ears.on and not self.ears.button:     # (by a Whisplay HAT's button alone: you press it to answer)
             self.ears.wake_now()                       # (your answer: no wake phrase needed)
         return question
 

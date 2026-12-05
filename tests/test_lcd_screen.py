@@ -12,12 +12,14 @@ emulator: Sharp, on a screen smaller than the picture, as big as fits (it was bi
 on a Pi with nothing on HDMI: no games there, as ever, till the LCD's set to Menus and games; then the menus on it,
 turned by its Rotate row (the on-screen keyboard's keys and the hints along the bottom all on the narrower screen, none
 cut short; as they've always been on a TV); its home screen four apps at a time (six on its side), as big as fit, in
-each look (Cards' cards wider than tall), the weather clear of the date, ▼ and ▲ on through the rows; a game started
-draws into its file, and is seen; its menu over it, and off again; the web page's look at the screen; what can't draw
-there says so (a video, one of Apps' programs, the terminal); resting, its backlight off; a TV plugged in takes the
-menus (not in the middle of a game), and with one there it stays dark and says why; media mode left and come back to;
-picked away from, a game ending first; another HAT taking its pins; its pins in use; as Pietato starts, before media
-mode's up; and as it goes."""
+each look (Cards' cards wider than tall), the weather clear of the date (the shortest and the longest there are:
+today's high and low kept on Bright's and Glass's line, its words cut short), ▼ and ▲ on through the rows; a game
+started draws into its file, and is seen; its menu over it, and off again; the web page's look at the screen; what
+can't draw there says so (a video, one of Apps' programs, the terminal); resting, its backlight off; a TV plugged in
+takes the menus (not in the middle of a game), and with one there it stays dark and says why; media mode left and come
+back to; picked away from, a game ending first; another HAT taking its pins; its pins in use; as Pietato starts, before
+media mode's up; and as it goes. Its menus sent from a thread of their own, as media mode has them: each shown at once,
+the newest sent; shut, what was left sent first."""
 import errno, os, shutil, stat, sys, threading, time
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -710,6 +712,8 @@ def home_seen():
 
 
 apps = [a for a, _ in m.home_apps()]
+SHORTEST = time.struct_time((2026, 5, 1, 1, 11, 0, 4, 121, 0))    # (Friday, May 1, 1:11)
+LONGEST = time.struct_time((2026, 9, 30, 12, 58, 0, 2, 273, 0))   # (Wednesday, September 30, 12:58)
 m.state["settings"]["location"] = {"name": "Portland", "admin1": "Oregon", "country": "US", "lat": 45.5, "lon": -122.6}
 m.weather.data = {"code": 2, "is_day": True, "temp": 68, "days": [{"hi": 72, "lo": 55}]}
 F = m.fonts
@@ -730,10 +734,11 @@ for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145,
         names = list(dict.fromkeys(t for t, f, xy in said if f is label))   # (Bright's: twice, its shadow first)
         want_names = [HOME_LABELS.get(a, a) if style == "Cards" else a for a in apps[:n]]
         foot = m.fb.h - m.FOOTER - max(m.home_geometry()[3], 0) - 12
+        further = "" if style == "Cards" or turn == "Off" else ": further, on its side"
         check(f"{style}, {'upright' if turn == 'Off' else 'on its side'}: {n} apps at a time, {cols} across, as big as "
-              f"fit ({shown}: {sizes}, {gaps} apart{'' if style == 'Cards' or turn == 'Off' else ': further, on its '
-              'side'}), their names bigger ({names}), the second row clear of the buttons along the bottom "
-              f"({max(b[3] for b in boxes):.0f} of {foot})", m.home_columns(len(apps)) == cols
+              f"fit ({shown}: {sizes}, {gaps} apart{further}), their names bigger ({names}), the second row clear of "
+              f"the buttons along the bottom ({max(b[3] for b in boxes):.0f} of {foot})",
+              m.home_columns(len(apps)) == cols
               and shown == list(range(n)) and sizes == {want[style]} and gaps == {apart[style]}
               and names[:n] == want_names
               and max(b[3] for b in boxes) <= foot and min(b[0] for b in boxes) > 0
@@ -742,21 +747,32 @@ for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145,
             w, h = want["Cards"]
             check(f"...Cards: wider than tall, as on any screen ({w} by {h}), its glyphs bigger ({m.card_glyph()})",
                   w > h and m.card_glyph() == round(52 * h / 92))
-        today = time.strftime("%A, %B ") + str(time.localtime().tm_mday)
-        dfont, dxy, dtext = next((f, xy, t) for t, f, xy in said if t == today)
-        right = dxy[0] + ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(dtext, font=dfont)
-        if style == "Cards":
-            temp = next(xy for t, f, xy in said if t == "68°" and f is F["home4_temp"])
-            hilo = [t for t, f, xy in said if t == "72° / 55°"]
-            check(f"...the weather clear of the date ({temp[0]:.0f}, past {right:.0f}){'' if turn != 'Off' else '; '
-                  'upright, without the high and low (no room)'}", temp[0] > right
-                  and (hilo == [] if turn == "Off" else hilo == ["72° / 55°"]))
-        else:
-            line = next((f, xy, t) for t, f, xy in said if "72° / 55°" in t)
-            lfont, lxy, ltext = line
-            left = lxy[0] - ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(ltext, font=lfont)
-            check(f"...the weather's line clear of the date ({left:.0f}, past {right:.0f}: {ltext!r})",
-                  left >= right + 20 and lxy[1] == dxy[1])
+        for when in (SHORTEST, LONGEST):               # (the time and date the narrowest, and the widest)
+            real_lt = time.localtime
+            time.localtime = lambda secs=None: when if secs is None else real_lt(secs)
+            try:
+                said, shown = home_seen()
+            finally:
+                time.localtime = real_lt
+            today = time.strftime("%A, %B ", when) + str(when.tm_mday)
+            dfont, dxy, dtext = next((f, xy, t) for t, f, xy in said if t == today)
+            right = dxy[0] + ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(dtext, font=dfont)
+            if style == "Cards":
+                temp = next(xy for t, f, xy in said if t == "68°" and f is F["home4_temp"])
+                hilo = [t for t, f, xy in said if t == "72° / 55°"]
+                every = turn == "90°" and when is SHORTEST
+                check(f"...{today}: the weather clear of the time and the date ({temp[0]:.0f}, past "
+                      f"{max(m.home_head):.0f}); {'all of it' if every else 'without the high and low (no room)'} "
+                      f"({hilo})", temp[0] > max(m.home_head) + 16 and right <= max(m.home_head)
+                      and hilo == (["72° / 55°"] if every else []))
+            else:
+                line = next(((f, xy, t) for t, f, xy in said if "72° / 55°" in t), None)
+                lfont, lxy, ltext = line or (dfont, (0, 0), "")
+                left = lxy[0] - ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(ltext, font=lfont)
+                check(f"...{today}: the weather's line clear of the date, today's high and low always on it ({left:.0f}"
+                      f", past {right:.0f}: {ltext!r}{', its words whole' if when is SHORTEST else ''})",
+                      line is not None and left >= right + 20 and lxy[1] == dxy[1]
+                      and (when is LONGEST or ltext == "Partly cloudy  ·  72° / 55°"))
     m.set_setting("home_style", "Glass")
 for turn, moves in (("Off", ((["down"], [0, 1, 2, 3]), (["down"], [2, 3, 4, 5]), (["down"] * 3, [8, 9, 10, 11]),
                              (["up"], [6, 7, 8, 9]), (["down"] * 3, [12, 13, 14]))),
@@ -994,5 +1010,50 @@ own = made[-1]
 lit = m.lcd_screen()
 m.shutdown()
 check(f"as Pietato goes: the LCD dark ({lit}, {own.closed})", lit and own.closed and not m.lcd_screen())
+
+
+# its menus sent from a thread of their own, as media mode has them: its loop, which reads the buttons, never waits
+class SlowPanel:
+    """A screen each picture takes a while to send to (an SPI's own pace): the colour of each one sent, in turn."""
+    def __init__(self):
+        self.got, self.shown, self.busy = [], None, threading.Event()
+
+    def show(self, frame):
+        self.busy.set()
+        time.sleep(0.2)
+        self.got.append(int(frame[0, 0]))
+        self.shown = frame
+
+    def light(self, on):
+        pass
+
+    def close(self):
+        self.got.append("closed")
+
+
+slow = SlowPanel()
+fb4 = L.LcdFb(slow, turn=90, menus_run=True)
+RED, GREEN, BLUE = (Image.new("RGB", (560, 480), c) for c in ((248, 0, 0), (0, 252, 0), (0, 0, 248)))
+t = time.monotonic()
+fb4.show(RED)
+slow.busy.wait(2)
+fb4.show(GREEN)
+fb4.show(BLUE)
+took = time.monotonic() - t
+until(lambda: len(slow.got) == 2, 3)
+time.sleep(0.3)
+check(f"its menus sent from a thread of their own (media mode's): each shown at once, not waiting for the screen "
+      f"({took:.3f} s for three, each taking 0.2 to send); the newest sent, one shown before it was passed over "
+      f"({slow.got})", took < 0.15 and slow.got == [0xF800, 0x001F] and fb4.sender is not None)
+del slow.got[:]
+slow.busy.clear()
+fb4.show(GREEN)
+slow.busy.wait(2)
+fb4.show(RED)                                          # ("Shutting down", say: shown as it goes)
+fb4.close()
+check(f"...shut while one's on its way: the last one shown sent first, then it's dark ({slow.got}); its thread "
+      f"ends ({fb4.sender})", slow.got == [0x07E0, 0xF800, "closed"] and fb4.sender is None)
+fb4.show(BLUE)
+check(f"...and nothing's sent once it's shut ({slow.got[3:]})", slow.got[3:] == [] and fb4.sender is None)
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

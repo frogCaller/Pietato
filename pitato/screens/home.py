@@ -543,17 +543,25 @@ class HomeScreen:
         elif style == "Bright":
             self.home_wx_icon(img, sky, 64, (W - 24 - 64, 16))
             say(d, (W - 24 - 64 - 10, 68), temp, F["home1_clock"], ink["text"], "rs", ink)
-            line = f"{words}  ·  {hi} / {lo}"
             room = min(300, W - 24 - date_x - 20)      # (beside the date: a narrow screen's, less)
-            say(d, (W - 24, 96), self.fit(d, line, F["home1_date"], room), F["home1_date"], ink["body"], "rs", ink)
+            line = self.wx_line(d, words, f"{hi} / {lo}", F["home1_date"], room)
+            say(d, (W - 24, 96), line, F["home1_date"], ink["body"], "rs", ink)
         else:
             x1 = W - self.HOME_X
             self.home_wx_icon(img, sky, 52, (x1 - 52, 21))
             say(d, (x1 - 52 - 14, 66), temp, F["wx_temp"], ink["text"], "rs", ink)
-            tail = f"  ·  {hi} / {lo}"
             room = min(300, x1 - date_x - 20)          # (beside the date: a narrow screen's, less)
-            words = self.fit(d, words, F["home_date"], room - d.textlength(tail, font=F["home_date"]))
-            say(d, (x1, 95), words + tail, F["home_date"], ink["date"], "rs", ink)
+            say(d, (x1, 95), self.wx_line(d, words, f"{hi} / {lo}", F["home_date"], room), F["home_date"],
+                ink["date"], "rs", ink)
+
+    def wx_line(self, d, words, hilo, font, room):
+        """The weather's line beside the date (Bright's, Glass's), in room: its words cut short to fit (left out
+        rather than cut to a letter or two), today's high and low always there."""
+        tail = f"  ·  {hilo}"
+        cut = self.fit(d, words, font, room - d.textlength(tail, font=font))
+        if cut != words and len(cut.rstrip("…").strip()) < 4:
+            return hilo
+        return cut + tail
 
     def hour_min(self, hhmm):
         try:

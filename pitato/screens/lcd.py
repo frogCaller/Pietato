@@ -221,6 +221,11 @@ class LcdScreen:
                 self.toast(self.ears.error or "It isn't listening yet", 3)
         self.dirty = True
 
+    def lcd_button_listens(self):
+        """A Whisplay HAT is the HAT here: your bot listens by its button alone, no wake phrase (listen.py's
+        run_button), Vosk's model loaded only while it's used: a Pi Zero's memory isn't spent on it the whole time."""
+        return self.hat_now() == WHISPLAY
+
     def lcd_deaf_why(self):
         """Why your bot isn't listening, for its button: Listens off, no microphone, or Vosk not here (yet)."""
         self.friend.load(self.friend_files())          # (bot.txt as it is now)
@@ -422,7 +427,8 @@ class LcdScreen:
             if self.lcd_led_on():                      # (its light on the beat: music that's playing moved over for
                 self.lcd_catch_at = time.monotonic() + OLED_SETTLE   # it in a moment, as for its bars)
         if self.lcd_menus():                           # (this Pietato's own screen: the menus on it, from now)
-            self.fb = LcdFb(screen, turn=self.lcd_turn(), game_on=self.lcd_game_on)
+            self.fb = LcdFb(screen, turn=self.lcd_turn(), game_on=self.lcd_game_on,
+                            menus_run=getattr(self, "lcd_run", True))   # (its pictures sent from a thread of its own)
             self.rest_end()                            # (awake, if it was resting with nobody at the web page)
             self.forget_drawn()                        # (the menus are another size on it)
             self.fine_scale()

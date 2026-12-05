@@ -798,12 +798,15 @@ class LcdFb:
     has the screen (game_on: True; False while its menu's up; None with no game at all). The emulator keeps its own
     pace, and its sound with it: a picture that isn't sent before the next one comes is passed over. A new picture's
     known by the file's own clock (when it was last written), looked at every few milliseconds, and by the picture
-    itself, looked at a little less often, in case that clock says nothing."""
+    itself, looked at a little less often, in case that clock says nothing.
+    A menu picture's made small as it's shown, and sent from a thread of its own (dithered, then only what's changed,
+    over the SPI), so media mode's loop, which reads the buttons, never waits for the screen; one shown before the last
+    was sent is passed over for the newest (menus_run: media mode's; without it, sent as it's shown)."""
     same = False                                      # (its pictures are made small: never the menus' own pixels)
     s = 1                                             # (...and the menus drawn no finer than they're laid out)
 
-    def __init__(self, panel, turn=0, game_on=lambda: None, clock=time.monotonic, run=True):
-        self.panel, self.game_on, self.clock, self.run = panel, game_on, clock, run
+    def __init__(self, panel, turn=0, game_on=lambda: None, clock=time.monotonic, run=True, menus_run=False):
+        self.panel, self.game_on, self.clock, self.run, self.menus_run = panel, game_on, clock, run, menus_run
         self.lock = threading.RLock()                 # (the screen, written to by one at a time: never once it's shut)
         self.closed = False
         self.last = None                              # the last menu picture, for the web page
@@ -813,6 +816,10 @@ class LcdFb:
         self.gone = None                              # ...when there was first no game for it (None: there's one)
         self.sent = 0                                 # (a game's pictures sent on, ever: for the tests)
         self.failed = False                           # (a picture couldn't be sent: said, the once)
+        self.due = threading.Condition()              # the next menu picture to send (its thread's told)
+        self.next = None                              # ...(the picture, made small; how it's turned), or None
+        self.sender = None                            # ...and the thread that sends them
+        self.closing = False                          # (being shut: its thread sends what's left, and ends)
         self.turned(turn)
 
     def turned(self, turn):
@@ -839,11 +846,41 @@ class LcdFb:
         Framebuffer.count += 1
         self.frames = Framebuffer.count
         pic = img.pic if detail(img) > 1 else img     # (drawn finely: its own pixels)
+        small = self.small(pic)
+        if small is pic:                              # (a picture of its own: the menus' may be drawn on again)
+            small = pic.copy()
+        if not self.menus_run:
+            self.send(small, self.turned_by)
+            return
+        with self.due:
+            if self.closed:
+                return
+            self.next = (small, self.turned_by)
+            if self.sender is None and not self.closing:
+                self.sender = threading.Thread(target=self.send_run, daemon=True, name="lcd-menus")
+                self.sender.start()
+            self.due.notify()
+
+    def send_run(self):
+        """(Its own thread.) Each menu picture shown sent on, the newest (one shown before it was sent: passed over),
+        till the screen's being shut, and then what's left."""
+        while True:
+            with self.due:
+                while self.next is None and not self.closing:
+                    self.due.wait()
+                if self.next is None:
+                    self.sender = None
+                    return
+                pic, self.next = self.next, None
+            self.send(*pic)
+
+    def send(self, small, turn):
+        """A menu picture (made small, for the glass turned so) on the screen: dithered, and only what's changed."""
         with self.lock:
             if self.closed:
                 return
             try:
-                self.panel.show(frame_fine(self.small(pic), self.turned_by))
+                self.panel.show(frame_fine(small, turn))
                 self.failed = False
             except OSError as ex:                     # (the SPI gone wrong: never the menus' end, which the web page
                 self.panel.shown = None               # still has; the next picture's sent whole)
@@ -986,7 +1023,18 @@ class LcdFb:
         return img
 
     def close(self):
-        """Dark, and let go of (its pins and its SPI; a game's file)."""
+        """Dark, and let go of (its pins and its SPI; a game's file). A menu picture on its way: sent first (the last
+        one, "Shutting down" say, is seen)."""
+        with self.due:
+            self.closing = True
+            self.due.notify_all()
+            sender = self.sender
+        if sender is not None and sender is not threading.current_thread():
+            sender.join(2)                            # (what it has: sent, and it ends)
+        with self.due:
+            pic, self.next = self.next, None
+        if pic is not None:
+            self.send(*pic)
         with self.lock:
             if self.closed:
                 return
