@@ -144,6 +144,7 @@ class DrawScreen:
             "home1_label_b": f(FONT_UI_BOLD, 14),
             "home4_clock": f(FONT_UI_BOLD, 50), "home4_date": f(FONT_UI, 18), "home4_temp": f(FONT_UI_BOLD, 36),
             "home4_label": f(FONT_UI, 13), "home4_small": f(FONT_UI, 15),
+            "home_label_l": f(FONT_UI, 24), "home1_label_bl": f(FONT_UI_BOLD, 24), "home4_label_l": f(FONT_UI, 22),
             "keycap": f(FONT, 20), "face": f(FONT, 40), "chat": f(FONT, 18),
             "co_code": f(FONT_MONO_BOLD if os.path.exists(FONT_MONO_BOLD) else FONT_MONO, 17),
             "co_mono_xs": f(FONT_MONO, 13), "co_z1": f(FONT_BOLD, 16), "co_z2": f(FONT_BOLD, 21),

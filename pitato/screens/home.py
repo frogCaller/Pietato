@@ -149,6 +149,19 @@ class HomeScreen:
     CARDS_WIDE = 2.1                                 # a screen this many times wider than high (an ultrawide, 21:9):
     WIDE_CARDS = (118, 118, 26)                      # Cards in two rows (if 9 across do), taller: a card this high, the
                                                       # first row's top, the gap between the rows
+    SMALL_COLS, SMALL_ROWS = (2, 3), 2               # a 1.69 inch LCD as this Pietato's screen (home_small()): its apps
+                                                      # two across upright, three on its side, two rows at a time (four,
+                                                      # or six), as big as fit
+    SMALL_TOP = 118                                  # ...the first row's top, under the time and the weather
+    SMALL_DY = 26                                    # ...Bright's and Glass's names this far under their tiles
+    SMALL_BELOW = 54                                 # ...a tile's foot to the next row's top: its name, and a gap
+    SMALL_GAP = (0.3, 0.6)                           # ...the gap between two tiles across, of a tile (Bright's and
+                                                      # Glass's: upright, and further apart on its side)
+    SMALL_FOOT = 12                                  # ...room over the buttons along the bottom (for ▼)
+
+    def home_small(self):
+        """The menus are on a 1.69 inch LCD (a Whisplay HAT's): four apps at a time, or six on its side, bigger."""
+        return self.lcd_screen()
 
     def home_style(self):
         style = self.setting("home_style")
@@ -157,13 +170,35 @@ class HomeScreen:
     def home_geometry(self):
         """(a tile, the first row's top, a row, its name's middle under it). On a taller screen than the GPi
         Case's (a monitor's 540 lines), the rows lower down and further apart: the room shared out. Cards on an
-        ultrawide: two rows of taller cards (cards_two_rows()), their glyph and name in the middle of them."""
+        ultrawide: two rows of taller cards (cards_two_rows()), their glyph and name in the middle of them. On a
+        1.69 inch LCD: small_geometry()."""
+        if self.home_small():
+            return self.small_geometry()
         tile, top, row, dy = self.HOME_GEOMETRY[self.home_style()]
         if self.cards_two_rows():
             high, top, gap = self.WIDE_CARDS
             tile, row, dy = high, high + gap, dy - (high - tile) // 2
         extra = max(0, (self.fb.h if self.fb else 480) - 480)
         return tile, top + extra // 3, row + extra // 4, dy
+
+    def small_geometry(self):
+        """A 1.69 inch LCD's (its menus 480 by 560 upright, 560 by 480 on its side): two rows of apps as big as fit
+        between the time and the buttons along the bottom. Bright's and Glass's tiles with their names under them;
+        Cards' cards as tall as fit (each card's glyph and name as much bigger), as wide as card_grid() makes them."""
+        foot = self.fb.h - self.FOOTER - self.SMALL_FOOT
+        if self.home_style() == "Cards":
+            high, _, _, dy = self.HOME_GEOMETRY["Cards"]
+            gap = self.CARD_GAP + 4
+            tile = (foot - self.SMALL_TOP - gap) // 2
+            return tile, self.SMALL_TOP, tile + gap, round(dy * tile / high)
+        tile = (foot - self.SMALL_TOP - self.SMALL_BELOW - self.SMALL_DY - self.SMALL_FOOT) // 2
+        return tile, self.SMALL_TOP, tile + self.SMALL_BELOW, self.SMALL_DY
+
+    def home_k(self):
+        """How much bigger the tiles are than the look's own (a 1.69 inch LCD's; 1 on any other screen)."""
+        if not self.home_small():
+            return 1
+        return self.home_geometry()[0] / self.HOME_GEOMETRY[self.home_style()][0]
 
     def cards_two_rows(self, n=None):
         """Cards on an ultrawide (21:9): its apps in two rows, as many across as that takes (up to 9), not three
@@ -173,20 +208,31 @@ class HomeScreen:
         return -(-(len(self.home_apps()) if n is None else n) // 2) <= 9
 
     def home_columns(self, n):
-        """Icons across, for n of them: as home_cols() has it, or Cards' two rows on an ultrawide."""
+        """Icons across, for n of them: as home_cols() has it, or Cards' two rows on an ultrawide, or a 1.69 inch LCD's
+        (two upright, three on its side)."""
+        if self.home_small():
+            return self.SMALL_COLS[self.fb.w > self.fb.h]
         return -(-n // 2) if self.cards_two_rows(n) else home_cols(n)
 
     def home_icon(self, name, lit=False, pale=None):
         style, s = self.home_style(), scale()
         pale = self.home_pale() if pale is None else pale   # (Cards' picked one: for the other card, the other way)
         face = self.games_face() if name == "Games" else None
-        key = (style, name, lit, s, face, pale and style != "Bright")
+        size = self.card_glyph() if style == "Cards" else self.home_geometry()[0]
+        key = (style, name, lit, s, face, pale and style != "Bright", size)
         if key not in self.icons:                      # (as finely as the screen's drawn: fine.py)
-            size = self.home_geometry()[0]
-            self.icons[key] = made_fine(draw_glyph(name, self.GLYPH * s, face=face, pale=pale) if style == "Cards" else
+            self.icons[key] = made_fine(draw_glyph(name, size * s, face=face, pale=pale) if style == "Cards" else
                                         draw_bright_icon(name, size * s, face=face) if style == "Bright" else
                                         draw_icon(name, size * s, lit=lit, fine=s, face=face, pale=pale))
         return self.icons[key]
+
+    def card_glyph(self):
+        """Cards: a glyph's size (bigger on a 1.69 inch LCD, as its cards are)."""
+        return round(self.GLYPH * self.home_k())
+
+    def card_r(self):
+        """Cards: how round a card's corners are (rounder on a 1.69 inch LCD, as its cards are bigger)."""
+        return round(self.CARD_R * self.home_k())
 
     def games_face(self):
         """The console the Games icon shows now: one you have games for (None: you have none, and it's the
@@ -271,11 +317,13 @@ class HomeScreen:
     def home_pitch(self, cols):
         """How far apart the columns are."""
         W, style = self.fb.w, self.home_style()
-        if style == "Bright":
-            return (W - 20) / cols
         if style == "Cards":
             _, wide, gap = self.card_grid(cols)
             return wide + gap
+        if self.home_small():                          # (a 1.69 inch LCD: its tiles together in the middle)
+            return self.home_geometry()[0] * (1 + self.SMALL_GAP[W > self.fb.h])
+        if style == "Bright":
+            return (W - 20) / cols
         return (W - 2 * self.HOME_X - self.TILE) / max(cols - 1, 1)   # (the first tile on the left margin, the last
                                                                         # on the right: the time and weather's)
 
@@ -299,7 +347,9 @@ class HomeScreen:
         tile, top, row, _ = self.home_geometry()
         r, c = slots[k]
         pitch = self.home_pitch(cols)
-        if style == "Bright":
+        if self.home_small():                          # (a 1.69 inch LCD: the tiles together in the middle)
+            cx = (self.fb.w - (cols - 1) * pitch) / 2 + c * pitch
+        elif style == "Bright":
             cx = 10 + (c + 0.5) * pitch
         else:
             cx = self.HOME_X + tile / 2 + c * pitch
@@ -311,24 +361,27 @@ class HomeScreen:
         return x0, y0, x0 + tile, y0 + tile
 
     def home_rows_fit(self):
+        if self.home_small():
+            return self.SMALL_ROWS
         tile, top, row, dy = self.home_geometry()
         return max(1, (self.fb.h - self.FOOTER - top - tile - 2 * max(dy, 0)) // row + 1)
 
     def home_glow(self, name, kind):
         """Glass: a soft light round a tile (the picked one: in its colour) or a shadow under it, made once. (A
-        lighter shadow over a pale background.)"""
+        lighter shadow over a pale background.) As big as the tiles are (a 1.69 inch LCD's: bigger)."""
         from ..fine import Image, ImageDraw
         from PIL import ImageFilter
         face = self.games_face() if name == "Games" else None
         pale = self.home_pale()
-        key = ("glow", name if kind == "glow" else None, kind, self.TILE, scale(), face, pale)
+        tile, k = self.home_geometry()[0], self.home_k()
+        key = ("glow", name if kind == "glow" else None, kind, tile, scale(), face, pale)
         if key not in self.icons:
-            pad = 26 if pale else 14                   # (a pale background shows where it stops: further out)
-            im = Image.new("RGBA", (self.TILE + 2 * pad, self.TILE + 2 * pad), (0, 0, 0, 0))
+            pad = round((26 if pale else 14) * k)      # (a pale background shows where it stops: further out)
+            im = Image.new("RGBA", (tile + 2 * pad, tile + 2 * pad), (0, 0, 0, 0))
             colour = tile_tint(name, face) + (150,) if kind == "glow" else (0, 0, 0, 56 if pale else 120)
-            ImageDraw.Draw(im).rounded_rectangle((pad, pad, pad + self.TILE, pad + self.TILE),
-                                                 radius=int(self.TILE * 0.23), fill=colour)
-            self.icons[key] = (im.filter(ImageFilter.GaussianBlur(7 if kind == "glow" else 5)), pad)
+            ImageDraw.Draw(im).rounded_rectangle((pad, pad, pad + tile, pad + tile), radius=int(tile * 0.23),
+                                                 fill=colour)
+            self.icons[key] = (im.filter(ImageFilter.GaussianBlur((7 if kind == "glow" else 5) * k)), pad)
         return self.icons[key]
 
     def home_card(self, d, img, name, box, picked, pitch):
@@ -337,32 +390,36 @@ class HomeScreen:
         x0, y0, x1, y1 = box
         dy = self.home_geometry()[3]
         room = pitch - 8
+        k, small = self.home_k(), self.home_small()    # (a 1.69 inch LCD's: four apps at a time, all of it bigger)
         if style == "Cards":                         # its glyph on the card, its name at the card's foot
             pale = self.home_pale()
             flip = pale                              # (a white card's glyph, on a pale background)
             if picked:                               # (a card as the others are, over the background, a little
                 from ..fine import Image, ImageDraw  # bigger, and ringed)
-                g, ring = CARD_LIFT, self.home_accent(ink) if pale else ACCENT
+                g, ring = round(CARD_LIFT * k), self.home_accent(ink) if pale else ACCENT
                 big = (int(x0 - g - 1), int(y0 - g - 1), int(x1 + g + 2), int(y1 + g + 2))
                 card = self.wall[1].crop(big).convert("RGBA")
                 layer = Image.new("RGBA", card.size, (0, 0, 0, 0))
                 ImageDraw.Draw(layer).rounded_rectangle(
-                    (x0 - g - big[0], y0 - g - big[1], x1 + g - big[0], y1 + g - big[1]), radius=self.CARD_R + 2,
+                    (x0 - g - big[0], y0 - g - big[1], x1 + g - big[0], y1 + g - big[1]), radius=self.card_r() + 2,
                     fill=(PALE_CARD + (CARD_SOLID[0],)) if pale else CARD + (CARD_SOLID[1],))
                 card.alpha_composite(layer)
                 img.paste(card.convert("RGB"), big[:2])
-                d.rounded_rectangle((x0 - g, y0 - g, x1 + g, y1 + g), radius=self.CARD_R + 2, width=3, outline=ring)
-            glyph = self.home_icon(name, pale=flip)
-            lift = (y1 - y0 - self.HOME_GEOMETRY["Cards"][0]) // 2   # (a taller card: its glyph lower, its name
-            img.paste(glyph, (int((x0 + x1 - self.GLYPH) / 2), int(y0 + 11 + lift)), glyph)   # higher: in the middle)
-            label = self.fit(d, HOME_LABELS.get(name, name), F["home4_label"], x1 - x0 - 6)
-            d.text(((x0 + x1) / 2, y1 + dy), label, font=F["home4_label"],
+                d.rounded_rectangle((x0 - g, y0 - g, x1 + g, y1 + g), radius=self.card_r() + 2,
+                                    width=max(3, round(3 * k)), outline=ring)
+            glyph, size = self.home_icon(name, pale=flip), self.card_glyph()
+            lift = (y1 - y0 - round(self.HOME_GEOMETRY["Cards"][0] * k)) // 2   # (a taller card: its glyph lower,
+            img.paste(glyph, (int((x0 + x1 - size) / 2), int(y0 + 11 * k + lift)), glyph)   # its name higher)
+            font = F["home4_label_l"] if small else F["home4_label"]
+            label = self.fit(d, HOME_LABELS.get(name, name), font, x1 - x0 - 6)
+            d.text(((x0 + x1) / 2, y1 + dy), label, font=font,
                    fill=(INK["dark"]["text"] if picked else ink["label"]) if flip else TEXT if picked else LABEL,
                    anchor="mm")
             return
         if picked:                                     # (its name, as drawn on the grid unpicked: gone)
             cx, ly = (x0 + x1) / 2, y1 + dy
-            strip = tuple(int(v) for v in (cx - pitch / 2, ly - 11, cx + pitch / 2, ly + 12))
+            up, down = (19, 20) if small else (11, 12)   # (a bigger name on a 1.69 inch LCD)
+            strip = tuple(int(v) for v in (cx - pitch / 2, ly - up, cx + pitch / 2, ly + down))
             patch = self.wall[1].crop(strip)
             if style == "Glass":                       # (the tiles' shadows across it, as on the grid: none cut
                 shade, pad = self.home_glow(None, "shadow")   # short where the name was, on a bright background)
@@ -373,12 +430,13 @@ class HomeScreen:
             img.paste(patch, strip[:2])
         if style == "Bright":
             if picked:
-                d.rounded_rectangle((x0 - 6, y0 - 6, x1 + 6, y1 + 6), radius=24, outline=self.home_accent(ink),
-                                    width=3)
+                out = round(6 * k)
+                d.rounded_rectangle((x0 - out, y0 - out, x1 + out, y1 + out), radius=round(24 * k),
+                                    outline=self.home_accent(ink), width=max(3, round(3 * k)))
             tile = self.home_icon(name)
             img.paste(tile, (int(x0), int(y0)), tile)
-            font = F["home1_label_b"] if picked and d.textlength(name, font=F["home1_label_b"]) <= room \
-                else F["home_label"]
+            bold, plain = (F["home1_label_bl"], F["home_label_l"]) if small else (F["home1_label_b"], F["home_label"])
+            font = bold if picked and d.textlength(name, font=bold) <= room else plain
             label = self.fit(d, name, font, room)
             if ink is INK["light"]:                    # (a dark background: a shadow under its name, as ever)
                 d.text(((x0 + x1) / 2 + 1, y1 + dy + 1), label, font=font, fill=(0, 0, 0), anchor="mm")
@@ -389,7 +447,7 @@ class HomeScreen:
             img.paste(glow, (int(x0) - pad, int(y0) - pad), glow)
         tile = self.home_icon(name, picked)
         img.paste(tile, (int(x0), int(y0)), tile)
-        font, fill = F["home_label"], (ink["text"] if picked else ink["label"])
+        font, fill = F["home_label_l" if small else "home_label"], (ink["text"] if picked else ink["label"])
         label = name if d.textlength(name, font=font) <= room else HOME_LABELS.get(name, name)
         self.home_say(d, ((x0 + x1) / 2, y1 + dy), self.fit(d, label, font, room), font, fill, "mm", ink)
 
@@ -398,7 +456,7 @@ class HomeScreen:
         from ..fine import ImageDraw
         style = self.home_style()
         key = (style, self.wall[0], tuple(a for a, _ in apps), cols, first, rows_fit, self.fb.w, self.fb.h,
-               self.games_face())
+               self.games_face(), self.home_small())
         if self.home_base[0] != key:
             base = self.wall[1].copy()
             bd = ImageDraw.Draw(base)
@@ -414,7 +472,7 @@ class HomeScreen:
                 ld = ImageDraw.Draw(layer)
                 pale = self.home_pale()
                 for _, box in shown:
-                    ld.rounded_rectangle(box, radius=self.CARD_R, fill=(PALE_CARD + (CARD_SOLID[0],)) if pale
+                    ld.rounded_rectangle(box, radius=self.card_r(), fill=(PALE_CARD + (CARD_SOLID[0],)) if pale
                                          else CARD + (CARD_SOLID[1],),
                                          outline=(PALE_CARD_LINE if pale else CARD_LINE) + (255,))
                 base = base.convert("RGBA")
@@ -457,33 +515,44 @@ class HomeScreen:
         temp, sky = self.deg(wx.get("temp")), wx_icon_name(wx.get("code"), wx.get("is_day", True))
         words = wx_words(wx.get("code"))[0]
         say = self.home_say
+        clock_x, date_x = self.home_head             # (where the time and the date end: kept clear of)
         if style == "Cards":                         # between thin lines: the sky, now, today's high and low
             hilo = f"{hi} / {lo}"
             words = self.fit(d, words, F["home4_small"], 150)
-            x_hilo = W - 22 - d.textlength(hilo, font=F["home4_date"])
-            line2 = x_hilo - 16
-            x_tc = line2 - 16 - max(d.textlength(temp, font=F["home4_temp"]),
-                                    d.textlength(words, font=F["home4_small"]))
-            x_icon = x_tc - 10 - 52
-            line1 = x_icon - 16
+            for part in ("all", "no high and low", "no words"):   # (a narrow screen: what fits beside the time)
+                if part == "no words":
+                    words = ""
+                x_hilo = W - 22 - d.textlength(hilo, font=F["home4_date"])
+                line2 = x_hilo - 16 if part == "all" else W - 6   # (no high and low: now at the right margin)
+                x_tc = line2 - 16 - max(d.textlength(temp, font=F["home4_temp"]),
+                                        d.textlength(words, font=F["home4_small"]))
+                x_icon = x_tc - 10 - 52
+                line1 = x_icon - 16
+                if line1 >= max(clock_x, date_x) + 16:
+                    break
             line = CARD_LINE if ink is INK["light"] else self.home_line(ink, 60)
             d.line((line1, 30, line1, 92), fill=line, width=1)
             self.home_wx_icon(img, sky, 52, (x_icon, 34))
             say(d, (x_tc, 26), temp, F["home4_temp"], ink["text"], "la", ink)
-            say(d, (x_tc, 80), words, F["home4_small"], ink["body"], "lm", ink)
-            d.line((line2, 30, line2, 92), fill=line, width=1)
-            say(d, (x_hilo, 80), hilo, F["home4_date"], co_mix(self.home_accent(ink), ink["text"], 0.35), "lm", ink)
+            if words:
+                say(d, (x_tc, 80), words, F["home4_small"], ink["body"], "lm", ink)
+            if part == "all":
+                d.line((line2, 30, line2, 92), fill=line, width=1)
+                say(d, (x_hilo, 80), hilo, F["home4_date"], co_mix(self.home_accent(ink), ink["text"], 0.35), "lm",
+                    ink)
         elif style == "Bright":
             self.home_wx_icon(img, sky, 64, (W - 24 - 64, 16))
             say(d, (W - 24 - 64 - 10, 68), temp, F["home1_clock"], ink["text"], "rs", ink)
             line = f"{words}  ·  {hi} / {lo}"
-            say(d, (W - 24, 96), self.fit(d, line, F["home1_date"], 300), F["home1_date"], ink["body"], "rs", ink)
+            room = min(300, W - 24 - date_x - 20)      # (beside the date: a narrow screen's, less)
+            say(d, (W - 24, 96), self.fit(d, line, F["home1_date"], room), F["home1_date"], ink["body"], "rs", ink)
         else:
             x1 = W - self.HOME_X
             self.home_wx_icon(img, sky, 52, (x1 - 52, 21))
             say(d, (x1 - 52 - 14, 66), temp, F["wx_temp"], ink["text"], "rs", ink)
             tail = f"  ·  {hi} / {lo}"
-            words = self.fit(d, words, F["home_date"], 300 - d.textlength(tail, font=F["home_date"]))
+            room = min(300, x1 - date_x - 20)          # (beside the date: a narrow screen's, less)
+            words = self.fit(d, words, F["home_date"], room - d.textlength(tail, font=F["home_date"]))
             say(d, (x1, 95), words + tail, F["home_date"], ink["date"], "rs", ink)
 
     def hour_min(self, hhmm):
@@ -493,6 +562,9 @@ class HomeScreen:
             return hhmm
         return time.strftime("%H:%M" if self.setting("clock") == "24-hour" else "%-I:%M %p", t)
 
+    home_head = (0, 0)       # where the time ends, across, and the date under it (home_clock(): the weather keeps
+                             # clear of them, on a narrow screen)
+
     def home_clock(self, d):
         """The time, big, and the date under it."""
         F, style, ink = self.fonts, self.home_style(), self.home_ink()
@@ -501,32 +573,39 @@ class HomeScreen:
         twelve = self.setting("clock") != "24-hour"
         date = time.strftime("%A, %B ", t) + str(t.tm_mday)
         say = self.home_say
+        ampm = time.strftime("%p", t) if twelve else ""
         if style == "Cards":                         # an accent line beside it, a little calendar by the date
             top = self.HOME_TOP
             d.rounded_rectangle((16, top + 8, 20, top + 84), radius=2, fill=self.home_accent(ink))
             say(d, (31, top + 50), hm, F["home4_clock"], ink["text"], "ls", ink)
+            x = 31 + d.textlength(hm, font=F["home4_clock"])
             if twelve:
-                say(d, (31 + d.textlength(hm, font=F["home4_clock"]) + 9, top + 34), time.strftime("%p", t),
-                    F["home4_date"], ink["text"], "ls", ink)
+                say(d, (x + 9, top + 34), ampm, F["home4_date"], ink["text"], "ls", ink)
+                x += 9 + d.textlength(ampm, font=F["home4_date"])
             cy = top + 72
             d.rounded_rectangle((33, cy - 6, 47, cy + 8), radius=3, outline=ink["body"], width=2)
             d.line((33, cy - 1, 47, cy - 1), fill=ink["body"], width=2)
-            for x in (37, 43):
-                d.line((x, cy - 9, x, cy - 4), fill=ink["body"], width=2)
+            for k in (37, 43):
+                d.line((k, cy - 9, k, cy - 4), fill=ink["body"], width=2)
             say(d, (57, cy + 1), date, F["home4_date"], ink["body"], "lm", ink)
+            self.home_head = (x, 57 + d.textlength(date, font=F["home4_date"]))
         elif style == "Bright":
             say(d, (23, 68), hm, F["home1_clock"], ink["text"], "ls", ink)
+            x = 23 + d.textlength(hm, font=F["home1_clock"])
             if twelve:
-                say(d, (23 + d.textlength(hm, font=F["home1_clock"]) + 9, 50), time.strftime("%p", t),
-                    F["home1_ampm"], ink["body"], "ls", ink)
+                say(d, (x + 9, 50), ampm, F["home1_ampm"], ink["body"], "ls", ink)
+                x += 9 + d.textlength(ampm, font=F["home1_ampm"])
             say(d, (25, 96), date, F["home1_date"], ink["body"], "ls", ink)
+            self.home_head = (x, 25 + d.textlength(date, font=F["home1_date"]))
         else:
             x = self.HOME_X - 2                        # (the figures' own margin)
             say(d, (x, 66), hm, F["home_clock"], ink["text"], "ls", ink)
+            x += d.textlength(hm, font=F["home_clock"])
             if twelve:
-                say(d, (x + d.textlength(hm, font=F["home_clock"]) + 9, 47), time.strftime("%p", t),
-                    F["home_ampm"], ink["text"], "ls", ink)
+                say(d, (x + 9, 47), ampm, F["home_ampm"], ink["text"], "ls", ink)
+                x += 9 + d.textlength(ampm, font=F["home_ampm"])
             say(d, (self.HOME_X, 95), date, F["home_date"], ink["date"], "ls", ink)
+            self.home_head = (x, self.HOME_X + d.textlength(date, font=F["home_date"]))
 
     def home_playing(self, img, d):
         """What's playing, top right, for a few seconds."""

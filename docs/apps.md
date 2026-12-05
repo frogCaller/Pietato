@@ -313,13 +313,14 @@ it's on the Pi and sets it up as the Pi's own screen (Menus and games), so there
 
 **Rotate**, under it, turns the picture for a screen that sits on its side or the other way up.
 
-With **Menus and games**, the menus are on the LCD at half their usual size, and your [games](games.md) play on
-it. Work it with a USB or Bluetooth [controller](controllers.md), or from the [web page](web-page.md). Set Rotate
-to 90° or 270° to hold it on its side: the shape games are, and the way the menus fit best (upright, a few pages
-are cut a little at the sides). In a game's menu, Picture picks how it's shown: Fit fills the screen's width, and
-Sharp gives each of the game's pixels one of the screen's, which a Game Boy Advance, NES or Super Nintendo game
-fits. The game and its sound keep their own speed, and the LCD shows as many of its pictures a second as its
-wiring carries, more on a Whisplay HAT than on Waveshare's module.
+With **Menus and games**, the menus are on the LCD at half their usual size, and your [games](games.md) play on it.
+The home screen shows four apps at a time, two across and bigger (six on its side, three across), and ▼ and ▲ move
+on through the rest. Work it with a USB or Bluetooth [controller](controllers.md), or from the [web
+page](web-page.md). Set Rotate to 90° or 270° to hold it on its side: the shape games are, and the way the menus fit
+best (upright, a few pages are cut a little at the sides). In a game's menu, Picture picks how it's shown: Fit fills
+the screen's width, and Sharp gives each of the game's pixels one of the screen's, which a Game Boy Advance, NES or
+Super Nintendo game fits. The game and its sound keep their own speed, and the LCD shows as many of its pictures a
+second as its wiring carries, more on a Whisplay HAT than on Waveshare's module.
 
 A video, Apps' programs, Chromium and the terminal draw on a screen for themselves, and can't draw on this one. A
 video can still play on the web page, with Play here. With a TV plugged in, the menus are on the TV and the LCD

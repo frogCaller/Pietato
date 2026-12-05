@@ -4,18 +4,20 @@ the average of four; a menu picture's shades the screen hasn't got, made of the 
 time; each board's SPI as quick as its maker has it. Then the screen itself: the menus twice the glass's size as it's
 turned, each picture of them made half that and sent, only what's changed; one drawn finely, or another size; dark and
 lit; turned. A game's file: the menus' size, all black, the game's own to write in, taken by the emulator's own screen
-(pitato/emulator.py's, by its name) as a 16-bit screen; nothing sent till the game's drawn something; its pictures
-sent on as they come (filling it, or pixel for pixel), not twice; kept off the screen while its menu's up, and back
-the moment that's closed; seen even when the file's clock says nothing; a picture of it for the menu and the web page;
-the next game's, another shape after a turn; let go of with no game, and as the screen's shut; on a thread of its own.
-The emulator: Sharp, on a screen smaller than the picture, as big as fits (it was bigger than the screen). Then media
-mode, on a Pi with nothing on HDMI: no games there, as ever, till the LCD's set to Menus and games; then the menus on
-it, turned by its Rotate row (the on-screen keyboard's keys and the hints along the bottom all on the narrower
-screen, none cut short; as they've always been on a TV); a game started draws into its file, and is seen; its menu
-over it, and off again; the web page's look at the screen; what can't draw there says so (a video, one of Apps'
-programs, the terminal); resting, its backlight off; a TV plugged in takes the menus (not in the middle of a game),
-and with one there it stays dark and says why; media mode left and come back to; picked away from, a game ending
-first; another HAT taking its pins; its pins in use; as Pietato starts, before media mode's up; and as it goes."""
+(pitato/emulator.py's, by its name) as a 16-bit screen; nothing sent till the game's drawn something; its pictures sent
+on as they come (filling it, or pixel for pixel), not twice; kept off the screen while its menu's up, and back the
+moment that's closed; seen even when the file's clock says nothing; a picture of it for the menu and the web page; the
+next game's, another shape after a turn; let go of with no game, and as the screen's shut; on a thread of its own. The
+emulator: Sharp, on a screen smaller than the picture, as big as fits (it was bigger than the screen). Then media mode,
+on a Pi with nothing on HDMI: no games there, as ever, till the LCD's set to Menus and games; then the menus on it,
+turned by its Rotate row (the on-screen keyboard's keys and the hints along the bottom all on the narrower screen, none
+cut short; as they've always been on a TV); its home screen four apps at a time (six on its side), as big as fit, in
+each look (Cards' cards wider than tall), the weather clear of the date, ▼ and ▲ on through the rows; a game started
+draws into its file, and is seen; its menu over it, and off again; the web page's look at the screen; what can't draw
+there says so (a video, one of Apps' programs, the terminal); resting, its backlight off; a TV plugged in takes the
+menus (not in the middle of a game), and with one there it stays dark and says why; media mode left and come back to;
+picked away from, a game ending first; another HAT taking its pins; its pins in use; as Pietato starts, before media
+mode's up; and as it goes."""
 import errno, os, shutil, stat, sys, threading, time
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -28,6 +30,7 @@ import pitato.media as MM
 import pitato.screens.oled as SO
 import pitato.screens.lcd as SL
 from pitato.fine import Fine
+from pitato.home import HOME_LABELS
 
 S = SP + "/t_lcd_screen"
 shutil.rmtree(S, ignore_errors=True)
@@ -692,6 +695,86 @@ up = own.shown.copy()
 save("home_upright")
 check(f"...the home screen drawn on it ({len(set(up.ravel().tolist()))} colours), the menus' picture kept for the "
       f"web page as ever ({m.fb.last.size})", len(set(up.ravel().tolist())) > 50 and m.fb.last.size == (480, 560))
+# ---- the home screen on it: four apps at a time, six on its side, as big as fit (Cards' cards wider than tall) -------
+def home_seen():
+    """The home screen drawn afresh: what it says, and where (text, font, xy); and which apps it shows."""
+    said, real = [], ImageDraw.ImageDraw.text
+    ImageDraw.ImageDraw.text = lambda self, xy, text, *a, **k: (said.append((str(text), k.get("font"), xy)),
+                                                              real(self, xy, text, *a, **k))[1]
+    try:
+        m.home_base = (None, None)
+        draw()
+    finally:
+        ImageDraw.ImageDraw.text = real
+    return said, sorted(what[3] for box, what in m.taps if what[:3] == ("sel", "attr", "home_sel"))
+
+
+apps = [a for a, _ in m.home_apps()]
+m.state["settings"]["location"] = {"name": "Portland", "admin1": "Oregon", "country": "US", "lat": 45.5, "lon": -122.6}
+m.weather.data = {"code": 2, "is_day": True, "temp": 68, "days": [{"hi": 72, "lo": 55}]}
+F = m.fonts
+for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145, 145), "Cards": (205, 182)},
+                                 {"Bright": 44, "Glass": 44, "Cards": 26}),
+                                ("90°", 3, {"Bright": (105, 105), "Glass": (105, 105), "Cards": (159, 142)},
+                                 {"Bright": 63, "Glass": 63, "Cards": 20})):
+    m.settings_pick("lcd_turn", turn)
+    slots, n = g.home_layout(len(apps), cols), 2 * cols
+    for style in ("Bright", "Glass", "Cards"):
+        m.set_setting("home_style", style)
+        m.home_sel = 0
+        said, shown = home_seen()
+        boxes = [m.card_box(k, slots, cols, 0) for k in range(n)]
+        sizes = {(round(b[2] - b[0]), round(b[3] - b[1])) for b in boxes}
+        gaps = {round(boxes[k + 1][0] - boxes[k][2]) for k in range(cols - 1)}
+        label = F["home4_label_l"] if style == "Cards" else F["home_label_l"]
+        names = list(dict.fromkeys(t for t, f, xy in said if f is label))   # (Bright's: twice, its shadow first)
+        want_names = [HOME_LABELS.get(a, a) if style == "Cards" else a for a in apps[:n]]
+        foot = m.fb.h - m.FOOTER - max(m.home_geometry()[3], 0) - 12
+        check(f"{style}, {'upright' if turn == 'Off' else 'on its side'}: {n} apps at a time, {cols} across, as big as "
+              f"fit ({shown}: {sizes}, {gaps} apart{'' if style == 'Cards' or turn == 'Off' else ': further, on its '
+              'side'}), their names bigger ({names}), the second row clear of the buttons along the bottom "
+              f"({max(b[3] for b in boxes):.0f} of {foot})", m.home_columns(len(apps)) == cols
+              and shown == list(range(n)) and sizes == {want[style]} and gaps == {apart[style]}
+              and names[:n] == want_names
+              and max(b[3] for b in boxes) <= foot and min(b[0] for b in boxes) > 0
+              and max(b[2] for b in boxes) < m.fb.w)
+        if style == "Cards":
+            w, h = want["Cards"]
+            check(f"...Cards: wider than tall, as on any screen ({w} by {h}), its glyphs bigger ({m.card_glyph()})",
+                  w > h and m.card_glyph() == round(52 * h / 92))
+        today = time.strftime("%A, %B ") + str(time.localtime().tm_mday)
+        dfont, dxy, dtext = next((f, xy, t) for t, f, xy in said if t == today)
+        right = dxy[0] + ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(dtext, font=dfont)
+        if style == "Cards":
+            temp = next(xy for t, f, xy in said if t == "68°" and f is F["home4_temp"])
+            hilo = [t for t, f, xy in said if t == "72° / 55°"]
+            check(f"...the weather clear of the date ({temp[0]:.0f}, past {right:.0f}){'' if turn != 'Off' else '; '
+                  'upright, without the high and low (no room)'}", temp[0] > right
+                  and (hilo == [] if turn == "Off" else hilo == ["72° / 55°"]))
+        else:
+            line = next((f, xy, t) for t, f, xy in said if "72° / 55°" in t)
+            lfont, lxy, ltext = line
+            left = lxy[0] - ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(ltext, font=lfont)
+            check(f"...the weather's line clear of the date ({left:.0f}, past {right:.0f}: {ltext!r})",
+                  left >= right + 20 and lxy[1] == dxy[1])
+    m.set_setting("home_style", "Glass")
+for turn, moves in (("Off", ((["down"], [0, 1, 2, 3]), (["down"], [2, 3, 4, 5]), (["down"] * 3, [8, 9, 10, 11]),
+                             (["up"], [6, 7, 8, 9]), (["down"] * 3, [12, 13, 14]))),
+                    ("90°", ((["down"], list(range(6))), (["down"], list(range(3, 9))), (["right"], list(range(3, 9))),
+                             (["down"] * 2, list(range(9, 15))), (["up"], list(range(6, 12)))))):
+    m.settings_pick("lcd_turn", turn)
+    m.home_sel = 0
+    for press, want in moves:
+        for b in press:
+            m.press(b)
+        said, shown = home_seen()
+        check(f"...{'upright' if turn == 'Off' else 'on its side'}, ▼ ▲ ◀ ▶: on through the rows, the app picked "
+              f"always shown ({apps[m.home_sel]}: {shown})", shown == want and m.home_sel in shown)
+m.home_sel = 0
+m.state["settings"].pop("location", None)
+m.weather.data = None
+m.settings_pick("lcd_turn", "Off")
+draw()
 keys, hints = keyboard()
 some = long_hints()
 check(f"the keyboard there (the menus are narrower than the GPi Case's: 480 across): its keys narrower, all "

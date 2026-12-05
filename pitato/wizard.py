@@ -1395,7 +1395,8 @@ class Show:
             elif self.a.get("GPI") == "yes":
                 self.line(f"{l.dim(l.end)}  Restart when you're ready (sudo reboot): the case's screen and sound need it")
             elif self.a.get("WHISPLAY") == "yes" and self.a.get("SPI") == "no":
-                self.line(f"{l.dim(l.end)}  Restart when you're ready (sudo reboot): the Whisplay HAT's screen needs it")
+                self.line(f"{l.dim(l.end)}  Restart when you're ready (sudo reboot): the Whisplay HAT's screen "
+                          "needs it")
             else:
                 self.line(f"{l.dim(l.end)}  Pietato's starting. Restart when you're ready: sudo reboot")
             return

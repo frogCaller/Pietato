@@ -1,12 +1,13 @@
-"""setup.sh's question about PiSugar's Whisplay HAT, the old way (its answers piped in): the real setup.sh, start to end,
-in a mount namespace (setupspin/full/inner.sh), on a Raspberry Pi Zero 2 W that isn't in a GPi Case. No to start with:
-nothing changed. Yes: the Pi's SPI on in config.txt (in Pietato's own part of it, as Pietato puts it there itself),
-PiSugar's whisplay-daemon off (it draws on the same screen), and Pietato's settings for the HAT's screen left for
-Pietato to take in as it next starts (it may be running, and keeps its own): its screen as Pietato's, the other HATs
-off. Set up for one before: Yes to start with, and left as you have it; No then: its screen off. PiSugar's driver's
-sound card there: Yes to start with. --whisplay: not asked. An update: not asked, nothing changed. In a GPi Case: not
-asked. Then Pietato starting: what setup.sh left taken in once (settings it has, as words), kept, and the file gone; the
-LCD lit as Pietato's own screen says to restart the Pi while SPI's not on yet (not in a later start of the Pi's)."""
+"""setup.sh's question about PiSugar's Whisplay HAT, the old way (as with --plain, each answered as it's asked): the
+real setup.sh, start to end, in a mount namespace (setupspin/full/inner.sh), on a Raspberry Pi Zero 2 W that isn't in a
+GPi Case. No to start with: nothing changed. Yes: the Pi's SPI on in config.txt (in Pietato's own part of it, as Pietato
+puts it there itself), PiSugar's whisplay-daemon off (it draws on the same screen), and Pietato's settings for the HAT's
+screen left for Pietato to take in as it next starts (it may be running, and keeps its own): its screen as Pietato's,
+the other HATs off. Set up for one before: Yes to start with, and left as you have it; No then: its screen off.
+PiSugar's driver's sound card there: Yes to start with. --whisplay: not asked. An update: not asked, nothing changed. In
+a GPi Case: not asked. Then Pietato starting: what setup.sh left taken in once (settings it has, as words), kept, and
+the file gone; the LCD lit as Pietato's own screen says to restart the Pi while SPI's not on yet (not in a later start
+of the Pi's)."""
 import errno, json, os, pty, re, select, shutil, signal, subprocess, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 F = SP + "/setupspin/full"
@@ -112,7 +113,7 @@ def asked(out):
     return "Y" if m and m.group(1) == "Y" else "N" if m else None
 
 
-# ---- not set up for one: No to start with ------------------------------------------------------------------------------
+# ---- not set up for one: No to start with ----------------------------------------------------------------------------
 out, stub = run([(Q, b"\n"), HA, REBOOT])
 open(T + "/no.out", "w").write(out)
 check(f"a Raspberry Pi, no GPi Case: asked about a Whisplay HAT, No to start with; Enter: nothing changed (exit "
@@ -120,7 +121,7 @@ check(f"a Raspberry Pi, no GPi Case: asked about a Whisplay HAT, No to start wit
       and config(out) == CONFIG and seed(out) is None and "Setting up for a screen on HDMI" in out
       and not any("whisplay" in x for x in stub) and "All set. Reboot to start." in out)
 
-# ---- yes ---------------------------------------------------------------------------------------------------------------
+# ---- yes -------------------------------------------------------------------------------------------------------------
 out, stub = run([(Q, b"y\n"), HA, REBOOT], STUB_ENABLED="whisplay-daemon")
 open(T + "/yes.out", "w").write(out)
 lines = out.splitlines()
@@ -144,7 +145,7 @@ out, stub = run([(Q, b"y\n"), HA, REBOOT])
 check("...whisplay-daemon not there: left be", not any("disable --now whisplay-daemon" in x for x in stub)
       and "whisplay-daemon" not in out and seed(out) == YES)
 
-# ---- set up for one before ---------------------------------------------------------------------------------------------
+# ---- set up for one before -------------------------------------------------------------------------------------------
 json.dump(SET_UP, open(T + "/state.json", "w"))
 open(T + "/config.txt", "w").write(CONFIG + SPI_PART)
 out, stub = run([(Q, b"\n"), HA, REBOOT], STATE_INIT=T + "/state.json", CONFIG_INIT=T + "/config.txt")
@@ -162,7 +163,7 @@ check(f"SPI on in config.txt already (a line of your own): left as it is, nothin
       f"({seed(out)})", seed(out) == {"settings": WHISPLAY_SETTINGS, "spi_boot": ""}
       and config(out) == "[all]\ndtparam=spi=on\ndtoverlay=vc4-kms-v3d\n" and "Turned the Pi's SPI on" not in out)
 
-# ---- PiSugar's driver's sound card there ---------------------------------------------------------------------------------
+# ---- PiSugar's driver's sound card there -----------------------------------------------------------------------------
 open(T + "/cards", "w").write(" 0 [whisplaysound ]: simple-card - whisplaysound\n"
                               "                      whisplaysound\n")
 out, stub = run([(Q, b"\n"), HA, REBOOT], PITATO_SOUND_CARDS=T + "/cards")
@@ -181,7 +182,7 @@ check(f"in a GPi Case 2W: not asked, the case has its pins ({seed(out)})", repor
       and "Is this Pi in a RetroFlag GPi Case 2W? [Y/n]" in out and asked(out) is None and seed(out) is None
       and "Setting up for the GPi Case 2W" in out)
 
-# ---- Pietato starting: what setup.sh left, taken in -------------------------------------------------------------------
+# ---- Pietato starting: what setup.sh left, taken in ------------------------------------------------------------------
 sys.path.insert(0, TESTS)
 import pietato_all as g  # noqa: E402
 import pitato.listen as LI  # noqa: E402
@@ -233,11 +234,13 @@ m.enter()
 row = next((r for sec in m.web_settings()["sections"] for r in sec["rows"] if r["key"] == "hat"), {})
 check(f"...media mode up, no TV: the LCD as Pietato's own screen, not lit till the Pi restarts, and it says so "
       f"({m.lcd_note!r}; the web page: {row.get('status')!r})", m.lcd_note == SL.RESTART and m.lcd_value() == SL.RESTART
-      and row.get("status") == "Restart the Pi to turn its SPI on" and open(S + "/config.txt").read() == CONFIG + SPI_PART)
+      and row.get("status") == "Restart the Pi to turn its SPI on"
+      and open(S + "/config.txt").read() == CONFIG + SPI_PART)
 m.set_setting("lcd", "Time")
 m2 = g.Media()
 check(f"...taken in once: the next start, as you've set it since ({m2.setting('lcd')}), and no restart said for SPI "
-      f"({m2.lcd_restart})", m2.setting("lcd") == "Time" and m2.setting("lcd_board") == "Whisplay" and not m2.lcd_restart)
+      f"({m2.lcd_restart})", m2.setting("lcd") == "Time" and m2.setting("lcd_board") == "Whisplay"
+      and not m2.lcd_restart)
 json.dump(dict(YES, spi_boot="another-start-of-the-pis"), open(SEED, "w"))
 m3 = g.Media()
 check(f"SPI turned on in an earlier start of the Pi's: no restart said for it ({m3.lcd_restart})", not m3.lcd_restart
