@@ -40,6 +40,8 @@ available from Raspberry Pi OS and Debian (`apt-get source <package>`).
   `pitato/icons/consoles/CREDITS.txt`
 - The Soundboard's starter sounds in `pitato/sounds`: made for Pietato by `make.py` there (nobody else's
   recordings), in the public domain under CC0 1.0, in `pitato/sounds/CREDITS.txt`
+- Housewalk's font, in `housewalk/src/assets.c`: GNU Unifont's glyphs, under the SIL Open Font License 1.1 (as in
+  `static/fonts/OFL.txt`), in `housewalk/CREDITS.txt`
 
 ## Only on a PC
 

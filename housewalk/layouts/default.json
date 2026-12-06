@@ -1,0 +1,284 @@
+{
+ "version": 1,
+ "width": 22,
+ "height": 16,
+ "grid": [
+  "######################",
+  "######################",
+  "######################",
+  "#wwwwwwwww#wwwwwwwwww#",
+  "#wwwwwwwww#wwwwwwwwww#",
+  "#wwwwwwwwwwwwwwwwwwww#",
+  "#wwwwwwwww#wwwwwwwwww#",
+  "#####w#########t######",
+  "#####w#########t######",
+  "#####w#########t######",
+  "#wwwwwwwww#tttttttttt#",
+  "#wwwwwwwwwwtttttttttt#",
+  "#wwwwwwwwwwtttttttttt#",
+  "#wwwwwwwww#tttttttttt#",
+  "#wwwwwwwww#tttttttttt#",
+  "######################"
+ ],
+ "rooms": [
+  "......................",
+  "......................",
+  "......................",
+  ".333333333.4444444444.",
+  ".333333333.4444444444.",
+  ".33333333344444444444.",
+  ".333333333.4444444444.",
+  ".....1.........2......",
+  ".....1.........2......",
+  ".....1.........2......",
+  ".111111111.2222222222.",
+  ".11111111112222222222.",
+  ".11111111112222222222.",
+  ".111111111.2222222222.",
+  ".111111111.2222222222.",
+  "......................"
+ ],
+ "start": [
+  4,
+  13
+ ],
+ "startDir": "up",
+ "roomInfo": [
+  {
+   "name": "Living room",
+   "wallpaper": "cream"
+  },
+  {
+   "name": "Kitchen",
+   "wallpaper": "sage"
+  },
+  {
+   "name": "Bedroom",
+   "wallpaper": "sky"
+  },
+  {
+   "name": "Office",
+   "wallpaper": "tan"
+  }
+ ],
+ "devices": [
+  {
+   "id": "living_room_light",
+   "name": "Living room light",
+   "kind": "light",
+   "entity": ""
+  },
+  {
+   "id": "living_room_lamp",
+   "name": "Living room lamp",
+   "kind": "lamp",
+   "entity": ""
+  },
+  {
+   "id": "tv",
+   "name": "TV",
+   "kind": "tv",
+   "entity": ""
+  },
+  {
+   "id": "living_room_pietato",
+   "name": "Pietato",
+   "kind": "pietato",
+   "entity": ""
+  },
+  {
+   "id": "kitchen_light",
+   "name": "Kitchen light",
+   "kind": "light",
+   "entity": ""
+  },
+  {
+   "id": "bedroom_light",
+   "name": "Bedroom light",
+   "kind": "light",
+   "entity": ""
+  },
+  {
+   "id": "bedroom_lamp",
+   "name": "Bedroom lamp",
+   "kind": "lamp",
+   "entity": ""
+  },
+  {
+   "id": "office_light",
+   "name": "Office light",
+   "kind": "light",
+   "entity": ""
+  },
+  {
+   "id": "desk_lamp",
+   "name": "Desk lamp",
+   "kind": "lamp",
+   "entity": ""
+  },
+  {
+   "id": "porch_light",
+   "name": "Porch light",
+   "kind": "outdoor",
+   "entity": ""
+  },
+  {
+   "id": "coffee_maker",
+   "name": "Coffee maker",
+   "kind": "plug",
+   "entity": ""
+  }
+ ],
+ "items": [
+  {
+   "type": "switch",
+   "x": 2,
+   "y": 2,
+   "device": "bedroom_light"
+  },
+  {
+   "type": "plant",
+   "x": 1,
+   "y": 3
+  },
+  {
+   "type": "rug",
+   "x": 2,
+   "y": 5,
+   "w": 3,
+   "h": 2
+  },
+  {
+   "type": "nightstand",
+   "x": 6,
+   "y": 3,
+   "device": "bedroom_lamp"
+  },
+  {
+   "type": "bed",
+   "x": 7,
+   "y": 3
+  },
+  {
+   "type": "switch",
+   "x": 16,
+   "y": 2,
+   "device": "office_light"
+  },
+  {
+   "type": "desk",
+   "x": 12,
+   "y": 3,
+   "device": "desk_lamp"
+  },
+  {
+   "type": "bookshelf",
+   "x": 19,
+   "y": 3
+  },
+  {
+   "type": "plant",
+   "x": 20,
+   "y": 6
+  },
+  {
+   "type": "switch",
+   "x": 2,
+   "y": 9,
+   "device": "living_room_light"
+  },
+  {
+   "type": "switch",
+   "x": 3,
+   "y": 9,
+   "device": "porch_light"
+  },
+  {
+   "type": "plant",
+   "x": 1,
+   "y": 10
+  },
+  {
+   "type": "rug",
+   "x": 5,
+   "y": 11,
+   "w": 4,
+   "h": 2
+  },
+  {
+   "type": "tv",
+   "x": 7,
+   "y": 10,
+   "device": "tv"
+  },
+  {
+   "type": "pietato",
+   "x": 9,
+   "y": 10,
+   "device": "living_room_pietato"
+  },
+  {
+   "type": "couch",
+   "x": 7,
+   "y": 13
+  },
+  {
+   "type": "floor_lamp",
+   "x": 9,
+   "y": 13,
+   "device": "living_room_lamp"
+  },
+  {
+   "type": "mat",
+   "x": 4,
+   "y": 14
+  },
+  {
+   "type": "door",
+   "x": 4,
+   "y": 15
+  },
+  {
+   "type": "switch",
+   "x": 12,
+   "y": 9,
+   "device": "kitchen_light"
+  },
+  {
+   "type": "coffee",
+   "x": 16,
+   "y": 10,
+   "device": "coffee_maker"
+  },
+  {
+   "type": "counter",
+   "x": 17,
+   "y": 10
+  },
+  {
+   "type": "counter",
+   "x": 18,
+   "y": 10
+  },
+  {
+   "type": "stove",
+   "x": 19,
+   "y": 10
+  },
+  {
+   "type": "fridge",
+   "x": 20,
+   "y": 10
+  },
+  {
+   "type": "table",
+   "x": 13,
+   "y": 12
+  },
+  {
+   "type": "plant",
+   "x": 11,
+   "y": 14
+  }
+ ]
+}

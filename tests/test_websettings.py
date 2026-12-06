@@ -141,8 +141,10 @@ check(r["ha_url"]["value"] == "ha.example.lan:8123" and r["ha_lights"]["value"] 
 check(r["ph_where"]["value"] == "10.0.0.2:8080" and "ph_add" not in r, "Pi-hole: where it is")
 check(r["jf_server"]["value"] == "10.0.0.9:8096" and r["jf_user"]["value"] == "sam", "Jellyfin: server and user")
 check(r["web_hosts"]["value"] == "tv.example.lan", "this page: its other names")
-check(sorted(k for k in r if k.startswith("game_picture_")) == ["game_picture_gb", "game_picture_nds"],
-      f"Games: a picture setting for each console you have games for ({[k for k in r if k.startswith('game_pic')]})")
+check(sorted(k for k in r if k.startswith("game_picture_")) == ["game_picture_gb", "game_picture_gba",
+                                                                 "game_picture_nds"],
+      f"Games: a picture setting for each console you have games for (the GBA's: Housewalk, Home Assistant being "
+      f"set up here) ({[k for k in r if k.startswith('game_pic')]})")
 check("ds_screens" in r and "ds_touch" in r, "...the DS's own two, as there are DS games")
 ds = r["ds_screens"]
 check(ds["choices"] == ["Left/Right", "Top/Bottom", "Hybrid Top", "Hybrid Bottom", "Top Only", "Bottom Only"]

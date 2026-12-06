@@ -280,7 +280,10 @@ def one_per_game(found):
 
 def find_games(folder=None):
     """[{"path", "title", "system"}] for the games in the Games folder (and folders in it), by name. A disc game's
-    parts (a .cue's tracks, an .m3u's discs) aren't games of their own, and a PlayStation game's discs are one."""
+    parts (a .cue's tracks, an .m3u's discs) aren't games of their own, and a PlayStation game's discs are one. The
+    Games folder's (no folder given) has the game that comes with Pietato too: Housewalk, once Home Assistant's set up
+    (pitato/housewalk.py)."""
+    main_list = folder is None
     folder = folder or games_dir()
     files_seen = []
     top = folder.rstrip(os.sep).count(os.sep)
@@ -311,6 +314,9 @@ def find_games(folder=None):
             found.append({"path": path, "title": neogeo_title(path) if sysk == "neogeo" else game_title(path),
                           "system": sysk})
     out = one_per_game(found)
+    if main_list:
+        from .housewalk import house_games      # (here, not above: it brings its link's imports, evdev's among them)
+        out += house_games(out)
     out.sort(key=lambda g: (g["title"].lower(), g["path"]))
     return out
 

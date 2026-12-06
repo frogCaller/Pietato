@@ -17,6 +17,7 @@ g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PADS_FILE = S + 
 g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"
 json.dump({"settings": {}}, open(g.STATE_FILE, "w"))
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.games_dir = lambda: GAMES
 for t in g.LIBRARY:
     for key in ("files", "dirs"):

@@ -1,0 +1,5 @@
+build/
+*.elf
+build_preview_*.png
+bridge/config.json
+__pycache__/

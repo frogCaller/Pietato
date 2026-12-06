@@ -35,6 +35,7 @@ os.makedirs(HOME + "/Music")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PADS_FILE = S + "/pads.json"
 json.dump({"settings": {}}, open(g.STATE_FILE, "w"))
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 for t in g.LIBRARY:
     for key in ("files", "dirs"):
         if key in t:

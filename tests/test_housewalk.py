@@ -8,7 +8,10 @@ words said in the game), one that wants its web page's password (the one Control
 around, the one you're playing on; All off; Home Assistant not answering, and not set up here; nothing while the game's
 menu is up; an older game (its link block's first 32 bytes only); the link ends with the game. Then the other end:
 media mode answering another's Housewalk (what it's playing, paused, played on: your own Pietatos only), and the web
-page's part (your network only, and with the page's password when it has one)."""
+page's part (your network only, and with the page's password when it has one). And the game as it comes with Pietato
+(its ROM, and its editor with the same game in it): in Games once Home Assistant's set up here (its address and its
+token), with your own games; not in another folder's; a Housewalk of your own listed instead; the Games list's word on
+where your own games go, with or without it."""
 import base64, json, os, shutil, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -404,5 +407,49 @@ auth = {"Authorization": "Basic " + base64.b64encode(b"pietato:sesame").decode()
 r2 = client.post("/api/playing", json={"do": "look"}, headers=auth, **NET)
 check(f"...and with the page's password, when it has one ({r.status_code}, then {r2.status_code})",
       r.status_code == 401 and r2.status_code == 200)
+
+# ---- as it comes with Pietato: in Games once Home Assistant's set up ----------------------------------------------
+from pitato import games as GM  # noqa: E402
+import re  # noqa: E402
+rom = open(HW.GAME_FILE, "rb").read() if os.path.isfile(HW.GAME_FILE) else b""
+check(f"Housewalk comes with Pietato ({os.path.relpath(HW.GAME_FILE, ROOT)}): its cartridge, its header's checksum "
+      f"right, the sample house in it", HW.is_housewalk(HW.GAME_FILE) and len(rom) > 0x40004
+      and rom[0xBD] == (-(sum(rom[0xA0:0xBD]) + 0x19)) & 0xFF and rom[0x40000:0x40004] == b"HWHS")
+page = open(os.path.join(os.path.dirname(HW.GAME_FILE), "editor.html"), encoding="utf-8").read()
+code = re.search(r'BASE_ROM_B64 = "([A-Za-z0-9+/=]+)"', page)
+code = base64.b64decode(code.group(1)) if code else b""
+check(f"...and its editor, whose ROMs have the same game in them ({len(code)} bytes of it)",
+      len(code) > 0xC0 and rom[:len(code)] == code)
+HA_TXT = H + "/homeassistant.txt"
+yours = GM.find_games()
+check(f"not in Games while Home Assistant isn't set up here ({os.path.exists(HA_TXT)}, {len(yours)} of yours)",
+      not os.path.exists(HA_TXT) and yours and all(x["path"] != HW.GAME_FILE for x in yours))
+open(HA_TXT, "w").write("url = 10.0.0.5:8123\n")
+check("...nor with its address alone", GM.find_games() == yours)
+open(HA_TXT, "w").write("url = 10.0.0.5:8123\ntoken = tok\n")
+listed = GM.find_games()
+ours = [x for x in listed if x["path"] == HW.GAME_FILE]
+check(f"in Games once it's set up, with your own games ({ours}, {len(listed)})",
+      ours == [{"path": HW.GAME_FILE, "title": "Housewalk", "system": "gba"}]
+      and [x for x in listed if x["path"] != HW.GAME_FILE] == yours
+      and [x["title"].lower() for x in listed] == sorted(x["title"].lower() for x in listed))
+check("...not in another folder's games", all(x["path"] != HW.GAME_FILE for x in GM.find_games(H + "/Games")))
+open(GBA + "housewalk.gba", "wb").write(cart)
+listed = GM.find_games()
+check("a Housewalk of your own in Games (your own house's, named as its editor names it): it's listed instead",
+      all(x["path"] != HW.GAME_FILE for x in listed) and any(x["path"] == GBA + "housewalk.gba" for x in listed))
+os.remove(GBA + "housewalk.gba")
+H2 = S + "/home/empty"
+os.makedirs(H2 + "/Games")
+g.home_dir = lambda: H2
+m.games_q, m.games_dir = None, None
+rows = m.games_rows()
+check(f"no games of your own: Snake, Housewalk, and where your own go ({[r['key'] for r in rows]})",
+      [r["key"] for r in rows] == ["grp:Snake", HW.GAME_FILE, "games:where"])
+os.remove(HA_TXT)
+rows = m.games_rows()
+check(f"...without Home Assistant: Snake, and where your own go ({[r['key'] for r in rows]})",
+      [r["key"] for r in rows] == ["grp:Snake", "games:where"])
+g.home_dir = lambda: H
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

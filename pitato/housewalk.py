@@ -4,7 +4,9 @@ off, with the address and token this Pietato already has (Settings > Home Assist
 other Pietatos can be in it too (each by its name, as Settings > Other Pietatos lists it): one's screen is lit while
 it's playing something, and A pauses that or plays it on (asking it: POST /api/playing, on your network, with its web
 page's password if it has one: the one Control another Pietato was given). If the Pietato you're playing on is in
-the house, you start beside it.
+the house, you start beside it. It comes with Pietato (the housewalk folder: the game with a sample house, its
+editor, its code), in Games once Home Assistant's set up here; your own house's, made with the editor, goes in
+Games/gba (named as the editor names it, it's the one listed).
 
 The game and the link share a small block of its memory (the game's src/main.c has it), read and written between
 frames (pitato/emulator.py's peek and poke):
@@ -14,6 +16,7 @@ frames (pitato/emulator.py's peek and poke):
                 none of them), each device's state (0 off, 1 on, 0xFE not set up, 0xFF not known), each device's kind
                 (version 3), and at +0x40 a few words about the answer, for the game to say
     0x0203FA00  each device's id and what it is (a Home Assistant entity, or a Pietato's name), 80 bytes each"""
+import os
 import threading
 import time
 import unicodedata
@@ -21,10 +24,12 @@ import urllib.error
 import urllib.parse
 import zipfile
 
-from .config import clean_name, settings_glob
-from .homeassistant import HA_FILE, HomeAssistant
+from .config import clean_name, read_config, settings_glob
+from .homeassistant import HA_FILE, HomeAssistant, ha_url
 from .pilot import ask_post
 
+GAME_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "housewalk", "housewalk.gba")
+GAME_TITLE = "Housewalk"       # (the game as it comes with Pietato, with the sample house)
 GAME_CODE = b"HWLK"            # the cartridge's code, at 0xAC
 LINK, DEVTABLE = 0x0203FF00, 0x0203FA00
 LINK_SIZE, DEV_SIZE, DEVICES = 128, 80, 16
@@ -67,6 +72,23 @@ def is_housewalk(path):
     except (OSError, zipfile.BadZipFile, RuntimeError):
         return False
     return head[0xAC:0xB0] == GAME_CODE
+
+
+def house_set_up():
+    """Home Assistant's set up here (Settings > Home Assistant): its address and its token, both saved."""
+    cfg = read_config([settings_glob(HA_FILE)])
+    return bool(ha_url(cfg.get("url", "")) and cfg.get("token", "").strip())
+
+
+def house_games(yours):
+    """Housewalk as it comes with Pietato, for the Games list: once Home Assistant's set up here (a game of your own
+    house has nothing to do without it), and unless a game of yours goes by its name (your own house's: the editor
+    names its ROM like it). yours: your own games, as find_games has them. [] or [it]."""
+    if not os.path.isfile(GAME_FILE) or not house_set_up():
+        return []
+    if any(name_key(g.get("title")) == name_key(GAME_TITLE) for g in yours):
+        return []
+    return [{"path": GAME_FILE, "title": GAME_TITLE, "system": "gba"}]
 
 
 def ascii_words(text, most=NOTE_MOST):

@@ -19,6 +19,7 @@ GAMES = HOME + "/Games"
 os.makedirs(GAMES + "/Images")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
 ok_all = []

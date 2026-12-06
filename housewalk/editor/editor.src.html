@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Housewalk editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet bench tool, plain labels, no chatter
+   IDEA: a level-design bench for a handheld cartridge: the house sits on a dark stage like a screen
+   PICTURE: the house itself, drawn in the game's own pixels, editable in place
+   COLOUR and TYPE: off-white and ink, one red accent for the primary action; Archivo
+   LAYOUT: tools | stage | inspector columns at full height; stacks below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#f2f1ed,#121212);--panel:light-dark(#fbfaf7,#1a1a1a);--ink:light-dark(#151515,#ecebe6);--mute:light-dark(#6d6c68,#9a9994);--line:light-dark(#dcdad3,#2d2d2d);--hi:light-dark(#ebe9e3,#242424);--red:#d4342b;--stage:#0d0d0e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;display:flex;flex-direction:column;height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:17px;font-weight:700;margin:0 8px 0 0;letter-spacing:-.01em}
+.grp{display:flex;align-items:center;gap:6px}
+.btn{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--hi)}
+.btn:focus-visible,.tool:focus-visible,.it:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.btn.primary:disabled{opacity:.45;cursor:not-allowed}
+.btn:disabled{opacity:.45;cursor:default}
+.num{width:54px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 6px;text-align:right}
+.spacer{flex:1}
+.lbl{color:var(--mute);font-size:13px}
+</style>
+<header class="top">
+  <h1>Housewalk editor</h1>
+  <div class="grp"><button class="btn" id="bNew">New</button><button class="btn" id="bDefault">Sample house</button><button class="btn" id="bOpen">Open…</button><button class="btn" id="bSave">Save layout</button></div>
+  <div class="grp"><button class="btn" id="bUndo" title="Undo (Ctrl+Z)">Undo</button><button class="btn" id="bRedo" title="Redo (Ctrl+Shift+Z)">Redo</button></div>
+  <div class="grp"><span class="lbl">Size</span><input class="num" id="inW" type="number" min="4" max="32"><span class="lbl">×</span><input class="num" id="inH" type="number" min="4" max="32"></div>
+  <div class="spacer"></div>
+  <span class="lbl" id="stats"></span>
+  <button class="btn primary" id="bRom">Download ROM</button>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:236px minmax(0,1fr) 352px;flex:1;min-height:0}
+@media(max-width:1280px){.main{grid-template-columns:212px minmax(0,1fr) 316px}}
+.col{overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px}
+.col.right{border-right:0;border-left:1px solid var(--line)}
+.col h2{font-size:12px;font-weight:600;color:var(--mute);margin:16px 0 8px}
+.col h2:first-child{margin-top:0}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tool{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;display:flex;align-items:center;gap:7px;padding:0 9px;text-align:left}
+.tool kbd{margin-left:auto;font:11px Archivo,sans-serif;color:var(--mute)}
+.tool.on,.it.on{border-color:var(--ink);background:var(--hi);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw{display:flex;gap:6px;margin-top:8px}
+.sw button{flex:1;height:34px;border-radius:8px;border:1px solid var(--line);cursor:pointer;font-size:12px;background-size:16px 16px;image-rendering:pixelated;color:#111;text-shadow:0 0 3px #fff8}
+.sw button.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.it{border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;padding:6px 2px 4px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;line-height:1.15}
+.it canvas{width:40px;height:40px;image-rendering:pixelated;object-fit:contain}
+.hint{font-size:12px;color:var(--mute);margin:10px 0 0}
+.facing{display:flex;align-items:center;gap:6px;margin-top:8px}
+select,.txt{height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 8px}
+.stage{background:var(--stage);overflow:auto;display:grid;place-items:center;position:relative}
+.stage canvas{display:block;touch-action:none;cursor:crosshair}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
+.zoom button{height:30px;min-width:34px;border-radius:7px;border:1px solid #333;background:#1c1c1e;color:#ddd;cursor:pointer}
+.zoom button.on{border-color:#ddd}
+.olay{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;color:#bbb;font-size:12px}
+.olay label{display:flex;gap:5px;align-items:center}
+@media(max-width:900px){body{height:auto;display:block}.main{grid-template-columns:1fr}.col{border:0;border-bottom:1px solid var(--line)}.stage{min-height:60vh}.col.right{border-left:0}}
+</style>
+<main class="main">
+  <aside class="col" id="left">
+    <h2>Build</h2>
+    <div class="tools" id="tools"></div>
+    <div class="sw" id="floors"></div>
+    <div class="facing"><span class="lbl">Start facing</span><select id="selDir"><option value="up">Up</option><option value="down">Down</option><option value="left">Left</option><option value="right">Right</option></select></div>
+    <h2>Furniture</h2>
+    <div class="items" id="items"></div>
+    <p class="hint" id="hint"></p>
+  </aside>
+
+  <section class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="olay"><label><input type="checkbox" id="cGrid" checked> Grid</label><label><input type="checkbox" id="cRooms"> Rooms</label></div>
+    <div class="zoom" id="zoom"></div>
+  </section>
+
+  <style>
+  .sec{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+  .sec:first-child{border-top:0;padding-top:0;margin-top:0}
+  .row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+  .row .txt{flex:1}
+  .field{display:grid;gap:4px;margin-bottom:8px}
+  .field span{font-size:12px;color:var(--mute)}
+  textarea.txt{height:auto;min-height:60px;padding:8px;resize:vertical}
+  .dev{border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:8px;background:var(--bg)}
+  .dev .meta{font-size:11px;color:var(--mute);display:flex;justify-content:space-between;margin-top:2px}
+  .pill{height:28px;min-width:48px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:12px;font-weight:600}
+  .pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .x{height:30px;width:30px;border-radius:7px;border:1px solid transparent;background:none;cursor:pointer;color:var(--mute);font-size:16px}
+  .x:hover{border-color:var(--line);color:var(--red)}
+  .dot{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid #0003}
+  .room.on .txt{border-color:var(--ink)}
+  .msgs{font-size:13px;margin:0;padding:0;list-style:none}
+  .msgs li{padding:5px 0 5px 12px;border-left:3px solid var(--line);margin-bottom:4px}
+  .msgs li.err{border-color:var(--red)}
+  .empty{color:var(--mute);font-size:13px;margin:0}
+  .small{font-size:12px;color:var(--mute);margin:4px 0 8px}
+  </style>
+  <aside class="col right" id="right">
+    <div class="sec"><h2>Selected</h2><div id="insp"></div></div>
+    <div class="sec"><h2>Rooms</h2><div id="rooms"></div><button class="btn" id="bAddRoom">Add room</button></div>
+    <div class="sec"><h2 id="devTitle">Devices</h2><p class="small">Entity ids come from Home Assistant (Settings › Entities). A Pietato's is its name, as your Pietatos list it in Settings › Other Pietatos. ON/OFF here only previews the lighting.</p><div id="devs"></div><button class="btn" id="bAddDev">Add device</button></div>
+    <div class="sec"><h2>Problems</h2><ul class="msgs" id="msgs"></ul></div>
+  </aside>
+</main>
+
+<script>
+/*__HOUSE_JS__*/
+</script>
+<script>
+{
+const H = window.House;
+const BASE_ROM_B64 = "__BASE_ROM__";
+const DEFAULT_LAYOUT = /*__DEFAULT_LAYOUT__*/null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const LS = 'housewalk-editor-layout';
+
+let L, A, tool = 'select', floor = 'w', curRoom = 1, sel = null, zoom = 0, scale = 3;
+let preview = {};          // device id -> 0/1
+const undo = [], redo = [];
+
+// ------------------------------------------------------------ state
+function store() { try { localStorage.setItem(LS, JSON.stringify(L)); } catch (e) {} }
+function snapshot() { undo.push(JSON.stringify(L)); if (undo.length > 120) undo.shift(); redo.length = 0; }
+function restore(s) { L = JSON.parse(s); sel = null; fixRoom(); all(); }
+function setChar(arr, y, x, ch) { const s = arr[y]; arr[y] = s.slice(0, x) + ch + s.slice(x + 1); }
+function fixRoom() { const n = (L.roomInfo || []).length; if (curRoom > n) curRoom = n; if (curRoom < 1 && n) curRoom = 1; }
+function load(layout) {
+  L = clone(layout);
+  L.items = L.items || []; L.devices = L.devices || []; L.roomInfo = L.roomInfo || [];
+  sel = null; preview = {}; fixRoom();
+  all();
+}
+function slug(s) { return (s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'device').slice(0, 28); }
+function uniqueId(base) { let id = base, n = 2; while (L.devices.some((d) => d.id === id)) id = base.slice(0, 26) + '_' + n++; return id; }
+function uniqueName(base) { let nm = base.slice(0, 18), n = 2; while (L.devices.some((d) => d.name === nm)) nm = (base.slice(0, 15) + ' ' + n++); return nm; }
+function roomName(r) { return r > 0 && L.roomInfo[r - 1] ? L.roomInfo[r - 1].name : ''; }
+
+// ------------------------------------------------------------ build tools
+const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['floor', 'Floor', 'F'], ['erase', 'Erase', 'E'], ['room', 'Room', 'R'], ['start', 'Start', 'S']];
+const HINTS = {
+  select: 'Click a piece to edit it, drag to move it. Delete removes it.',
+  wall: 'Drag to draw walls. A wall right above a floor shows its face; make top walls 3 deep for a tall wall like the sample.',
+  floor: 'Drag to lay floor. It goes into the room picked under Rooms.',
+  erase: 'Drag to turn cells back into empty space outside the house.',
+  room: 'Drag over floor to move it into the room picked under Rooms. Each room has its own lighting.',
+  start: 'Click a floor cell where the player starts.',
+  item: 'Click to place. Switches and windows go on a wall face. Right-click a piece to remove it.',
+};
+$('tools').innerHTML = TOOLS.map(([id, label, k]) => `<button class="tool" data-tool="${id}">${label}<kbd>${k}</kbd></button>`).join('');
+const FLOOR_SW = { w: '#c89868', t: 'repeating-conic-gradient(#f0f0e8 0 25%,#a8b0b8 0 50%)', c: '#5878a0', s: '#a8b0b8' };
+$('floors').innerHTML = Object.entries(H.FLOORS).map(([k, n]) => `<button data-floor="${k}" title="${n} floor" style="background:${FLOOR_SW[k]};${k === 'c' ? 'color:#fff;text-shadow:none' : ''}">${n}</button>`).join('');
+
+// furniture icons drawn with the game's own art
+function iconFor(type) {
+  const def = H.ITEMS[type];
+  const sheet = new H.Canvas((def.w + 2) * 16, (def.h + 3) * 16);
+  if (def.place !== 'floor') sheet.rect(16, 32, 16 + def.w * 16 - 1, 31 + def.h * 16, 3);
+  def.draw(sheet, 16, 32, { w: def.w, h: def.h });
+  const pal = H.palettes({ roomInfo: [{ wallpaper: 'cream' }] })[1];
+  const size = Math.max(def.w, def.h + 1) * 16;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const ox = 16 + (def.w * 16 - size) / 2, oy = 32 + def.h * 16 - size + 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const sx = x + ox, sy = y + oy;
+    if (sx < 0 || sy < 0 || sx >= sheet.w || sy >= sheet.h) continue;
+    const v = sheet.d[sy * sheet.w + sx];
+    if (!v) continue;
+    const col = pal[v], o = (y * size + x) * 4;
+    img.data[o] = (col & 31) << 3; img.data[o + 1] = ((col >> 5) & 31) << 3; img.data[o + 2] = ((col >> 10) & 31) << 3; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+const itemsEl = $('items');
+Object.keys(H.ITEMS).forEach((type) => {
+  const b = document.createElement('button');
+  b.className = 'it'; b.dataset.item = type; b.title = H.ITEMS[type].label;
+  b.appendChild(iconFor(type));
+  const s = document.createElement('span'); s.textContent = H.ITEMS[type].label; b.appendChild(s);
+  itemsEl.appendChild(b);
+});
+
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+  document.querySelectorAll('.it').forEach((b) => b.classList.toggle('on', 'item:' + b.dataset.item === t));
+  document.querySelectorAll('#floors button').forEach((b) => b.classList.toggle('on', t === 'floor' && b.dataset.floor === floor));
+  $('hint').textContent = HINTS[t.startsWith('item:') ? 'item' : t];
+}
+$('tools').addEventListener('click', (e) => { const b = e.target.closest('.tool'); if (b) setTool(b.dataset.tool); });
+$('floors').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { floor = b.dataset.floor; setTool('floor'); } });
+itemsEl.addEventListener('click', (e) => { const b = e.target.closest('.it'); if (b) setTool('item:' + b.dataset.item); });
+$('selDir').addEventListener('change', (e) => { snapshot(); L.startDir = e.target.value; changed(); });
+
+// ------------------------------------------------------------ map view
+const view = $('view'), vctx = view.getContext('2d');
+const mapC = document.createElement('canvas'), mctx = mapC.getContext('2d');
+let hover = null, drag = null;
+
+function fitScale() {
+  if (zoom) return zoom;
+  const st = $('stage');
+  const s = Math.floor(Math.min((st.clientWidth - 40) / (L.width * 16), (st.clientHeight - 60) / (L.height * 16)));
+  return Math.max(1, Math.min(5, s || 1));
+}
+function drawMap() {
+  const p = H.preview(L, L.devices.map((d) => (preview[d.id] !== undefined ? preview[d.id] : d.kind === 'light' ? 1 : 0)), 0);
+  A = p.A;
+  mapC.width = p.w; mapC.height = p.h;
+  mctx.putImageData(new ImageData(p.rgba, p.w, p.h), 0, 0);
+  paint();
+}
+const ROOM_TINT = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#1abc9c', '#e67e22', '#ff6fa8', '#95a5a6', '#00bcd4', '#8bc34a', '#ff5722'];
+function paint() {
+  scale = fitScale();
+  const dpr = window.devicePixelRatio || 1, cs = 16 * scale;
+  const w = L.width * cs, h = L.height * cs;
+  view.style.width = w + 'px'; view.style.height = h + 'px';
+  view.width = Math.round(w * dpr); view.height = Math.round(h * dpr);
+  vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  vctx.imageSmoothingEnabled = false;
+  vctx.drawImage(mapC, 0, 0, w, h);
+  if ($('cRooms').checked && A) {
+    vctx.globalAlpha = 0.32;
+    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) {
+      const r = A.room[y][x];
+      if (r > 0) { vctx.fillStyle = ROOM_TINT[(r - 1) % 12]; vctx.fillRect(x * cs, y * cs, cs, cs); }
+    }
+    vctx.globalAlpha = 1;
+  }
+  if ($('cGrid').checked) {
+    vctx.strokeStyle = 'rgba(255,255,255,.09)'; vctx.lineWidth = 1;
+    vctx.beginPath();
+    for (let x = 1; x < L.width; x++) { vctx.moveTo(x * cs + .5, 0); vctx.lineTo(x * cs + .5, h); }
+    for (let y = 1; y < L.height; y++) { vctx.moveTo(0, y * cs + .5); vctx.lineTo(w, y * cs + .5); }
+    vctx.stroke();
+  }
+  // start marker
+  const [sx, sy] = L.start || [0, 0];
+  vctx.fillStyle = '#d4342b'; vctx.strokeStyle = '#fff'; vctx.lineWidth = 2;
+  const cx = sx * cs + cs / 2, cy = sy * cs + cs / 2, r = cs * 0.3;
+  const ang = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[L.startDir || 'up'];
+  vctx.beginPath();
+  vctx.moveTo(cx + Math.cos(ang) * r * 1.3, cy + Math.sin(ang) * r * 1.3);
+  vctx.lineTo(cx + Math.cos(ang + 2.4) * r, cy + Math.sin(ang + 2.4) * r);
+  vctx.lineTo(cx + Math.cos(ang - 2.4) * r, cy + Math.sin(ang - 2.4) * r);
+  vctx.closePath(); vctx.fill(); vctx.stroke();
+  // selection + hover
+  if (sel !== null && L.items[sel]) {
+    const it = L.items[sel], [iw, ih] = H.itemSize(it);
+    vctx.strokeStyle = '#d4342b'; vctx.lineWidth = 2; vctx.setLineDash([6, 4]);
+    vctx.strokeRect(it.x * cs + 1, it.y * cs + 1, iw * cs - 2, ih * cs - 2); vctx.setLineDash([]);
+  }
+  if (hover) {
+    let [hw, hh] = [1, 1];
+    if (tool.startsWith('item:')) { const d = H.ITEMS[tool.slice(5)]; hw = d.w; hh = d.h; }
+    vctx.strokeStyle = 'rgba(255,255,255,.85)'; vctx.lineWidth = 1.5;
+    vctx.strokeRect(hover[0] * cs + 1, hover[1] * cs + 1, hw * cs - 2, hh * cs - 2);
+  }
+}
+function cellAt(e) {
+  const r = view.getBoundingClientRect(), cs = 16 * scale;
+  const x = Math.floor((e.clientX - r.left) / cs), y = Math.floor((e.clientY - r.top) / cs);
+  return x >= 0 && y >= 0 && x < L.width && y < L.height ? [x, y] : null;
+}
+function itemAt(x, y) {
+  let walkHit = null;
+  for (let i = L.items.length - 1; i >= 0; i--) {
+    const it = L.items[i], def = H.ITEMS[it.type]; if (!def) continue;
+    const [w, h] = H.itemSize(it);
+    if (x >= it.x && y >= it.y && x < it.x + w && y < it.y + h) { if (!def.walk) return i; if (walkHit === null) walkHit = i; }
+  }
+  return walkHit;
+}
+function paintCell(x, y) {
+  const g = L.grid[y][x], r = L.rooms[y][x];
+  if (tool === 'wall') { if (g !== '#') { setChar(L.grid, y, x, '#'); setChar(L.rooms, y, x, '.'); return true; } }
+  else if (tool === 'floor') {
+    const rc = H.roomChar(curRoom);
+    if (g !== floor || r !== rc) { setChar(L.grid, y, x, floor); setChar(L.rooms, y, x, rc); return true; }
+  } else if (tool === 'erase') { if (g !== ' ') { setChar(L.grid, y, x, ' '); setChar(L.rooms, y, x, '.'); return true; } }
+  else if (tool === 'room') {
+    const rc = H.roomChar(curRoom);
+    if ('wtcs'.includes(g) && r !== rc) { setChar(L.rooms, y, x, rc); return true; }
+  }
+  return false;
+}
+function newDeviceFor(type, x, y) {
+  const def = H.ITEMS[type];
+  if (!def.device || L.devices.length >= H.MAX_DEVICES) return null;
+  const a = H.analyze(L), rn = roomName(a.room[y] ? a.room[y][x] : 0);
+  let base = { switch: (rn || 'Room') + ' light', floor_lamp: (rn || 'Floor') + ' lamp', nightstand: (rn || 'Bedside') + ' lamp',
+    desk: 'Desk lamp', tv: 'TV', coffee: 'Coffee maker', fan: 'Fan', pietato: 'Pietato' }[type] || def.label;
+  if (rn && (type === 'tv' || type === 'fan') && L.devices.some((d) => d.name === base)) base = rn + ' ' + base;
+  else if (rn && type === 'pietato' && L.devices.some((d) => d.name === base) && (rn + ' Pietato').length <= 18)
+    base = rn + ' Pietato';
+  const name = uniqueName(base);
+  const d = { id: uniqueId(slug(name)), name, kind: def.kind, entity: '' };
+  L.devices.push(d);
+  return d.id;
+}
+view.addEventListener('contextmenu', (e) => e.preventDefault());
+view.addEventListener('pointerdown', (e) => {
+  const c = cellAt(e); if (!c) return;
+  view.setPointerCapture(e.pointerId);
+  const [x, y] = c;
+  if (e.button === 2) {
+    const i = itemAt(x, y);
+    if (i !== null) { snapshot(); L.items.splice(i, 1); sel = null; changed(true); }
+    return;
+  }
+  if (tool === 'select') {
+    const i = itemAt(x, y);
+    sel = i;
+    if (i !== null) { drag = { mode: 'move', snap: JSON.stringify(L), dx: x - L.items[i].x, dy: y - L.items[i].y, moved: false }; }
+    panels(); paint();
+    return;
+  }
+  if (tool === 'start') { snapshot(); L.start = [x, y]; changed(); return; }
+  if (tool.startsWith('item:')) {
+    const type = tool.slice(5);
+    snapshot();
+    const it = { type, x, y };
+    if (H.ITEMS[type].resizable) { it.w = H.ITEMS[type].w; it.h = H.ITEMS[type].h; }
+    if (H.ITEMS[type].device) it.device = newDeviceFor(type, x, y);
+    L.items.push(it);
+    sel = L.items.length - 1;
+    changed(true);
+    return;
+  }
+  drag = { mode: 'paint', snap: JSON.stringify(L), did: false, last: [x, y] };
+  if (paintCell(x, y)) { drag.did = true; drawMap(); }
+});
+view.addEventListener('pointermove', (e) => {
+  const c = cellAt(e);
+  const same = c && hover && c[0] === hover[0] && c[1] === hover[1];
+  hover = c;
+  if (!drag) { if (!same) paint(); return; }
+  if (!c) return;
+  if (drag.mode === 'paint') {
+    // paint every cell on the line from the last cell, so fast drags leave no gaps
+    let [x0, y0] = drag.last || c, any = false;
+    const [x1, y1] = c, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      if (paintCell(x0, y0)) any = true;
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+    drag.last = c;
+    if (any) { drag.did = true; drawMap(); } else if (!same) paint();
+  }
+  else if (drag.mode === 'move' && sel !== null) {
+    const it = L.items[sel], [w, h] = H.itemSize(it);
+    const nx = Math.max(0, Math.min(L.width - w, c[0] - drag.dx)), ny = Math.max(0, Math.min(L.height - h, c[1] - drag.dy));
+    if (nx !== it.x || ny !== it.y) { it.x = nx; it.y = ny; drag.moved = true; drawMap(); }
+  }
+});
+function endDrag() {
+  if (!drag) return;
+  if ((drag.mode === 'paint' && drag.did) || (drag.mode === 'move' && drag.moved)) {
+    undo.push(drag.snap); redo.length = 0; changed(drag.mode === 'move');
+  }
+  drag = null;
+}
+view.addEventListener('pointerup', endDrag);
+view.addEventListener('pointercancel', endDrag);
+view.addEventListener('pointerleave', () => { if (!drag) { hover = null; paint(); } });
+$('cGrid').addEventListener('change', paint);
+$('cRooms').addEventListener('change', paint);
+$('zoom').innerHTML = [['Fit', 0], ['1×', 1], ['2×', 2], ['3×', 3], ['4×', 4]].map(([l, z]) => `<button data-z="${z}">${l}</button>`).join('');
+$('zoom').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; zoom = +b.dataset.z; zoomUi(); paint(); });
+function zoomUi() { document.querySelectorAll('#zoom button').forEach((b) => b.classList.toggle('on', +b.dataset.z === zoom)); }
+new ResizeObserver(() => { if (L) paint(); }).observe($('stage'));
+
+// ------------------------------------------------------------ panels
+function inspector() {
+  const el = $('insp');
+  if (sel === null || !L.items[sel]) { el.innerHTML = '<p class="empty">Nothing selected. Pick the Select tool and click a piece of furniture.</p>'; return; }
+  const it = L.items[sel], def = H.ITEMS[it.type];
+  let h = `<div class="row"><strong style="flex:1">${esc(def.label)}</strong><span class="lbl">at ${it.x}, ${it.y}</span><button class="x" data-act="delItem" title="Remove">✕</button></div>`;
+  if (def.resizable) h += `<div class="row"><span class="lbl">Size</span><input class="num" type="number" min="1" max="32" data-f="w" value="${it.w || def.w}"><span class="lbl">×</span><input class="num" type="number" min="1" max="32" data-f="h" value="${it.h || def.h}"></div>`;
+  if (def.device) {
+    h += `<label class="field"><span>Controls</span><select data-f="device"><option value="">Nothing yet</option>${L.devices.map((d) => `<option value="${esc(d.id)}"${d.id === it.device ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>`;
+    h += `<button class="btn" data-act="newDevFor"${L.devices.length >= H.MAX_DEVICES ? ' disabled' : ''}>New device for this</button>`;
+    if (def.device === 'left') h += `<label class="field" style="margin-top:8px"><span>Text for the other half</span><textarea class="txt" data-f="text" maxlength="120" placeholder="${esc(def.text)}">${esc(it.text || '')}</textarea></label>`;
+  } else if (!def.walk) {
+    h += `<label class="field"><span>What it says when you press A</span><textarea class="txt" data-f="text" maxlength="120" placeholder="${esc(def.text)}">${esc(it.text || '')}</textarea></label>`;
+  }
+  el.innerHTML = h;
+}
+const WP_SW = Object.fromEntries(Object.entries(H.WALLPAPERS).map(([k, v]) => [k, '#' + v[0]]));
+function roomsPanel() {
+  $('rooms').innerHTML = L.roomInfo.map((r, i) => `<div class="row room${i + 1 === curRoom ? ' on' : ''}">
+    <input type="radio" name="room" data-room="${i + 1}" ${i + 1 === curRoom ? 'checked' : ''} title="Paint into this room">
+    <span class="dot" style="background:${ROOM_TINT[i % 12]}" title="Overlay colour"></span>
+    <input class="txt" data-rf="name" data-i="${i}" value="${esc(r.name)}" maxlength="24" aria-label="Room name">
+    <select data-rf="wallpaper" data-i="${i}" aria-label="Wallpaper" style="width:96px;background:linear-gradient(90deg,${WP_SW[r.wallpaper] || '#ddd'} 0 14px,var(--panel) 14px);padding-left:20px">${Object.keys(H.WALLPAPERS).map((k) => `<option${k === r.wallpaper ? ' selected' : ''}>${k}</option>`).join('')}</select>
+    <button class="x" data-act="delRoom" data-i="${i}" title="Remove room">✕</button></div>`).join('') || '<p class="empty">No rooms yet.</p>';
+  $('bAddRoom').disabled = L.roomInfo.length >= H.MAX_ROOMS;
+}
+function devsPanel() {
+  $('devTitle').textContent = `Devices ${L.devices.length}/${H.MAX_DEVICES}`;
+  $('devs').innerHTML = L.devices.map((d, i) => {
+    const on = preview[d.id] !== undefined ? preview[d.id] : d.kind === 'light' ? 1 : 0;
+    const uses = L.items.filter((it) => it.device === d.id).length;
+    return `<div class="dev"><div class="row"><input class="txt" data-df="name" data-i="${i}" value="${esc(d.name)}" maxlength="18" aria-label="Device name">
+      <button class="pill${on ? ' on' : ''}" data-act="prev" data-i="${i}" title="Preview the lighting">${on ? 'ON' : 'OFF'}</button>
+      <button class="x" data-act="delDev" data-i="${i}" title="Remove device">✕</button></div>
+      <div class="row"><select data-df="kind" data-i="${i}" aria-label="Kind" style="width:128px">${Object.entries(H.DEVICE_KINDS).map(([k, n]) => `<option value="${k}"${k === d.kind ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <input class="txt" data-df="entity" data-i="${i}" value="${esc(d.entity)}" maxlength="47" placeholder="${({ light: 'light.kitchen', lamp: 'light.floor_lamp', tv: 'media_player.tv', plug: 'switch.coffee_maker', outdoor: 'light.porch', pietato: 'Its name, like Living room' })[d.kind] || ''}" aria-label="${d.kind === 'pietato' ? 'The Pietato\'s name' : 'Home Assistant entity id'}" spellcheck="false"></div>
+      <div class="meta"><span>id ${esc(d.id)}</span><span>${uses ? 'used by ' + uses + ' in the house' : 'menu only'}</span></div></div>`;
+  }).join('') || '<p class="empty">No devices yet. Placing a switch, lamp, TV, Pietato, fan or coffee maker adds one.</p>';
+  $('bAddDev').disabled = L.devices.length >= H.MAX_DEVICES;
+}
+let compileTimer = null, lastCompile = null;
+function problems() {
+  clearTimeout(compileTimer);
+  compileTimer = setTimeout(() => {
+    const res = H.compile(L);
+    lastCompile = res;
+    const list = res.errors.map((m) => `<li class="err">${esc(m)}</li>`).concat(res.warnings.map((m) => `<li>${esc(m)}</li>`));
+    $('msgs').innerHTML = list.join('') || '<li>None. Ready to download.</li>';
+    $('stats').textContent = `${res.stats.tiles}/${H.MAX_TILES} tiles`;
+    $('bRom').disabled = res.errors.length > 0;
+  }, 120);
+}
+function panels() { inspector(); roomsPanel(); devsPanel(); }
+function all() {
+  $('inW').value = L.width; $('inH').value = L.height; $('selDir').value = L.startDir || 'up';
+  drawMap(); panels(); problems(); store();
+}
+function changed(withPanels) { drawMap(); if (withPanels) panels(); else { devsPanel(); } problems(); store(); }
+
+$('right').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act, i = +b.dataset.i;
+  if (act === 'prev') { const d = L.devices[i]; const cur = preview[d.id] !== undefined ? preview[d.id] : d.kind === 'light' ? 1 : 0; preview[d.id] = cur ? 0 : 1; drawMap(); devsPanel(); return; }
+  snapshot();
+  if (act === 'delItem') { L.items.splice(sel, 1); sel = null; }
+  else if (act === 'newDevFor') { const it = L.items[sel]; const id = newDeviceFor(it.type, it.x, it.y); if (id) it.device = id; }
+  else if (act === 'delDev') { const id = L.devices[i].id; L.devices.splice(i, 1); L.items.forEach((it) => { if (it.device === id) it.device = null; }); }
+  else if (act === 'delRoom') {
+    const n = i + 1;
+    L.rooms = L.rooms.map((row) => row.split('').map((ch) => { const r = H.parseRoom(ch); return r === n ? '.' : r > n ? H.roomChar(r - 1) : ch; }).join(''));
+    L.roomInfo.splice(i, 1); fixRoom();
+  }
+  changed(true);
+});
+$('right').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.name === 'room') { curRoom = +t.dataset.room; roomsPanel(); return; }
+  if (t.dataset.f === 'device') { snapshot(); L.items[sel].device = t.value || null; changed(true); }
+  else if (t.dataset.rf === 'wallpaper') { snapshot(); L.roomInfo[+t.dataset.i].wallpaper = t.value; drawMap(); roomsPanel(); store(); }
+  else if (t.dataset.df === 'kind') { snapshot(); L.devices[+t.dataset.i].kind = t.value; changed(false); }
+});
+$('right').addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.f === 'w' || t.dataset.f === 'h') {
+    const it = L.items[sel], v = Math.max(1, Math.min(32, parseInt(t.value, 10) || 1));
+    it[t.dataset.f] = v; drawMap(); problems(); store();
+  } else if (t.dataset.f === 'text') { L.items[sel].text = t.value; problems(); store(); }
+  else if (t.dataset.rf === 'name') { L.roomInfo[+t.dataset.i].name = t.value; store(); }
+  else if (t.dataset.df) {
+    L.devices[+t.dataset.i][t.dataset.df] = t.dataset.df === 'entity' ? t.value.trim() : t.value;
+    problems(); store();
+  }
+});
+$('right').addEventListener('focusin', (e) => { if (e.target.matches('input.txt,textarea,input.num')) snapshot(); });
+$('bAddRoom').addEventListener('click', () => {
+  snapshot();
+  const names = ['Living room', 'Kitchen', 'Bedroom', 'Office', 'Bathroom', 'Hallway', 'Garage', 'Dining room', 'Guest room', 'Laundry', 'Den', 'Studio'];
+  const nm = names.find((n) => !L.roomInfo.some((r) => r.name === n)) || 'Room';
+  const wps = Object.keys(H.WALLPAPERS);
+  L.roomInfo.push({ name: nm, wallpaper: wps[L.roomInfo.length % wps.length] });
+  curRoom = L.roomInfo.length; changed(true);
+});
+$('bAddDev').addEventListener('click', () => {
+  snapshot();
+  const name = uniqueName('New device');
+  L.devices.push({ id: uniqueId(slug(name)), name, kind: 'plug', entity: '' });
+  changed(true);
+});
+
+// ------------------------------------------------------------ size, file, undo
+function resize(w, h) {
+  w = Math.max(H.MIN_W, Math.min(H.MAX_W, w | 0)); h = Math.max(H.MIN_H, Math.min(H.MAX_H, h | 0));
+  if (w === L.width && h === L.height) return;
+  snapshot();
+  const fit = (arr, fill) => { const out = []; for (let y = 0; y < h; y++) { const row = (arr[y] || '').slice(0, w); out.push(row + fill.repeat(w - row.length)); } return out; };
+  L.grid = fit(L.grid, ' '); L.rooms = fit(L.rooms, '.');
+  L.width = w; L.height = h;
+  L.items = L.items.filter((it) => { const [iw, ih] = H.itemSize(it); return it.x + iw <= w && it.y + ih <= h; });
+  sel = null; changed(true);
+  $('inW').value = w; $('inH').value = h;
+}
+$('inW').addEventListener('change', () => resize(+$('inW').value, L.height));
+$('inH').addEventListener('change', () => resize(L.width, +$('inH').value));
+$('bUndo').addEventListener('click', doUndo);
+$('bRedo').addEventListener('click', doRedo);
+function doUndo() { if (!undo.length) return; redo.push(JSON.stringify(L)); restore(undo.pop()); }
+function doRedo() { if (!redo.length) return; undo.push(JSON.stringify(L)); restore(redo.pop()); }
+$('bNew').addEventListener('click', () => { snapshot(); load(H.newLayout(16, 12)); setTool('wall'); });
+$('bDefault').addEventListener('click', () => { snapshot(); load(DEFAULT_LAYOUT); });
+$('bOpen').addEventListener('click', () => $('fileIn').click());
+$('fileIn').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.grid) || !j.width || !j.height) throw new Error('bad');
+    snapshot(); load(j);
+  } catch (err) { note('That file isn\'t a Housewalk layout.'); }
+});
+document.addEventListener('keydown', (e) => {
+  const typing = e.target.matches('input,textarea,select');
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); doRedo(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null) { e.preventDefault(); snapshot(); L.items.splice(sel, 1); sel = null; changed(true); return; }
+  if (e.key === 'Escape') { sel = null; panels(); paint(); return; }
+  const t = TOOLS.find(([, , k]) => k.toLowerCase() === e.key.toLowerCase());
+  if (t) setTool(t[0]);
+});
+
+// ------------------------------------------------------------ downloads
+function note(m) { $('msgs').innerHTML = `<li class="err">${esc(m)}</li>`; }
+function saveFile(filename, data) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data])); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const now = new Date();
+  const dtime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const ddate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(10, dtime, true); lh.setUint16(12, ddate, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, f.data.length, true); lh.setUint32(22, f.data.length, true); lh.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(lh.buffer), name, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(12, dtime, true); ch.setUint16(14, ddate, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, f.data.length, true); ch.setUint32(24, f.data.length, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, off, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    off += 30 + name.length + f.data.length;
+  }
+  const cdSize = central.reduce((s, p) => s + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  const all = parts.concat(central, [new Uint8Array(end.buffer)]);
+  const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
+  return out;
+}
+function baseRom() { const s = atob(BASE_ROM_B64); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+$('bRom').addEventListener('click', () => {
+  const res = H.compile(L);
+  if (res.errors.length) { problems(); return; }
+  const rom = H.patchRom(baseRom(), res.blob);
+  const json = new TextEncoder().encode(JSON.stringify(L, null, 1));
+  saveFile('housewalk.zip', zip([{ name: 'housewalk.gba', data: rom }, { name: 'house.json', data: json }]));
+});
+$('bSave').addEventListener('click', () => saveFile('house.json', JSON.stringify(L, null, 1)));
+
+// ------------------------------------------------------------ start
+let start = DEFAULT_LAYOUT;
+try { const s = localStorage.getItem(LS); if (s) { const j = JSON.parse(s); if (Array.isArray(j.grid)) start = j; } } catch (e) {}
+zoomUi();
+setTool('select');
+load(start);
+}
+</script>
+</body>
+</html>

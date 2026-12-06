@@ -1,0 +1,5 @@
+Housewalk's font (in src/assets.c, made by tools/make_assets.py) is GNU Unifont's glyphs for plain ASCII:
+Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller, Johnnie Weaver, David Corbett, et al.
+    https://unifoundry.com/unifont/
+Used under the SIL Open Font License 1.1, whose text is static/fonts/OFL.txt in the Pietato folder. Unifont is also
+under the GNU GPL 2 or later, with the GNU Font Embedding Exception.

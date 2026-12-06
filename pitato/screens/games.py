@@ -24,7 +24,7 @@ from ..games import (ANALOG_SYSTEMS, art_path, ArtFinder, bios_missing, built_fo
 from ..emulator import screen_picture
 from ..fine import made_fine, scale
 from ..gameai import GameAI
-from ..housewalk import HouseLink, is_housewalk
+from ..housewalk import GAME_FILE as HOUSEWALK, HouseLink, is_housewalk
 from .. import savesync
 
 GAME_BUTTONS = ("a", "b", "x", "y", "l", "r", "l2", "r2", "start", "select", "up", "down", "left", "right")
@@ -164,7 +164,7 @@ class GameScreen:
         if len(games) <= GAMES_FLAT:
             self.games_dir = None
             rows += self.game_rows(games)
-            if len(rows) == 1:
+            if all(g["path"] == HOUSEWALK for g in games):   # (none of your own yet: Housewalk came with it)
                 rows.append(dict(item("games:where", "Your own games go in", "info", ""),
                                  sub="the Games folder"))
             return rows

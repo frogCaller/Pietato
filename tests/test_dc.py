@@ -89,6 +89,7 @@ os.environ["PATH"] = S + "/bin:" + os.environ["PATH"]
 os.environ["GPI_TEST_SOUND"] = S + "/sound.raw"
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
 g.CORE_DIRS = (S + "/cores",) + tuple(GM.CORE_DIRS)
