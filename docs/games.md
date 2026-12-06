@@ -101,10 +101,13 @@ With an LED grid behind your TV, a game lights it with the colours along its edg
 Housewalk is a Game Boy Advance game of your own house: you walk around it and turn your real lights, lamps,
 TV and plugs on and off through Home Assistant. It comes with Pietato: once Home Assistant is set up (its
 address and token in Settings > Home Assistant), it's in Games with your GBA games, and Pietato links it to your
-house with those. For your own house, open its editor (`housewalk/editor.html` in the Pietato folder) in a
-browser, and put the `housewalk.gba` it gives you in `Games/gba`: it's listed instead of the sample house. In the
-editor you can put your other Pietatos in the house too, each by its name as Settings >
-Other Pietatos lists it: one's screen is lit while it's playing something, and A pauses it or plays it on.
+house with those. In the sample house, the TV is the one your TV Remote is on, and the other devices work if Home
+Assistant has devices with their names (Kitchen light, Porch light...). For your own house, open Library >
+Housewalk on the web page: its editor's Save to Pietato puts your house in Games, listed instead of the sample (and
+the editor opens with it next time). The editor also works on its own: open `housewalk/editor.html` from the Pietato
+folder in a browser, and put the `housewalk.gba` it gives you in `Games/gba`. In the editor you can put your other
+Pietatos in the house too, each by its name as Settings > Other Pietatos lists it: one's screen is lit while it's
+playing something, and A pauses it or plays it on.
 They need Settings > Share with other Pietatos on, and if one's web page has a password, use Control another
 Pietato with it once, so this one knows it. If the Pietato you're playing on is in the house, you start beside
 it.

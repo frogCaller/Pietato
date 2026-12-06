@@ -117,7 +117,7 @@ select,.txt{height:34px;border:1px solid var(--line);border-radius:8px;backgroun
   <aside class="col right" id="right">
     <div class="sec"><h2>Selected</h2><div id="insp"></div></div>
     <div class="sec"><h2>Rooms</h2><div id="rooms"></div><button class="btn" id="bAddRoom">Add room</button></div>
-    <div class="sec"><h2 id="devTitle">Devices</h2><p class="small">Entity ids come from Home Assistant (Settings › Entities). A Pietato's is its name, as your Pietatos list it in Settings › Other Pietatos. ON/OFF here only previews the lighting.</p><div id="devs"></div><button class="btn" id="bAddDev">Add device</button></div>
+    <div class="sec"><h2 id="devTitle">Devices</h2><p class="small">Entity ids come from Home Assistant (Settings › Entities). Left empty, a Pietato uses the one named like the device, and for a TV, its own TV. A Pietato's is its name, as your Pietatos list it in Settings › Other Pietatos. ON/OFF here only previews the lighting.</p><div id="devs"></div><button class="btn" id="bAddDev">Add device</button></div>
     <div class="sec"><h2>Problems</h2><ul class="msgs" id="msgs"></ul></div>
   </aside>
 </main>
@@ -854,6 +854,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const LS = 'housewalk-editor-layout';
+const LS_SAVED = 'housewalk-editor-saved';     // (on a Pietato: the house as this browser last saved it there)
+const ON_PIETATO = /^https?:$/.test(location.protocol) && new URLSearchParams(location.search).get('on') === 'pietato';
 
 let L, A, tool = 'select', floor = 'w', curRoom = 1, sel = null, zoom = 0, scale = 3;
 let preview = {};          // device id -> 0/1
@@ -1166,7 +1168,7 @@ function problems() {
     const res = H.compile(L);
     lastCompile = res;
     const list = res.errors.map((m) => `<li class="err">${esc(m)}</li>`).concat(res.warnings.map((m) => `<li>${esc(m)}</li>`));
-    $('msgs').innerHTML = list.join('') || '<li>None. Ready to download.</li>';
+    $('msgs').innerHTML = list.join('') || (ON_PIETATO ? '<li>None. Ready to save.</li>' : '<li>None. Ready to download.</li>');
     $('stats').textContent = `${res.stats.tiles}/${H.MAX_TILES} tiles`;
     $('bRom').disabled = res.errors.length > 0;
   }, 120);
@@ -1312,10 +1314,46 @@ $('bRom').addEventListener('click', () => {
   const res = H.compile(L);
   if (res.errors.length) { problems(); return; }
   const rom = H.patchRom(baseRom(), res.blob);
+  if (ON_PIETATO) { piSave(rom); return; }
   const json = new TextEncoder().encode(JSON.stringify(L, null, 1));
   saveFile('housewalk.zip', zip([{ name: 'housewalk.gba', data: rom }, { name: 'house.json', data: json }]));
 });
 $('bSave').addEventListener('click', () => saveFile('house.json', JSON.stringify(L, null, 1)));
+
+// ------------------------------------------------------------ on a Pietato (its web page's Library > Housewalk)
+// Save puts the game in its Games (housewalk.gba: the one listed, instead of the sample house) and keeps the house
+// there; the editor opens with that house, unless this browser saved it last (then with its own, changes and all).
+const PI_HEAD = { 'X-Pitato-Page': '1' };      // (the page's own requests carry it: another site's can't)
+const canon = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.keys(v).sort().reduce((a, x) => { a[x] = v[x]; return a; }, {}) : v));
+function said(m) { $('msgs').innerHTML = `<li>${esc(m)}</li>`; }
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function piHouse() {
+  try {
+    const r = await fetch('/api/housewalk', { headers: PI_HEAD });
+    const d = await r.json();
+    return r.ok && d && d.layout && Array.isArray(d.layout.grid) ? d.layout : null;
+  } catch (e) { return null; }
+}
+async function piSave(rom) {
+  const b = $('bRom');
+  b.disabled = true;
+  said('Saving…');
+  try {
+    const r = await fetch('/api/housewalk', { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, PI_HEAD),
+      body: JSON.stringify({ rom: b64(rom), layout: L }) });
+    let d = null;
+    try { d = await r.json(); } catch (e) {}
+    if (!r.ok || !d || d.error) throw new Error((d && d.error) || 'The Pietato said no (' + r.status + ')');
+    try { localStorage.setItem(LS_SAVED, canon(L)); } catch (e) {}
+    said('Saved. Housewalk in Games is your house now.');
+  } catch (err) { note('Not saved: ' + err.message); }
+  b.disabled = false;
+}
 
 // ------------------------------------------------------------ start
 let start = DEFAULT_LAYOUT;
@@ -1323,6 +1361,15 @@ try { const s = localStorage.getItem(LS); if (s) { const j = JSON.parse(s); if (
 zoomUi();
 setTool('select');
 load(start);
+if (ON_PIETATO) {
+  $('bRom').textContent = 'Save to Pietato';
+  $('bRom').title = 'Put the game in this Pietato\'s Games, as housewalk.gba (listed instead of the sample house)';
+  piHouse().then((h) => {
+    let mine = null;
+    try { mine = localStorage.getItem(LS_SAVED); } catch (e) {}
+    if (h && canon(h) !== mine) load(h);
+  });
+}
 }
 </script>
 </body>

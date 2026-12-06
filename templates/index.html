@@ -773,6 +773,8 @@
   .content-h .src.bad { color: var(--bad); }
   @media (max-width: 760px) { .gl { grid-template-columns: minmax(0, 1fr); } .gl-board { max-width: 340px; width: 100%; justify-self: center; } }
 
+  /* ---- Housewalk: its house editor (housewalk/editor.html), as a page of its own in a frame ---- */
+  .hw-frame { display: block; width: 100%; height: max(560px, calc(100vh - 150px)); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
   /* ---- the Soundboard: a bank's buttons as keys, and the sounds to put on them ---- */
   .sb { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); border-radius: 18px; }
   .sb.files-over { outline: 2px dashed rgba(var(--accent-rgb), .75); outline-offset: 8px; }
@@ -2995,8 +2997,9 @@ const TABS = [                  // (the Pi's apps are on its screen: tapped ther
   ["cartoons", "Cartoons"], ["films", "Films"], ["news", "News"],
   ["sports", "Sports"], ["radio", "Radio"], ["streams", "Your streams"], ["cameras", "Cameras"], ["friend", "Bot"],
   ["draw", "Draw"], ["fish", "Fish Tank"], ["glow", "LED backlight"], ["dual", "Eyes"], ["sound", "Soundboard"],
+  ["house", "Housewalk"],
 ];
-const OWN = new Set(["cameras", "friend", "draw", "fish", "glow", "dual", "sound"]);   // tabs that draw a page of their own
+const OWN = new Set(["cameras", "friend", "draw", "fish", "glow", "dual", "sound", "house"]);   // tabs that draw a page of their own
 const LICON = {                 // each one's picture, beside its name
   cartoons: I('<rect x="3" y="5" width="18" height="13" rx="3.5"/><path d="M9.2 10v2.4M14.8 10v2.4M10 14.6q2 1.5 4 0M8.5 21h7"/>', 20),
   films: I('<path d="M4 9.5h16V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="m4 9.5-.8-3.2 15.5-3.6.8 3.2zM8 5.1l2.4 3M12.9 4l2.4 3"/>', 20),
@@ -3011,9 +3014,10 @@ const LICON = {                 // each one's picture, beside its name
   glow: I('<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M9.5 20.5h5M12 2.5v2.2M4.3 4.8l1.5 1.5M19.7 4.8l-1.5 1.5M2 11.5h1.5M20.5 11.5H22"/>', 20),
   dual: I('<circle cx="7" cy="12" r="4.6"/><circle cx="17" cy="12" r="4.6"/><circle cx="8" cy="12.6" r="1.4" fill="currentColor"/><circle cx="18" cy="12.6" r="1.4" fill="currentColor"/>', 20),
   sound: I('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>', 20),
+  house: I('<path d="M4 11 12 4.5l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.8 20.5v-5.5h4.4v5.5"/>', 20),
 };
 const libHas = (key) => (key !== "streams" || L.cat.streams.length) && (key !== "glow" || !!L.cat.glow)
-  && (key !== "dual" || !!L.cat.dual);
+  && (key !== "dual" || !!L.cat.dual) && (key !== "house" || !!L.cat.house);
 const WHERE = { cartoons: "Cartoons", films: "Free Movies", news: "News", sports: "Sports", radio: "Radio", streams: "Streams" };
 const PLEX = {
   cartoons: [["plex:anime", "Anime"], ["plex:toons", "Cartoon channels"]],
@@ -3059,7 +3063,8 @@ function drawLibTabs() {
   let lot = null;
   for (const [key, label] of TABS) {
     if (!libHas(key)) continue;             // (your streams, once there are some; the LED backlight, where it can go,
-                                            //  or once an ESP32 board's been found)
+                                            //  or once an ESP32 board's been found; Housewalk, once Home
+                                            //  Assistant's set up)
     const now = OWN.has(key) ? "More" : "Watch and listen";
     if (now !== lot) {
       const g = el("div", "lgrp", now);
@@ -3119,7 +3124,21 @@ function drawLibrary() {
   if (tab === "glow") return drawGlow();
   if (tab === "dual") return drawDual();
   if (tab === "sound") return drawSound();
+  if (tab === "house") return drawHouse();
   drawRows();
+}
+
+// ---- Housewalk: its house editor (housewalk/editor.html, the Pi's own copy), here: its Save puts the game in the
+// Pi's Games (as housewalk.gba: the one listed, instead of the sample house), and keeps the house for next time
+function drawHouse() {
+  const box = $("#content");
+  ++libToken;
+  box.textContent = "";
+  box.append(head("Housewalk", "Your house for the game: Save to Pietato puts it in Games"));
+  const f = el("iframe", "hw-frame");
+  f.src = "/housewalk/editor.html?on=pietato";
+  f.title = "Housewalk's house editor";
+  box.append(f);
 }
 
 // the rows for a folder: a list now, or a promise of one (Plex's channels, Radio Browser)

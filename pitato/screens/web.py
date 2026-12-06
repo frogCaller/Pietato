@@ -25,6 +25,7 @@ from ..system import on_pc
 from ..bot import FRIEND_FACES, FRIEND_STYLES
 from ..www import clean_title
 from ..games import BIOS_FOLDER, find_core, game_title, games_dir, save_name, SAVES_FOLDER
+from ..housewalk import house_set_up
 from .bluetooth import BT_PICKABLE
 from .chromium import CHROME_MENU
 from .games import GAME_BUTTON_MAPS, GAME_MENU
@@ -741,8 +742,10 @@ class WebScreen:
                           "genres": [g[0] for g in RADIO_GENRES]},
                 "streams": [[it["title"], it.get("sub", ""), it["src"]] for it in read_streams(streams["files"])],
                 "plex": self.plex.signed_in, "glow": self.glow_shown(),   # (glow: Library's LED backlight, on a Pi
-                "dual": self.dual_can()}                                  # that can have one, or with ESP32 boards;
-                                                                          # dual: its Eyes, on one that can have them)
+                "dual": self.dual_can(),                                  # that can have one, or with ESP32 boards;
+                "house": house_set_up()}                                  # dual: its Eyes, on one that can have them;
+                                                                          # house: Housewalk's editor, once Home
+                                                                          # Assistant's set up, as the game is)
 
     def web_channels(self, what):
         """Plex's free Live TV channels of a kind (anime, toons, movies, news, sports)."""

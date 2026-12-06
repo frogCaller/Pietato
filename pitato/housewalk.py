@@ -4,9 +4,11 @@ off, with the address and token this Pietato already has (Settings > Home Assist
 other Pietatos can be in it too (each by its name, as Settings > Other Pietatos lists it): one's screen is lit while
 it's playing something, and A pauses that or plays it on (asking it: POST /api/playing, on your network, with its web
 page's password if it has one: the one Control another Pietato was given). If the Pietato you're playing on is in
-the house, you start beside it. It comes with Pietato (the housewalk folder: the game with a sample house, its
-editor, its code), in Games once Home Assistant's set up here; your own house's, made with the editor, goes in
-Games/gba (named as the editor names it, it's the one listed).
+the house, you start beside it. A device with no Home Assistant entity of its own (the sample house's) is the one in
+Home Assistant with its name, and the house's TV, if it's still without one, is this Pietato's (its TV Remote's). It
+comes with Pietato (the housewalk folder: the game with a sample house, its editor, its code), in Games once Home
+Assistant's set up here; your own house's, made with the editor, goes in Games/gba (named as the editor names it,
+it's the one listed).
 
 The game and the link share a small block of its memory (the game's src/main.c has it), read and written between
 frames (pitato/emulator.py's peek and poke):
@@ -38,7 +40,11 @@ NOTE_AT, NOTE_MOST = 0x40, 63  # where the answer's words go, and how many at mo
 ALL_OFF = 0xF0                 # the request for every device: all off
 TOGGLE, ON, OFF = 0, 1, 2
 OK, ERROR, NOT_SET_UP = 0, 1, 2
-K_PIETATO = 5                  # a device that's one of your Pietatos (the others are Home Assistant's)
+K_LIGHT, K_LAMP, K_TV, K_PLUG, K_OUTDOOR = 0, 1, 2, 3, 4   # the kinds of device, as the game has them...
+K_PIETATO = 5                  # ...and one that's one of your Pietatos (the others are Home Assistant's)
+FITS = {K_LIGHT: ("light", "switch"), K_LAMP: ("light", "switch"), K_OUTDOOR: ("light", "switch"),
+        K_PLUG: ("switch", "fan", "light"), K_TV: ("media_player",)}   # what each can be in Home Assistant, by name
+FILL_AGAIN = 30.0              # seconds before asking Home Assistant again what the devices with no entity are
 LOOK_EVERY = 0.15              # seconds between looks at the game's link block
 HA_EVERY = 3.0                 # ...between asking Home Assistant how your devices are (each by itself: a big
                                # Home Assistant's every state at once is a lot for a Pi Zero to read)
@@ -103,6 +109,20 @@ def name_key(name):
     return " ".join(str(name or "").split()).casefold()
 
 
+def named_in(ids, name, kind):
+    """The Home Assistant entity a device with none of its own is, by its name (its id in the game, kitchen_light):
+    the one called that (Kitchen light), or with that id (light.kitchen_light), in the first of the domains its kind
+    can be that has one. '' if none has, or two have (which would it be?). ids: Home Assistant's states, by entity."""
+    want = name_key(str(name or "").replace("_", " "))
+    for domain in FITS.get(kind, ()) if want else ():
+        same = [e for e, st in ids.items() if e.startswith(domain + ".")
+                and want in (name_key(e.split(".", 1)[1].replace("_", " ")),
+                             name_key((st.get("attributes") or {}).get("friendly_name")))]
+        if same:
+            return same[0] if len(same) == 1 else ""
+    return ""
+
+
 def state_byte(state):
     """A Home Assistant state as the game has it: 1 on, 0 off, 0xFF not known."""
     if state is None or state in UNKNOWN_STATES:
@@ -140,6 +160,8 @@ class HouseLink:
         self.lock = threading.Lock()
         self.version = 0
         self.ids, self.whats, self.kinds = [], [], []   # each device: its id, its entity (or Pietato's name), kind
+        self.filled = {}                               # a device with no entity of its own -> the one it is (fill_in)
+        self.filled_for = None                         # ...for these devices (ids, whats, kinds), once it's known
         self.states = {}                               # Home Assistant entity -> its state
         self.ha_ok = False
         self.ha_why = ""
@@ -200,14 +222,20 @@ class HouseLink:
         with self.lock:
             changed = (ids, whats, kinds) != (self.ids, self.whats, self.kinds)
             self.ids, self.whats, self.kinds, self.here = ids, whats, kinds, here
+            if changed:                                # (another house: what its devices are, found again)
+                self.filled, self.filled_for = {}, None
         if changed:
             print(f"housewalk: {n} devices, {sum(k == K_PIETATO for k in kinds)} of them Pietatos"
                   + (f" (playing on {whats[here]})" if here != 0xFF else ""), flush=True)
         return True
 
+    def what_of(self, i):
+        """(The lock held.) What device i is: its own entity (or Pietato's name), or the one fill_in found for it."""
+        return self.whats[i] or ("" if self.kinds[i] == K_PIETATO else self.filled.get(i, ""))
+
     def entities(self):
         with self.lock:
-            return [w for w, k in zip(self.whats, self.kinds) if w and k != K_PIETATO]
+            return [self.what_of(i) for i, k in enumerate(self.kinds) if k != K_PIETATO and self.what_of(i)]
 
     def pietatos(self):
         with self.lock:
@@ -216,7 +244,7 @@ class HouseLink:
 
     def state_bytes(self):
         with self.lock:
-            whats, kinds, here = list(self.whats), list(self.kinds), self.here
+            whats, kinds, here = [self.what_of(i) for i in range(len(self.kinds))], list(self.kinds), self.here
         out = []
         for i, (w, k) in enumerate(zip(whats, kinds)):
             if not w:
@@ -278,11 +306,19 @@ class HouseLink:
             self.stopping.wait(LOOK_EVERY)
 
     def refresh_loop(self):
-        """(Its own thread.) Home Assistant's states every HA_EVERY seconds, and your other Pietatos' every
-        PEERS_EVERY, for the game's devices."""
-        ha_at = peers_at = 0.0
+        """(Its own thread.) What the devices with no entity of their own are (fill_in: once for the house), Home
+        Assistant's states every HA_EVERY seconds, and your other Pietatos' every PEERS_EVERY, for the game's
+        devices."""
+        ha_at = peers_at = fill_at = 0.0
+        tried = None
         while not self.done():
             now = time.monotonic()
+            with self.lock:
+                devices = list(zip(self.ids, self.whats, self.kinds))
+                unknown = devices != self.filled_for
+            if devices and unknown and self.ha.configured and (devices != tried or now - fill_at >= FILL_AGAIN):
+                tried, fill_at = devices, now
+                self.fill_in()
             if self.ids and now - ha_at >= HA_EVERY:
                 ha_at = now
                 self.refresh_ha()
@@ -317,6 +353,49 @@ class HouseLink:
             print(f"housewalk: Home Assistant: {self.ha.why(ex)}", flush=True)
         self.ha_ok, self.ha_why = False, self.ha.why(ex)
 
+    def fill_in(self):
+        """(The states' thread.) Each device with no Home Assistant entity of its own (the sample house's, say): the one
+        in Home Assistant with its name (named_in). And the house's TV, if it's still without one (and it's the only
+        such TV): this Pietato's own, as its TV Remote has it. Asked once for the house (Home Assistant's every state,
+        once); False if Home Assistant didn't answer (asked again in a while)."""
+        with self.lock:
+            devices = list(zip(self.ids, self.whats, self.kinds))
+        want = [i for i, (_, w, k) in enumerate(devices) if not w and k in FITS]
+        filled = {}
+        if want:
+            try:
+                states = self.ha.call("GET", "/api/states", timeout=15) or []
+            except Exception as ex:
+                self.ha_failed(ex)
+                return False
+            ids = {st.get("entity_id"): st for st in states if isinstance(st, dict) and st.get("entity_id")}
+            taken = {w for _, w, _ in devices if w}
+            for i in want:
+                e = named_in(ids, devices[i][0], devices[i][2])
+                if e and e not in taken:
+                    filled[i] = e
+                    taken.add(e)
+            tvs = [i for i in want if devices[i][2] == K_TV and i not in filled]
+            tv = self.own_tv(ids) if len(tvs) == 1 else ""
+            if tv and tv not in taken:
+                filled[tvs[0]] = tv
+        with self.lock:
+            if list(zip(self.ids, self.whats, self.kinds)) != devices:
+                return False                           # (another house meanwhile: its turn next)
+            self.filled, self.filled_for = filled, devices
+        if filled:
+            print("housewalk: found in Home Assistant: " + ", ".join(f"{devices[i][0]} is {e}"
+                                                                     for i, e in sorted(filled.items())), flush=True)
+        return True
+
+    def own_tv(self, ids):
+        """This Pietato's TV, as its TV Remote has it: the one picked there, of the ones Settings > Home Assistant
+        names (or else the ones Home Assistant says are TVs); the first, if none's been picked. '' if there's none."""
+        tvs = list(self.ha.listed) or HomeAssistant.find_tvs(ids)
+        setting = getattr(self.owner, "setting", None)
+        pick = setting("ha_tv") if callable(setting) else ""
+        return pick if pick in tvs else (tvs[0] if tvs else "")
+
     # -- what the game asks -----------------------------------------------------------------------------------------
     def do_job(self, job, slot, action):
         """(Its own thread.) What the game asked, done: job[2] = (how it went, a few words for the game to say)."""
@@ -326,7 +405,7 @@ class HouseLink:
             else:
                 with self.lock:
                     known = slot < len(self.ids)
-                    what = self.whats[slot] if known else ""
+                    what = self.what_of(slot) if known else ""
                     kind = self.kinds[slot] if known else 0
                     here = slot == self.here
                 if not known or not what:

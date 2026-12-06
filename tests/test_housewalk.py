@@ -6,13 +6,17 @@ one with nothing set, one of your Pietatos: playing, not around, the one you're 
 switched through Home Assistant with this Pietato's address and token; another Pietato paused and played on (its
 words said in the game), one that wants its web page's password (the one Control another Pietato was given), one not
 around, the one you're playing on; All off; Home Assistant not answering, and not set up here; nothing while the game's
-menu is up; an older game (its link block's first 32 bytes only); the link ends with the game. Then the other end:
+menu is up; an older game (its link block's first 32 bytes only); the link ends with the game. A house whose devices
+have no entity of their own (the sample's): each the one in Home Assistant with its name, and its TV this Pietato's
+(the one its TV Remote's on, or the first; not one another device is already). Then the other end:
 media mode answering another's Housewalk (what it's playing, paused, played on: your own Pietatos only), and the web
 page's part (your network only, and with the page's password when it has one). And the game as it comes with Pietato
 (its ROM, and its editor with the same game in it; installed as setup.sh does, beside pitato's folder, where the Games
 list looks for it): in Games once Home Assistant's set up here (its address and its
 token), with your own games; not in another folder's; a Housewalk of your own listed instead; the Games list's word on
-where your own games go, with or without it."""
+where your own games go, with or without it. Its editor on the web page (Library > Housewalk, there as the game is):
+the Pi's copy; the house kept here, asked for and saved by the page alone; only Housewalk saved, with a house; saved,
+the game in Games/gba (listed instead of the sample) and the house kept for the editor's next time."""
 import base64, json, os, shutil, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -71,6 +75,7 @@ check("Housewalk told by its cartridge's code: a .gba, and a zip's (read only as
 
 # ---- a stand-in Home Assistant, and another of your Pietatos ------------------------------------------------------
 ha_states = {"light.den": "on", "light.kitchen": "off", "switch.fan": "off", "scene.movie": "2026-12-01T10:00:00"}
+ha_attrs = {}                                    # an entity's attributes (its name, a TV's kind), when it has them
 ha_calls = []
 
 
@@ -90,10 +95,11 @@ class HAHandler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer tok":
             return self.reply(401, {"message": "Unauthorized"})
         if self.path == "/api/states":
-            return self.reply(200, [{"entity_id": e, "state": s} for e, s in ha_states.items()])
+            return self.reply(200, [{"entity_id": e, "state": s, "attributes": ha_attrs.get(e, {})}
+                                    for e, s in ha_states.items()])
         e = self.path.rsplit("/", 1)[-1]
         if e in ha_states:
-            return self.reply(200, {"entity_id": e, "state": ha_states[e]})
+            return self.reply(200, {"entity_id": e, "state": ha_states[e], "attributes": ha_attrs.get(e, {})})
         self.reply(404, {"message": "Entity not found."})
 
     def do_POST(self):
@@ -158,10 +164,14 @@ class Owner:
     def __init__(self):
         self.peers = [(KITCHEN, "Kitchen")]
         self.state = {"pilot": {}}
+        self.settings = {}                       # (the TV picked in the TV Remote: ha_tv)
         self.pie = self
 
     def own_name(self):
         return "Den"
+
+    def setting(self, key):
+        return self.settings.get(key)
 
     def peer_list(self):
         return list(self.peers)
@@ -178,21 +188,22 @@ class Game:
     """A running Housewalk, as far as the link sees it: its working memory (peeked and poked as pitato/emulator.py
     does: GameRun.ask's lines), and the game's own side of the link block."""
 
-    def __init__(self):
+    def __init__(self, devices=None):
         self.ram = bytearray(0x40000)
         self.state, self.ended = "on", False
         self.lines = []
+        self.devices = devices or DEVICES
         self.boot()
 
     def boot(self, version=3):
         self.ram[LINK:LINK + 128] = bytes(128)
         self.ram[LINK:LINK + 5] = b"HWLK" + bytes([version])
-        self.ram[LINK + 12] = len(DEVICES)
+        self.ram[LINK + 12] = len(self.devices)
         self.ram[LINK + 13] = 0xFF if version >= 3 else 0
         for i in range(16):
             rec = bytearray(80)
-            if i < len(DEVICES):
-                did, what, kind = DEVICES[i]
+            if i < len(self.devices):
+                did, what, kind = self.devices[i]
                 rec[:len(did)], rec[32:32 + len(what)] = did.encode(), what.encode()
                 if version >= 3:
                     self.ram[LINK + 0x20 + i] = kind
@@ -238,7 +249,7 @@ class Game:
         return blk[9], blk[0x40:0x80].split(b"\0")[0].decode()
 
     def states(self):
-        return list(self.link()[0x10:0x10 + len(DEVICES)])
+        return list(self.link()[0x10:0x10 + len(self.devices)])
 
 
 game = Game()
@@ -329,6 +340,44 @@ check(f"an older Housewalk (version 2): its lights still switched ({got}), and n
       and game.link()[13] == 0)
 game.ended = True
 check("the game ends: so does its link", until(lambda: not link.thread.is_alive() and not link.refresher.is_alive()))
+
+# ---- devices with no entity of their own (the sample house's): by their names, and this Pietato's TV --------------
+ha_states.update({"media_player.living_room_tv": "off", "media_player.bedroom_tv": "on", "light.front": "off",
+                  "switch.garage": "on", "light.hall_1": "on", "light.hall_2": "off"})
+ha_attrs.update({"media_player.living_room_tv": {"device_class": "tv", "friendly_name": "Living Room TV"},
+                 "media_player.bedroom_tv": {"device_class": "tv", "friendly_name": "Bedroom TV"},
+                 "light.front": {"friendly_name": "Porch light"}, "light.hall_1": {"friendly_name": "Hall"},
+                 "light.hall_2": {"friendly_name": "Hall"}})
+owner.settings["ha_tv"] = "media_player.bedroom_tv"             # (the TV the TV Remote's on)
+game = Game([("tv", "", HW.K_TV), ("porch_light", "", HW.K_OUTDOOR), ("garage", "", HW.K_PLUG),
+             ("hall", "", HW.K_LIGHT), ("den_light", "light.den", HW.K_LIGHT), ("bedroom_lamp", "", HW.K_LAMP)])
+link = HW.HouseLink(game, owner, ha=ha).start()
+found = until(lambda: game.states()[:4] == [1, 0, 1, 0xFE] and game.states()[5] == 0xFE)
+check(f"a house whose devices have no entity of their own (the sample's): each the one in Home Assistant with its "
+      f"name (Porch light, garage), not one of two of a name (Hall), nor none; its TV this Pietato's, the one its TV "
+      f"Remote's on ({game.states()}, {link.filled})", found and link.filled == {
+          0: "media_player.bedroom_tv", 1: "light.front", 2: "switch.garage"})
+del ha_calls[:]
+got = game.answer(0)
+check(f"...the TV switched through Home Assistant ({got}, {ha_calls})", got == (HW.OK, "")
+      and ha_calls == [("media_player", "turn_off", "media_player.bedroom_tv")]
+      and until(lambda: game.states()[0] == 0))
+got = game.answer(3)
+check(f"...one still without: not set up ({got})", got == (HW.NOT_SET_UP, ""))
+game.ended = True
+until(lambda: not link.thread.is_alive() and not link.refresher.is_alive())
+for pick, want, said in (("", {0: "media_player.living_room_tv", 1: "media_player.bedroom_tv"},
+                          "none picked in the TV Remote: the first Home Assistant says is a TV; one named like a TV of "
+                          "its own (bedroom_tv): that one"),
+                         ("media_player.bedroom_tv", {1: "media_player.bedroom_tv"},
+                          "the one picked being another device's already: not this one's too")):
+    owner.settings["ha_tv"] = pick
+    game = Game([("tv", "", HW.K_TV), ("bedroom_tv", "", HW.K_TV)])
+    link = HW.HouseLink(game, owner, ha=ha).start()
+    got = until(lambda: link.filled_for is not None) and dict(link.filled)
+    game.ended = True
+    until(lambda: not link.thread.is_alive() and not link.refresher.is_alive())
+    check(f"...{said} ({got})", got == want)
 
 # ---- the other end: media mode, asked by another's Housewalk --------------------------------------------------------
 
@@ -443,7 +492,7 @@ if safe and ran(["bash", "-c", "set -e\nHERE=" + ROOT + "\n" + steps.replace("/u
 check(f"installed as setup.sh does (pitato's folder copied out of the Pietato folder): the game beside it, where the "
       f"Games list looks ({os.path.relpath(where, T) if where else '-'})", safe
       and where == T + "/housewalk/housewalk.gba" and os.path.isfile(where) and open(where, "rb").read() == rom
-      and os.path.isfile(T + "/housewalk/CREDITS.txt"))
+      and os.path.isfile(T + "/housewalk/CREDITS.txt") and os.path.isfile(T + "/housewalk/editor.html"))
 HA_TXT = H + "/homeassistant.txt"
 yours = GM.find_games()
 check(f"not in Games while Home Assistant isn't set up here ({os.path.exists(HA_TXT)}, {len(yours)} of yours)",
@@ -475,5 +524,36 @@ rows = m.games_rows()
 check(f"...without Home Assistant: Snake, and where your own go ({[r['key'] for r in rows]})",
       [r["key"] for r in rows] == ["grp:Snake", "games:where"])
 g.home_dir = lambda: H
+
+# ---- its house editor on the web page (Library > Housewalk): Save puts the game in Games, and keeps the house -------
+shown = m.web_catalog()["house"]
+open(HA_TXT, "w").write("url = 10.0.0.5:8123\ntoken = tok\n")
+check(f"the web page's Library has Housewalk once Home Assistant's set up, as Games does ({shown}, then "
+      f"{m.web_catalog()['house']})", shown is False and m.web_catalog()["house"] is True)
+PAGE = dict(auth, **{"X-Pitato-Page": "1"})
+r = client.get("/housewalk/editor.html", headers=auth, **NET)
+check(f"...its editor, the Pi's own copy ({r.status_code})", r.status_code == 200 and b"BASE_ROM_B64" in r.data
+      and b"Save to Pietato" in r.data)
+r, r2 = client.get("/api/housewalk", headers=auth, **NET), client.get("/api/housewalk", headers=PAGE, **NET)
+check(f"...the house kept here: asked by the page alone (none yet: {r.status_code}, {r2.get_json()})",
+      r.status_code == 403 and r2.status_code == 200 and r2.get_json() == {"layout": None})
+house = json.load(open(ROOT + "/housewalk/layouts/default.json"))
+house["devices"][2]["entity"] = "media_player.den_tv"
+coded = base64.b64encode(rom).decode()
+said = [client.put("/api/housewalk", json=body, headers=h, **NET).status_code for body, h in (
+    ({"rom": coded, "layout": house}, auth), ({"rom": base64.b64encode(bytes(other)).decode(), "layout": house}, PAGE),
+    ({"rom": "not base64!", "layout": house}, PAGE), ({"rom": coded, "layout": {"rooms": []}}, PAGE))]
+check(f"...saved by the page alone, and only Housewalk, with a house ({said})", said == [403, 400, 400, 400]
+      and not os.path.exists(GBA + "housewalk.gba"))
+r = client.put("/api/housewalk", json={"rom": coded, "layout": house}, headers=PAGE, **NET)
+kept = client.get("/api/housewalk", headers=PAGE, **NET).get_json()
+mine = [x for x in GM.find_games() if x["title"].lower() == "housewalk"]
+check(f"...saved: the game in Games/gba, listed instead of the sample; the house kept, the editor's next time "
+      f"({r.get_json()}, {mine})", r.status_code == 200
+      and r.get_json() == {"ok": True, "game": "Games/gba/housewalk.gba"}
+      and open(GBA + "housewalk.gba", "rb").read() == rom and kept == {"layout": house}
+      and mine == [{"path": GBA + "housewalk.gba", "title": "housewalk", "system": "gba"}])
+os.remove(GBA + "housewalk.gba")
+os.remove(HA_TXT)
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

@@ -1297,6 +1297,76 @@ def playing():
     return pi_reply(ask_pi("POST", "/playing", {"do": body["do"], "from": request.remote_addr}, timeout=8))
 
 
+# ---- Housewalk's house editor (Library > Housewalk): your house made into the game, in your Games here ------------
+HOUSE_EDITOR = os.path.join(TOP, "housewalk", "editor.html")   # (setup.sh puts it beside the page's own files)
+HOUSE_LAYOUT = "housewalk.json"     # your house as the editor has it, in the static folder (it opens with it)
+HOUSE_ROM = ("gba", "housewalk.gba")   # ...and the game made of it, in Games (listed instead of the sample house)
+HOUSE_MOST = 8 << 20                # (the game is a few hundred KB: a GBA game can't be more than 32 MB)
+
+
+@app.get("/housewalk/editor.html")
+def house_editor():
+    """The editor, as Library > Housewalk shows it (its Save puts the game here, in Games)."""
+    if not os.path.isfile(HOUSE_EDITOR):
+        return Response(pc_said("Housewalk's editor isn't on the Pi yet: System > Update software"), 404)
+    resp = page_file(HOUSE_EDITOR)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/api/housewalk")
+def house_layout():
+    """Your house as it was last saved here (layout: null, none yet)."""
+    if request.headers.get("X-Pitato-Page") != "1":
+        return jsonify(error="Only the page asks for that"), 403
+    try:
+        with open(os.path.join(STATIC, HOUSE_LAYOUT), encoding="utf-8") as f:
+            layout = json.load(f)
+    except (OSError, ValueError):
+        layout = None
+    return jsonify(layout=layout if isinstance(layout, dict) else None)
+
+
+@app.put("/api/housewalk")
+def house_save():
+    """The editor's Save: the game it made (Housewalk, by its cartridge's code) in Games/gba as housewalk.gba, and the
+    house it's made of kept, for the editor next time."""
+    if request.headers.get("X-Pitato-Page") != "1":
+        return jsonify(error="Only the page saves that"), 403
+    if (request.content_length or 0) > 2 * HOUSE_MOST:
+        return jsonify(error="That's too big for a house"), 413
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        rom = base64.b64decode(str(body.get("rom") or ""), validate=True)
+    except ValueError:
+        rom = b""
+    layout = body.get("layout")
+    if not 0xC0 <= len(rom) <= HOUSE_MOST or rom[0xAC:0xB0] != b"HWLK":
+        return jsonify(error="That isn't Housewalk"), 400
+    if not isinstance(layout, dict) or not isinstance(layout.get("grid"), list):
+        return jsonify(error="That isn't a house"), 400
+    games = root_of("games")
+    folder = os.path.join(games, HOUSE_ROM[0])
+    try:
+        os.makedirs(folder, exist_ok=True)
+        if len(rom) > shutil.disk_usage(folder).free - SPARE:
+            return jsonify(error="Not enough space on the Pi"), 507
+        for path, data in ((os.path.join(folder, HOUSE_ROM[1]), rom),
+                           (os.path.join(STATIC, HOUSE_LAYOUT), json.dumps(layout).encode())):
+            tmp = os.path.join(os.path.dirname(path), f".{os.path.basename(path)}.{uuid.uuid4().hex[:8]}.part")
+            try:
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.replace(tmp, path)
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+    except OSError:
+        return jsonify(error="Couldn't save it on the Pi"), 500
+    return jsonify(ok=True, game="/".join((FOLDERS["games"],) + HOUSE_ROM))
+
+
 @app.post("/api/name")
 def named_by_peer():
     """Another of your Pietatos renames this one (its Settings > Other Pietatos): it's called that on them all then."""
