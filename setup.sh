@@ -1690,6 +1690,11 @@ install -d /usr/local/share/pitato/pitato/sounds           # the Soundboard's st
 for f in "$HERE"/pitato/sounds/*; do
   if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/pitato/sounds/; fi
 done
+rm -rf /usr/local/share/pitato/housewalk                   # Housewalk, the game of your own house (CREDITS.txt): beside
+install -d /usr/local/share/pitato/housewalk               # pitato's folder, where the Games list looks for it
+for f in "$HERE"/housewalk/housewalk.gba "$HERE"/housewalk/CREDITS.txt; do
+  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/housewalk/; fi
+done
 python3 -m compileall -q /usr/local/share/pitato/pitato > /dev/null || true   # (quicker to start)
 
 grep -qx uinput /etc/modules || echo uinput >> /etc/modules

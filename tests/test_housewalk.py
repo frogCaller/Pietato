@@ -9,7 +9,8 @@ around, the one you're playing on; All off; Home Assistant not answering, and no
 menu is up; an older game (its link block's first 32 bytes only); the link ends with the game. Then the other end:
 media mode answering another's Housewalk (what it's playing, paused, played on: your own Pietatos only), and the web
 page's part (your network only, and with the page's password when it has one). And the game as it comes with Pietato
-(its ROM, and its editor with the same game in it): in Games once Home Assistant's set up here (its address and its
+(its ROM, and its editor with the same game in it; installed as setup.sh does, beside pitato's folder, where the Games
+list looks for it): in Games once Home Assistant's set up here (its address and its
 token), with your own games; not in another folder's; a Housewalk of your own listed instead; the Games list's word on
 where your own games go, with or without it."""
 import base64, json, os, shutil, sys, threading, time, zipfile
@@ -420,6 +421,29 @@ code = re.search(r'BASE_ROM_B64 = "([A-Za-z0-9+/=]+)"', page)
 code = base64.b64decode(code.group(1)) if code else b""
 check(f"...and its editor, whose ROMs have the same game in them ({len(code)} bytes of it)",
       len(code) > 0xC0 and rom[:len(code)] == code)
+import subprocess  # noqa: E402
+setup = open(ROOT + "/setup.sh").read()
+T = S + "/installed"                             # (as setup.sh puts pitato's folder on a Pi: /usr/local/share/pitato)
+steps = setup[setup.index("rm -rf /usr/local/share/pitato/pitato "):setup.index("python3 -m compileall")]
+safe = not any(x in steps.replace("/usr/local/share/pitato", "") for x in ("/usr/", "/etc/", "/var/", "/boot",
+                                                                            "systemctl", "apt-get"))
+where = ""
+
+
+def ran(args):                                   # (Popen: subprocess.run is a stand-in here, above)
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    out, err = p.communicate(timeout=120)
+    return out.strip() if p.returncode == 0 else ""
+
+
+if safe and ran(["bash", "-c", "set -e\nHERE=" + ROOT + "\n" + steps.replace("/usr/local/share/pitato", T)
+                 + "\necho done"]) == "done":
+    where = ran([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                 "from pitato.housewalk import GAME_FILE; print(GAME_FILE)", T])
+check(f"installed as setup.sh does (pitato's folder copied out of the Pietato folder): the game beside it, where the "
+      f"Games list looks ({os.path.relpath(where, T) if where else '-'})", safe
+      and where == T + "/housewalk/housewalk.gba" and os.path.isfile(where) and open(where, "rb").read() == rom
+      and os.path.isfile(T + "/housewalk/CREDITS.txt"))
 HA_TXT = H + "/homeassistant.txt"
 yours = GM.find_games()
 check(f"not in Games while Home Assistant isn't set up here ({os.path.exists(HA_TXT)}, {len(yours)} of yours)",

@@ -29,6 +29,7 @@ from .homeassistant import HA_FILE, HomeAssistant, ha_url
 from .pilot import ask_post
 
 GAME_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "housewalk", "housewalk.gba")
+                               # (beside pitato's folder: in the Pietato folder, and where setup.sh puts that folder)
 GAME_TITLE = "Housewalk"       # (the game as it comes with Pietato, with the sample house)
 GAME_CODE = b"HWLK"            # the cartridge's code, at 0xAC
 LINK, DEVTABLE = 0x0203FF00, 0x0203FA00
