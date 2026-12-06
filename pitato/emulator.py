@@ -23,17 +23,19 @@ Media mode starts it (pitato/games.py) and tells it what to do, a line at a time
     disc 2               another disc in (a game on more than one): the tray opens, then shuts a moment later
     peek 7 2037590:24    the game's memory, for an AI player (pitato/gameai.py): bytes at those addresses (hex,
                          as the game sees them), as many as asked (16 at most)
+    poke 7 203ff0a:1f02  ...and bytes put into its working memory (a Game Boy Advance's), for Housewalk's link to
+                         your house (pitato/housewalk.py): each at its address, in order, between two frames
     mem /dev/shm/x       ...or all of its working memory (a Game Boy Advance's 32 KB and 256 KB), into that file
     shot /dev/shm/x      ...or its picture as it is on the screen now, about the size the game made it, into that
                          file (a PPM: an AI player shows it to its model)
     quit                 in-game saves and where you are kept, then it ends
-It answers on a channel of its own (cores print what they like on its output): ready new|resumed,
-disc 1 3 (the disc in, of how many), paused, resumed, saved, loaded, nostate, reset, error <why>, failed <why>
-(the game ended itself as it started: a PSP game that won't boot), peek 7 <hex>... (- for memory it hasn't),
-mem ok|none, shot ok|none, badge ok|none, nethost ok PORT|error <why>, netstopped, watchhost ok PORT|error <why>,
-watchstopped, and news of playing together: netjoined <who>, netleft <why> (player 1: the other's gone), netgone <why>
-(player 2: the host's game's ended, and so has this one); of being watched: watchjoined <who>, watchleft <who>,
-watchers <how many>; and of watching (--watch): watchgone <why> (the host's game's ended, and so has this one), bye.
+It answers on a channel of its own (cores print what they like on its output): ready new|resumed, disc 1 3 (the disc
+in, of how many), paused, resumed, saved, loaded, nostate, reset, error <why>, failed <why> (the game ended itself
+as it started: a PSP game that won't boot), peek 7 <hex>... (- for memory it hasn't), poke 7 ok|none, mem ok|none,
+shot ok|none, badge ok|none, nethost ok PORT|error <why>, netstopped, watchhost ok PORT|error <why>, watchstopped,
+and news of playing together: netjoined <who>, netleft <why> (player 1: the other's gone), netgone <why> (player 2:
+the host's game's ended, and so has this one); of being watched: watchjoined <who>, watchleft <who>, watchers <how
+many>; and of watching (--watch): watchgone <why> (the host's game's ended, and so has this one), bye.
 
 Run as: python3 -m pitato.emulator --core CORE --game GAME --saves FOLDER [--resume] [--turn 90] ...
 (--net ADDRESS:PORT:KEY: another's game, joined as player 2; --watch ADDRESS:PORT:KEY: another's game, watched.)
@@ -1222,6 +1224,18 @@ class Core:
                 return C.string_at(ptr + addr - start, n)
         return None
 
+    def poke(self, addr, data):
+        """data into the game's working memory at addr, as the game sees it (False: that isn't its working memory, a
+        Game Boy Advance's: MEM_REGIONS)."""
+        n = len(data)
+        if not 0 < n <= PEEK_MOST or not any(start <= addr and addr + n <= start + size for start, size in MEM_REGIONS):
+            return False
+        for start, length, ptr in self.regions:
+            if start <= addr and addr + n <= start + length:
+                C.memmove(ptr + addr - start, data, n)
+                return True
+        return False
+
     def dump(self, path):
         """Its working memory (MEM_REGIONS, one after the other) into a file, whole: False if it hasn't it."""
         parts = [self.peek(start, n) for start, n in MEM_REGIONS]
@@ -2226,6 +2240,15 @@ class Session:
                 data = self.core.peek(addr, n) if 0 < n <= PEEK_MOST else None
                 out.append(data.hex() if data is not None else "-")
             self.say("peek", arg, *out)
+        elif what == "poke":                           # Housewalk's link: bytes into the game's working memory
+            ok = len(words) > 2
+            for spec in words[2:2 + PEEK_RANGES]:
+                try:
+                    addr, data = spec.split(":")
+                    ok = self.core.poke(int(addr, 16), bytes.fromhex(data)) and ok
+                except ValueError:
+                    ok = False
+            self.say("poke", arg, "ok" if ok else "none")
         elif what == "mem":
             try:
                 ok = len(words) > 1 and self.core.dump(" ".join(words[1:]))

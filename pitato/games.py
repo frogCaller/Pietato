@@ -1131,16 +1131,20 @@ class GameRun:
         except (OSError, ValueError):
             return False
 
-    def ask(self, line, wants, timeout=3.0):
-        """Send a line, and wait for one of the answers wanted: (it, the rest) or (None, "")."""
+    def ask(self, line, wants, timeout=3.0, tag=None):
+        """Send a line, and wait for one of the answers wanted: (it, the rest) or (None, ""). tag: only an answer whose
+        rest starts with it (a peek's own number: one asked by Housewalk's link and one by an AI player, each gets its
+        own)."""
+        def mine(a):
+            return a[0] in wants and (tag is None or a[1].split(" ", 1)[0] == tag)
         with self.cond:
-            self.answers = [a for a in self.answers if a[0] not in wants]
+            self.answers = [a for a in self.answers if not mine(a)]
         if not self.send(line):
             return None, ""
         end = time.monotonic() + timeout
         with self.cond:
             while True:
-                hit = next((a for a in self.answers if a[0] in wants), None)
+                hit = next((a for a in self.answers if mine(a)), None)
                 if hit:
                     self.answers.remove(hit)
                     return hit

@@ -311,9 +311,9 @@ PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "comp
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
               "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot")
-PEER_LOCKED = ("/api/pilot", "/api/name")   # ...and these from your network only, and with the page's password if it
-                                            # has one (another of yours controlling this one can do what the page's
-                                            # remote can; or rename it)
+PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
+                                            # password if it has one (another of yours controlling this one can do what
+                                            # the page's remote can; or rename it; or pause what it's playing)
 
 
 def loopback(addr):
@@ -1285,6 +1285,16 @@ def pilot():
         cmd["has"] = [b for b in body["has"][:32] if isinstance(b, str) and len(b) <= 12]
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/pilot", cmd, timeout=12))
+
+
+@app.post("/api/playing")
+def playing():
+    """Housewalk, played on another of your Pietatos (pitato/housewalk.py), with this one in its house: what this one's
+    playing (look), or that paused (pause) or played on (resume)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("do") not in ("look", "pause", "resume"):
+        return jsonify(ok=False, error="What's that?"), 400
+    return pi_reply(ask_pi("POST", "/playing", {"do": body["do"], "from": request.remote_addr}, timeout=8))
 
 
 @app.post("/api/name")

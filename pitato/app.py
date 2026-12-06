@@ -467,8 +467,8 @@ def run(ui, media, control=None, stop=None):
         looking = c == "party" and cmd.get("kind") == "start" and cmd.get("new") is not True   # (a party's leader
         # looking for more of yours to join, every so often: nobody's at the web page, and a resting screen isn't
         # woken unless this one joins)
-        if c not in ("websound", "webmic", "soundboard") and not looking:   # (webui.py's own word, not someone on the
-            media.web_guard = True                                          #  web page)
+        if c not in ("websound", "webmic", "soundboard", "playing") and not looking:   # (webui.py's own word, or
+            media.web_guard = True                         # another of yours' Housewalk: not someone on the web page)
             if c in ("tap", "swipe", "scroll") and media.active and media.resting:
                 media.stir()                           # (the screen resting: a touch wakes it, and does nothing else)
                 return {"ok": True}

@@ -1,0 +1,408 @@
+"""Housewalk, the game of your own house, linked to it by Pietato itself while it plays (pitato/housewalk.py), with a
+stand-in for the game (its link block and devices in a Game Boy Advance's working memory, peeked and poked as
+pitato/emulator.py does), a stand-in Home Assistant and another of your Pietatos: told it's Housewalk by its cartridge
+(a zip's too); a request made before the link came, not done; the heartbeat; each device's state (Home Assistant's,
+one with nothing set, one of your Pietatos: playing, not around, the one you're playing on); a light, a fan and a scene
+switched through Home Assistant with this Pietato's address and token; another Pietato paused and played on (its
+words said in the game), one that wants its web page's password (the one Control another Pietato was given), one not
+around, the one you're playing on; All off; Home Assistant not answering, and not set up here; nothing while the game's
+menu is up; an older game (its link block's first 32 bytes only); the link ends with the game. Then the other end:
+media mode answering another's Housewalk (what it's playing, paused, played on: your own Pietatos only), and the web
+page's part (your network only, and with the page's password when it has one)."""
+import base64, json, os, shutil, sys, threading, time, zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
+try:
+    import evdev  # noqa: F401
+except ImportError:
+    sys.path.insert(0, SP + "/evdevlib")
+sys.path.insert(0, SP); sys.path.insert(0, TESTS); sys.path.insert(0, ROOT)
+import pietato_all as g
+from pitato import housewalk as HW
+from pitato.homeassistant import HomeAssistant
+
+S = SP + "/t_housewalk"
+shutil.rmtree(S, ignore_errors=True)
+H = S + "/home/u"
+os.makedirs(H + "/Games/gba")
+g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PADS_FILE = S + "/pads.json"
+open(g.STATE_FILE, "w").write('{"settings": {"name": "Den"}}')
+g.home_dir = lambda: H
+import gk_static; gk_static.use_home(g, H)
+g.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "1", "returncode": 0, "stderr": ""})()
+g.list_devices = lambda: []
+ok_all = []
+
+
+def check(what, cond):
+    ok_all.append(bool(cond)); print(("ok   " if cond else "FAIL ") + what, flush=True)
+
+
+def until(cond, secs=8):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.03)
+    return bool(cond())
+
+
+# ---- told by its cartridge ----------------------------------------------------------------------------------------
+cart = bytearray(0x200)
+cart[0xA0:0xAC] = b"HOUSEWALK\0\0\0"
+cart[0xAC:0xB0] = b"HWLK"
+open(H + "/Games/gba/house.gba", "wb").write(cart)
+with zipfile.ZipFile(H + "/Games/gba/house.zip", "w") as z:
+    z.writestr("readme.txt", "hi")
+    z.writestr("My house.gba", bytes(cart))
+other = bytearray(cart)
+other[0xAC:0xB0] = b"BPEE"
+open(H + "/Games/gba/emerald.gba", "wb").write(other)
+open(H + "/Games/gba/broken.zip", "wb").write(b"not a zip")
+GBA = H + "/Games/gba/"
+check("Housewalk told by its cartridge's code: a .gba, and a zip's (read only as far as its header); not another "
+      "game, or a broken zip", HW.is_housewalk(GBA + "house.gba") and HW.is_housewalk(GBA + "house.zip")
+      and not HW.is_housewalk(GBA + "emerald.gba") and not HW.is_housewalk(GBA + "broken.zip")
+      and not HW.is_housewalk(GBA + "gone.gba"))
+
+# ---- a stand-in Home Assistant, and another of your Pietatos ------------------------------------------------------
+ha_states = {"light.den": "on", "light.kitchen": "off", "switch.fan": "off", "scene.movie": "2026-12-01T10:00:00"}
+ha_calls = []
+
+
+class HAHandler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.headers.get("Authorization") != "Bearer tok":
+            return self.reply(401, {"message": "Unauthorized"})
+        if self.path == "/api/states":
+            return self.reply(200, [{"entity_id": e, "state": s} for e, s in ha_states.items()])
+        e = self.path.rsplit("/", 1)[-1]
+        if e in ha_states:
+            return self.reply(200, {"entity_id": e, "state": ha_states[e]})
+        self.reply(404, {"message": "Entity not found."})
+
+    def do_POST(self):
+        if self.headers.get("Authorization") != "Bearer tok":
+            return self.reply(401, {"message": "Unauthorized"})
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}")
+        domain, service = self.path.split("/")[-2:]
+        ha_calls.append((domain, service, body.get("entity_id")))
+        e = body.get("entity_id")
+        if e in ha_states and domain != "scene":
+            ha_states[e] = "on" if service == "turn_on" else "off"
+        self.reply(200, [])
+
+
+ha_server = ThreadingHTTPServer(("127.0.0.1", 0), HAHandler)
+threading.Thread(target=ha_server.serve_forever, daemon=True).start()
+ha = HomeAssistant()
+ha.url, ha.token = f"http://127.0.0.1:{ha_server.server_port}", "tok"
+kitchen = {"playing": True, "password": "", "asked": []}
+
+
+class PeerHandler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}")
+        if self.path != "/api/playing":
+            return self.reply(404, {"error": "Not found"})
+        if kitchen["password"]:
+            want = "Basic " + base64.b64encode(f"pietato:{kitchen['password']}".encode()).decode()
+            if self.headers.get("Authorization") != want:
+                return self.reply(401, {})
+        kitchen["asked"].append(body.get("do"))
+        said = ""
+        if body.get("do") == "pause" and kitchen["playing"]:
+            kitchen["playing"], said = False, "Paused the radio."
+        elif body.get("do") == "resume" and not kitchen["playing"]:
+            kitchen["playing"], said = True, "Playing the radio again."
+        self.reply(200, {"ok": True, "playing": kitchen["playing"], "doing": "playing the radio", "said": said})
+
+
+peer_server = ThreadingHTTPServer(("127.0.0.1", 0), PeerHandler)
+threading.Thread(target=peer_server.serve_forever, daemon=True).start()
+KITCHEN = f"http://127.0.0.1:{peer_server.server_port}"
+
+
+class Owner:
+    """(What the link asks of media mode.) This Pietato's name, your other Pietatos heard lately, and the passwords
+    Control another Pietato was given."""
+
+    def __init__(self):
+        self.peers = [(KITCHEN, "Kitchen")]
+        self.state = {"pilot": {}}
+        self.pie = self
+
+    def own_name(self):
+        return "Den"
+
+    def peer_list(self):
+        return list(self.peers)
+
+
+# ---- a stand-in for the game ----------------------------------------------------------------------------------------
+LINK = 0x3FF00
+DEVICES = [("den_light", "light.den", 0), ("kitchen_light", "light.kitchen", 0), ("fan", "switch.fan", 3),
+           ("movie", "scene.movie", 3), ("spare", "", 1), ("den_pietato", "Den", 5),
+           ("kitchen_pietato", "kitchen", 5), ("attic_pietato", "Attic", 5)]
+
+
+class Game:
+    """A running Housewalk, as far as the link sees it: its working memory (peeked and poked as pitato/emulator.py
+    does: GameRun.ask's lines), and the game's own side of the link block."""
+
+    def __init__(self):
+        self.ram = bytearray(0x40000)
+        self.state, self.ended = "on", False
+        self.lines = []
+        self.boot()
+
+    def boot(self, version=3):
+        self.ram[LINK:LINK + 128] = bytes(128)
+        self.ram[LINK:LINK + 5] = b"HWLK" + bytes([version])
+        self.ram[LINK + 12] = len(DEVICES)
+        self.ram[LINK + 13] = 0xFF if version >= 3 else 0
+        for i in range(16):
+            rec = bytearray(80)
+            if i < len(DEVICES):
+                did, what, kind = DEVICES[i]
+                rec[:len(did)], rec[32:32 + len(what)] = did.encode(), what.encode()
+                if version >= 3:
+                    self.ram[LINK + 0x20 + i] = kind
+            self.ram[0x3FA00 + i * 80:0x3FA00 + (i + 1) * 80] = rec
+        self.seq = 0
+
+    def ask(self, line, wants, timeout=3.0, tag=None):
+        if self.ended:
+            return None, ""
+        self.lines.append(line)
+        w = line.split()
+        if w[0] == "peek":
+            out = []
+            for spec in w[2:]:
+                a, n = (int(v, 16) for v in spec.split(":"))
+                out.append(self.ram[a - 0x02000000:a - 0x02000000 + n].hex() if 0x02000000 <= a and a + n <= 0x02040000
+                           else "-")
+            return "peek", " ".join([w[1]] + out)
+        if w[0] == "poke":
+            for spec in w[2:]:
+                a, data = spec.split(":")
+                a, data = int(a, 16), bytes.fromhex(data)
+                self.ram[a - 0x02000000:a - 0x02000000 + len(data)] = data
+            return "poke", w[1] + " ok"
+        return None, ""
+
+    def link(self):
+        return bytes(self.ram[LINK:LINK + 128])
+
+    def request(self, slot, action=0):
+        self.seq = (self.seq + 1) & 0xFF
+        self.ram[LINK + 6], self.ram[LINK + 7], self.ram[LINK + 5] = slot, action, self.seq
+
+    def answered(self):
+        return self.link()[8] == self.seq
+
+    def answer(self, slot, action=0):
+        """A request (slot: a device, or 0xF0 all off) and the link's answer: (how it went, its words), or None."""
+        self.request(slot, action)
+        if not until(self.answered):
+            return None
+        blk = self.link()
+        return blk[9], blk[0x40:0x80].split(b"\0")[0].decode()
+
+    def states(self):
+        return list(self.link()[0x10:0x10 + len(DEVICES)])
+
+
+game = Game()
+owner = Owner()
+game.request(1)                                  # (asked before the link came: not done when it comes)
+link = HW.HouseLink(game, owner, ha=ha).start()
+beats = set()
+until(lambda: beats.add(game.link()[10]) or len(beats) >= 4, 5)
+check(f"the link: Housewalk sees its heartbeat change ({len(beats)} beats), and which device is the Pietato it's "
+      f"playing on ({game.link()[13]})", len(beats) >= 4 and game.link()[13] == 5)
+check(f"...a request made before it came: not done (answered as done, nothing switched: {ha_calls})",
+      until(game.answered) and ha_calls == [])
+until(lambda: game.states()[6] == 1 and game.states()[0] == 1)
+check(f"each device's state: Home Assistant's (on, off), one with nothing set (--), one of your Pietatos playing, "
+      f"one not around (?), the one you're playing on ({game.states()})",
+      game.states() == [1, 0, 0, 1, 0xFE, 1, 1, 0xFF] and game.link()[11] & 1)
+check("...and the game's own name for one matched however it's written (Kitchen, kitchen)", game.states()[6] == 1)
+
+got = game.answer(0)
+check(f"a light (on): switched off through Home Assistant, with this Pietato's address and token ({got}, "
+      f"{ha_calls[-1:]})", got == (HW.OK, "") and ha_calls[-1:] == [("light", "turn_off", "light.den")]
+      and until(lambda: game.states()[0] == 0))
+got = game.answer(2)
+check(f"a fan (off): on ({got}, {ha_calls[-1:]})", got == (HW.OK, "") and ha_calls[-1:] == [("switch", "turn_on",
+                                                                                               "switch.fan")]
+      and until(lambda: game.states()[2] == 1))
+got = game.answer(3)
+check(f"a scene: set ({got}, {ha_calls[-1:]})", got == (HW.OK, "") and ha_calls[-1:] == [("scene", "turn_on",
+                                                                                            "scene.movie")])
+got = game.answer(4)
+check(f"one with nothing set: not set up ({got})", got == (HW.NOT_SET_UP, ""))
+
+got = game.answer(6)
+check(f"another of your Pietatos (playing): paused, its words said in the game ({got}, {kitchen['asked'][-1:]})",
+      got == (HW.OK, "Paused the radio.") and kitchen["asked"][-1:] == ["pause"] and not kitchen["playing"]
+      and until(lambda: game.states()[6] == 0))
+got = game.answer(6)
+check(f"...again: played on ({got})", got == (HW.OK, "Playing the radio again.") and kitchen["playing"]
+      and until(lambda: game.states()[6] == 1))
+got = game.answer(5)
+check(f"the one you're playing on: said so ({got})", got == (HW.OK, HW.THIS_ONE))
+got = game.answer(7)
+check(f"one that isn't around: said so, by the name it's looked for by ({got})",
+      got == (HW.ERROR, "No Pietato called Attic is around right now."))
+kitchen["password"] = "sesame"
+got = game.answer(6)
+check(f"one whose web page has a password: said so ({got})", got == (HW.ERROR, HW.WANTS_PASSWORD))
+owner.state["pilot"][KITCHEN] = "sesame"
+got = game.answer(6)
+check(f"...the password Control another Pietato was given: it's used ({got})", got == (HW.OK, "Paused the radio."))
+game.answer(6)
+
+asked = len(kitchen["asked"])
+ha_states.update({"light.den": "on", "light.kitchen": "on"})
+link.refresh_ha()
+del ha_calls[:]
+got = game.answer(HW.ALL_OFF, HW.OFF)
+check(f"All off: each of Home Assistant's off (not a scene), and your other Pietatos' playing paused ({got}, "
+      f"{sorted(ha_calls)}, {kitchen['asked'][asked:]})", got == (HW.OK, "")
+      and sorted(ha_calls) == [("light", "turn_off", "light.den"), ("light", "turn_off", "light.kitchen"),
+                               ("switch", "turn_off", "switch.fan")]
+      and kitchen["asked"][asked:] == ["pause"] and not kitchen["playing"])
+
+ha.url = "http://127.0.0.1:9"
+got = game.answer(0)
+check(f"Home Assistant not answering: said, with where it was looked for ({got})",
+      got is not None and got[0] == HW.ERROR and "Can't reach Home Assistant at 127.0.0.1:9" in got[1])
+ha.url = ""
+got = game.answer(0)
+check(f"...not set up here at all: said where to ({got}), its devices not known (?: "
+      f"{game.states()[:4]})", got == (HW.ERROR, HW.NO_HA) and until(lambda: game.states()[:4] == [0xFF] * 4))
+ha.url = f"http://127.0.0.1:{ha_server.server_port}"
+
+game.state = "paused"
+time.sleep(0.4)
+was, n = game.link()[10], len(game.lines)
+time.sleep(0.8)
+check(f"the game's menu up: the link waits (no looks: {len(game.lines) - n})", game.link()[10] == was
+      and len(game.lines) == n)
+game.state = "on"
+
+game.boot(version=2)                             # an older game: its link block's first 32 bytes only
+game.ram[LINK + 0x40:LINK + 0x80] = b"\x55" * 64
+until(lambda: game.link()[10] != 0, 3)
+got = game.answer(0)
+check(f"an older Housewalk (version 2): its lights still switched ({got}), and nothing written past its block's first "
+      f"32 bytes", got is not None and got[0] == HW.OK and game.link()[0x40:0x80] == b"\x55" * 64
+      and game.link()[13] == 0)
+game.ended = True
+check("the game ends: so does its link", until(lambda: not link.thread.is_alive() and not link.refresher.is_alive()))
+
+# ---- the other end: media mode, asked by another's Housewalk --------------------------------------------------------
+
+
+class FB:
+    w, h = 640, 480; real_w, real_h = 640, 480; last = None; frames = 0
+    def show(self, img): FB.last = img.copy(); FB.frames += 1; self.frames = FB.frames
+    def blank_outside(self, box): pass
+    def invalidate(self): pass
+    def close(self): pass
+
+
+g.Framebuffer = FB
+m = g.Media()
+m.load_fonts()
+m.fb = FB()
+sent = []
+m.cmd = sent.append
+m.saves_peers = lambda addr=None: [("http://10.0.0.5:5050", "Living room")] if addr == "10.0.0.5" else []
+
+
+class Proc:
+    def poll(self):
+        return None
+
+
+m.proc, m.kind, m.paused, m.cur = Proc(), "radio", False, {"title": "KEXP"}
+look = m.web_command({"cmd": "playing", "do": "look", "from": "10.0.0.5"})
+check(f"media mode, asked by another's Housewalk what it's playing: the radio ({look})", look.get("ok") is True
+      and look.get("playing") is True and look.get("doing") == "playing the radio" and not look.get("said"))
+r = m.web_command({"cmd": "playing", "do": "pause", "from": "10.0.0.5"})
+check(f"...paused ({r}, {sent})", r.get("playing") is False and r.get("said") == "Paused the radio."
+      and sent == ["pause"] and m.paused)
+r = m.web_command({"cmd": "playing", "do": "pause", "from": "10.0.0.5"})
+check(f"...paused already: said so, nothing sent ({r})", r.get("said") == "The radio: paused already."
+      and sent == ["pause"])
+r = m.web_command({"cmd": "playing", "do": "resume", "from": "10.0.0.5"})
+check(f"...played on ({r})", r.get("playing") is True and r.get("said") == "Playing the radio again."
+      and sent == ["pause", "pause"] and not m.paused)
+r = m.web_command({"cmd": "playing", "do": "pause", "from": "10.0.0.66"})
+check(f"...not by one that isn't yours ({r})", r.get("ok") is False and not m.paused and len(sent) == 2)
+m.kind, m.cur = "audio", {"title": "Blue Monday"}
+r = m.web_command({"cmd": "playing", "do": "pause", "from": "10.0.0.5"})
+check(f"...a song: by its name ({r})", r.get("said") == "Paused Blue Monday.")
+m.proc = None
+r = m.web_command({"cmd": "playing", "do": "resume", "from": "10.0.0.5"})
+check(f"...nothing playing: said so ({r})", r.get("playing") is False and r.get("said") == "Nothing's playing on it.")
+m.game = type("Run", (), {"ended": False, "game": {"title": "Tetris", "system": "gb"}})()
+r = m.web_command({"cmd": "playing", "do": "pause", "from": "10.0.0.5"})
+check(f"...a game: playing, and not paused from there ({r})", r.get("playing") is True and "game" in r.get("said", ""))
+m.game = None
+
+# ---- the web page's part ------------------------------------------------------------------------------------------
+sys.path.append(os.path.dirname(TESTS) + "/pitato")
+import webui  # noqa: E402
+webui.HOME = H
+webui.STATIC = S + "/webstatic"
+os.makedirs(webui.STATIC + "/fonts")
+webui.STATE_FILE = g.STATE_FILE
+forwarded = []
+webui.ask_pi = lambda method, path, body=None, timeout=10, **k: (forwarded.append((method, path, body)) or
+                                                                  (200, b'{"ok": true, "playing": false}',
+                                                                   "application/json"))
+client = webui.app.test_client()
+NET = {"base_url": "http://192.168.1.30:5432", "environ_base": {"REMOTE_ADDR": "192.168.1.31"}}
+r = client.post("/api/playing", json={"do": "dance"}, **NET)
+check(f"the web page's part: only look, pause and resume ({r.status_code})", r.status_code == 400 and not forwarded)
+r = client.post("/api/playing", json={"do": "pause"}, base_url=NET["base_url"],
+                environ_base={"REMOTE_ADDR": "8.8.8.8"})
+check(f"...your network only ({r.status_code})", r.status_code == 403 and not forwarded)
+r = client.post("/api/playing", json={"do": "pause"}, **NET)
+check(f"...asked of media mode, with who asked ({r.status_code}, {forwarded})", r.status_code == 200
+      and forwarded == [("POST", "/playing", {"do": "pause", "from": "192.168.1.31"})])
+open(webui.STATIC + "/webui.txt", "w").write("password = sesame\n")
+r = client.post("/api/playing", json={"do": "look"}, **NET)
+auth = {"Authorization": "Basic " + base64.b64encode(b"pietato:sesame").decode()}
+r2 = client.post("/api/playing", json={"do": "look"}, headers=auth, **NET)
+check(f"...and with the page's password, when it has one ({r.status_code}, then {r2.status_code})",
+      r.status_code == 401 and r2.status_code == 200)
+
+print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

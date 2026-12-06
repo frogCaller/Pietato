@@ -64,6 +64,7 @@
   instincts.py      ...how a racer, a platformer, a fighter or a shooter plays, many times a second
   coach.py          ...and your Bot's model coaching it: the kind of game, what to aim for and how, kept
   emerald.py        ...Pokémon Emerald: from the game's memory too (emerald_maps.py: its maps' names)
+  housewalk.py      Housewalk, a game of your own house: linked to it while it plays (Home Assistant, your Pietatos)
   inputs.py         controllers, keys, the power switch (a GPi Case's buttons looked for again if they don't come on)
   pilot.py          one of your Pietatos controlling another: its buttons as a controller plugged into the other one
   control.py        the web page's requests

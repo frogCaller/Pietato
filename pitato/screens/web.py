@@ -901,6 +901,8 @@ class WebScreen:
             return self.web_net_save(str(cmd.get("path") or ""))
         if c == "player":
             return self.web_player(str(cmd.get("do") or ""))
+        if c == "playing":                             # (Housewalk on another of yours: this one's in its house)
+            return self.web_playing(cmd)
         if c == "learn":
             if cmd.get("stop"):
                 self.cancel_learn()
@@ -1256,6 +1258,34 @@ class WebScreen:
         self.sels[self.tab] = i
         self.open_item(items, i)
         return {"ok": True}
+
+    def web_playing(self, cmd):
+        """Housewalk, played on another of your Pietatos (pitato/housewalk.py), with this one in its house: what this
+        one's playing (look), or that paused (pause) or played on (resume). Whether it's playing now, what it's doing,
+        and a few words for the game to say. Your own Pietatos only, with Settings > Share with other Pietatos on."""
+        if not self.saves_peers(str(cmd.get("from") or "")):
+            return {"ok": False, "error": "It answers only your own Pietatos, with sharing on."}
+        run = getattr(self, "game", None)
+        gaming = run is not None and not run.ended
+        title = clean_name((self.cur or {}).get("title") if self.proc else "", 40)
+        what = {"radio": "the radio", "live": "TV", "plex": "Plex"}.get(self.kind) or title or \
+            ("the music" if self.kind in LISTEN_KINDS else "the video")
+        said = ""
+        do = cmd.get("do")
+        if do in ("pause", "resume"):
+            if gaming:
+                said = "It's playing a game. That isn't paused from here."
+            elif not self.proc:
+                said = "Nothing's playing on it."
+            elif self.kind == "plex":
+                said = "It's playing Plex. Pause that on it."
+            elif self.paused != (do == "pause"):
+                self.web_player("pause")
+                said = f"Paused {what}." if self.paused else f"Playing {what} again."
+            else:
+                said = f"{what[0].upper()}{what[1:]}: " + ("paused already." if self.paused else "playing already.")
+        playing = gaming or (bool(self.proc) and not self.paused)
+        return {"ok": True, "playing": playing, "doing": self.group_doing(), "said": said}
 
     def web_player(self, do):
         if do in ("louder", "quieter"):

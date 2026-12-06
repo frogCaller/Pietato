@@ -24,6 +24,7 @@ from ..games import (ANALOG_SYSTEMS, art_path, ArtFinder, bios_missing, built_fo
 from ..emulator import screen_picture
 from ..fine import made_fine, scale
 from ..gameai import GameAI
+from ..housewalk import HouseLink, is_housewalk
 from .. import savesync
 
 GAME_BUTTONS = ("a", "b", "x", "y", "l", "r", "l2", "r2", "start", "select", "up", "down", "left", "right")
@@ -493,6 +494,7 @@ class GameScreen:
             self.toast("Couldn't start the game", 4)
             return
         self.game = run
+        self.house_link_start(run)
         self.game_sound = place
         self.game_since = time.monotonic()
         self.stick_sent = {}
@@ -500,6 +502,13 @@ class GameScreen:
         used = getattr(self, "input_pad", None)       # the controller that started it: player 1 (from the web page or
         self.game_players = {used.path: 0} if used is not None and self.pads and \
             self.pads.by_path.get(used.path) is used else {}      # a keyboard: the first controller pressed)
+
+    def house_link_start(self, run):
+        """Housewalk (pitato/housewalk.py), a game of your own house: linked to it while it plays (Home Assistant, with
+        this Pietato's settings; your other Pietatos in it)."""
+        self.house_link = None
+        if run.game.get("system") == "gba" and is_housewalk(run.game["path"]):
+            self.house_link = HouseLink(run, self).start()
 
     def game_where(self):
         """Where a game draws, as GameRun.start takes it: the screen, turned as it is (one on its side: Settings >

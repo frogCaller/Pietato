@@ -38,6 +38,8 @@ sys.path.insert(0, TESTS)
 ROMS = "test game files (roms)"
 LOCAL = {
     "test_anygame": ROMS, "test_coach": ROMS, "test_gameai": ROMS, "test_turn": ROMS,
+    "test_housewalk_game": "Housewalk, with a test house: the sample, a few of its devices given entities, its Pietato "
+                           "named Den (roms)",
     "test_retro": "test game files (roms, art, ps1)",
     "test_cheevos_game": "rcheevos built, and a game with achievements (cheevos_test, ra)",
     "test_dc": "Flycast built, and the Dreamcast test program and discs (setupdc, dctest, dcdat)",

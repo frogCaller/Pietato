@@ -97,3 +97,12 @@ regular kind (not hardcore), so save states still work. Disc games in `.chd` fil
 
 With an LED grid behind your TV, a game lights it with the colours along its edges: see
 [LED backlight](apps.md#led-backlight).
+
+Housewalk is a Game Boy Advance game of your own house: you walk around it and turn your real lights, lamps,
+TV and plugs on and off through Home Assistant. Put its ROM in `Games/gba` and play it like any other game.
+Pietato links it to your house by itself, with the Home Assistant address and token in Settings > Home
+Assistant. In its editor you can put your other Pietatos in the house too, each by its name as Settings >
+Other Pietatos lists it: one's screen is lit while it's playing something, and A pauses it or plays it on.
+They need Settings > Share with other Pietatos on, and if one's web page has a password, use Control another
+Pietato with it once, so this one knows it. If the Pietato you're playing on is in the house, you start beside
+it.
