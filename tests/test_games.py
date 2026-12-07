@@ -217,8 +217,8 @@ def frames(secs, step=0.05):
 
 
 apps = [a for a, _ in m.home_apps()]
-check(f"Games in the middle of the home screen: {len(apps)} icons, three rows of five ({apps[5:10]})", len(apps) == 15
-      and g.home_cols(15) == 5 and apps[5:10] == ["Photos", "Videos", "Games", "Weather", "Finance"]
+check(f"Games in the middle of the home screen's apps: {len(apps)} of them ({apps[5:10]})", len(apps) == 15
+      and apps[5:10] == ["Photos", "Videos", "Games", "Weather", "Finance"]
       and apps[10:] == ["Bot", "Apps", "Files", "System", "Settings"])
 icon = g.draw_icon("Games")
 check("...its icon: a game controller", icon.size == (84, 84) and len(icon.getcolors(1 << 16) or []) > 40)
@@ -419,10 +419,7 @@ def press(code, sec=0.15):
 
 
 apps = [a for a, _ in m.home_apps()]
-row, col = divmod(apps.index("Games"), 5)
-for _ in range(row):
-    press(e.BTN_DPAD_DOWN)
-for _ in range(col):
+for _ in range(apps.index("Games")):                      # (▶ goes through the apps in order, page to page)
     press(e.BTN_DPAD_RIGHT)
 press(e.BTN_SOUTH, 0.4)
 press(e.BTN_SOUTH, 0.4)                                    # (the Games list: Snake is first)

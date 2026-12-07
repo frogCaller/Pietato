@@ -60,7 +60,7 @@ check("nothing drawn along the very top", top.getextrema()[1] < 60)
 apps = [a for a, _ in m.home_apps()]
 check(f"no Terminal icon; Home first, Settings last ({apps[:2]} ... {apps[-1:]})", "Terminal" not in apps
       and apps[0] == "Home" and apps[1] == "TV" and apps[-1] == "Settings" and len(apps) == 15
-      and g.home_cols(15) == 5)
+      and m.page_grid() == (4, 2))
 check("it's the one picked when media mode starts", apps[start_sel] == "Home")
 check("B on the home screen: nothing (it's back everywhere else)", m.press("b") is None and m.view == "home")
 check("Y on the home screen goes to the terminal", m.press("y") == "exit")
@@ -92,13 +92,18 @@ base = m.home_base
 m.home_sel = 3; m.dirty = True; m.flush()
 check("the cards are drawn once, not every time the pick moves", m.home_base is base)
 img = FB.last.convert("RGB")
-x0, y0, x1, y1 = m.card_box(3, g.home_layout(15, 5), 5, 0)
-lit = img.getpixel((int(x0 + 37), int(y0 + 1)))
-x0, y0, x1, y1 = m.card_box(8, g.home_layout(15, 5), 5, 0)
-unlit = img.getpixel((int(x0 + 37), int(y0 + 1)))
+def tile_of(k):
+    """Where app k's tile is, on the first page of apps (four across)."""
+    return m.card_box(k, g.home_layout(15, 4), 4, 0)
+
+
+x0, y0, x1, y1 = tile_of(3)
+lit = img.getpixel((int((x0 + x1) / 2), int(y0 + 1)))
+x0, y0, x1, y1 = tile_of(1)
+unlit = img.getpixel((int((x0 + x1) / 2), int(y0 + 1)))
 check(f"the picked tile: a bright edge ({lit} against {unlit})", sum(lit) > sum(unlit) + 150)
-x0, y0, x1, y1 = m.card_box(4, g.home_layout(15, 5), 5, 0)
-px = img.getpixel((int(x0 + 6), int(y0 + 40)))
+x0, y0, x1, y1 = tile_of(apps.index("Photos"))
+px = img.getpixel((int(x0 + 6), int((y0 + y1) / 2)))
 check(f"the others: dark glass, in their colour (Photos: teal, {px})", sum(px) < 260 and px[1] > px[0] and px[2] > px[0])
 icon = g.draw_icon("Music", 56)
 top = icon.getpixel((28, 4))

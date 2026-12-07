@@ -86,19 +86,21 @@ check(f"every app's line shows at the bottom (missing: {missing})", not missing)
 check("Games: Snake, and your Game Boy to PlayStation games (it fits now)",
       g.HOME_ICONS["Games"][1] == "Snake, and your Game Boy to PlayStation games")
 
-# ---- the cards: a little smaller, rounder
-slots = g.home_layout(len(apps), g.home_cols(len(apps)))
-x0, y0, x1, y1 = m.card_box(3, slots, 5, 0)
-check(f"the tiles: {x1 - x0:.0f} square", x1 - x0 == y1 - y0 == m.TILE == 74)
+# ---- the tiles: a page of them (four across on the GPi Case's screen), round at their corners
+slots = g.home_layout(len(apps), 4)
+x0, y0, x1, y1 = m.card_box(3, slots, 4, 0)
+check(f"the tiles: {x1 - x0:.0f} square (bigger than their own 74: 8 on the screen, not 15)",
+      x1 - x0 == y1 - y0 == m.home_geometry()[0] == 92 and m.page_grid() == (4, 2))
 m.home_sel = 0; drawn(m)
 img = FB.last.convert("RGB")
 corner = img.getpixel((int(x0) + 4, int(y0) + 4))
 inside = img.getpixel((int(x0) + 20, int(y0) + 4))
 check(f"...with rounder corners ({corner} outside the curve, {inside} inside)", sum(corner) < sum(inside) - 20)
-last = m.card_box(len(apps) - 1, slots, 5, 0)
-check(f"...all three rows, names and all, above the buttons' line ({last[3] + m.LABEL_DY + 8:.0f} < {480 - m.FOOTER + 4})",
-      last[3] + m.LABEL_DY + 8 <= 480 - m.FOOTER + 4)
-first = m.card_box(0, slots, 5, 0)
+last = m.card_box(7, slots, 4, 0)
+under = last[3] + m.home_geometry()[3] + 11         # (its name's foot)
+check(f"...both rows, names and all, above the pages' dots ({under:.0f} < {480 - m.FOOTER - m.PAGE_FOOT})",
+      under <= 480 - m.FOOTER - m.PAGE_FOOT)
+first = m.card_box(0, slots, 4, 0)
 check(f"...from margin to margin, like the time and the weather ({first[0]:.0f} .. {last[2]:.0f})",
       first[0] == m.HOME_X and abs(last[2] - (640 - m.HOME_X)) < 1)
 said = drawn(m)
@@ -125,7 +127,7 @@ check("...the weather back, the song gone from the top, START not said", "68°" 
 check("...and the app's line has its room", g.HOME_ICONS["Games"][1] in said)
 img = FB.last.convert("RGB")
 ri = apps.index("Music")
-bx0, by0, bx1, by1 = m.card_box(ri, slots, 5, 0)
+bx0, by0, bx1, by1 = m.card_box(ri, slots, 4, 0)
 dot = img.getpixel((int(bx1 - 3), int(by0 + 3)))
 check(f"...the dot on Music still says it's playing ({dot})", dot == g.ACCENT[:3])
 m.dirty = False; m.tick()

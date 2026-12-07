@@ -145,10 +145,7 @@ def drawn(quiet=0.3, most=3.0):
 
 check("the home screen at start-up", m.active and m.view == "home")
 apps = [a for a, _ in m.home_apps()]
-row, col = divmod(apps.index("Apps"), 5)
-for _ in range(row):
-    press(e.BTN_DPAD_DOWN)
-for _ in range(col):
+for _ in range(apps.index("Apps")):             # (▶ goes through the apps in order, page to page)
     press(e.BTN_DPAD_RIGHT)
 check(f"the d-pad to its icon ({apps[m.home_sel]})", apps[m.home_sel] == "Apps")
 press(e.BTN_SOUTH, 0.3)

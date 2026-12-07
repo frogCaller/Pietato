@@ -89,11 +89,20 @@ def spot(test):
 m.view = "home"; m.home_sel = 0
 draw()
 apps = [a for a, _ in m.home_apps()]
-tiles = [w for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
-check(f"the home screen: each app tappable ({len(tiles)} of {len(apps)})", len(tiles) == len(apps))
+tiles = [w[3] for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
+dots = [w[1] for _, w in m.taps if w[0] == "home_page"]
+check(f"the home screen: each app on its page tappable ({tiles} of {len(apps)}), and the dot of each page ({dots})",
+      tiles == list(range(8)) and dots == [0, 1])
 feet = [w for _, w in m.taps if w[0] == "keys"]
 check(f"...and its buttons along the bottom ({feet})", ("keys", "a") in feet and ("keys", "y") in feet)
 check("...the taps are this picture's", m.taps_at == m.fb.frames and m.taps_now() == m.taps)
+x, y = spot(lambda w: w == ("home_page", 1))
+names, out = tap(x, y)
+tiles = [w[3] for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
+check(f"a tap on the next page's dot: its apps come up, nothing opened ({names}, {apps[m.home_sel]}, {tiles})",
+      names == [] and out == {"ok": True} and m.view == "home" and m.home_sel == 8 and tiles == list(range(8, 15)))
+names, out = touch("swipe", x=0.3, y=0.02)
+check(f"a finger swept across it: the page before ({names}, {apps[m.home_sel]})", names == [] and m.home_sel == 0)
 tv = apps.index("TV")
 x, y = spot(lambda w: w == ("sel", "attr", "home_sel", tv))
 names, out = tap(x, y)

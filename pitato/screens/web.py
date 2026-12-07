@@ -349,7 +349,7 @@ class WebScreen:
             return []
         if kind == "sel":                              # a row, a tile, an app: picked and opened, in one tap
             return self.tap_pick(*args)
-        if kind == "home_page" and self.view == "home" and self.home_paged():   # (Lines: one of its pages' dots)
+        if kind == "home_page" and self.view == "home":   # (the home screen: one of its pages' dots)
             self.home_page_to(args[0])
             return []
         if kind in ("tab", "tabs") and self.view == "list":
@@ -453,8 +453,8 @@ class WebScreen:
         if abs(dx) > abs(dy):
             if self.media_on():
                 return ["right" if dx > 0 else "left"]
-            if self.view == "home" and self.home_paged():   # (the home screen in Lines: its next page of apps comes
-                self.home_turn(1 if dx < 0 else -1)         # in from the right, or the one before from the left)
+            if self.view == "home":                    # (the home screen: its next page of apps comes in from the
+                self.home_turn(1 if dx < 0 else -1)    # right, or the one before from the left)
                 return []
             return ["right" if dx < 0 else "left"]
         if self.media_on():

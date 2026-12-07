@@ -13,7 +13,8 @@ on a Pi with nothing on HDMI: no games there, as ever, till the LCD's set to Men
 turned by its Rotate row (the on-screen keyboard's keys and the hints along the bottom all on the narrower screen, none
 cut short; as they've always been on a TV); its home screen four apps at a time (six on its side), as big as fit, in
 each look (Cards' cards wider than tall), the weather clear of the date (the shortest and the longest there are:
-today's high and low kept on Bright's and Glass's line, its words cut short), ▼ and ▲ on through the rows; a game
+today's high and low kept on Bright's and Glass's line, its words cut short), ▼ and ▲ on through its pages, a dot for
+each under the apps; a game
 started draws into its file, and is seen; its menu over it, and off again; the web page's look at the screen; what
 can't draw there says so (a video, one of Apps' programs, the terminal); resting, its backlight off; a TV plugged in
 takes the menus (not in the middle of a game), and with one there it stays dark and says why; media mode left and come
@@ -711,16 +712,21 @@ def home_seen():
     return said, sorted(what[3] for box, what in m.taps if what[:3] == ("sel", "attr", "home_sel"))
 
 
+def home_dots():
+    """The pages' dots as just drawn: [(which page, its place)]."""
+    return [(what[1], box) for box, what in m.taps if what[0] == "home_page"]
+
+
 apps = [a for a, _ in m.home_apps()]
 SHORTEST = time.struct_time((2026, 5, 1, 1, 11, 0, 4, 121, 0))    # (Friday, May 1, 1:11)
 LONGEST = time.struct_time((2026, 9, 30, 12, 58, 0, 2, 273, 0))   # (Wednesday, September 30, 12:58)
 m.state["settings"]["location"] = {"name": "Portland", "admin1": "Oregon", "country": "US", "lat": 45.5, "lon": -122.6}
 m.weather.data = {"code": 2, "is_day": True, "temp": 68, "days": [{"hi": 72, "lo": 55}]}
 F = m.fonts
-for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145, 145), "Cards": (205, 182)},
-                                 {"Bright": 44, "Glass": 44, "Cards": 26}),
-                                ("90°", 3, {"Bright": (105, 105), "Glass": (105, 105), "Cards": (159, 142)},
-                                 {"Bright": 63, "Glass": 63, "Cards": 20})):
+for turn, cols, want, apart in (("Off", 2, {"Bright": (137, 137), "Glass": (137, 137), "Cards": (205, 174)},
+                                 {"Bright": 41, "Glass": 41, "Cards": 26}),
+                                ("90°", 3, {"Bright": (97, 97), "Glass": (97, 97), "Cards": (159, 134)},
+                                 {"Bright": 58, "Glass": 58, "Cards": 20})):
     m.settings_pick("lcd_turn", turn)
     slots, n = g.home_layout(len(apps), cols), 2 * cols
     for style in ("Bright", "Glass", "Cards"):
@@ -733,14 +739,18 @@ for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145,
         label = F["home4_label_l"] if style == "Cards" else F["home_label_l"]
         names = list(dict.fromkeys(t for t, f, xy in said if f is label))   # (Bright's: twice, its shadow first)
         want_names = [HOME_LABELS.get(a, a) if style == "Cards" else a for a in apps[:n]]
-        foot = m.fb.h - m.FOOTER - max(m.home_geometry()[3], 0) - 12
+        dots = home_dots()
+        pages = -(-len(apps) // n)
+        dots_top = min(box[1] for _, box in dots) + 14 - 7        # (a dot's middle, less the biggest one's half)
+        foot = dots_top - (g.CARD_LIFT + 2 if style == "Cards" else m.home_geometry()[3] + 12)
         further = "" if style == "Cards" or turn == "Off" else ": further, on its side"
         check(f"{style}, {'upright' if turn == 'Off' else 'on its side'}: {n} apps at a time, {cols} across, as big as "
               f"fit ({shown}: {sizes}, {gaps} apart{further}), their names bigger ({names}), the second row clear of "
-              f"the buttons along the bottom ({max(b[3] for b in boxes):.0f} of {foot})",
-              m.home_columns(len(apps)) == cols
+              f"the pages' dots ({max(b[3] for b in boxes):.0f} of {foot:.0f}), one for each of its {pages} pages, "
+              f"over the buttons along the bottom", m.home_columns(len(apps)) == cols
               and shown == list(range(n)) and sizes == {want[style]} and gaps == {apart[style]}
-              and names[:n] == want_names
+              and names[:n] == want_names and [p for p, _ in dots] == list(range(pages))
+              and max(box[3] for _, box in dots) - 14 + 7 <= m.fb.h - m.FOOTER
               and max(b[3] for b in boxes) <= foot and min(b[0] for b in boxes) > 0
               and max(b[2] for b in boxes) < m.fb.w)
         if style == "Cards":
@@ -774,18 +784,20 @@ for turn, cols, want, apart in (("Off", 2, {"Bright": (145, 145), "Glass": (145,
                       line is not None and left >= right + 20 and lxy[1] == dxy[1]
                       and (when is LONGEST or ltext == "Partly cloudy  ·  72° / 55°"))
     m.set_setting("home_style", "Glass")
-for turn, moves in (("Off", ((["down"], [0, 1, 2, 3]), (["down"], [2, 3, 4, 5]), (["down"] * 3, [8, 9, 10, 11]),
-                             (["up"], [6, 7, 8, 9]), (["down"] * 3, [12, 13, 14]))),
-                    ("90°", ((["down"], list(range(6))), (["down"], list(range(3, 9))), (["right"], list(range(3, 9))),
-                             (["down"] * 2, list(range(9, 15))), (["up"], list(range(6, 12)))))):
+for turn, moves in (("Off", ((["down"], [0, 1, 2, 3]), (["down"], [4, 5, 6, 7]), (["down"] * 3, [8, 9, 10, 11]),
+                             (["up"] * 2, [4, 5, 6, 7]), (["r"], [8, 9, 10, 11]), (["down"], [12, 13, 14]),
+                             (["left"], [8, 9, 10, 11]))),
+                    ("90°", ((["down"], list(range(6))), (["down"], list(range(6, 12))),
+                             (["right"], list(range(6, 12))), (["down"] * 2, list(range(12, 15))),
+                             (["up"], list(range(6, 12))), (["l"], list(range(6)))))):
     m.settings_pick("lcd_turn", turn)
     m.home_sel = 0
     for press, want in moves:
         for b in press:
             m.press(b)
         said, shown = home_seen()
-        check(f"...{'upright' if turn == 'Off' else 'on its side'}, ▼ ▲ ◀ ▶: on through the rows, the app picked "
-              f"always shown ({apps[m.home_sel]}: {shown})", shown == want and m.home_sel in shown)
+        check(f"...{'upright' if turn == 'Off' else 'on its side'}, {' '.join(press)}: on through its pages, the app "
+              f"picked always shown ({apps[m.home_sel]}: {shown})", shown == want and m.home_sel in shown)
 m.home_sel = 0
 m.state["settings"].pop("location", None)
 m.weather.data = None

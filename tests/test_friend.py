@@ -117,30 +117,35 @@ def settle(cond, secs=8):
     return False
 
 
-# the home screen: 15 icons (Apps' and Games too), three full rows of five
+# the home screen: 15 icons (Apps' and Games too), a page of 8 at a time on the GPi Case's screen, four across
 apps = [a for a, _ in m.home_apps()]
 check(f"Bot on the home screen: {apps}", "Bot" in apps and len(apps) == 15)
 m.view = "home"; m.home_sel = 0
 m.dirty = True; m.flush()
 home_shot = shots[-1]
-cols = g.home_cols(15)
+cols, rows = m.page_grid()
 slots = g.home_layout(15, cols)
-check(f"5 across, three full rows: {slots[10:]}", cols == 5 and [c for _, c in slots[10:]] == [0, 1, 2, 3, 4])
+check(f"4 across, two rows a page; the last page's short row in the middle: {slots[12:]}",
+      (cols, rows) == (4, 2) and [c for _, c in slots[8:12]] == [0, 1, 2, 3]
+      and [c for _, c in slots[12:]] == [0.5, 1.5, 2.5])
 short = g.home_layout(14, 5)
-check(f"(one fewer: the short last row in the middle {short[10:]})", [c for _, c in short[10:]] == [0.5, 1.5, 2.5, 3.5])
+check(f"(five across, one fewer than three rows: the short last row in the middle {short[10:]})",
+      [c for _, c in short[10:]] == [0.5, 1.5, 2.5, 3.5])
 m.home_sel = apps.index("Weather")
 m.press("down")
-check(f"down from Weather: {apps[m.home_sel]}", apps[m.home_sel] == "System")
+check(f"down from Weather: {apps[m.home_sel]}", apps[m.home_sel] == "Files")
 m.home_sel = apps.index("Finance")
 m.press("down")
-check(f"down from Finance: {apps[m.home_sel]}", apps[m.home_sel] == "Settings")
+check(f"down from Finance: {apps[m.home_sel]}", apps[m.home_sel] == "Files")
 m.press("up")
-check(f"up from Settings: {apps[m.home_sel]}", apps[m.home_sel] == "Finance")
+check(f"up from Files: {apps[m.home_sel]}", apps[m.home_sel] == "Weather")
 m.press("up")
-check(f"up from Finance: {apps[m.home_sel]}", apps[m.home_sel] == "Camera")
+check(f"up from Weather, its page's top row: the page before, its last row ({apps[m.home_sel]})",
+      apps[m.home_sel] == "Camera")
 m.home_sel = apps.index("Games")
 m.press("down")
-check(f"down from Games (in the middle): {apps[m.home_sel]}", apps[m.home_sel] == "Files")
+check(f"down from Games, in its page's last row: the next page, the app in its place ({apps[m.home_sel]})",
+      apps[m.home_sel] == "Apps")
 
 # not set up: the Bot app says so, A goes to Settings
 fi = m.tab_index("friend")

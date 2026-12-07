@@ -266,15 +266,6 @@ def stepped(pic, depth, at=(0, 0)):
 
 
 # ---- the home screen: an icon for each tab ------------------------------------------
-HOME_COLS = (4, 5, 6)     # icons across: whichever fills the rows best (4 first, like a phone)
-
-
-def home_cols(n, rows=3):
-    """Columns for n icons so the last row isn't left with gaps (in up to `rows` rows)."""
-    def gaps(c):
-        r = -(-n // c)
-        return (r > rows, r * c - n)
-    return min(HOME_COLS, key=gaps)
 def home_layout(n, cols):
     """(row, column) of each icon on the home screen. A short last row sits in the middle, so
     there are no gaps at its end (its columns can be halves)."""

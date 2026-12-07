@@ -65,8 +65,8 @@ def frames(secs, step=0.05):
 
 
 apps = [a for a, _ in m.home_apps()]
-check(f"Apps' icon on the home screen, by the Bot ({len(apps)} icons, {g.home_cols(len(apps))} across)",
-      apps[apps.index("Bot") + 1] == "Apps" and len(apps) == 15 and g.home_cols(15) == 5)
+check(f"Apps' icon on the home screen, by the Bot ({len(apps)} icons)",
+      apps[apps.index("Bot") + 1] == "Apps" and len(apps) == 15)
 icon = g.draw_icon("Apps")
 check("...a sun, an orbit and three bodies on it", icon.size == (84, 84)
       and len(set(icon.tobytes()[i:i + 4] for i in range(0, 84 * 84 * 4, 4))) > 200)

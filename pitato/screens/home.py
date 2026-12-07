@@ -6,9 +6,9 @@ import time
 from ..config import SETTINGS_PAGES
 from ..theme import ACCENT, BG, BODY, co_mix, LINE, MUTED, ROW, TEXT, WARN
 from ..library import LIBRARY, LISTEN_KINDS, NOW_POP_SECS
-from ..home import (CARD, CARD_LINE, draw_bright_icon, draw_glyph, draw_icon, draw_line_icon, home_cols, HOME_ICONS,
-                    HOME_LABELS, home_layout, mix, PALE_BOTTOM, PALE_CARD, PALE_CARD_LINE, PALE_GLYPH, PALE_TOP,
-                    tile_tint, TILE_BOTTOM, TILE_TOP, wall_ink, wallpaper)
+from ..home import (CARD, CARD_LINE, draw_bright_icon, draw_glyph, draw_icon, draw_line_icon, HOME_ICONS, HOME_LABELS,
+                    home_layout, mix, PALE_BOTTOM, PALE_CARD, PALE_CARD_LINE, PALE_GLYPH, PALE_TOP, tile_tint,
+                    TILE_BOTTOM, TILE_TOP, wall_ink, wallpaper)
 from ..weather import wx_icon_name, wx_words
 from ..fine import made_fine, scale
 from ..system import LOW_BATTERY, wifi_bars, wifi_quality
@@ -57,26 +57,16 @@ class HomeScreen:
         return self.playing_now() and time.monotonic() < self.np_until
 
     def press_home(self, name, repeat):
-        paged = self.home_paged()                      # (Lines: its apps a page at a time)
-        turn = paged and name in ("l", "r") and (self.lobby_now() or (None, 0))[1] < 2   # (...L and R turn the page,
+        turn = name in ("l", "r") and (self.lobby_now() or (None, 0))[1] < 2   # (L and R turn the page of apps,
         if turn and repeat:                            # unless they go through several of your others' games)
             return None
         if not turn and not repeat and self.press_lobby(name):   # (X, SELECT, L, R: your others' games, to watch or
             return None                                          # join)
         apps = self.home_apps()
         n = len(apps)
-        cols = self.home_columns(n)
         sel = self.home_sel
-        if paged and (turn or name in ("left", "right", "up", "down")):
-            sel = self.lines_step(name, sel % n, n)
-        elif name in ("left", "right"):
-            sel = (sel + (1 if name == "right" else -1)) % n
-        elif name in ("up", "down"):                   # the nearest icon in the row above or below
-            slots = home_layout(n, cols)
-            r, c = slots[sel]
-            row = [k for k, (rr, _) in enumerate(slots) if rr == r + (1 if name == "down" else -1)]
-            if row:
-                sel = min(row, key=lambda k: abs(slots[k][1] - c))
+        if turn or name in ("left", "right", "up", "down"):
+            sel = self.page_step(name, sel % n, n)
         elif name == "a" and not repeat:
             return self.open_app(apps[sel][1])
         elif name == "start" and not repeat and self.playing_now():
@@ -139,29 +129,36 @@ class HomeScreen:
     #   Glass: thin type, tiles of tinted glass with grey glyphs, the app picked lit and glowing
     #   Cards: dark cards, each with a coloured glyph and its name, an accent line by the time, the weather
     #          between thin lines
-    #   Lines: the plainest. Each app drawn in lines, nothing behind it, quiet but for the one picked (in the
-    #          accent, its name bold); a page of them at a time, 8 on the GPi Case's screen and up to 12 on a bigger
-    #          one, dots under them for the pages; the time, the weather, the WiFi and the battery small along the top
+    #   Lines: the plainest. Each app drawn in lines, nothing behind it, quiet but for the one picked (a panel in the
+    #          accent round it, its name bold); the time and the weather as Glass has them, the WiFi and a handheld's
+    #          battery small by the date
+    # Each shows a page of apps at a time (page_grid()): 8 on the GPi Case's screen, up to 12 on a bigger one, as big
+    # as fit, with a dot under them for each page.
     # Over a pale background (Settings > Appearance > Background: Sky, Peach...), the words go dark, Glass's tiles are
     # light glass with dark glyphs, and Cards' cards are white.
     HOME_X = 36                                      # Glass's margins, left and right
-    TILE = 74                                        # Glass's tile
     HOME_TOP = 14                                    # the time's top (no status bar here)
-    LABEL_DY = 15                                    # Glass: an app's name, this far under its tile (its middle)
-    HOME_GEOMETRY = {    # a tile; the first row's top; a row (a tile and its name); its name's middle under it
-        "Bright": (72, 116, 104, 14),
-        "Glass": (74, 116, 105, 15),
-        "Cards": (92, 112, 104, -16),            # (a card 92 high, as wide as fits; its name inside it, at the foot)
-        "Lines": (96, 82, 173, 22),              # (the GPi Case's: each screen's own are lines_layout()'s)
+    HOME_GEOMETRY = {    # as each look's drawn at its own size: a tile; the first row's top; its name's middle under
+        "Bright": (72, 116, 14),                 # the tile (home_geometry(): how big they are on this screen)
+        "Glass": (74, 116, 15),
+        "Cards": (92, 112, -16),                 # (a card 92 high; its name inside it, at the foot)
+        "Lines": (96, 116, 22),                  # (its icons and names: lines_layout()'s)
     }
-    CARD_X, CARD_GAP, CARD_R, GLYPH = 22, 14, 20, 52   # Cards: its margins, the gap between cards, their corners'
-                                                      # roundness, a glyph's size
-    CARD_GAP_SHARE = 0.125                           # Cards: the gap between cards, at least this much of a card's
-                                                      # width (and the rows' own gap): a wider screen's further apart
+    PAGE_ACROSS, PAGE_DOWN, PAGE_MOST = (4, 6), (2, 3), 12   # a page of apps: 4 to 6 across and 2 or 3 down, as many
+    PAGE_PLACE = (150, 140)                          # as fit places about this big, 12 at most (the GPi Case's 640 by
+                                                     # 480: 4 by 2; a TV's 960 by 540: 6 by 2; a square 720 by 720: 4
+                                                     # by 3)
+    PAGE_FOOT = 24                                   # ...room under them for the pages' dots, over the buttons
+    PAGE_DOTS = 18                                   # ...the dots: this far apart
+    TILE_MOST, TILE_UNDER, TILE_BESIDE = 104, 52, 58   # Bright's and Glass's tiles: this big at most; and smaller
+                                                     # than their row (for its name) and than their place across
+    CARD_X, CARD_GAP, CARD_R, GLYPH = 22, 14, 20, 52   # Cards: its margins, the gap between cards (at least), their
+                                                      # corners' roundness, a glyph's size
+    CARD_SHAPE, CARD_TALLEST = 1.17, 132             # ...a card about this many times as wide as high (as ever), no
+                                                     # taller than this
+    CARD_APART = 0.22                                # ...and the cards no further apart than this much of their height
+    CARD_GAP_SHARE = 0.125                           # ...the gap between cards, at least this much of a card's width
     CARD_WIDEST = 1.75                               # ...and a card never wider than this against its height
-    CARDS_WIDE = 2.1                                 # a screen this many times wider than high (an ultrawide, 21:9):
-    WIDE_CARDS = (118, 118, 26)                      # Cards in two rows (if 9 across do), taller: a card this high, the
-                                                      # first row's top, the gap between the rows
     SMALL_COLS, SMALL_ROWS = (2, 3), 2               # a 1.69 inch LCD as this Pietato's screen (home_small()): its apps
                                                       # two across upright, three on its side, two rows at a time (four,
                                                       # or six), as big as fit
@@ -170,7 +167,8 @@ class HomeScreen:
     SMALL_BELOW = 54                                 # ...a tile's foot to the next row's top: its name, and a gap
     SMALL_GAP = (0.3, 0.6)                           # ...the gap between two tiles across, of a tile (Bright's and
                                                       # Glass's: upright, and further apart on its side)
-    SMALL_FOOT = 12                                  # ...room over the buttons along the bottom (for ▼)
+    SMALL_FOOT = 28                                  # ...room over the buttons along the bottom (for the pages' dots,
+                                                      # clear of a picked card's ring)
 
     def home_small(self):
         """The menus are on a 1.69 inch LCD (a Whisplay HAT's): four apps at a time, or six on its side, bigger."""
@@ -180,54 +178,133 @@ class HomeScreen:
         style = self.setting("home_style")
         return style if style in self.HOME_GEOMETRY else "Glass"
 
+    def home_size(self):
+        """The menus' size (no screen, worked from the web page: the GPi Case's)."""
+        return (self.fb.w, self.fb.h) if self.fb else (640, 480)
+
+    def home_top(self, style=None):
+        """The first row's top, under the time and the weather: lower on a taller screen than the GPi Case's (a
+        monitor's 540 lines), the room shared out."""
+        if self.home_small():
+            return self.SMALL_TOP
+        return self.HOME_GEOMETRY[style or self.home_style()][1] + max(0, self.home_size()[1] - 480) // 3
+
+    def home_foot(self):
+        """Room under the apps for the pages' dots, over the buttons along the bottom."""
+        return self.SMALL_FOOT if self.home_small() else self.PAGE_FOOT
+
+    def page_grid(self):
+        """(apps across, rows) on a page, whichever the look: as many as fit at a size that's easy to see, from 8 on
+        the GPi Case's screen to 12 on a bigger one. A 1.69 inch LCD's: 4, or 6 on its side."""
+        W, H = self.home_size()
+        if self.home_small():
+            return self.SMALL_COLS[W > H], self.SMALL_ROWS
+        (c0, c1), (r0, r1) = self.PAGE_ACROSS, self.PAGE_DOWN
+        cols = max(c0, min(c1, int(W - 40) // self.PAGE_PLACE[0]))
+        rows = max(r0, min(r1, int(H - self.FOOTER - self.PAGE_FOOT - self.home_top("Glass")) // self.PAGE_PLACE[1]))
+        while cols * rows > self.PAGE_MOST and rows > r0:
+            rows -= 1
+        return cols, rows
+
+    def home_pages(self, n):
+        """How many pages n apps take."""
+        cols, rows = self.page_grid()
+        return -(-n // (cols * rows))
+
+    def page_turned(self, sel, n, d):
+        """The app picked after the page is turned (d: 1 on, -1 back; round, from the last to the first): the one in
+        the same place on that page, or its last."""
+        cols, rows = self.page_grid()
+        per = cols * rows
+        page = (sel // per + d) % -(-n // per)
+        return min(page * per + sel % per, n - 1)
+
+    def page_step(self, name, sel, n):
+        """Where a button takes the pick. ◀▶: the app before, or the next, on to the next page from a page's last
+        (and round). ▲▼: the nearest in the row above or below; from a page's top row or its last, the page before
+        or the next. L R: a page back, or on."""
+        if name in ("left", "right"):
+            return (sel + (1 if name == "right" else -1)) % n
+        if name in ("l", "r"):
+            return self.page_turned(sel, n, 1 if name == "r" else -1)
+        cols, rows = self.page_grid()
+        per = cols * rows
+        page, at = divmod(sel, per)
+        d = 1 if name == "down" else -1
+        slots = home_layout(min(per, n - page * per), cols)
+        r, c = slots[at]
+        row = [j for j, (rr, _) in enumerate(slots) if rr == r + d]
+        if not row:                                    # (off its top or its foot: the page before, or the next)
+            page += d
+            if not 0 <= page < -(-n // per):
+                return sel
+            slots = home_layout(min(per, n - page * per), cols)
+            edge = 0 if d > 0 else max(rr for rr, _ in slots)
+            row = [j for j, (rr, _) in enumerate(slots) if rr == edge]
+        return page * per + min(row, key=lambda j: abs(slots[j][1] - c))
+
+    def home_turn(self, d):
+        """A page of apps on (d: 1), or back: a finger swept across the screen, or its copy on the web page."""
+        n = len(self.home_apps())
+        self.home_sel = self.page_turned(self.home_sel % n, n, d)
+        self.dirty = True
+
+    def home_page_to(self, page):
+        """That page of apps (one of its dots, tapped)."""
+        n = len(self.home_apps())
+        cols, rows = self.page_grid()
+        per = cols * rows
+        if 0 <= page < -(-n // per):
+            self.home_sel = min(page * per + self.home_sel % n % per, n - 1)
+            self.dirty = True
+
     def home_geometry(self):
-        """(a tile, the first row's top, a row, its name's middle under it). On a taller screen than the GPi
-        Case's (a monitor's 540 lines), the rows lower down and further apart: the room shared out. Cards on an
-        ultrawide: two rows of taller cards (cards_two_rows()), their glyph and name in the middle of them. On a
-        1.69 inch LCD: small_geometry()."""
+        """(a tile, the first row's top, a row, its name's middle under it), for a page of apps (page_grid()).
+        Bright's and Glass's tiles as big as fit their places, each with its name in the middle of its row; Cards'
+        cards as big as fit and shaped as ever, their rows as far apart as there's room for, together in the middle.
+        On a 1.69 inch LCD: small_geometry()."""
         if self.home_small():
             return self.small_geometry()
-        tile, top, row, dy = self.HOME_GEOMETRY[self.home_style()]
-        if self.cards_two_rows():
-            high, top, gap = self.WIDE_CARDS
-            tile, row, dy = high, high + gap, dy - (high - tile) // 2
-        extra = max(0, (self.fb.h if self.fb else 480) - 480)
-        return tile, top + extra // 3, row + extra // 4, dy
+        style = self.home_style()
+        base, _, dy = self.HOME_GEOMETRY[style]
+        W, H = self.home_size()
+        top = self.home_top()
+        cols, rows = self.page_grid()
+        room = H - self.FOOTER - self.PAGE_FOOT - top
+        if style == "Cards":
+            gap, across = self.CARD_GAP + 2, W - 2 * self.CARD_X
+            tile = int(min((room - (rows - 1) * gap) / rows, (across - (cols - 1) * gap) / cols / self.CARD_SHAPE,
+                           self.CARD_TALLEST))
+            share = self.CARD_GAP_SHARE                # (as far apart down as across: card_grid()'s gap)
+            gap = min(max(gap, share * across / (cols + (cols - 1) * share), (room - rows * tile) / (rows + 1)),
+                      self.CARD_APART * tile)
+            return tile, round(top + (room - rows * tile - (rows - 1) * gap) / 2), tile + gap, round(dy * tile / base)
+        row = room / rows
+        tile = int(min(row - self.TILE_UNDER, (W - 40) / cols - self.TILE_BESIDE, self.TILE_MOST))
+        dy = round(dy * tile / base)
+        return tile, round(top + (row - tile - dy - 11) / 2), row, dy
 
     def small_geometry(self):
         """A 1.69 inch LCD's (its menus 480 by 560 upright, 560 by 480 on its side): two rows of apps as big as fit
-        between the time and the buttons along the bottom. Bright's and Glass's tiles with their names under them;
-        Cards' cards as tall as fit (each card's glyph and name as much bigger), as wide as card_grid() makes them."""
+        between the time and the pages' dots. Bright's and Glass's tiles with their names under them; Cards' cards
+        as tall as fit (each card's glyph and name as much bigger), as wide as card_grid() makes them."""
         foot = self.fb.h - self.FOOTER - self.SMALL_FOOT
         if self.home_style() == "Cards":
-            high, _, _, dy = self.HOME_GEOMETRY["Cards"]
+            high, _, dy = self.HOME_GEOMETRY["Cards"]
             gap = self.CARD_GAP + 4
             tile = (foot - self.SMALL_TOP - gap) // 2
             return tile, self.SMALL_TOP, tile + gap, round(dy * tile / high)
-        tile = (foot - self.SMALL_TOP - self.SMALL_BELOW - self.SMALL_DY - self.SMALL_FOOT) // 2
+        tile = (foot - self.SMALL_TOP - self.SMALL_BELOW - self.SMALL_DY - 12) // 2
         return tile, self.SMALL_TOP, tile + self.SMALL_BELOW, self.SMALL_DY
 
     def home_k(self):
-        """How much bigger the tiles are than the look's own (a 1.69 inch LCD's; 1 on any other screen)."""
-        if not self.home_small():
-            return 1
+        """How many times its look's own size a tile (or a card) is on this screen: bigger, with a page of apps at a
+        time and not all of them at once."""
         return self.home_geometry()[0] / self.HOME_GEOMETRY[self.home_style()][0]
 
-    def cards_two_rows(self, n=None):
-        """Cards on an ultrawide (21:9): its apps in two rows, as many across as that takes (up to 9), not three
-        rows of cards drawn out wide."""
-        if self.home_style() != "Cards" or not self.fb or self.fb.w < self.CARDS_WIDE * self.fb.h:
-            return False
-        return -(-(len(self.home_apps()) if n is None else n) // 2) <= 9
-
-    def home_columns(self, n):
-        """Icons across, for n of them: as home_cols() has it, or Cards' two rows on an ultrawide, or a 1.69 inch LCD's
-        (two upright, three on its side); Lines: its page's."""
-        if self.home_paged():
-            return self.lines_grid()[0]
-        if self.home_small():
-            return self.SMALL_COLS[self.fb.w > self.fb.h]
-        return -(-n // 2) if self.cards_two_rows(n) else home_cols(n)
+    def home_columns(self, n=None):
+        """Apps across (a page's: page_grid())."""
+        return self.page_grid()[0]
 
     def home_icon(self, name, lit=False, pale=None):
         style, s = self.home_style(), scale()
@@ -339,8 +416,10 @@ class HomeScreen:
             return self.home_geometry()[0] * (1 + self.SMALL_GAP[W > self.fb.h])
         if style == "Bright":
             return (W - 20) / cols
-        return (W - 2 * self.HOME_X - self.TILE) / max(cols - 1, 1)   # (the first tile on the left margin, the last
-                                                                        # on the right: the time and weather's)
+        return (W - 2 * self.HOME_X - self.home_geometry()[0]) / max(cols - 1, 1)   # (the first tile on the left
+                                                                                      # margin, the last on the
+                                                                                      # right: the time's, and the
+                                                                                      # weather's)
 
     def card_grid(self, cols):
         """Cards across the screen: (the first one's left, a card's width, the gap between them). As wide as fits,
@@ -357,10 +436,12 @@ class HomeScreen:
         return (self.fb.w - cols * wide - (cols - 1) * gap) / 2, wide, gap
 
     def card_box(self, k, slots, cols, first):
-        """Where app k's tile is: (x0, y0, x1, y1)."""
+        """Where app k's tile is: (x0, y0, x1, y1). (first: its page's first row. A last page with rows to spare:
+        its rows in the middle of the room.)"""
         style = self.home_style()
         tile, top, row, _ = self.home_geometry()
         r, c = slots[k]
+        top += max(0, first + self.page_grid()[1] - slots[-1][0] - 1) * row / 2
         pitch = self.home_pitch(cols)
         if self.home_small():                          # (a 1.69 inch LCD: the tiles together in the middle)
             cx = (self.fb.w - (cols - 1) * pitch) / 2 + c * pitch
@@ -376,12 +457,8 @@ class HomeScreen:
         return x0, y0, x0 + tile, y0 + tile
 
     def home_rows_fit(self):
-        if self.home_paged():
-            return self.lines_grid()[1]
-        if self.home_small():
-            return self.SMALL_ROWS
-        tile, top, row, dy = self.home_geometry()
-        return max(1, (self.fb.h - self.FOOTER - top - tile - 2 * max(dy, 0)) // row + 1)
+        """Rows of apps on the screen (a page's: page_grid())."""
+        return self.page_grid()[1]
 
     def home_glow(self, name, kind):
         """Glass: a soft light round a tile (the picked one: in its colour) or a shadow under it, made once. (A
@@ -435,7 +512,7 @@ class HomeScreen:
             return
         if picked:                                     # (its name, as drawn on the grid unpicked: gone)
             cx, ly = (x0 + x1) / 2, y1 + dy
-            up, down = (19, 20) if small else (11, 12)   # (a bigger name on a 1.69 inch LCD)
+            up, down = (19, 20) if small else (14, 15)   # (a bigger name on a 1.69 inch LCD)
             strip = tuple(int(v) for v in (cx - pitch / 2, ly - up, cx + pitch / 2, ly + down))
             patch = self.wall[1].crop(strip)
             if style == "Glass":                       # (the tiles' shadows across it, as on the grid: none cut
@@ -524,17 +601,13 @@ class HomeScreen:
         """The top right of the home screen when nothing is playing: the temperature and the sky, and under them
         the weather in words and today's high and low."""
         F, W, style, ink = self.fonts, self.fb.w, self.home_style(), self.home_ink()
-        wx = self.weather.data
-        if not wx or not self.setting("location"):
+        said = self.wx_said()
+        if not said:
             return
-        today = (wx.get("days") or [{}])[0]
-        hi, lo = self.deg(today.get("hi")), self.deg(today.get("lo"))
-        temp, sky = self.deg(wx.get("temp")), wx_icon_name(wx.get("code"), wx.get("is_day", True))
-        words = wx_words(wx.get("code"))[0]
+        temp, sky, words, hilo = said
         say = self.home_say
         clock_x, date_x = self.home_head             # (where the time and the date end: kept clear of)
         if style == "Cards":                         # between thin lines: the sky, now, today's high and low
-            hilo = f"{hi} / {lo}"
             words = self.fit(d, words, F["home4_small"], 150)
             for part in ("all", "no high and low", "no words"):   # (a narrow screen: what fits beside the time)
                 if part == "no words":
@@ -561,15 +634,25 @@ class HomeScreen:
             self.home_wx_icon(img, sky, 64, (W - 24 - 64, 16))
             say(d, (W - 24 - 64 - 10, 68), temp, F["home1_clock"], ink["text"], "rs", ink)
             room = min(300, W - 24 - date_x - 20)      # (beside the date: a narrow screen's, less)
-            line = self.wx_line(d, words, f"{hi} / {lo}", F["home1_date"], room)
+            line = self.wx_line(d, words, hilo, F["home1_date"], room)
             say(d, (W - 24, 96), line, F["home1_date"], ink["body"], "rs", ink)
         else:
             x1 = W - self.HOME_X
             self.home_wx_icon(img, sky, 52, (x1 - 52, 21))
             say(d, (x1 - 52 - 14, 66), temp, F["wx_temp"], ink["text"], "rs", ink)
             room = min(300, x1 - date_x - 20)          # (beside the date: a narrow screen's, less)
-            say(d, (x1, 95), self.wx_line(d, words, f"{hi} / {lo}", F["home_date"], room), F["home_date"],
+            say(d, (x1, 95), self.wx_line(d, words, hilo, F["home_date"], room), F["home_date"],
                 ink["date"], "rs", ink)
+
+    def wx_said(self):
+        """The weather for the home screen's top right: (now, the sky's icon, the weather in words, today's high and
+        low). None with none to show: none fetched yet, or no place set (Weather > Location)."""
+        wx = self.weather.data
+        if not wx or not self.setting("location"):
+            return None
+        today = (wx.get("days") or [{}])[0]
+        return (self.deg(wx.get("temp")), wx_icon_name(wx.get("code"), wx.get("is_day", True)),
+                wx_words(wx.get("code"))[0], f"{self.deg(today.get('hi'))} / {self.deg(today.get('lo'))}")
 
     def wx_line(self, d, words, hilo, font, room):
         """The weather's line beside the date (Bright's, Glass's), in room: its words cut short to fit (left out
@@ -738,18 +821,31 @@ class HomeScreen:
                               fill=self.home_accent(ink))
         self.msg_pill(d)
 
+    def home_dots(self, d, page, pages):
+        """A dot for each page of apps, under them: this page's in the accent. A tap on one: that page."""
+        if pages < 2:
+            return
+        W, H, ink = self.fb.w, self.fb.h, self.home_ink()
+        small = self.home_small()
+        u = 1.5 if small else 1                        # (a 1.69 inch LCD's: bigger, to see on that little glass,
+        y, apart = H - self.FOOTER - (10 if small else self.PAGE_FOOT // 2), self.PAGE_DOTS * u   # and lower)
+        for p in range(pages):
+            cx = W / 2 + (p - (pages - 1) / 2) * apart
+            r = (4.5 if p == page else 3.5) * u
+            d.ellipse((cx - r, y - r, cx + r, y + r),
+                      fill=self.home_accent(ink) if p == page else self.home_quiet(y, ink))
+            self.tappable((cx - apart / 2, y - 14, cx + apart / 2, y + 14), "home_page", p)
+
     def render_home(self):
-        if self.home_paged():                          # (Lines: a page of apps at a time, drawn its own way)
+        if self.home_style() == "Lines":               # (drawn its own way)
             return self.render_home_lines()
-        F = self.fonts
-        W, H = self.fb.w, self.fb.h
         style = self.home_style()
         apps = self.home_apps()
         n = len(apps)
-        cols = self.home_columns(n)
+        cols, rows_fit = self.page_grid()
         sel = self.home_sel % n
-        rows_fit = self.home_rows_fit()
-        first = max(0, min(sel // cols - rows_fit + 1, (n - 1) // cols - rows_fit + 1))
+        page = sel // (cols * rows_fit)
+        first = page * rows_fit                        # (the page's first row)
         self.home_wall()
         img, d = self.home_grid(apps, cols, first, rows_fit)
 
@@ -783,8 +879,7 @@ class HomeScreen:
                     d.ellipse((x1 - 22, y0 + 10, x1 - 10, y0 + 22), fill=ACCENT)
                 else:
                     d.ellipse((x1 - 10, y0 - 4, x1 + 4, y0 + 10), fill=ACCENT, outline=BG, width=2)
-        if (n - 1) // cols >= first + rows_fit:       # more below
-            d.text((W / 2, H - self.FOOTER - 2), "▼", font=F["small"], fill=self.home_ink()["muted"], anchor="mm")
+        self.home_dots(d, page, self.home_pages(n))
 
         hints = [("A", "Open")]
         if self.now_popped():                          # (START opens it any time; said while it's up)
@@ -802,62 +897,36 @@ class HomeScreen:
             self.footer(d, hints, right=about, plain=True, ink=self.home_foot_ink())
         self.fb.show(img)
 
-    # -- Lines: a page of apps at a time, each drawn in lines ---------------------------------------------------------
-    LINES_X, LINES_TOP, LINES_FOOT = 20, 60, 26      # the grid's margins left and right; its top, under the time; and
-                                                     # room under it for the pages' dots, over the buttons
-    LINES_EDGE, LINES_MID = 28, 30                   # the top line's margins (the buttons' own), and its middle
-    LINES_CELL = (150, 160)                          # an app's place, about: as many across and down as fit ones this
-    LINES_ACROSS, LINES_DOWN, LINES_MOST = (4, 6), (2, 3), 12   # big, 4 to 6 across and 2 or 3 down, 12 a page at
-                                                     # most (the GPi Case's 640 by 480: 4 by 2; a TV's 960 by 540: 6
-                                                     # by 2; a square 720 by 720: 4 by 3)
-    LINES_WIDEST = 200                               # ...a place no wider than this (an ultrawide's: together, in the
-                                                     # middle)
+    # -- Lines: each app drawn in lines, nothing behind it ------------------------------------------------------------
+    LINES_X, LINES_EDGE = 20, 28                     # the apps' margins left and right; the buttons', along the bottom
+    LINES_WIDEST = 200                               # an app's place no wider than this (an ultrawide's: together, in
+                                                     # the middle)
     LINES_ICON = (96, 150)                           # an icon, at most: on any screen; on a 1.69 inch LCD
-    LINES_QUIET = {"light": 0.5, "white": 0.7, "dark": 0.62}   # an app that isn't picked: this much of the words'
-                                                     # colour in the background's (by its ink: INK)
-    LINES_DOTS = 18                                  # the pages' dots: this far apart
-
-    def home_paged(self):
-        """Lines: the apps are a page at a time (L and R turn it, and so does going on past its edge)."""
-        return self.home_style() == "Lines"
-
-    def lines_grid(self):
-        """Lines: (apps across, rows) on a page: as many as fit at a size that's easy to see, from 8 on the GPi
-        Case's screen to 12 on a bigger one. A 1.69 inch LCD's: 4, or 6 on its side, as its other looks have."""
-        W, H = (self.fb.w, self.fb.h) if self.fb else (640, 480)   # (no screen, worked from the web page: the GPi
-        if self.home_small():                                      # Case's)
-            return self.SMALL_COLS[W > H], self.SMALL_ROWS
-        (c0, c1), (r0, r1) = self.LINES_ACROSS, self.LINES_DOWN
-        cols = max(c0, min(c1, int(W - 2 * self.LINES_X) // self.LINES_CELL[0]))
-        rows = max(r0, min(r1, int(H - self.FOOTER - self.LINES_FOOT - self.LINES_TOP) // self.LINES_CELL[1]))
-        while cols * rows > self.LINES_MOST and rows > r0:
-            rows -= 1
-        return cols, rows
-
-    def lines_from(self):
-        """Lines: the grid's top, under the time (a 1.69 inch LCD's: lower, its time's bigger)."""
-        return self.LINES_TOP + (20 if self.home_small() else 0)
-
-    def lines_pages(self, n):
-        cols, rows = self.lines_grid()
-        return -(-n // (cols * rows))
+    LINES_QUIET = {"light": 0.5, "white": 0.7, "dark": 0.62}   # what isn't picked: this much of the words' colour in
+                                                     # the background's (by its ink: INK)
+    LINES_PICK = (0.24, 18, 3)                       # the panel round the app picked: this much of the accent in the
+                                                     # background's colour; how round its corners are; its edge, in the
+                                                     # accent, this wide
+    LINES_MARKS = 89                                 # the WiFi and the battery, by the date: their middle (the date's)
+    LINES_GAP = 14                                   # ...this far after the date, and from each other
 
     def lines_layout(self, n, page):
         """Lines: where each app on a page goes: [(which app, its place (x0, y0, x1, y1), its icon's top left, the
         icon's size, its name's middle)]. A short last row is in the middle, and so is a page with rows to spare."""
-        cols, rows = self.lines_grid()
+        cols, rows = self.page_grid()
         per = cols * rows
         first = page * per
         here = max(0, min(per, n - first))
         W, H, small = self.fb.w, self.fb.h, self.home_small()
+        top = self.home_top()
         cw = min((W - 2 * self.LINES_X) / cols, self.LINES_WIDEST)
-        ch = (H - self.FOOTER - self.LINES_FOOT - self.lines_from()) / rows
+        ch = (H - self.FOOTER - self.home_foot() - top) / rows
         name_h, gap = (30, 12) if small else (22, 10)   # (its name's height, and how far under its icon)
-        size = int(min(self.LINES_ICON[small], cw - (56 if small else 44), ch - name_h - gap - (36 if small else 30)))
+        size = int(min(self.LINES_ICON[small], cw - (56 if small else 44), ch - name_h - gap - (30 if small else 26)))
         size -= size % 2
         slots = home_layout(here, cols)
         left = (W - cols * cw) / 2
-        top = self.lines_from() + (rows - -(-here // cols)) * ch / 2
+        top += (rows - -(-here // cols)) * ch / 2
         out = []
         for j, (r, c) in enumerate(slots):
             x0, y0 = left + c * cw, top + r * ch
@@ -866,56 +935,14 @@ class HomeScreen:
                         (x0 + cw / 2, iy + size + gap + name_h / 2)))
         return out
 
-    def lines_turned(self, sel, n, d):
-        """Lines: the app picked after its page is turned (d: 1 on, -1 back; round, from the last to the first): the
-        one in the same place on that page, or its last."""
-        cols, rows = self.lines_grid()
-        per = cols * rows
-        page = (sel // per + d) % -(-n // per)
-        return min(page * per + sel % per, n - 1)
+    def lines_panel(self, cell, at, name_at):
+        """Lines: the panel round an app when it's picked (its icon and its name in it): its box."""
+        under = 22 if self.home_small() else 18        # (its name's middle to the panel's foot)
+        return int(cell[0]) + 5, at[1] - 9, math.ceil(cell[2]) - 5, math.ceil(name_at[1]) + under
 
-    def lines_step(self, name, sel, n):
-        """Lines: where a button takes the pick. ◀▶: the app before, or the next, on to the next page from a page's
-        last (and round). ▲▼: the nearest in the row above or below; from a page's top row or its last, the page
-        before or the next. L R: a page back, or on."""
-        if name in ("left", "right"):
-            return (sel + (1 if name == "right" else -1)) % n
-        if name in ("l", "r"):
-            return self.lines_turned(sel, n, 1 if name == "r" else -1)
-        cols, rows = self.lines_grid()
-        per = cols * rows
-        page, at = divmod(sel, per)
-        d = 1 if name == "down" else -1
-        slots = home_layout(min(per, n - page * per), cols)
-        r, c = slots[at]
-        row = [j for j, (rr, _) in enumerate(slots) if rr == r + d]
-        if not row:                                    # (off its top or its foot: the page before, or the next)
-            page += d
-            if not 0 <= page < -(-n // per):
-                return sel
-            slots = home_layout(min(per, n - page * per), cols)
-            edge = 0 if d > 0 else max(rr for rr, _ in slots)
-            row = [j for j, (rr, _) in enumerate(slots) if rr == edge]
-        return page * per + min(row, key=lambda j: abs(slots[j][1] - c))
-
-    def home_turn(self, d):
-        """Lines: a page of apps on (d: 1), or back: a finger swept across the screen, or its copy on the web page."""
-        n = len(self.home_apps())
-        self.home_sel = self.lines_turned(self.home_sel % n, n, d)
-        self.dirty = True
-
-    def home_page_to(self, page):
-        """Lines: that page (one of its dots, tapped)."""
-        n = len(self.home_apps())
-        cols, rows = self.lines_grid()
-        per = cols * rows
-        if 0 <= page < -(-n // per):
-            self.home_sel = min(page * per + self.home_sel % n % per, n - 1)
-            self.dirty = True
-
-    def lines_quiet(self, y, ink=None):
-        """Lines: the colour of what isn't picked (an app's icon and its name, the other pages' dots), this far
-        down the screen: the background's there, part of the way to its words'."""
+    def home_quiet(self, y, ink=None):
+        """The colour of what's quiet on the background (Lines' apps that aren't picked; the other pages' dots), this
+        far down the screen: the background's there, part of the way to its words'."""
         ink = ink or self.home_ink()
         kind = next((k for k, v in INK.items() if v is ink), "light")
         return mix(self.home_tone(y), ink["text"], self.LINES_QUIET[kind])
@@ -934,131 +961,99 @@ class HomeScreen:
         return self.icons[key]
 
     def lines_app(self, d, img, name, cell, at, size, name_at, picked, playing=False):
-        """Lines: one app, its icon and its name under it: quiet, or picked (the icon in the accent, its name bold
-        and as bright as the time)."""
+        """Lines: one app, its icon and its name under it. Quiet; or picked: a panel round it, tinted with the accent
+        and edged in it, its icon and its name as bright as the time (the name bold), to see at a glance."""
         F, ink, small = self.fonts, self.home_ink(), self.home_small()
         shape = self.lines_icon(name, size)
-        if ink["shade"]:                               # (over a strong colour: a soft shadow under it, as its words')
+        if picked:
+            share, r, edge = self.LINES_PICK
+            box = self.lines_panel(cell, at, name_at)
+            accent = self.home_accent(ink)
+            d.rounded_rectangle(box, radius=r, fill=mix(self.home_tone((box[1] + box[3]) / 2), accent, share),
+                                outline=accent, width=edge)
+        elif ink["shade"]:                             # (over a strong colour: a soft shadow under it, as its words')
             img.paste(mix(self.home_tone(at[1] + size), (0, 0, 0), ink["shade"]), (at[0], at[1] + 1), shape)
-        img.paste(self.home_accent(ink) if picked else self.lines_quiet(at[1] + size / 2, ink), at, shape)
+        img.paste(ink["text"] if picked else self.home_quiet(at[1] + size / 2, ink), at, shape)
         font = F[("home1_label_bl" if picked else "home_label_l") if small
                  else ("home5_label_b" if picked else "home5_label")]
-        said = self.fit(d, name, font, cell[2] - cell[0] - 28)
-        self.home_say(d, name_at, said, font, ink["text"] if picked else self.lines_quiet(name_at[1], ink), "mm", ink)
+        said = self.fit(d, name, font, cell[2] - cell[0] - 34)
+        if picked:                                     # (on its panel: no shadow)
+            d.text(name_at, said, font=font, fill=ink["text"], anchor="mm")
+        else:
+            self.home_say(d, name_at, said, font, self.home_quiet(name_at[1], ink), "mm", ink)
         if playing:                                    # (what's playing: a dot before its name, in the accent)
             r = 5 if small else 3.5
             cx = name_at[0] - d.textlength(said, font=font) / 2 - r - (9 if small else 7)
-            d.ellipse((cx - r, name_at[1] - r, cx + r, name_at[1] + r), fill=self.home_accent(ink))
+            d.ellipse((cx - r, name_at[1] - r, cx + r, name_at[1] + r),
+                      fill=ink["text"] if picked else self.home_accent(ink))
 
-    def lines_sizes(self):
-        """Lines: its top line's sizes: (its middle, how many times the usual size its marks are, the time's
-        typeface, the weather's and a note's title's, the date's and what's under a note's title, a note's first
-        line's). On a 1.69 inch LCD: half as big again, to read on that little glass."""
-        F = self.fonts
-        if self.home_small():
-            return 38, 1.5, F["home5_clock_l"], F["home5_status_l"], F["home4_label_l"], F["home5_status"]
-        return self.LINES_MID, 1, F["home5_clock"], F["home5_status"], F["home4_small"], F["home5_head"]
-
-    def lines_note(self, d, head, title, sub):
-        """Lines: a few words top right, in place of the weather (what's playing, another of yours playing a game):
-        a line in the accent, and under it its title and what goes with that (as many of its parts as fit, whole),
-        straight on the background. Their box."""
-        W, ink, say = self.fb.w, self.home_ink(), self.home_say
-        mid, u, _, bold, plain, small = self.lines_sizes()
-        x1, room = W - self.LINES_EDGE, min(380 * u, W * 0.6)
-        head, title = self.fit(d, head, small, room), self.fit(d, title, bold, room)
-        tw = d.textlength(title, font=bold)
-        parts = [p for p in (sub or "").split("  ·  ") if p]
-        while parts and tw + 10 + d.textlength("  ·  ".join(parts), font=plain) > room:
-            parts.pop()
-        sub = "  ·  ".join(parts)
-        sw = d.textlength(sub, font=plain) + 10 if sub else 0
-        up, down = round(11 * u), round(11 * u)
-        say(d, (x1, mid - up), head, small, self.home_accent(ink), "rm", ink)
-        if sub:
-            say(d, (x1, mid + down), sub, plain, ink["body"], "rm", ink)
-        say(d, (x1 - sw, mid + down), title, bold, ink["text"], "rm", ink)
-        return x1 - max(d.textlength(head, font=small), tw + sw) - 6, 4, W - 8, mid + down + round(14 * u)
-
-    def lines_status(self, img, d):
-        """Lines: top right, small: the weather (once Weather knows where you are), the WiFi, and a handheld's
-        battery. Where they start."""
-        W, ink, say = self.fb.w, self.home_ink(), self.home_say
-        y, u, _, font, plain, _ = self.lines_sizes()
-        x = W - self.LINES_EDGE
-        dim, warn = self.lines_quiet(y, ink), self.lines_warn(ink)
+    def lines_marks(self, d, x, y, most):
+        """Lines: small, after the date (which ends at x): the WiFi (struck through when there's none; said, when
+        it's this Pietato's own hotspot) and a handheld's battery (how full, and its percent; in the accent while it
+        charges), as many of them as end by `most` (the weather's line, said whole, comes first). Where they end."""
+        F, ink, say = self.fonts, self.home_ink(), self.home_say
+        font, dim, warn = F["home4_small"], self.home_quiet(y, ink), self.lines_warn(ink)
+        if x + self.LINES_GAP + WIFI_SIZE[0] > most:
+            return x
+        bars, up = wifi_bars(wifi_quality()), self.hotspot_st["up"]
+        struck = bars == 0 and not up
+        lit, unlit = wifi_marks(bars, struck, getattr(d, "s", 1))
+        at = (int(x + self.LINES_GAP), int(y - WIFI_SIZE[1] / 2 - 1))
+        d.bitmap(at, unlit, fill=mix(self.home_tone(y), ink["text"], 0.22))
+        d.bitmap(at, lit, fill=warn if struck else ink["date"])
+        x += self.LINES_GAP + WIFI_SIZE[0]
+        if bars == 0 and up and x + 7 + d.textlength("Hotspot", font=font) <= most:
+            say(d, (x + 7, y), "Hotspot", font, ink["body"], "lm", ink)
+            x += 7 + d.textlength("Hotspot", font=font)
         b = battery() if is_handheld() else None
-        if b:                                          # (how full, and its percent; in the accent while it charges)
+        if b and x + self.LINES_GAP + 29 <= most:
             percent, charging = b
             low = percent <= LOW_BATTERY and not charging
             edge = warn if low else dim
-            d.rounded_rectangle((x - 3 * u, y - 3 * u, x, y + 3 * u), radius=1, fill=edge)
-            d.rounded_rectangle((x - 29 * u, y - 7 * u, x - 4 * u, y + 7 * u), radius=round(3 * u), outline=edge,
-                                width=2)
-            full = 19 * u * max(0, min(100, percent)) / 100
+            x += self.LINES_GAP
+            d.rounded_rectangle((x, y - 7, x + 25, y + 7), radius=3, outline=edge, width=2)
+            d.rounded_rectangle((x + 26, y - 3, x + 29, y + 3), radius=1, fill=edge)
+            full = 19 * max(0, min(100, percent)) / 100
             if full >= 1:
-                d.rectangle((x - 26 * u, y - 4 * u, x - 26 * u + full, y + 4 * u),
-                            fill=warn if low else self.home_accent(ink) if charging else ink["text"])
+                d.rectangle((x + 3, y - 4, x + 3 + full, y + 4),
+                            fill=warn if low else self.home_accent(ink) if charging else ink["date"])
             text = f"{percent}%"
-            say(d, (x - 36 * u, y), text, font, warn if low else ink["body"], "rm", ink)
-            x -= 36 * u + d.textlength(text, font=font) + 18 * u
-        bars, up = wifi_bars(wifi_quality()), self.hotspot_st["up"]
-        struck = bars == 0 and not up                  # (no WiFi: struck through; its own hotspot: said)
-        if bars == 0 and up:
-            say(d, (x, y), "Hotspot", plain, ink["body"], "rm", ink)
-            x -= d.textlength("Hotspot", font=plain) + 8 * u
-        lit, unlit = wifi_marks(bars, struck, getattr(d, "s", 1), u)
-        ww, wh = WIFI_SIZE[0] * u, WIFI_SIZE[1] * u
-        at = (int(x - ww), int(y - wh / 2 - 1))
-        d.bitmap(at, unlit, fill=mix(self.home_tone(y), ink["text"], 0.22))
-        d.bitmap(at, lit, fill=warn if struck else ink["text"])
-        x -= ww
-        wx = self.weather.data
-        if wx and self.setting("location"):
-            temp, sky = self.deg(wx.get("temp")), round(28 * u)
-            x -= 18 * u
-            say(d, (x, y), temp, font, ink["text"], "rm", ink)
-            x -= d.textlength(temp, font=font) + 6 * u + sky
-            self.home_wx_icon(img, wx_icon_name(wx.get("code"), wx.get("is_day", True)), sky, (x, y - sky / 2))
+            if x + 36 + d.textlength(text, font=font) <= most:
+                say(d, (x + 36, y), text, font, warn if low else ink["body"], "lm", ink)
+                x += 36 + d.textlength(text, font=font)
+            else:                                      # (no room for its percent: just how full it looks)
+                x += 29
         return x
 
-    def lines_top(self, img, d):
-        """Lines: along the top, the time on the left, and the date beside it where there's room; on the right what's
-        playing for a few seconds, another of yours playing a game (a tap on it watches it, or joins it), or the
-        weather, the WiFi and the battery."""
-        ink, say = self.home_ink(), self.home_say
-        mid, u, big, _, plain, _ = self.lines_sizes()
-        x, base = self.LINES_EDGE, mid + round(9 * u)  # (the time and the date: on one line)
-        clock = self.clock_text()
-        say(d, (x, base), clock, big, ink["text"], "ls", ink)
-        x += d.textlength(clock, font=big) + 14 * u
-        lobby = None if self.now_popped() else self.lobby_now()
-        if self.now_popped():
-            it, radio = self.cur, self.kind == "radio"
-            title = it["title"] if radio else (self.meta.get("title") or it["title"])
-            sub = (self.meta.get("song") or it.get("sub") or "") if radio else (it.get("sub") or "")
-            right = self.lines_note(d, "Paused" if self.paused else "On the radio" if radio else "Now playing",
-                                    title, sub)[0]
-        elif lobby is not None:
-            e = lobby[0]
-            box = self.lines_note(d, *self.lobby_words(*lobby))
-            if e["watch"] or e["join"]:
-                self.tappable(box, "keys", "x" if e["watch"] else "select")
-            right = box[0]
-        else:
-            right = self.lines_status(img, d)
-        t = time.localtime()
-        for date in (time.strftime("%A, %B ", t) + str(t.tm_mday), time.strftime("%a, %b ", t) + str(t.tm_mday)):
-            if x + d.textlength(date, font=plain) <= right - 24:
-                say(d, (x, base), date, plain, self.lines_quiet(mid, ink), "ls", ink)
-                break
+    def lines_note(self, d, head, title, sub):
+        """Lines: a few words top right, in the weather's place (what's playing, another of yours playing a game): a
+        line in the accent, its title under it, and under that what goes with it (as many of its parts as fit,
+        whole), straight on the background, clear of the time and the date. Their box."""
+        F, W, ink, say = self.fonts, self.fb.w, self.home_ink(), self.home_say
+        small, bold, plain = F["home5_head"], F["home_pop_title"], F["home4_small"]
+        x1 = W - self.HOME_X
+        clock_x, date_x = self.home_head
+        room, under = max(120, min(360, x1 - clock_x - 28)), max(120, min(360, x1 - date_x - 28))
+        head, title = self.fit(d, head, small, room), self.fit(d, title, bold, room)
+        parts = [p for p in (sub or "").split("  ·  ") if p]
+        if len(parts) == 1:                            # (a song's name: cut short to fit)
+            parts = [self.fit(d, parts[0], plain, under)]
+        while parts and d.textlength("  ·  ".join(parts), font=plain) > under:
+            parts.pop()                                # (a game's: its console, who with, who's watching)
+        sub = "  ·  ".join(parts)
+        say(d, (x1, 34), head, small, self.home_accent(ink), "rm", ink)
+        say(d, (x1, 59), title, bold, ink["text"], "rm", ink)
+        if sub:
+            say(d, (x1, self.LINES_MARKS), sub, plain, ink["body"], "rm", ink)
+        wide = max(d.textlength(head, font=small), d.textlength(title, font=bold), d.textlength(sub, font=plain))
+        return x1 - wide - 8, 20, W - 8, 104
 
     def lines_foot(self, d, hints, note):
         """Lines: its buttons along the bottom, as quiet as the rest: a ring round each one's letter, what it does
         beside it, and the picked app's line on the right, straight on the background (no line over them)."""
         F, W, H, ink, say = self.fonts, self.fb.w, self.fb.h, self.home_ink(), self.home_say
         y, x, font = H - self.FOOTER // 2, self.LINES_EDGE, F["home_foot"]
-        quiet = self.lines_quiet(y, ink)
+        quiet = self.home_quiet(y, ink)
         for k, label in hints:
             x0, w = x, self.key_w(d, k)
             if len(k) == 1:
@@ -1076,17 +1071,17 @@ class HomeScreen:
 
     def render_home_lines(self):
         """The home screen, in lines: the page of apps the one picked is on (kept, with none of them picked, until
-        something about it changes), the one picked drawn over its place, the pages' dots, and the buttons along the
-        bottom with the app's line, as the other looks have."""
+        something about it changes), the one picked drawn over its place; the time and the weather as Glass has
+        them, the WiFi and the battery by the date; the pages' dots, and the buttons along the bottom with the app's
+        line."""
         from ..fine import ImageDraw
         W, H = self.fb.w, self.fb.h
         apps = self.home_apps()
         n = len(apps)
         sel = self.home_sel % n
-        cols, rows = self.lines_grid()
-        page, pages = sel // (cols * rows), self.lines_pages(n)
+        cols, rows = self.page_grid()
+        page = sel // (cols * rows)
         self.home_wall()
-        ink = self.home_ink()
         places = self.lines_layout(n, page)
         key = ("Lines", self.wall[0], tuple(a for a, _ in apps), cols, rows, page, W, H, self.home_small())
         if self.home_base[0] != key:
@@ -1097,24 +1092,36 @@ class HomeScreen:
             self.home_base = (key, base)
         img = self.home_base[1].copy()
         d = ImageDraw.Draw(img)
-        self.lines_top(img, d)
+
+        self.home_clock(d)                             # (the time and the date, then the WiFi and the battery by it,
+        lobby = None if self.now_popped() else self.lobby_now()   # in the room the weather's line leaves them)
+        wx = None if self.now_popped() or lobby is not None else self.wx_said()
+        most = W
+        if wx:
+            line = f"{wx[2]}  ·  {wx[3]}"
+            most = W - self.HOME_X - 20 - min(300, d.textlength(line, font=self.fonts["home_date"]))
+        self.home_head = (self.home_head[0], self.lines_marks(d, self.home_head[1], self.LINES_MARKS, most))
+        if self.now_popped():                          # what's playing, top right, for a few seconds
+            it, radio = self.cur, self.kind == "radio"
+            title = it["title"] if radio else (self.meta.get("title") or it["title"])
+            sub = (self.meta.get("song") or it.get("sub") or "") if radio else (it.get("sub") or "")
+            self.lines_note(d, "Paused" if self.paused else "On the radio" if radio else "Now playing", title, sub)
+        elif lobby is not None:                        # (another of yours playing a game: to watch, or join)
+            box = self.lines_note(d, *self.lobby_words(*lobby))
+            if lobby[0]["watch"] or lobby[0]["join"]:
+                self.tappable(box, "keys", "x" if lobby[0]["watch"] else "select")
+        else:                                          # (the weather, once there's a place for it)
+            self.home_widget(img, d)
 
         playing = {"audio": "Music", "radio": "Radio"}.get(self.kind) if self.playing_now() else None
         for k, cell, at, size, name_at in places:
             self.tappable(cell, "sel", "attr", "home_sel", k)
             if k == sel or apps[k][0] == playing:      # (as it's drawn on the page, quiet: gone; then as it is now)
-                box = (int(cell[0]), at[1] - 2, math.ceil(cell[2]), math.ceil(name_at[1]) + 20)
+                x0, y0, x1, y1 = self.lines_panel(cell, at, name_at)
+                box = (x0 - 2, y0 - 2, x1 + 2, y1 + 2)
                 img.paste(self.wall[1].crop(box), box[:2])
                 self.lines_app(d, img, apps[k][0], cell, at, size, name_at, k == sel, apps[k][0] == playing)
-        if pages > 1:                                  # the pages' dots: this one's in the accent
-            y, u = H - self.FOOTER - self.LINES_FOOT // 2, self.lines_sizes()[1]
-            apart = self.LINES_DOTS * u
-            for p in range(pages):
-                cx = W / 2 + (p - (pages - 1) / 2) * apart
-                r = (4.5 if p == page else 3.5) * u
-                d.ellipse((cx - r, y - r, cx + r, y + r),
-                          fill=self.home_accent(ink) if p == page else self.lines_quiet(y, ink))
-                self.tappable((cx - apart / 2, y - 14, cx + apart / 2, y + 14), "home_page", p)
+        self.home_dots(d, page, self.home_pages(n))
 
         hints = [("A", "Open")]
         if self.now_popped():                          # (START opens it any time; said while it's up)
