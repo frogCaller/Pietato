@@ -253,9 +253,10 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
   Settings    - WiFi (scan, connect, forget), Bluetooth (look, pair, connect, forget: a keyboard shows
                 its code to type), Appearance (a page of its own, A opens it: the home screen's background
                 (dark, colourful or pale ones, or a picture of yours: ◀▶ go through them, A shows them
-                all) and style (Bright, Glass or Cards: the weather on it once Weather knows where you
-                are), the accent colour, the pages inside the apps (dark, or light: pale pages with dark
-                words) and full screen apps (just the app's name along the top, no bars or buttons)),
+                all) and style (Bright, Glass, Cards or Lines: the weather on it once Weather knows where
+                you are; Lines is the plainest, its apps drawn in lines, a page of 8 to 12 at a time), the
+                accent colour, the pages inside the apps (dark, or light: pale pages with dark words) and
+                full screen apps (just the app's name along the top, no bars or buttons)),
                 Screen (a page too: video size, a TV or monitor's resolution, rotate screen (a screen on
                 its side: the menus, games, videos and the terminal turned 90°, 180° or 270°) and
                 Waveshare 2.23 OLED (a Pi with its pins free, on a TV or monitor or with no screen: that OLED

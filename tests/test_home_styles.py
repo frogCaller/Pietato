@@ -1,5 +1,6 @@
 """Settings > Appearance > Home screen style: Bright, Glass (to start with) and Cards (Minimal's gone: one picked before
-is Glass now), each drawn its own way, and each with every app's line along the bottom, what's playing popping up,
+is Glass now; Lines, the fourth, has a test of its own: test_home_lines.py), each drawn its own way, and each with
+every app's line along the bottom, what's playing popping up,
 and the weather there once Weather knows where you are (and not before). Cards on a bigger screen: a TV's as far
 apart across as down; an ultrawide's in two rows of taller cards (▶, ▼ and ▲ going through them); the GPi
 Case's as ever. Settings > Appearance > Background: the dark ones as ever, and brighter ones with them (strong
@@ -77,7 +78,8 @@ rows = [r[0] for r in m.settings_page_rows("appearance")]
 row = m.settings_page_rows("appearance")[rows.index("home_style")]
 check(f"Settings > Appearance has it, after Background ({row[1]}: {row[2]})",
       rows.index("home_style") == rows.index("wallpaper") + 1 and row[1] == "Home screen style"
-      and row[2] == ["Bright", "Glass", "Cards"] and "home_style" not in [r[0] for r in m.settings_root_rows()])
+      and row[2] == ["Bright", "Glass", "Cards", "Lines"]
+      and "home_style" not in [r[0] for r in m.settings_root_rows()])
 check("Glass to start with", m.setting("home_style") == "Glass" and m.home_style() == "Glass")
 for old, new in (("Original", "Bright"), ("Style 2", "Glass"), ("Style 3", "Glass"), ("Style 4", "Cards"),
                  ("Minimal", "Glass")):
@@ -87,9 +89,9 @@ check("one picked by its earlier name (Original, Style 2...): the same one, by i
 m.state["settings"]["home_style"] = "Glass"
 m.tab = m.tab_index("settings"); m.view = "list"; m.set_page, m.set_sel = m.settings_place("home_style")
 seen = []
-for _ in range(3):
+for _ in range(4):
     m.press("right"); seen.append(m.setting("home_style"))
-check(f"right goes through them all and round ({seen})", seen == ["Cards", "Bright", "Glass"])
+check(f"right goes through them all and round ({seen})", seen == ["Cards", "Lines", "Bright", "Glass"])
 check("...and it's kept", json.load(open(g.STATE_FILE))["settings"]["home_style"] == "Glass")
 m.state["settings"]["home_style"] = "Teletext"
 check("one it doesn't know: Glass", m.home_style() == "Glass")

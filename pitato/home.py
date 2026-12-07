@@ -879,3 +879,126 @@ def draw_bright_icon(name, size=72, face=None):
             font = ImageFont.load_default()
         d.text((S / 2, S / 2), (name[:1] or "?").upper(), font=font, fill=white, anchor="mm")
     return im.resize((size, size), Image.LANCZOS)
+
+
+# ---- Lines: each app drawn in strokes of one width, nothing behind it ----------------------------------------------
+LINE_STROKE = 16             # a stroke's width, on the 252 square the icons are laid out on
+
+
+def draw_line_icon(name, size=92):
+    """The Lines style's icon for an app: its shape in strokes of one width, round at their ends and corners, and
+    nothing behind it. A mask (how much of each pixel is the icon's): the home screen draws through it in whatever
+    colour it wants, so the app picked is the same shape in another colour. Drawn three times bigger and made
+    smaller, so its curves are smooth."""
+    from PIL import Image, ImageDraw
+    S = size * 3
+    k = S / 252
+    w = max(2, round(LINE_STROKE * k))
+    h = w / 2
+    m = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(m)
+
+    def dot(x, y, r=None, fill=255):
+        """A filled round spot (r: on the 252 square; none: a stroke's end)."""
+        r = h if r is None else r * k
+        d.ellipse((x * k - r, y * k - r, x * k + r, y * k + r), fill=fill)
+
+    def stroke(*pts, closed=False):
+        """A line through these points, round at each of them."""
+        pts = list(pts) + ([pts[0]] if closed else [])
+        d.line([(x * k, y * k) for x, y in pts], fill=255, width=w, joint="curve")
+        for x, y in pts:
+            dot(x, y)
+
+    def ring(x, y, r):
+        """A circle's line (r: to the middle of the line)."""
+        d.ellipse((x * k - r * k - h, y * k - r * k - h, x * k + r * k + h, y * k + r * k + h), outline=255, width=w)
+
+    def frame(x0, y0, x1, y1, r):
+        """A rounded box's line (its corners, to the middle of the line: r)."""
+        d.rounded_rectangle((x0 * k - h, y0 * k - h, x1 * k + h, y1 * k + h), radius=r * k + h, outline=255, width=w)
+
+    if name == "Home":                               # a house, its door
+        stroke((36, 128), (126, 48), (216, 128))
+        stroke((64, 118), (64, 208), (188, 208), (188, 118))
+        stroke((108, 208), (108, 160), (144, 160), (144, 208))
+    elif name == "TV":                               # a screen on its stand
+        frame(36, 54, 216, 174, 18)
+        stroke((126, 174), (126, 210))
+        stroke((88, 210), (164, 210))
+    elif name == "Music":                            # two notes, joined
+        ring(76, 178, 24)
+        ring(168, 160, 24)
+        stroke((100, 178), (100, 62), (192, 44), (192, 160))
+    elif name == "Radio":                            # a set: its aerial, its speaker, two dials
+        frame(36, 100, 216, 208, 18)
+        stroke((78, 100), (174, 44))
+        ring(94, 154, 24)
+        stroke((148, 138), (186, 138))
+        stroke((148, 170), (186, 170))
+    elif name == "Camera":                           # its body, the hump over the lens, the lens
+        frame(32, 86, 220, 200, 20)
+        stroke((90, 86), (104, 58), (148, 58), (162, 86))
+        ring(126, 143, 28)
+    elif name == "Photos":                           # a picture: hills, the sun over them
+        frame(36, 52, 216, 200, 18)
+        stroke((40, 168), (94, 120), (134, 156), (164, 130), (212, 174))
+        dot(166, 92, 13)
+    elif name == "Videos":                           # play, in a circle
+        ring(126, 126, 86)
+        d.polygon([(x * k, y * k) for x, y in ((104, 88), (170, 126), (104, 164))], fill=255)
+        stroke((104, 88), (170, 126), (104, 164), closed=True)
+    elif name == "Games":                            # a controller: its pad, two buttons
+        frame(26, 68, 226, 184, 56)
+        stroke((66, 126), (110, 126))
+        stroke((88, 104), (88, 148))
+        dot(160, 142, 11)
+        dot(186, 112, 11)
+    elif name == "Weather":                          # the sun, half behind a cloud
+        ring(92, 96, 28)
+        for a in (180, 225, 270, 315, 0):            # (its rays: the ones clear of the cloud)
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            stroke((92 + 52 * ca, 96 + 52 * sa), (92 + 62 * ca, 96 + 62 * sa))
+        cloud = ((90, 168, 42), (140, 140, 58), (188, 172, 38))   # (its puffs: each one's middle, and how far out)
+        for grow, fill in ((12, 0), (0, 255), (-LINE_STROKE, 0)):   # (room round it; the cloud; its inside)
+            for x, y, r in cloud:
+                dot(x, y, r + grow, fill)
+            d.rectangle(((90 - grow * 0.4) * k, 168 * k, (188 + grow * 0.4) * k, (210 + grow) * k), fill=fill)
+    elif name == "Finance":                          # a chart: its two edges, a line going up
+        stroke((44, 44), (44, 208), (212, 208))
+        stroke((82, 166), (116, 124), (150, 148), (206, 80))
+    elif name == "Bot":                              # a face: its aerial, two eyes, a mouth
+        frame(48, 90, 204, 202, 28)
+        stroke((126, 90), (126, 62))
+        dot(126, 52, 14)
+        dot(98, 138, 12)
+        dot(154, 138, 12)
+        stroke((104, 170), (148, 170))
+    elif name == "Apps":                             # three squares and a round one
+        for x0, y0 in ((40, 40), (140, 40), (40, 140)):
+            frame(x0, y0, x0 + 72, y0 + 72, 12)
+        ring(176, 176, 36)
+    elif name == "Files":                            # a folder
+        stroke((36, 200), (36, 58), (102, 58), (126, 86), (216, 86), (216, 200), closed=True)
+    elif name == "System":                           # a chip: its legs, its middle
+        frame(72, 72, 180, 180, 12)
+        d.rounded_rectangle((106 * k, 106 * k, 146 * k, 146 * k), radius=6 * k, fill=255)
+        for at in (96, 126, 156):
+            stroke((at, 36), (at, 64))
+            stroke((at, 188), (at, 216))
+            stroke((36, at), (64, at))
+            stroke((188, at), (216, at))
+    elif name == "Settings":                         # three sliders
+        for y, x in ((72, 164), (126, 88), (180, 150)):
+            stroke((40, y), (212, y))
+            dot(x, y, 18 + LINE_STROKE / 2, 0)
+            ring(x, y, 18)
+    else:                                            # a tab added by hand: a box, its first letter in it
+        from PIL import ImageFont
+        frame(44, 44, 208, 208, 36)
+        try:
+            font = ImageFont.truetype(FONT_BOLD, int(96 * k))
+        except OSError:
+            font = ImageFont.load_default()
+        d.text((S / 2, S / 2), (name[:1] or "?").upper(), font=font, fill=255, anchor="mm")
+    return m.resize((size, size), Image.LANCZOS)

@@ -89,7 +89,7 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
 SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on the first page: their rows, as above
     "appearance": [
         ("wallpaper", "Background", WALLPAPERS),
-        ("home_style", "Home screen style", ["Bright", "Glass", "Cards"]),
+        ("home_style", "Home screen style", ["Bright", "Glass", "Cards", "Lines"]),
         ("accent", "Accent color", [a for a, _ in ACCENTS] + [CUSTOM]),   # (Custom: your own, its sliders under it)
         ("look", "App pages", list(LOOKS)),   # the pages inside the apps, dark (as ever) or light; the home screen
                                               # keeps its background (theme.py's set_look)

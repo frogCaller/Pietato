@@ -40,20 +40,21 @@ def key_parts(label):
     return parts if len(parts) > 1 and all(len(p) == 1 for p in parts) else [label]
 
 
-def wifi_marks(bars, struck, s):
+def wifi_marks(bars, struck, s, times=1):
     """The WiFi mark's shapes, s times as fine as the menus' pixels: (what's lit, what isn't), each to draw through
     (ImageDraw's bitmap). A dot and three arcs over it, as many of the four lit as the signal's strong (bars);
-    struck: all of it lit, a line through it (no WiFi). Drawn bigger and made smaller, so its curves are smooth."""
-    got = WIFI_MARKS.get((bars, struck, s))
+    struck: all of it lit, a line through it (no WiFi). Drawn bigger and made smaller, so its curves are smooth.
+    times: this many times WIFI_SIZE (the home screen's Lines, on a 1.69 inch LCD: 1.5)."""
+    got = WIFI_MARKS.get((bars, struck, s, times))
     if got is None:
         from PIL import Image, ImageDraw
         from ..fine import made_fine
         w, h = WIFI_SIZE
-        k = 4 * s
+        k = 4 * s * times
         cx, cy = w * k / 2, (h - 2.6) * k
         got = []
         for want in (True, False):
-            m = Image.new("L", (w * k, h * k), 0)
+            m = Image.new("L", (round(w * k), round(h * k)), 0)
             md = ImageDraw.Draw(m)
             for n, r in enumerate((1.9, 5.6, 9.2, 12.8)):
                 if (struck or n < bars) != want:
@@ -67,8 +68,8 @@ def wifi_marks(bars, struck, s):
                 ends = ((3.2 * k, 0.8 * k), ((w - 3.2) * k, (h - 0.8) * k))
                 md.line(ends, fill=0, width=round(4.8 * k))
                 md.line(ends, fill=255, width=round(1.8 * k))
-            got.append(made_fine(m.resize((w * s, h * s), Image.LANCZOS), s))
-        WIFI_MARKS[(bars, struck, s)] = got = tuple(got)
+            got.append(made_fine(m.resize((round(w * times) * s, round(h * times) * s), Image.LANCZOS), s))
+        WIFI_MARKS[(bars, struck, s, times)] = got = tuple(got)
     return got
 
 
@@ -145,6 +146,9 @@ class DrawScreen:
             "home4_clock": f(FONT_UI_BOLD, 50), "home4_date": f(FONT_UI, 18), "home4_temp": f(FONT_UI_BOLD, 36),
             "home4_label": f(FONT_UI, 13), "home4_small": f(FONT_UI, 15),
             "home_label_l": f(FONT_UI, 24), "home1_label_bl": f(FONT_UI_BOLD, 24), "home4_label_l": f(FONT_UI, 22),
+            "home5_clock": f(FONT_UI_BOLD, 24), "home5_status": f(FONT_UI_BOLD, 16), "home5_head": f(FONT_UI_BOLD, 13),
+            "home5_label": f(FONT_UI, 18), "home5_label_b": f(FONT_UI_BOLD, 18),
+            "home5_clock_l": f(FONT_UI_BOLD, 36), "home5_status_l": f(FONT_UI_BOLD, 24),
             "keycap": f(FONT, 20), "face": f(FONT, 40), "chat": f(FONT, 18),
             "co_code": f(FONT_MONO_BOLD if os.path.exists(FONT_MONO_BOLD) else FONT_MONO, 17),
             "co_mono_xs": f(FONT_MONO, 13), "co_z1": f(FONT_BOLD, 16), "co_z2": f(FONT_BOLD, 21),
