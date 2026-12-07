@@ -44,7 +44,7 @@ static int MAP_W, MAP_H, NDEV;
 // (version 2 had the first 32 bytes only; a bridge that knows only those still works)
 typedef struct {
     u8 magic[4];      // "HWLK"                       (game)
-    u8 version;       // 3                            (game)
+    u8 version;       // 4                            (game)
     u8 req_seq;       // bumped for each request      (game)
     u8 req_slot;      // device index, 0xF0 = all off (game)
     u8 req_action;    // 0 toggle, 1 on, 2 off        (game)
@@ -57,11 +57,22 @@ typedef struct {
     u8 reserved[2];
     u8 state[16];     // 0 off, 1 on, 0xFE not set up, 0xFF unknown (bridge)
     u8 kind[16];      // each device's kind, K_LIGHT... (game)
-    u8 reserved2[16];
+    u16 me_x, me_y;   // where you are: your pixels on the map (version 4)   (game)
+    u8 me_dir;        // the way you face: 0 down, 1 up, 2 left, 3 right     (game)
+    u8 me_moving;     // 1 while you're taking a step                        (game)
+    u8 me_mode;       // 0 walking, 1 text up, 2 waiting, 3 the home menu    (game)
+    u8 me_room;       // the room you're in (0: none)                        (game)
+    u8 reserved2[8];
     char note[64];    // a few words about the last answer, or "" (bridge)
 } Link;
 #define LINK ((volatile Link *)0x0203FF00)
 #define DEVTABLE ((volatile u8 *)0x0203FA00)   // 16 x (id[32] + entity[48]) for the bridge
+
+// who else is in this house, on your other Pietatos, and where (version 4; the link writes it)
+#define OTHER_MAX 4
+typedef struct { u16 x, y; u8 dir, moving, pad[2]; char name[16]; } Other;   // x, y: their pixels
+typedef struct { u8 n, pad[3]; Other p[OTHER_MAX]; } Others;
+#define OTHERS ((volatile Others *)0x0203F900)
 
 enum { R_OK = 0, R_ERROR = 1, R_NOT_SET_UP = 2, R_TIMEOUT = 3 };
 enum { A_TOGGLE = 0, A_ON = 1, A_OFF = 2 };
@@ -172,7 +183,7 @@ static void find_pietatos(void) {
 
 static void draw_pietatos(int camx, int camy) {
     for (int k = 0; k < n_pie; k++) {
-        volatile u16 *o = OAM + (1 + k) * 4;
+        volatile u16 *o = OAM + (1 + OTHER_MAX + k) * 4;   // (after you and the others)
         int sx = pie_x[k] * 16 + 6 - camx, sy = pie_y[k] * 16 - 6 - camy;
         if (!on(pie_dev[k]) || sx <= -8 || sy <= -8 || sx >= 240 || sy >= 160) { o[0] = 0x0200; continue; }
         o[0] = sy & 0xFF;
@@ -225,13 +236,17 @@ static void clear_text(void) {
 // a room's name at the top for a moment (where you've been put, by the Pietato you play on)
 static int popup_t;
 
-static void show_room(int r) {
-    const char *name = H_STR(H_ROOM[r].name);
-    int n = s_len(name);
-    if (!r || !n) return;
+static void show_popup(const char *s) {
+    int n = s_len(s);
+    if (!n || n > 26) return;
+    for (int i = 0; i < 32 * 4; i++) TXT[i] = 0;
     draw_box(0, 0, n + 3, 3);
-    put_str(2, 1, name, 5);
+    put_str(2, 1, s, 5);
     popup_t = 150;
+}
+
+static void show_room(int r) {
+    if (r) show_popup(H_STR(H_ROOM[r].name));
 }
 
 static void popup_update(int covered) {
@@ -340,7 +355,8 @@ static void copy_str(volatile u8 *dst, const char *src, int max) {
 
 static void link_init(void) {
     LINK->magic[0] = 'H'; LINK->magic[1] = 'W'; LINK->magic[2] = 'L'; LINK->magic[3] = 'K';
-    LINK->version = 3;
+    LINK->version = 4;
+    OTHERS->n = 0;
     LINK->n_devices = NDEV;
     LINK->here = 0xFF;
     LINK->note[0] = 0;
@@ -486,6 +502,94 @@ static void menu_update(void) {
     menu_draw();
 }
 
+// ------------------------------------------------------------ the others in the house
+// Each shown where the link last said (their pixels), walking there at your running speed (so
+// a few words a second look like walking), in a cap and coat of their own colours.
+static int o_on[OTHER_MAX], o_x[OTHER_MAX], o_y[OTHER_MAX], o_dir[OTHER_MAX], o_step[OTHER_MAX];
+static char o_name[OTHER_MAX][16];
+static const u16 o_cap[OTHER_MAX][2] = {
+    { RGB(24, 9, 9), RGB(18, 6, 6) }, { RGB(16, 10, 24), RGB(12, 7, 18) },
+    { RGB(6, 17, 17), RGB(4, 12, 12) }, { RGB(8, 8, 8), RGB(5, 5, 5) } };
+static const u16 o_coat[OTHER_MAX][2] = {
+    { RGB(28, 20, 8), RGB(22, 15, 5) }, { RGB(26, 16, 22), RGB(20, 11, 17) },
+    { RGB(29, 29, 28), RGB(23, 23, 22) }, { RGB(24, 12, 6), RGB(18, 9, 4) } };
+
+static void others_palettes(void) {
+    // sprite palettes 2..: yours, with another cap (5, 6) and coat (7, 8) for each
+    for (int k = 0; k < OTHER_MAX; k++) {
+        volatile u16 *p = PAL_OBJ + (2 + k) * 16;
+        for (int i = 0; i < 16; i++) p[i] = obj_pal[i];
+        p[5] = o_cap[k][0]; p[6] = o_cap[k][1];
+        p[7] = o_coat[k][0]; p[8] = o_coat[k][1];
+    }
+}
+
+static char name_char(char c) { return (c >= 32 && c < 127) ? c : ' '; }
+
+static int same_name(int k) {
+    for (int i = 0; i < 15; i++) {
+        char c = OTHERS->p[k].name[i];
+        if (!c) return !o_name[k][i];
+        if (name_char(c) != o_name[k][i]) return 0;
+    }
+    return 1;
+}
+
+static void take_name(int k) {
+    int i = 0;
+    for (; i < 15; i++) { char c = OTHERS->p[k].name[i]; if (!c) break; o_name[k][i] = name_char(c); }
+    for (; i < 16; i++) o_name[k][i] = 0;
+}
+
+static int was_here(char was[OTHER_MAX][16], const int *was_on, const char *name) {
+    for (int k = 0; k < OTHER_MAX; k++) {
+        if (!was_on[k]) continue;
+        int i = 0;
+        while (i < 16 && was[k][i] == name[i] && name[i]) i++;
+        if (i < 16 && was[k][i] == name[i]) return 1;
+    }
+    return 0;
+}
+
+static void others_update(void) {
+    char was[OTHER_MAX][16];
+    int was_on[OTHER_MAX];
+    for (int k = 0; k < OTHER_MAX; k++) { was_on[k] = o_on[k]; s_cpy(was[k], o_name[k]); }
+    int n = OTHERS->n;
+    if (n > OTHER_MAX) n = 0;                      // (not written by a link: nobody)
+    for (int k = 0; k < OTHER_MAX; k++) {
+        if (k >= n) { o_on[k] = 0; continue; }
+        volatile Other *p = &OTHERS->p[k];
+        int tx = p->x, ty = p->y;
+        if (!o_on[k] || !same_name(k)) {
+            take_name(k);
+            o_x[k] = tx; o_y[k] = ty; o_step[k] = 0; o_on[k] = 1;
+            if (o_name[k][0] && !was_here(was, was_on, o_name[k])) {
+                char s[32];
+                s_cpy(s, o_name[k]); s_cat(s, " is here");
+                if (mode != M_MENU) show_popup(s);
+            }
+        } else {
+            int dx = tx - o_x[k], dy = ty - o_y[k];
+            if (dx > 48 || dx < -48 || dy > 48 || dy < -48) { o_x[k] = tx; o_y[k] = ty; }
+            else {
+                o_x[k] += dx > 2 ? 2 : dx < -2 ? -2 : dx;
+                o_y[k] += dy > 2 ? 2 : dy < -2 ? -2 : dy;
+            }
+        }
+        o_dir[k] = p->dir & 3;
+        if (o_x[k] != tx || o_y[k] != ty || p->moving) o_step[k]++;
+        else o_step[k] = 0;
+    }
+}
+
+// someone else is on that square (where they last said they are: you can't walk into them)
+static int someone_at(int x, int y) {
+    for (int k = 0; k < OTHER_MAX; k++)
+        if (o_on[k] && (OTHERS->p[k].x + 8) / 16 == x && (OTHERS->p[k].y + 8) / 16 == y) return 1;
+    return 0;
+}
+
 // ------------------------------------------------------------ player
 static const int DX[4] = { 0, 0, -1, 1 }, DY[4] = { 1, -1, 0, 0 };  // down up left right
 
@@ -497,6 +601,13 @@ static int prog, turn_wait, walked_last, bump_cd;
 static void interact(void) {
     int tx = px + DX[dir], ty = py + DY[dir];
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return;
+    for (int k = 0; k < OTHER_MAX; k++)            // someone playing on another Pietato, there
+        if (o_on[k] && (o_x[k] + 8) / 16 == tx && (o_y[k] + 8) / 16 == ty) {
+            SND_BLIP();
+            s_cpy(msg, "That's "); s_cat(msg, o_name[k]); s_cat(msg, ", on another Pietato.");
+            show_message(msg);
+            return;
+        }
     int id = H_OBJMAP[ty * MAP_W + tx];
     if (!id) return;
     const HObject *o = &H_OBJ[id - 1];
@@ -544,22 +655,49 @@ static void walk_update(void) {
     if (d < 0) { walked_last = 0; turn_wait = 0; return; }
     if (d != dir) { dir = d; if (!walked_last) turn_wait = 6; }
     if (turn_wait) { turn_wait--; return; }
-    if (walkable(px + DX[dir], py + DY[dir])) { moving = 1; prog = 0; steps++; }
+    if (walkable(px + DX[dir], py + DY[dir]) && !someone_at(px + DX[dir], py + DY[dir])) {
+        moving = 1; prog = 0; steps++;
+    }
     else { walked_last = 0; if (!bump_cd) { SND_BUMP(); bump_cd = 20; } }
 }
 
-static void draw_player(int camx, int camy) {
-    int ppx = px * 16 + (moving ? DX[dir] * prog : 0);
-    int ppy = py * 16 + (moving ? DY[dir] * prog : 0);
-    int f = 0;
-    if (moving && prog < 8) f = (steps & 1) ? 1 : 2;
-    if (!moving && bump_cd > 10) f = 1 + ((bump_cd >> 2) & 1);
-    int base = dir == 0 ? 0 : dir == 1 ? 3 : 6;
-    if (dir >= 2 && f == 2) f = 1;
-    int sx = ppx - camx, sy = ppy - camy - 16;
-    OAM[0] = (sy & 0xFF) | (2 << 14);
-    OAM[1] = (sx & 0x1FF) | (2 << 14) | (dir == 3 ? (1 << 12) : 0);
-    OAM[2] = ((base + f) * 8) | (1 << 10);
+// one person's sprite in OAM slot `slot`: at pixels x, y on the map, facing d, frame f (0 still,
+// 1 and 2 stepping), in sprite palette `bank`
+static void draw_person(int slot, int x, int y, int d, int f, int bank, int camx, int camy) {
+    volatile u16 *o = OAM + slot * 4;
+    int base = d == 0 ? 0 : d == 1 ? 3 : 6;
+    if (d >= 2 && f == 2) f = 1;
+    int sx = x - camx, sy = y - camy - 16;
+    if (sx <= -16 || sx >= 240 || sy <= -32 || sy >= 160) { o[0] = 0x0200; return; }
+    o[0] = (sy & 0xFF) | (2 << 14);
+    o[1] = (sx & 0x1FF) | (2 << 14) | (d == 3 ? (1 << 12) : 0);
+    o[2] = ((base + f) * 8) | (1 << 10) | (bank << 12);
+}
+
+// you and the others: whoever's lower on the screen drawn over the rest (you, of two as low)
+static void draw_people(int ppx, int ppy, int camx, int camy) {
+    int who[1 + OTHER_MAX], ys[1 + OTHER_MAX], n = 0;
+    who[n] = -1; ys[n++] = ppy;
+    for (int k = 0; k < OTHER_MAX; k++)
+        if (o_on[k]) { who[n] = k; ys[n++] = o_y[k]; }
+    for (int i = 1; i < n; i++)
+        for (int j = i; j > 0 && ys[j] > ys[j - 1]; j--) {
+            int t = ys[j]; ys[j] = ys[j - 1]; ys[j - 1] = t;
+            t = who[j]; who[j] = who[j - 1]; who[j - 1] = t;
+        }
+    for (int s = 0; s < 1 + OTHER_MAX; s++) {
+        if (s >= n) { OAM[s * 4] = 0x0200; continue; }
+        int k = who[s];
+        if (k < 0) {
+            int f = 0;
+            if (moving && prog < 8) f = (steps & 1) ? 1 : 2;
+            if (!moving && bump_cd > 10) f = 1 + ((bump_cd >> 2) & 1);
+            draw_person(s, ppx, ppy, dir, f, 0, camx, camy);
+        } else {
+            int f = o_step[k] ? (((o_step[k] >> 3) & 1) ? 1 : 2) : 0;
+            draw_person(s, o_x[k], o_y[k], o_dir[k], f, 2 + k, camx, camy);
+        }
+    }
 }
 
 // ------------------------------------------------------------ main
@@ -605,6 +743,7 @@ int main(void) {
     py = HOUSE->start_y;
     dir = HOUSE->start_dir;
     load_graphics();
+    others_palettes();
     find_pietatos();
     REG_BG0CNT = 0 | (SB_TEXT << 8);
     REG_BG1CNT = 2 | (SB_MAP << 8) | (3 << 14);   // 64x64 tiles
@@ -629,9 +768,12 @@ int main(void) {
         else { if (camy < 0) camy = 0; if (camy > mh - 160) camy = mh - 160; }
         REG_BG1HOFS = camx;
         REG_BG1VOFS = camy;
-        draw_player(camx, camy);
+        others_update();
+        draw_people(ppx, ppy, camx, camy);
         draw_pietatos(camx, camy);
         update_palettes();
+        LINK->me_x = ppx; LINK->me_y = ppy; LINK->me_dir = dir; LINK->me_moving = moving;
+        LINK->me_mode = mode; LINK->me_room = H_ROOMMAP[py * MAP_W + px];
 
         key_poll();
         link_update();

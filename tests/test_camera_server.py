@@ -143,6 +143,24 @@ for jpeg in camera.read_parts(req):
         break
 req.close()
 check(f"stream: {len(parts)} pictures", len(parts) == 3 and all(p[:2] == b"\xff\xd8" for p in parts))
+
+
+def stream_rate(path, secs=2.5):
+    """Pictures a second, as they come on that stream."""
+    req = urllib.request.urlopen(B + path, timeout=15)
+    came = []
+    for jpeg in camera.read_parts(req):
+        came.append(time.monotonic())
+        if came[-1] - came[0] >= secs:
+            break
+    req.close()
+    return (len(came) - 1) / (came[-1] - came[0]) if len(came) > 1 else 0.0
+
+
+own, few, odd = (stream_rate(p) for p in ("/api/camera/stream", "/api/camera/stream?fps=2",
+                                          "/api/camera/stream?fps=lots"))
+check(f"stream asked for 2 a second (a Pietato's grid of several cameras): about that ({few:.1f}); the camera's own "
+      f"rate otherwise ({own:.1f}, {odd:.1f})", 1.6 <= few <= 2.4 and own >= 8 and odd >= 8)
 code, page, ctype = get("/")
 check("a page to look at it", code == 200 and b"/api/camera/stream" in page and b"Garage" in page)
 

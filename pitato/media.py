@@ -210,6 +210,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.camera.on_start_hold = self.camera_start_hold  # (START held, on one that turns)
         self.cam_list = False        # the Camera tab shows your cameras rather than one's picture
         self.cam_sel = 0
+        self.grid_sel = 0            # the grid's picked camera (several of yours at once): its place among yours
+        self.grid_img = None         # ...the grid as last drawn, when, on the whole screen or not: pictures go on it
         self.cam_menu = None         # a camera's settings (START on your cameras): {"addr", "sel"}
         self.cam_bot = None          # what the bot said it sees (SELECT): {"addr", "busy", "text", ...}
         self.friend = Friend()
@@ -725,7 +727,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return max(0.0, min(0.25 if self.sim_paced() is not None else 0.05, self.sim_next - time.monotonic()))
         if self.on_face_page() or self.on_char_page():   # (the bot's face: as it next changes)
             return max(0.0, min(0.25, self.face_next - time.monotonic()))
-        return 0.1 if self.on_camera_page() else 0.25
+        return 0.1 if self.on_camera_page() or self.on_camera_grid() else 0.25
 
     def load_tab(self, i):
         tab = LIBRARY[i]
@@ -832,6 +834,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         elif tab["type"] == "camera":
             self.friend.load(self.friend_files())     # (SELECT: the bot, if there's one)
             self.camera.load(tab["files"], last=self.state.get("camera"))
+            self.camera.grid_on = bool(self.state.get("cam_grid")) and len(self.camera.cams) > 1   # (as it was left)
             self.camera.on_change = self.camera_changed
             self.camera.on_frame = self.camera_frame
             self.camera.on_saved = self.picture_saved
@@ -1037,6 +1040,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         """Every picture kept to draw quicker, forgotten: they were drawn at another scale, or in the other look."""
         self.forget_drawn()
         self.friend_pics, self.lofi_card, self.cam_base, self.sketch_fit = {}, (None, None), None, None
+        self.grid_img = None
         for kept in (self.sim_tiles, self.game_pics, self.icons, self.wx_icons, self.thumbs, self.www_pics,
                      self.web_icons):
             kept.clear()
@@ -1971,7 +1975,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                     time.time() - max(fr.last_said(), self.friend_opened_at) >= gap * self.friend_jitter:
                 fr.remark(self.friend_topic())
                 self.friend_jitter = random.uniform(0.7, 1.3)
-        if self.on_camera_page() or self.on_camera_list():
+        if self.on_camera_page() or self.on_camera_list() or self.on_camera_grid():
             self.camera.usb_look()                    # (a USB camera plugged in or taken out: it says so itself)
         if self.on_camera_page():
             if self.camera.check_hold() or self.camera.stale_changed():
@@ -2588,7 +2592,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return
         if not self.dirty:
             self.cam_fresh = False
-            if self.view == "list" and self.on_camera_page():
+            if self.view == "list" and (self.on_camera_page() or self.on_camera_grid()):
                 self.render_camera(picture_only=True)
             self.taps_kept(shown)
             return

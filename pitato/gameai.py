@@ -6,6 +6,8 @@ learned by playing: Games/Saves/<game>.ai-notes.txt): it gets the game going by 
 title screen, menus and text); an action game (racing, a platformer, fighting, a shooter) is then played by instinct,
 many times a second (pitato/instincts.py), the model saying which way; any other, a move at a time, the model picking
 each (and a platformer its instincts get no further in, till it's past).
+Housewalk has a player of its own (pitato/housewalk_player.py): it walks the house from the game's memory and the
+house in its cartridge, the shortest way, the model picking where to go next.
 Pokémon Emerald has a player of its own (pitato/emerald.py): it knows the story, and does what it can from the game's
 memory, a button at a time; the model picks at each moment that needs a decision. The model is assumed to see (the
 game's screen goes with each pick); one that turns out not to is asked without it from then on. It plays on a thread
@@ -22,7 +24,7 @@ import threading
 import time
 import traceback
 
-from . import anygame, emerald
+from . import anygame, emerald, housewalk_player
 from .asyou import read_theirs
 from .bot import CantSee, ollama_decide
 from .coach import Coach
@@ -58,6 +60,8 @@ def player_for(rom):
     (pitato/anygame.py)."""
     if rom and emerald.supported(rom):
         return emerald
+    if rom and housewalk_player.supported(rom):
+        return housewalk_player
     return None
 
 
@@ -65,8 +69,8 @@ _SUPPORTED = {}
 
 
 def can_play(path):
-    """True for a game with a player of its own (its cartridge looked at once, then remembered): Pokémon Emerald.
-    (Any other game is played from its screen.)"""
+    """True for a game with a player of its own (its cartridge looked at once, then remembered): Pokémon Emerald,
+    Housewalk. (Any other game is played from its screen.)"""
     try:
         key = (path, os.path.getmtime(path))
     except OSError:
@@ -169,7 +173,8 @@ class GameIO:
         self.live()
         self.peeks += 1
         spec = " ".join(f"{a:x}:{n:x}" for a, n in ranges)
-        what, rest = self.run.ask(f"peek {self.peeks} {spec}", ("peek",), 3.0)
+        what, rest = self.run.ask(f"peek {self.peeks} {spec}", ("peek",), 3.0, tag=str(self.peeks))   # (its own:
+        # not another's, as Housewalk's link's, asked meanwhile)
         if what != "peek":
             return None
         words = rest.split()
@@ -419,6 +424,8 @@ class GameAI:
             self.set_status("Playing")
             if mod is emerald:
                 emerald.Emerald(rom, io).play()
+            elif mod is housewalk_player:
+                housewalk_player.Walker(rom, io).play()
             else:
                 anygame.AnyGame(game, io, self.coach).play()
         except emerald.Stop:

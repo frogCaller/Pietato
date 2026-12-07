@@ -86,6 +86,11 @@ walks there by itself. It battles, reads, answers, heals when your team's badly 
 tall grass when it's too weak for the next Gym, though it can't shop, catch Pokémon or solve every
 puzzle yet.
 
+It plays Housewalk by itself as well, from the game's memory and the house in it. It walks the house the
+shortest way, round anyone in it, reads things, looks over the home menu and says hello to your other
+Pietatos playing the same house, your Bot's model picking where to go next. It switches nothing in your
+house.
+
 In other games, your Bot's model coaches it. The first time, it says what kind of game it is, what each
 button does and how it's played well; then every so often, and whenever it gets stuck, it looks at the
 screen and works out what to aim for. What it works out goes in `Games/Saves`, in a file ending in

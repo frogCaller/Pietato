@@ -57,6 +57,7 @@ STATIC = os.path.abspath(os.environ.get("PITATO_STATIC", "").strip()            
 CONF_FILE = os.path.join(STATIC, "camera-server.txt")
 IDLE = 15.0               # nobody has asked for a picture this long: the camera is let go
 FIRST_FRAME = 8.0         # a camera just started can take this long for its first picture
+STREAM_FPS = (0.5, 60.0)  # a stream asked for fewer pictures a second (?fps=): how few, and how many, it may be
 NOT_CAMERAS = ("bcm2835", "rpivid", "hevc", "-isp", "codec", "unicam", "pispbe", "rp1-cfe")
 PICAM = "picam:"                 # a camera module's "device": picam:<its number to libcamera> (read by rpicam-vid,
                                  # not through a node of its own)
@@ -917,7 +918,7 @@ def serve(feed, ptz, shutter, port=PORT, host="", pick=None, about=shared_about,
                     return self.reply(503, {"ok": False, "error": feed.error or "The camera is starting"})
                 return self.reply(200, jpeg, "image/jpeg")
             if path == "/api/camera/stream":
-                return self.stream(feed)
+                return self.stream(feed, urllib.parse.urlsplit(self.path).query)
             if path == "/api/ptz":
                 return self.reply(200, {"ok": True, **ptz.status(), **about(feed)})
             if path in ("/api/info", "/api/status"):
@@ -930,8 +931,14 @@ def serve(feed, ptz, shutter, port=PORT, host="", pick=None, about=shared_about,
                 return self.reply(200, data, "image/jpeg") if data else self.reply(404, {"ok": False, "error": "No such picture"})
             self.reply(404, {"ok": False, "error": "Not found"})
 
-        def stream(self, feed):
-            """MJPEG for a browser's <img>: it keeps showing the newest picture."""
+        def stream(self, feed, query=""):
+            """MJPEG for a browser's <img>: it keeps showing the newest picture. ?fps=N: no more than N a second, the
+            newest each time (Pietato's grid of several cameras asks for what it shows: less to send, and to read)."""
+            try:
+                fps = float((urllib.parse.parse_qs(query).get("fps") or [""])[0])
+            except ValueError:
+                fps = 0.0
+            every = 1 / fps if STREAM_FPS[0] <= fps <= STREAM_FPS[1] else 0.0
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.send_header("Cache-Control", "no-store")
@@ -942,10 +949,12 @@ def serve(feed, ptz, shutter, port=PORT, host="", pick=None, about=shared_about,
                     jpeg, got = feed.frame(newer_than=seq, timeout=FIRST_FRAME)
                     if jpeg is None:
                         return
-                    seq = got
+                    seq, sent = got, time.monotonic()
                     self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg))
                     self.wfile.write(jpeg + b"\r\n")
                     self.wfile.flush()
+                    if every:
+                        time.sleep(max(0.0, sent + every - time.monotonic()))
             except (OSError, ValueError):
                 return
 

@@ -110,4 +110,6 @@ Pietatos in the house too, each by its name as Settings > Other Pietatos lists i
 playing something, and A pauses it or plays it on.
 They need Settings > Share with other Pietatos on, and if one's web page has a password, use Control another
 Pietato with it once, so this one knows it. If the Pietato you're playing on is in the house, you start beside
-it.
+it. When your other Pietatos (as Settings > Other Pietatos lists them) play the same house, you see each other in
+it, walking about, and A on one says whose it is. A house saved with an older Pietato needs saving again for that.
+The [AI player](bot.md) plays Housewalk too.

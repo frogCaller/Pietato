@@ -411,7 +411,7 @@ class WebScreen:
                 return len(self.tab_items(key))
             if owner == "attr":
                 rows = {"set_sel": self.settings_rows, "wx_sel": self.wx_rows, "home_sel": self.home_apps,
-                        "cam_sel": self.cam_rows, "fin_sel": self.fin_rows}[key]
+                        "cam_sel": self.cam_rows, "fin_sel": self.fin_rows, "grid_sel": lambda: self.camera.cams}[key]
             elif isinstance(getattr(self, key, None), dict):
                 rows = {"game_menu": lambda: self.game_menu_items() if self.game is not None else GAME_MENU,
                         "chrome_menu": lambda: CHROME_MENU, "ha_menu": self.ha_rows,

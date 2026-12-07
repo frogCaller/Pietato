@@ -227,12 +227,12 @@ m.press("b")
 check("B: your cameras", m.cam_list and not cam.running)
 check("small pictures of each", settle(lambda: len(cam.thumbs) >= 3 and not cam.scanning, 15))
 rows = m.cam_rows()
-check(f"the list: {[k for k, _ in rows]}", [k for k, _ in rows] == ["cam", "cam", "cam", "add"])
+check(f"the list: {[k for k, _ in rows]}", [k for k, _ in rows] == ["cam", "cam", "cam", "grid", "add"])
 list_view = shots[-1]
 
 # add one by typing its address
-m.press("down"); m.press("down"); m.press("down")
-check("down to 'Add a camera…'", rows[m.cam_sel][0] == "add")
+m.press("down"); m.press("down"); m.press("down"); m.press("down")
+check("down to 'Add a camera…' (past all of them at once)", rows[m.cam_sel][0] == "add")
 m.press("a")
 check("A: the keyboard, on the digits", m.view == "keys" and m.kb["r"] == 0)
 keys_view = (m.dirty or True) and (m.flush() or shots[-1])
@@ -271,7 +271,7 @@ names = [f["name"] for f in cam.found_list()]
 check(f"only the new one with a camera: {names}", names == ["Shed"])
 rows = m.cam_rows()
 check(f"listed under 'On your network': {[k for k, _ in rows]}", [k for k, _ in rows][-2:] == ["label", "found"])
-m.cam_sel = 3
+m.cam_sel = 4
 m.press("down")
 check("down skips the heading", rows[m.cam_sel][0] == "found")
 check("it gets its small picture too", settle(lambda: g.cam_key("127.0.0.3:5492") in cam.thumbs, 10))

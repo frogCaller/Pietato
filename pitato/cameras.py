@@ -3,6 +3,7 @@ page (an address and its port is enough: the picture is found there)."""
 import html
 import io
 import json
+import math
 import re
 import socket
 import threading
@@ -66,6 +67,27 @@ CAM_TURNS = (0, 90, 180, 270)   # a camera's picture turned clockwise (a camera 
 TURNED_DPAD = {90: {"up": "left", "right": "up", "down": "right", "left": "down"},   # (the picture's up, as the
                180: {"up": "down", "right": "left", "down": "up", "left": "right"},   # camera turns for it)
                270: {"up": "right", "right": "down", "down": "left", "left": "up"}}
+GRID_MOST = (3, 2)       # the grid (several of your cameras at once): this many across and down at most, on a TV (a
+GRID_TV = (1200, 700)    # screen this big or bigger, its own pixels: 720p and up); on a handheld's screen
+GRID_FPS = (10, 5)       # ...each picture in it shown this many a second at most (a Pi 4 or 5; a slower Pi)
+GRID_FRAMES = (60, 20)   # ...and all of them together (more cameras: each a little less often)
+
+
+def grid_shape(n, screen):
+    """How the grid's laid out for n cameras on a screen this big ((w, h): its own pixels, as it's seen): (across,
+    down). As many as they need, side by side first (two: one beside the other); 2 x 2 at most on a handheld, 3 x 3 on
+    a TV. More than that: a page at a time."""
+    most = GRID_MOST[0] if screen[0] >= GRID_TV[0] and screen[1] >= GRID_TV[1] else GRID_MOST[1]
+    n = max(1, n)
+    across = min(most, math.ceil(math.sqrt(n)))
+    return across, min(most, math.ceil(n / across))
+
+
+def grid_fps(n, slow=None):
+    """How many pictures a second each of n cameras in the grid is shown, at most (slow: on a slower Pi; None: this
+    one, as it is)."""
+    k = 1 if (slow_pi() if slow is None else slow) else 0
+    return min(GRID_FPS[k], GRID_FRAMES[k] / max(1, n))
 
 
 class NotAStream(OSError):
@@ -480,6 +502,8 @@ class Camera:
         self.raw = None              # the newest picture, as the camera has it (frame is it turned)
         self.turned = {}             # cam_key -> (when, how far, the picture turned): the last one asked for
         self.lock = threading.Lock()   # the gen, and what its threads bring back, change together
+        self.grid = Grid(self)       # several of your cameras' pictures at once (the Camera tab's grid)...
+        self.grid_on = False         # ...on screen while it's running, rather than one camera's
 
     def load(self, patterns, last=None):
         self.patterns = patterns
@@ -640,7 +664,7 @@ class Camera:
 
     def begin(self):
         gen = self.gen
-        if not self.addr:
+        if not self.addr or self.grid_on:             # (the grid: its own, each camera's)
             return
         if self.kind:
             self.spawn(gen)
@@ -760,6 +784,16 @@ class Camera:
             if self.running:
                 self.running = False
                 self.gen += 1
+        self.grid.stop()
+
+    def show_grid(self, on):
+        """The grid up (several of your cameras' pictures at once), or one camera's picture again: what was running
+        stops, and one camera's picture starts afresh (its last, from before the grid, isn't shown as if new)."""
+        self.stop()
+        self.grid_on = bool(on)
+        with self.lock:
+            self.frame = self.raw = self.jpeg = self.fitted = None
+            self.connecting = False
 
     def close(self):
         """Pietato's stopping: this Pi's USB cameras let go."""
@@ -1268,3 +1302,165 @@ class Camera:
             self.start_down, tapped = None, not self.start_used
             if tapped:                                # a tap: back to where it started
                 self.go_home()
+
+
+class Feed:
+    """One of the grid's pictures: a camera's live picture, a thread of its own while it's on screen. Its pictures
+    are decoded no bigger than its place in the grid wants (quick on a Pi Zero), as many a second as the grid shows
+    (a Pi's camera, camera.py's, is asked to send no more); the newest stays up while it connects again."""
+
+    def __init__(self, cam, addr, size, fps):
+        self.cam, self.addr = cam, addr
+        self.size, self.fps = size, fps   # (its place in the grid, in the picture's own pixels; set as it's drawn)
+        self.pic = None              # the newest picture, made that size (PIL)
+        self.at = 0.0                # ...when it came
+        self.drawn = 0.0             # ...and when the one on the screen came
+        self.connecting = True       # till a picture comes, or comes again
+        self.lost = False            # nothing for a while: "Can't reach it"
+        self.alive = True
+        threading.Thread(target=self.run, daemon=True, name="cam-grid").start()
+
+    def live(self):
+        return self.alive and self.cam.running and self.cam.grid_on
+
+    def stop(self):
+        self.alive = False
+
+    @property
+    def stale(self):
+        """Its picture's old, and it's connecting again."""
+        return self.pic is not None and self.connecting and time.monotonic() - self.at > CAM_STALE
+
+    def wait(self, secs):
+        end = time.monotonic() + secs
+        while self.live() and time.monotonic() < end:
+            time.sleep(0.05)
+
+    def changed(self, picture_only=False):
+        if self.alive:
+            (self.cam.on_frame if picture_only and self.cam.on_frame is not None else self.cam.on_change)()
+
+    def run(self):
+        """As the Camera tab's picture of one camera (Camera.picture_loop), with nothing to steer: its stream
+        watched, or its picture fetched."""
+        cam, k = self.cam, cam_key(self.addr)
+        fails = 0
+        while self.live():
+            got = cam.known.get(k)
+            if not got:                               # (what answers there: found out once, as for one camera)
+                got = cam_detect(self.addr)
+                with cam.lock:
+                    if got:
+                        cam.known[k] = got
+                        cam.missing.pop(k, None)
+                    else:
+                        cam.missing[k] = time.time()
+                if not got:
+                    self.lost = True
+                    self.changed()
+                    self.wait(5.0)
+                    continue
+            kind, url = got["kind"], got["url"]
+            t0 = time.monotonic()
+            try:
+                if kind == "mjpeg" or (kind == "pie" and cam.kind_of(self.addr) in PIE_STREAMS
+                                       and cam_key(url) not in cam.no_stream):
+                    stream = url if kind == "mjpeg" else f"{url}{PIE_STREAM}?fps={max(1, round(self.fps))}"
+                    try:
+                        came = self.watch(stream, only_streams=kind == "pie")
+                    except (urllib.error.HTTPError, NotAStream) as ex:
+                        if kind != "pie" or getattr(ex, "code", 404) not in (404, 405, 501) or \
+                                cam.kind_of(self.addr) == USB_CAMERA:
+                            raise
+                        cam.no_stream.add(cam_key(url))   # (no stream there after all: its picture, fetched)
+                        continue
+                    if not came:
+                        raise OSError("no pictures came")
+                    fails, self.connecting = 0, True
+                    self.wait(CAM_RETRY[0])
+                    continue
+                self.show(cam_grab(url + "/api/camera.jpg" if kind == "pie" else url))
+                fails = 0
+            except Exception:
+                fails += 1
+                self.connecting = True
+                if (self.pic is None and fails >= 2) or (self.pic is not None and
+                                                         time.monotonic() - self.at > CAM_LOST):
+                    self.pic, self.lost = None, True
+                self.changed()
+                self.wait(CAM_RETRY[min(fails, len(CAM_RETRY)) - 1])
+                continue
+            self.wait(max(0.0, 1 / self.fps - (time.monotonic() - t0)))
+
+    def watch(self, url, only_streams=False):
+        """Its stream, as many pictures a second decoded as the grid shows (the rest passed over), till it ends.
+        How many came."""
+        came, last = 0, 0.0
+        with cam_open(url, timeout=5) as r:
+            if only_streams and "multipart/x-mixed-replace" not in (r.headers.get("Content-Type") or "").lower():
+                raise NotAStream(url)
+            stream_patience(r, CAM_STREAM_WAIT)
+            try:
+                for jpeg in mjpeg_frames(r, self.live, patience=CAM_STREAM_WAIT):
+                    came += 1
+                    now = time.monotonic()
+                    if now - last >= 0.8 / self.fps:
+                        last = now
+                        try:
+                            self.show(jpeg)
+                        except OSError:
+                            pass                      # a broken picture: the next one
+            except Exception:
+                if not came:
+                    raise
+        return came
+
+    def show(self, data):
+        """A picture that came: decoded no bigger than its place wants, turned as the camera is, made that size."""
+        from PIL import Image
+        size, turn = self.size, self.cam.turn_of(self.addr)
+        im = Image.open(io.BytesIO(data))
+        im.draft("RGB", (size[1], size[0]) if turn in (90, 270) else size)
+        pic = fit_picture(turn_picture(im.convert("RGB"), turn), size)
+        was = self.connecting or self.pic is None or self.lost
+        self.pic, self.at, self.connecting, self.lost = pic, time.monotonic(), False, False
+        self.changed(picture_only=not was)            # (back, or the first: the whole grid's drawn again)
+
+
+class Grid:
+    """The Camera tab's grid: several of your cameras' live pictures at once, a Feed each while it's on screen."""
+
+    def __init__(self, cam):
+        self.cam = cam
+        self.feeds = {}              # cam_key -> its Feed
+        self.slow = None             # a slower Pi (once it's looked)
+        self.lock = threading.Lock()
+
+    def want(self, places):
+        """These cameras on screen, each its place's size: {addr: (w, h)}, in the picture's own pixels. The others
+        stop. (While the Camera tab's running, with the grid up.)"""
+        if not (self.cam.running and self.cam.grid_on):
+            return
+        if self.slow is None:
+            self.slow = slow_pi()
+        fps = grid_fps(len(places), self.slow)
+        keys = {cam_key(a): a for a in places}
+        with self.lock:
+            for k in list(self.feeds):
+                if k not in keys or not self.feeds[k].alive:
+                    self.feeds.pop(k).stop()
+            for k, addr in keys.items():
+                feed = self.feeds.get(k)
+                if feed is None:
+                    self.feeds[k] = Feed(self.cam, addr, places[addr], fps)
+                else:
+                    feed.size, feed.fps = places[addr], fps
+
+    def feed(self, addr):
+        return self.feeds.get(cam_key(addr))
+
+    def stop(self):
+        with self.lock:
+            for feed in self.feeds.values():
+                feed.stop()
+            self.feeds = {}

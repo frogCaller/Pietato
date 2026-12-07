@@ -23,3 +23,9 @@ turns.
 On a camera's picture, SELECT shows it on the whole screen, and SELECT again goes back, as on Apps' pages. On the
 whole screen it fills it, edge to edge: where the picture is another shape than the screen (a camera turned on its
 side, or a screen that's upright), a little of its edges is cut off instead.
+
+With more than one camera, All at once (after them in your list) shows them all live together: up to 2 x 2 on the
+GPi Case and other small screens, up to 3 x 3 on a TV (720p and up). With more than fit, L and R go a page at a
+time. The d-pad picks one, A watches it on its own, Y rotates its picture, SELECT puts them all on the whole
+screen, and B goes back to your list. Each picture comes a few times a second, less often the more there are and on
+a slower Pi, so a Pi Zero keeps up. Cameras under On your network join in once you've added them.

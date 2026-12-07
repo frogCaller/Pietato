@@ -10,15 +10,29 @@ comes with Pietato (the housewalk folder: the game with a sample house, its edit
 Assistant's set up here; your own house's, made with the editor, goes in Games/gba (named as the editor names it,
 it's the one listed).
 
+Your other Pietatos playing the same house (the same house in their game, whoever made it) are in it too, walking
+about: each says where its player is to the others, a few times a second while walking (UDP, on HOUSE_PORT, to your
+Pietatos that Settings > Other Pietatos has; only theirs are listened to), and the game draws them there; A, facing
+one, says whose it is. The AI player (pitato/housewalk_player.py) reads where you are from the same block.
+
 The game and the link share a small block of its memory (the game's src/main.c has it), read and written between
 frames (pitato/emulator.py's peek and poke):
-    0x0203FF00  "HWLK", its version (3; 2 had the first 32 bytes only), the request (a number, the device, what to
-                do), the answer (that number again once done, how it went), a heartbeat (it's linked while that
-                changes), flags (1: Home Assistant answers), how many devices, the Pietato you're playing on (0xFF:
-                none of them), each device's state (0 off, 1 on, 0xFE not set up, 0xFF not known), each device's kind
-                (version 3), and at +0x40 a few words about the answer, for the game to say
-    0x0203FA00  each device's id and what it is (a Home Assistant entity, or a Pietato's name), 80 bytes each"""
+    0x0203FF00  "HWLK", its version (4; 3 hadn't where you are, 2 had the first 32 bytes only), the request (a
+                number, the device, what to do), the answer (that number again once done, how it went), a heartbeat
+                (it's linked while that changes), flags (1: Home Assistant answers), how many devices, the Pietato
+                you're playing on (0xFF: none of them), each device's state (0 off, 1 on, 0xFE not set up, 0xFF not
+                known), each device's kind (version 3), where you are (version 4, at +0x30: your pixels x and y, the
+                way you face, stepping, what's up: walking, text, waiting or the home menu, and the room you're in),
+                and at +0x40 a few words about the answer, for the game to say
+    0x0203FA00  each device's id and what it is (a Home Assistant entity, or a Pietato's name), 80 bytes each
+    0x0203F900  who else is in the house (version 4): how many (4 at most), then each one's pixels x and y, the way
+                they face, stepping, and their name"""
+import hashlib
+import json
 import os
+import select
+import socket
+import struct
 import threading
 import time
 import unicodedata
@@ -37,6 +51,14 @@ GAME_CODE = b"HWLK"            # the cartridge's code, at 0xAC
 LINK, DEVTABLE = 0x0203FF00, 0x0203FA00
 LINK_SIZE, DEV_SIZE, DEVICES = 128, 80, 16
 NOTE_AT, NOTE_MOST = 0x40, 63  # where the answer's words go, and how many at most
+ME_AT = 0x30                   # where you are, as the game says it (version 4): x, y, facing, stepping, mode, room
+OTHERS, OTHER_MAX, OTHER_SIZE = 0x0203F900, 4, 24   # who else is in the house, for the game to draw
+HOUSE_PORT = 5451              # where Pietatos playing Housewalk say where they are in it, to each other (UDP)
+HOUSE_HOST = ""                # ...at every address of this Pi's (the tests' Pietatos share a machine: each at its own)
+SAY_EVERY = 1.0                # seconds between saying where you are while you stand still (at once when you move)
+GONE = 3.0                     # seconds without a word from another player: gone
+PEER_ADDRS_EVERY = 5.0         # seconds between looking at which of your Pietatos are about (their addresses)
+WHO = "housewalk"              # (what its words to the others start with)
 ALL_OFF = 0xF0                 # the request for every device: all off
 TOGGLE, ON, OFF = 0, 1, 2
 OK, ERROR, NOT_SET_UP = 0, 1, 2
@@ -79,6 +101,122 @@ def is_housewalk(path):
     except (OSError, zipfile.BadZipFile, RuntimeError):
         return False
     return head[0xAC:0xB0] == GAME_CODE
+
+
+def house_of(path):
+    """Which house a Housewalk game's is: its house's own bytes, hashed (the same house on two Pietatos, whoever
+    made it, is one; the game itself may be older on one). '' if it can't be read."""
+    try:
+        if path.lower().endswith(".zip"):
+            with zipfile.ZipFile(path) as z:
+                name = next((n for n in z.namelist() if n.lower().endswith(".gba")), None)
+                if name is None:
+                    return ""
+                with z.open(name) as f:
+                    rom = f.read(32 << 20)
+        else:
+            with open(path, "rb") as f:
+                rom = f.read(32 << 20)
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return ""
+    return hashlib.sha1(rom[0x40000:] if len(rom) > 0x40000 else rom).hexdigest()[:16]
+
+
+def others_block(others):
+    """The game's list of who else is in the house (OTHERS): how many, then each one's x and y (pixels), the way
+    they face, whether they're stepping, and their name. others: [(name, x, y, facing, stepping)]."""
+    out = bytearray(4 + OTHER_MAX * OTHER_SIZE)
+    others = others[:OTHER_MAX]
+    out[0] = len(others)
+    for k, (name, x, y, d, m) in enumerate(others):
+        at = 4 + k * OTHER_SIZE
+        struct.pack_into("<HHBB", out, at, x & 0xFFFF, y & 0xFFFF, d & 3, 1 if m else 0)
+        out[at + 8:at + 24] = ascii_words(name)[:15].encode().ljust(16, b"\0")
+    return bytes(out)
+
+
+def peer_address(url):
+    """The address another Pietato's words are sent to and heard from, from its web page's: '' if there's none."""
+    try:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        return socket.gethostbyname(host) if host else ""
+    except (OSError, ValueError):
+        return ""
+
+
+class Presence:
+    """Where you are in the house, said to your other Pietatos playing it, and where they are: a UDP socket of its
+    own (HOUSE_PORT) while the game plays, and a thread of its own that listens. Only your Pietatos (peers: their
+    addresses) are listened to, and only about the same house."""
+
+    def __init__(self, house, host=HOUSE_HOST, port=HOUSE_PORT):
+        self.house, self.port = house, port
+        self.peers = set()             # your other Pietatos' addresses: what they say is heard, and they're told
+        self.heard = {}                # an address -> (name, x, y, facing, stepping, when)
+        self.lock = threading.Lock()
+        self.alive = True
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.sock.bind((host, port))
+        except OSError:
+            self.sock.close()
+            raise
+        threading.Thread(target=self.listen, daemon=True, name="housewalk-others").start()
+
+    def close(self):
+        self.alive = False
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def say(self, name, x, y, d, m):
+        """Where you are, to each of your others (one that isn't playing it hears nothing: nothing's listening)."""
+        data = json.dumps({"k": WHO, "h": self.house, "n": ascii_words(name)[:15], "x": int(x), "y": int(y),
+                           "d": int(d) & 3, "m": 1 if m else 0}, separators=(",", ":")).encode()
+        with self.lock:
+            peers = list(self.peers)
+        for addr in peers:
+            try:
+                self.sock.sendto(data, (addr, self.port))
+            except OSError:
+                pass
+
+    def listen(self):
+        """(A thread of its own.) Where each of your others is, as it says (none but theirs, about this house)."""
+        while self.alive:
+            try:
+                ready, _, _ = select.select([self.sock], [], [], 0.5)
+                if not ready:
+                    continue
+                data, (addr, _) = self.sock.recvfrom(1024)
+            except (BlockingIOError, InterruptedError):
+                continue
+            except (OSError, ValueError):
+                return                                 # (closed)
+            try:
+                m = json.loads(data)
+            except ValueError:
+                continue
+            with self.lock:
+                if addr not in self.peers or not isinstance(m, dict) or m.get("k") != WHO or m.get("h") != self.house:
+                    continue
+            vals = [m.get(k) for k in ("x", "y", "d", "m")]
+            name = m.get("n")
+            if (not isinstance(name, str) or not name.strip() or len(name) > 15
+                    or not all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 0xFFFF for v in vals)):
+                continue
+            with self.lock:
+                self.heard[addr] = (name.strip(), vals[0], vals[1], vals[2] & 3, bool(vals[3]), time.monotonic())
+
+    def others(self):
+        """[(name, x, y, facing, stepping)] of your others in the house now (heard from lately), by name."""
+        now = time.monotonic()
+        with self.lock:
+            for addr in [a for a, h in self.heard.items() if now - h[5] > GONE or a not in self.peers]:
+                del self.heard[addr]
+            return sorted((h[:5] for h in self.heard.values()), key=lambda h: (h[0].lower(), h[1], h[2]))
 
 
 def house_set_up():
@@ -150,8 +288,13 @@ class HouseLink:
     waits for its answer). It ends with the game. owner: media mode (its name, your other Pietatos and the passwords
     Control another Pietato was given)."""
 
-    def __init__(self, run, owner, ha=None):
+    def __init__(self, run, owner, ha=None, host=HOUSE_HOST, port=HOUSE_PORT):
         self.run, self.owner = run, owner
+        self.house = house_of((getattr(run, "game", None) or {}).get("path") or "")
+        self.host, self.port = host, port              # (where the others in the house are heard)
+        self.presence, self.presence_tried = None, False
+        self.me, self.said_at = None, 0.0              # where you are, as last said to the others, and when
+        self.others_due = self.others_said = None      # the game's list of who else is here: to write, and written
         self.ha = ha
         if self.ha is None:
             self.ha = HomeAssistant()
@@ -294,6 +437,8 @@ class HouseLink:
             if self.version >= 3:
                 writes.append((LINK + 0x0D, bytes([self.here])))
             writes.append((LINK + 0x10, self.state_bytes()))
+            if self.version >= 4:
+                writes += self.with_others(blk, now)
             finished = job is not None and job[2] is not None
             if finished:                               # (done: its words and how it went, then that it's done)
                 result, note = job[2]
@@ -301,18 +446,49 @@ class HouseLink:
                     writes.append((LINK + NOTE_AT, ascii_words(note).encode().ljust(64, b"\0")))
                 writes.append((LINK + 9, bytes([result])))
                 writes.append((LINK + 8, bytes([job[0]])))
-            if self.poke(writes) and finished:         # (not said: said at the next look)
-                self.job = None
+            if self.poke(writes):
+                self.others_said = self.others_due
+                if finished:                           # (not said: said at the next look)
+                    self.job = None
             self.stopping.wait(LOOK_EVERY)
+        if self.presence is not None:
+            self.presence.close()
+
+    def with_others(self, blk, now):
+        """(The loop's, version 4.) Where you are (as the game says), said to your others in the house: at once when
+        it's changed, else every SAY_EVERY seconds; and where they are, for the game: [(address, bytes)] to write
+        (none while they're where the game has them)."""
+        if self.presence is None:
+            if self.presence_tried:
+                return []
+            self.presence_tried = True
+            try:
+                self.presence = Presence(self.house, self.host, self.port)
+            except OSError as ex:
+                print(f"housewalk: the others in the house can't be heard here ({ex})", flush=True)
+                return []
+        x, y = struct.unpack_from("<HH", blk, ME_AT)
+        me = (x, y, blk[ME_AT + 4] & 3, blk[ME_AT + 5])
+        if me != self.me or now - self.said_at >= SAY_EVERY:
+            self.me, self.said_at = me, now
+            self.presence.say(self.owner.own_name(), *me)
+        self.others_due = others_block(self.presence.others())
+        return [] if self.others_due == self.others_said else [(OTHERS, self.others_due)]
 
     def refresh_loop(self):
         """(Its own thread.) What the devices with no entity of their own are (fill_in: once for the house), Home
         Assistant's states every HA_EVERY seconds, and your other Pietatos' every PEERS_EVERY, for the game's
         devices."""
-        ha_at = peers_at = fill_at = 0.0
+        ha_at = peers_at = fill_at = addrs_at = 0.0
         tried = None
         while not self.done():
             now = time.monotonic()
+            if self.presence is not None and now - addrs_at >= PEER_ADDRS_EVERY:
+                addrs_at = now                         # (your other Pietatos' addresses: the others in the house)
+                pie = getattr(self.owner, "pie", None)
+                addrs = {a for a in (peer_address(u) for u, _ in (pie.peer_list() if pie else [])) if a}
+                with self.presence.lock:
+                    self.presence.peers = addrs
             with self.lock:
                 devices = list(zip(self.ids, self.whats, self.kinds))
                 unknown = devices != self.filled_for

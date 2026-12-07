@@ -17,7 +17,7 @@ token), with your own games; not in another folder's; a Housewalk of your own li
 where your own games go, with or without it. Its editor on the web page (Library > Housewalk, there as the game is):
 the Pi's copy; the house kept here, asked for and saved by the page alone; only Housewalk saved, with a house; saved,
 the game in Games/gba (listed instead of the sample) and the house kept for the editor's next time."""
-import base64, json, os, shutil, sys, threading, time, zipfile
+import base64, json, os, shutil, socket, struct, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 try:
@@ -188,12 +188,23 @@ class Game:
     """A running Housewalk, as far as the link sees it: its working memory (peeked and poked as pitato/emulator.py
     does: GameRun.ask's lines), and the game's own side of the link block."""
 
-    def __init__(self, devices=None):
+    def __init__(self, devices=None, path="", version=3):
         self.ram = bytearray(0x40000)
         self.state, self.ended = "on", False
         self.lines = []
         self.devices = devices or DEVICES
-        self.boot()
+        self.game = {"path": path}                 # (its cartridge: which house it is, for the others in it)
+        self.boot(version)
+
+    def at(self, x, y, d=0, moving=0, mode=0, room=1):
+        """Where the player is, as a version 4 game says it."""
+        self.ram[LINK + 0x30:LINK + 0x38] = struct.pack("<HHBBBB", x, y, d, moving, mode, room)
+
+    def others(self):
+        """Who else is in the house, as the link's told the game: [(name, x, y, facing)]."""
+        b = bytes(self.ram[0x3F900:0x3F900 + 100])
+        return [(b[a + 8:a + 24].split(b"\0")[0].decode(), *struct.unpack_from("<HH", b, a), b[a + 4])
+                for a in (4 + k * 24 for k in range(b[0] if b[0] <= 4 else 0))]
 
     def boot(self, version=3):
         self.ram[LINK:LINK + 128] = bytes(128)
@@ -379,6 +390,64 @@ for pick, want, said in (("", {0: "media_player.living_room_tv", 1: "media_playe
     until(lambda: not link.thread.is_alive() and not link.refresher.is_alive())
     check(f"...{said} ({got})", got == want)
 
+# ---- the others in the house: your other Pietatos playing it, where they are (version 4) ---------------------------
+old = Game(path=GBA + "house.gba")
+old_link = HW.HouseLink(old, owner, ha=ha).start()
+until(lambda: old.link()[10] != 0, 3)
+time.sleep(0.4)
+check(f"an older game (version 3): nobody else is drawn in it, and nothing's listened for ({old_link.presence})",
+      old_link.presence is None and not old_link.presence_tried)
+old.ended = True
+open(S + "/one.gba", "wb").write(bytes(0x40000) + b"HWHS the house")
+open(S + "/same.gba", "wb").write(bytes(0x40000) + b"HWHS the house")
+open(S + "/other.gba", "wb").write(bytes(0x40000) + b"HWHS another house")
+with zipfile.ZipFile(S + "/one.zip", "w") as z:
+    z.write(S + "/one.gba", "Housewalk.gba")
+ids = [HW.house_of(S + p) for p in ("/one.gba", "/same.gba", "/one.zip", "/other.gba")]
+check(f"which house a game is: its house's bytes, a zip's too ({ids})", ids[0] == ids[1] == ids[2] != ids[3]
+      and len(ids[0]) == 16 and HW.house_of(S + "/none.gba") == "")
+
+
+class Named(Owner):
+    def __init__(self, name, peer):
+        super().__init__()
+        self.name, self.peers = name, [peer]
+
+    def own_name(self):
+        return self.name
+
+
+den, kit = Game(path=S + "/one.gba", version=4), Game(path=S + "/same.gba", version=4)
+den.at(64, 208, 1)
+kit.at(96, 208, 3)
+den_link = HW.HouseLink(den, Named("Den", ("http://127.0.0.3:8080", "Kitchen")), ha=ha, host="127.0.0.2").start()
+kit_link = HW.HouseLink(kit, Named("Kitchen", ("http://127.0.0.2:8080", "Den")), ha=ha, host="127.0.0.3").start()
+saw = until(lambda: den.others() == [("Kitchen", 96, 208, 3)] and kit.others() == [("Den", 64, 208, 1)])
+check(f"two Pietatos playing the same house: each one's game has the other where they are ({den.others()}, "
+      f"{kit.others()})", saw)
+kit.at(112, 208, 3, 1)
+moved = until(lambda: den.others() == [("Kitchen", 112, 208, 3)], 2)
+check(f"...walking: where they've got to, at once ({den.others()})", moved)
+
+
+def stranger(house):
+    return json.dumps({"k": HW.WHO, "h": house, "n": "Stranger", "x": 1, "y": 2, "d": 0, "m": 0}).encode()
+
+
+for addr, words in (("127.0.0.4", stranger(ids[0])), ("127.0.0.3", stranger(ids[3]))):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind((addr, 0))
+        s.sendto(words, ("127.0.0.2", HW.HOUSE_PORT))
+seen = set()
+until(lambda: seen.update(n for n, *_ in den.others()), 1.2)
+check(f"...nobody else's word taken: not from a Pietato that isn't yours, nor about another house ({sorted(seen)})",
+      seen == {"Kitchen"})
+kit.ended = True
+gone = until(lambda: den.others() == [], HW.GONE + 3)
+check(f"...one stops playing: gone from the other's game soon after ({den.others()})", gone)
+den.ended = True
+until(lambda: not den_link.thread.is_alive() and not kit_link.thread.is_alive())
+
 # ---- the other end: media mode, asked by another's Housewalk --------------------------------------------------------
 
 
@@ -555,5 +624,51 @@ check(f"...saved: the game in Games/gba, listed instead of the sample; the house
       and mine == [{"path": GBA + "housewalk.gba", "title": "housewalk", "system": "gba"}])
 os.remove(GBA + "housewalk.gba")
 os.remove(HA_TXT)
+
+# ---- the AI player's Housewalk (pitato/housewalk_player.py): the house as it reads it, and its ways about it ---------
+from pitato import gameai as GA, housewalk_player as HP  # noqa: E402
+h = HP.House(rom)
+names = sorted(n for n, _ in h.rooms.values())
+counters = [t for t in h.things if t["words"] == "A clean counter."]
+bed = [t for t in h.things if t["words"].startswith("A comfy bed")]
+check(f"the AI player reads the sample house from its game: its rooms ({names}), its things ({len(h.things)}: the "
+      f"bed's four squares one thing, the two counters side by side two)", names == ["Bedroom", "Kitchen",
+      "Living room", "Office"] and len(h.things) == 25 and len(bed) == 1 and len(bed[0]["squares"]) == 4
+      and len(counters) == 2 and counters[0]["squares"] != counters[1]["squares"]
+      and GA.player_for(rom) is HP and GA.can_play(HW.GAME_FILE))
+free, round_it = h.way(h.start, {(5, 5): None}), h.way(h.start, {(5, 5): None}, {(5, 8)})
+check(f"...its way to the bedroom, the shortest ({len(free)} steps), and round someone in the doorway "
+      f"({len(round_it or [])}, by the office)", free and round_it and len(round_it) > len(free)
+      and (5, 8) in [sq for _, sq in free] and (5, 8) not in [sq for _, sq in round_it]
+      and h.way(h.start, {h.start: None}) == [])
+check("...where a step under way goes (right, left, down, up), and its words for things",
+      [HP.heading({"px": 80 + 5, "py": 32, "facing": 3}), HP.heading({"px": 80 - 5, "py": 32, "facing": 2}),
+       HP.heading({"px": 80, "py": 32 + 5, "facing": 0}), HP.heading({"px": 80, "py": 32 - 5, "facing": 1})]
+      == [(6, 2), (4, 2), (5, 3), (5, 1)] and HP.lower_first("TV") == "TV"
+      and HP.lower_first("Kitchen light") == "kitchen light"
+      and HP.first_words("A comfy couch, worn.") == "A comfy couch")
+
+
+class Asked:
+    state, ended = "on", False
+
+    def __init__(self):
+        self.tags = []
+
+    def ask(self, line, wants, timeout=3.0, tag=None):
+        self.tags.append(tag)
+        return "peek", line.split()[1] + " 00"
+
+
+class AI:
+    def __init__(self):
+        self.run, self.stopping = Asked(), threading.Event()
+
+
+io = GA.GameIO(AI(), rom)
+got = [io.peek((0x02000000, 1)), io.peek((0x02000000, 1))]
+check(f"...each of its looks at the game's memory waits for its own answer, not another's, as Housewalk's link's "
+      f"({io.run.tags})", io.run.tags == ["1", "2"] and got == [[b"\0"], [b"\0"]])
+io.close()
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")
