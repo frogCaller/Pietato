@@ -39,6 +39,8 @@ many>; and of watching (--watch): watchgone <why> (the host's game's ended, and 
 
 Run as: python3 -m pitato.emulator --core CORE --game GAME --saves FOLDER [--resume] [--turn 90] ...
 (--net ADDRESS:PORT:KEY: another's game, joined as player 2; --watch ADDRESS:PORT:KEY: another's game, watched.)
+(--fresh: a game that always starts afresh, never from where it was left, and that's not kept as it plays or ends:
+Housewalk, whose file is your house and changes under it. Where an older Pietato left it is removed.)
 (--turn: a screen on its side, Settings > Screen > Rotate screen: the pictures go onto it turned that far clockwise.)"""
 import argparse
 import ctypes as C
@@ -377,6 +379,16 @@ def read_disc(path):
         return int(lines[0]), (lines[1] if len(lines) > 1 else "")
     except (OSError, ValueError, IndexError):
         return None
+
+
+def drop_state(base):
+    """A game that always starts afresh (--fresh): where it was left, as an older Pietato kept it (and its
+    achievements' progress beside that), gone. base: its saves' path and name, without an extension."""
+    for ext in (".state.auto", ".state.auto" + CHEEVOS_EXT):
+        try:
+            os.remove(base + ext)
+        except OSError:
+            pass
 
 
 def write_file(path, data, sync=False):
@@ -1370,6 +1382,10 @@ class Session:
         except OSError as ex:
             print(f"game: no saves folder ({ex})", file=sys.stderr, flush=True)
         self.base = os.path.join(args.saves, args.name)
+        self.fresh = bool(getattr(args, "fresh", False))   # it always starts afresh (--fresh): where it was left,
+        if self.fresh:                                # kept by an older Pietato, isn't for the game as it is now
+            args.resume = False
+            drop_state(self.base)
         self.insert_at = None                         # the frame a changed disc's tray shuts
         self.first_disc = None                        # the disc it was on, when it picks up where you left off
         if args.resume and os.path.isfile(self.base + ".state.auto"):
@@ -2386,7 +2402,7 @@ class Session:
             if now >= self.next_keep and not self.watching:   # (watching: nothing of the game's is kept here)
                 self.next_keep = now + KEEP_EVERY
                 self.keep()
-            if now >= self.next_auto and not self.watching:
+            if now >= self.next_auto and not self.watching and not self.fresh:
                 self.next_auto = now + AUTO_EVERY
                 self.auto_save()
             if now - self.stats[4] >= LOG_EVERY:
@@ -2419,7 +2435,8 @@ class Session:
                 self.keep_disc()
                 if self.auto_writer is not None:
                     self.auto_writer.join(timeout=4)  # (the one it was writing, done before the last one)
-                self.save_state(".state.auto")
+                if not self.fresh:                    # (a game that always starts afresh: nothing to pick up)
+                    self.save_state(".state.auto")
         finally:
             self.cheevos_close()                      # (an unlock still on its way: sent first)
             self.core.close()
@@ -2443,6 +2460,8 @@ def main(argv=None):
     ap.add_argument("--turn", type=int, default=0, choices=TURNS, help="degrees the screen's picture is turned "
                     "clockwise (a screen on its side)")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--fresh", action="store_true", help="a game that always starts afresh: never from where it was "
+                    "left, and that's not kept (Housewalk: its file changes under it)")
     ap.add_argument("--net", default="", help="ADDRESS:PORT:KEY: join another Pietato's game there, as player 2")
     ap.add_argument("--watch", default="", help="ADDRESS:PORT:KEY: watch another Pietato's game there")
     ap.add_argument("--option", action="append", default=[], help="an emulator's setting: key=value")

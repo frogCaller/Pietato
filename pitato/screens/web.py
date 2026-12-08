@@ -24,7 +24,7 @@ from ..listen import LISTEN_MB, have_vosk, supported as listen_supported
 from ..system import on_pc
 from ..bot import FRIEND_FACES, FRIEND_STYLES
 from ..www import clean_title
-from ..games import BIOS_FOLDER, find_core, game_title, games_dir, save_name, SAVES_FOLDER
+from ..games import BIOS_FOLDER, find_core, game_title, games_dir, has_resume, save_name, SAVES_FOLDER
 from ..housewalk import house_set_up
 from .bluetooth import BT_PICKABLE
 from .chromium import CHROME_MENU
@@ -282,7 +282,7 @@ class WebScreen:
         picked, a list scrolled, words typed."""
         c = cmd.get("cmd")
         if self.view == "update":
-            return [], {"error": "The Pi is updating. It restarts when it's done"}
+            return [], {"error": "Pietato is updating. It restarts when it's done"}
         if c == "type":
             return [], self.web_type(cmd.get("text"), cmd.get("enter") is True)
         if self.fb is None:
@@ -647,7 +647,7 @@ class WebScreen:
         if not h or not h.get("moment"):
             return
         rel = SAVES_FOLDER + "/" + save_name(src) + ".state.auto"
-        if os.path.isfile(os.path.join(games_dir(), rel)):
+        if has_resume(src):                            # (not a game that always starts afresh: Housewalk)
             h["state"] = rel
         else:
             h.pop("state", None)
@@ -843,7 +843,7 @@ class WebScreen:
         """What the web page asked for, done between button presses."""
         c = cmd.get("cmd")
         if self.view == "update":                      # (nothing goes on the screen over the update)
-            return {"error": "The Pi is updating. It restarts when it's done"}
+            return {"error": "Pietato is updating. It restarts when it's done"}
         if c == "handoff":                             # (another of your Pietatos sends what it's playing)
             return self.web_peer_handoff(cmd)
         if c == "together":                            # (...or asks to play a game together)

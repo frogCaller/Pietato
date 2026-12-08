@@ -1304,7 +1304,10 @@ class GameScreen:
         """The game's menu: Disc only for a game on more than one; Players for one two (or more) can play;
         Screens and Touch screen for a DS game; Play on another Pietato while another of yours is on, and Play
         together for a game two can play on two of them (Link cable: a Game Boy's). (AI player: any game.) Playing
-        together: not what'd put the two out of step (screens/together.py)."""
+        together: not what'd put the two out of step (screens/together.py). A game that always starts afresh
+        (Housewalk: games.py's starts_afresh): no Save state or Load state (one from the game as it was wouldn't fit
+        the game as it is)."""
+        afresh = self.game is not None and getattr(self.game, "fresh", False)
         many = self.game is not None and self.game.disc[1] > 1
         ds = self.game is not None and self.game.game.get("system") == "nds"
         together = self.game is not None and GAME_PLAYERS.get(self.game.game.get("system"), 1) > 1
@@ -1316,7 +1319,8 @@ class GameScreen:
         return [(m[0], self.together_label()) if m[0] == "together" else m for m in GAME_MENU
                 if (m[0] != "disc" or many) and (m[0] not in DS_ONLY or ds)
                 and (m[0] != "players" or together) and (m[0] != "cheevos" or cheevos) and (m[0] != "send" or send)
-                and (m[0] != "together" or two) and not self.together_apart(m[0])]
+                and (m[0] != "together" or two) and not self.together_apart(m[0])
+                and (m[0] not in ("save", "load") or not afresh)]
 
     # -- the AI player (a decision model on your bot's computer plays, looking at the screen; your Bot's model
     #    coaches it) -----------------------------------------------------------------------------------------

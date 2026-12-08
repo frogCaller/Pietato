@@ -62,7 +62,8 @@
 #   --camera    only share this Pi's camera (USB, or a camera module) on the network, for Pietato's Camera tab on
 #               another Pi (camera.py, port 5433); nothing else is installed
 #   --update    no questions: it's set up as it was before (System > Update software runs it
-#               once it has the newest version, then restarts the Pi itself)
+#               once it has the newest version, then restarts the Pi itself; when nothing but
+#               Pietato's own files changed, it has just those put in, and starts only Pietato again)
 #   --image     for an SD card image (image/build.sh): no questions, every emulator built (for any
 #               Pi), nothing started and no restart; with --gpi for the GPi Case 2W, --gpi2
 #               for the GPi Case 2
@@ -232,6 +233,50 @@ settings_folder() {
   return 0
 }
 
+# Pietato's own files, from the Pietato folder to where they run from. (Functions: an update that changed nothing else
+# puts just these in again, below.)
+put_whole() {      # put_whole FROM TO MODE: a file put in whole (a power cut as it's written can't leave half of it)
+  install -m "$3" "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+put_app_files() {  # media mode: what starts it, the pitato folder, Housewalk
+  local f share=/usr/local/share/pitato
+  put_whole "$HERE/pitato.py" /usr/local/bin/pitato.py 755        # (it starts the rest: the Pietato folder)
+  rm -rf "$share/pitato.new" "$share/pitato.old"                 # (a fresh copy: no old files left in it. Made
+  install -d "$share/pitato.new/screens"                         #  beside the one there, then put in its place whole)
+  install -m 644 "$HERE"/pitato/*.py "$share/pitato.new/"
+  install -m 644 "$HERE"/pitato/screens/*.py "$share/pitato.new/screens/"
+  install -d "$share/pitato.new/icons/consoles"            # the Games tab's console pictures (CREDITS.txt)
+  for f in "$HERE"/pitato/icons/consoles/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/icons/consoles/"; fi
+  done
+  install -d "$share/pitato.new/sounds"                    # the Soundboard's starter sounds (CREDITS.txt)
+  for f in "$HERE"/pitato/sounds/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/sounds/"; fi
+  done
+  if [ -e "$share/pitato" ]; then mv "$share/pitato" "$share/pitato.old"; fi
+  mv "$share/pitato.new" "$share/pitato"
+  rm -rf "$share/pitato.old"
+  rm -rf "$share/housewalk"                                # Housewalk, the game of your own house (CREDITS.txt), beside
+  install -d "$share/housewalk"                            # pitato's folder where the Games list looks for it, and its
+  for f in "$HERE"/housewalk/{housewalk.gba,CREDITS.txt,editor.html}; do   # editor (the web page's Library > Housewalk)
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/housewalk/"; fi
+  done
+  python3 -m compileall -q "$share/pitato" > /dev/null || true   # (quicker to start)
+}
+put_web_files() {  # the web page: its server, its pages, the typefaces
+  local f share=/usr/local/share/pitato
+  install -d "$share/templates"
+  put_whole "$HERE/pitato/webui.py" "$share/webui.py" 644
+  rm -f "$share/coder_hooks.py" "$share/agent_link.py"     # (an older Pietato's: gone)
+  install -m 644 "$HERE/templates/index.html" "$HERE/templates/play.html" "$HERE/templates/play.js" \
+    "$share/templates/"                                    # (play: a game on your phone, Play here)
+  install -d "$share/static/fonts"   # the typefaces: the page's, and the home screen's (without them: the system's)
+  for f in "$HERE"/static/fonts/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/static/fonts/"; fi
+  done
+  rm -rf "$share/index.html" "$share/fonts"                # (where they were before)
+}
+
 # --------------------------------------------------------------------------
 # the camera server (camera.py, port 5433): this Pi's camera, for Pietato's Camera tab on another Pi
 install_camera() {
@@ -294,6 +339,56 @@ for f in pitato.py pitato/app.py pitato/webui.py templates/index.html; do
     exit 1
   fi
 done
+
+# --------------------------------------------------------------------------
+# An update that changed nothing but Pietato's own files (most do: its Python, its pictures and sounds, the web page,
+# Housewalk; or what's never put in at all: the docs, the tests): just those are put in again, and only Pietato needs
+# starting again, not the Pi. Far quicker than the whole of setup.sh (every package looked at again, and every
+# emulator) and a restart. Only when System > Update software asks for it (PIETATO_UPDATE_QUICK: a file to make, to say
+# that's what was done), on a Pi set up before, by the version git says was put in last. Anything else changed since
+# (setup.sh itself; native and patches, which it builds from; a file it doesn't know), in the versions or by hand in
+# this folder, or anything not as expected: the whole of it, as ever. So is  sudo bash setup.sh --update  by hand.
+quick_update() {   # true when just Pietato's own files need putting in again
+  local was now changed mine f git_=(git -c safe.directory='*' -C "$HERE")
+  [ "$UPDATE" = yes ] && [ -n "${PIETATO_UPDATE_QUICK:-}" ] || return 1
+  [ -d "$HERE/.git" ] && command -v git > /dev/null 2>&1 || return 1
+  [ -f /etc/systemd/system/pitato.service ] && [ -f /etc/systemd/system/pitato-web.service ] \
+    && [ -d /usr/local/share/pitato/pitato ] && [ -f /usr/local/bin/pitato.py ] || return 1
+  was="$(cat /var/lib/pitato/installed-commit 2> /dev/null)" || return 1
+  [[ "$was" =~ ^[0-9a-f]{40,64}$ ]] || return 1
+  "${git_[@]}" cat-file -e "$was^{commit}" 2> /dev/null || return 1
+  now="$("${git_[@]}" rev-parse HEAD 2> /dev/null)" || return 1
+  changed="$("${git_[@]}" diff --name-only --no-renames "$was" "$now" 2> /dev/null)" || return 1
+  # (...and what's been changed in this folder by hand since, in files git knows. Just looked at: as root, git
+  # mustn't write anything of its own here)
+  mine="$("${git_[@]}" --no-optional-locks diff --name-only --no-renames HEAD 2> /dev/null)" || return 1
+  while IFS= read -r f; do
+    case "$f" in
+      "") ;;
+      pitato.py|pitato/*|templates/*|static/fonts/*|housewalk/*) ;;           # (put in again, below)
+      docs/*|tests/*|licenses/*|image/*|esp32/*|.github/*) ;;                 # (never put in)
+      README.md|LICENSE|THIRD-PARTY-LICENSES.md|.gitignore) ;;
+      start.sh|stop.sh|uninstall.sh) ;;                                       # (run from the Pietato folder)
+      *) return 1 ;;
+    esac
+  done <<< "$changed"$'\n'"$mine"
+  return 0
+}
+if quick_update; then
+  step "Putting in Pietato's own files (nothing else has changed since the version put in last)"
+  put_app_files
+  put_web_files
+  sync                               # (on the card, before it's noted as put in)
+  install -d /var/lib/pitato
+  git -c safe.directory='*' -C "$HERE" rev-parse HEAD > /var/lib/pitato/installed-commit.new
+  mv -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
+  sync
+  systemctl restart pitato-web || true
+  : > "$PIETATO_UPDATE_QUICK"        # (Update software: Pietato starts again, not the Pi)
+  echo
+  echo "All set: Pietato's own files are in. Pietato starts again with them."
+  exit 0
+fi
 
 if [ -d /boot/firmware ]; then BOOT=/boot/firmware; else BOOT=/boot; fi
 CONFIG="$BOOT/config.txt"
@@ -1677,25 +1772,7 @@ fi
 
 # --------------------------------------------------------------------------
 step "Installing the controller and media script"
-install -m 755 "$HERE/pitato.py" /usr/local/bin/pitato.py        # (it starts the rest: the Pietato folder)
-rm -rf /usr/local/share/pitato/pitato                          # (a fresh copy: no old files left in it)
-install -d /usr/local/share/pitato/pitato/screens
-install -m 644 "$HERE"/pitato/*.py /usr/local/share/pitato/pitato/
-install -m 644 "$HERE"/pitato/screens/*.py /usr/local/share/pitato/pitato/screens/
-install -d /usr/local/share/pitato/pitato/icons/consoles   # the Games tab's console pictures (CREDITS.txt)
-for f in "$HERE"/pitato/icons/consoles/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/pitato/icons/consoles/; fi
-done
-install -d /usr/local/share/pitato/pitato/sounds           # the Soundboard's starter sounds (CREDITS.txt)
-for f in "$HERE"/pitato/sounds/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/pitato/sounds/; fi
-done
-rm -rf /usr/local/share/pitato/housewalk                   # Housewalk, the game of your own house (CREDITS.txt), beside
-install -d /usr/local/share/pitato/housewalk               # pitato's folder where the Games list looks for it, and its
-for f in "$HERE"/housewalk/{housewalk.gba,CREDITS.txt,editor.html}; do   # editor (the web page's Library > Housewalk)
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/housewalk/; fi
-done
-python3 -m compileall -q /usr/local/share/pitato/pitato > /dev/null || true   # (quicker to start)
+put_app_files
 
 grep -qx uinput /etc/modules || echo uinput >> /etc/modules
 modprobe uinput || true
@@ -1842,16 +1919,7 @@ done
 
 # --------------------------------------------------------------------------
 step "Installing the web page (port 5432, and 5443 for its secure page)"
-install -d /usr/local/share/pitato/templates
-install -m 644 "$HERE/pitato/webui.py" /usr/local/share/pitato/
-rm -f /usr/local/share/pitato/coder_hooks.py /usr/local/share/pitato/agent_link.py   # (an older Pietato's: gone)
-install -m 644 "$HERE/templates/index.html" "$HERE/templates/play.html" "$HERE/templates/play.js" \
-  /usr/local/share/pitato/templates/                                     # (play: a game on your phone, Play here)
-install -d /usr/local/share/pitato/static/fonts    # the typefaces: the page's, and the home screen's (without them: the system's)
-for f in "$HERE"/static/fonts/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/static/fonts/; fi
-done
-rm -rf /usr/local/share/pitato/index.html /usr/local/share/pitato/fonts    # (where they were before)
+put_web_files
 
 cat > /etc/systemd/system/pitato-web.service <<WEBUI
 [Unit]

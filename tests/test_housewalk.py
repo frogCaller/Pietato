@@ -16,7 +16,11 @@ list looks for it): in Games once Home Assistant's set up here (its address and 
 token), with your own games; not in another folder's; a Housewalk of your own listed instead; the Games list's word on
 where your own games go, with or without it. Its editor on the web page (Library > Housewalk, there as the game is):
 the Pi's copy; the house kept here, asked for and saved by the page alone; only Housewalk saved, with a house; saved,
-the game in Games/gba (listed instead of the sample) and the house kept for the editor's next time."""
+the game in Games/gba (listed instead of the sample) and the house kept for the editor's next time. And it's never
+picked up from where it was left (its file's your house, and changes under it: where you were in the game as it was
+doesn't fit the game as it is): Games doesn't say it will be, the emulator's started afresh and told to keep nothing,
+what an older Pietato kept is removed, its menu has no Save state or Load state, and the web page's Play here isn't
+handed what was kept; another game's as ever."""
 import base64, json, os, shutil, socket, struct, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -540,11 +544,9 @@ code = base64.b64decode(code.group(1)) if code else b""
 check(f"...and its editor, whose ROMs have the same game in them ({len(code)} bytes of it)",
       len(code) > 0xC0 and rom[:len(code)] == code)
 import subprocess  # noqa: E402
-setup = open(ROOT + "/setup.sh").read()
+from setup_files import put_in  # noqa: E402
 T = S + "/installed"                             # (as setup.sh puts pitato's folder on a Pi: /usr/local/share/pitato)
-steps = setup[setup.index("rm -rf /usr/local/share/pitato/pitato "):setup.index("python3 -m compileall")]
-safe = not any(x in steps.replace("/usr/local/share/pitato", "") for x in ("/usr/", "/etc/", "/var/", "/boot",
-                                                                            "systemctl", "apt-get"))
+safe = put_in(T, ("app",))                       # (setup.sh's own put_app_files, with T in that folder's place)
 where = ""
 
 
@@ -554,8 +556,7 @@ def ran(args):                                   # (Popen: subprocess.run is a s
     return out.strip() if p.returncode == 0 else ""
 
 
-if safe and ran(["bash", "-c", "set -e\nHERE=" + ROOT + "\n" + steps.replace("/usr/local/share/pitato", T)
-                 + "\necho done"]) == "done":
+if safe:
     where = ran([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
                  "from pitato.housewalk import GAME_FILE; print(GAME_FILE)", T])
 check(f"installed as setup.sh does (pitato's folder copied out of the Pietato folder): the game beside it, where the "
@@ -624,6 +625,113 @@ check(f"...saved: the game in Games/gba, listed instead of the sample; the house
       and mine == [{"path": GBA + "housewalk.gba", "title": "housewalk", "system": "gba"}])
 os.remove(GBA + "housewalk.gba")
 os.remove(HA_TXT)
+
+# ---- never picked up from where it was left: its file's your house, and changes under it -----------------------------
+import contextlib, io  # noqa: E402
+from pitato import emulator as EMU  # noqa: E402
+SAVES = H + "/Games/Saves"
+os.makedirs(SAVES, exist_ok=True)
+HOUSE, EMERALD = GBA + "housewalk.gba", GBA + "emerald.gba"
+open(HOUSE, "wb").write(cart)
+open(H + "/Games/gba/house.nes", "wb").write(cart)
+LEFT = (".state.auto", ".state.auto.cheevos", ".state", ".srm")
+for name in ("housewalk", "emerald"):            # (as an older Pietato left them both)
+    for ext in LEFT:
+        open(f"{SAVES}/{name}{ext}", "wb").write(b"as it was left")
+looked = []
+real_is = HW.is_housewalk
+HW.is_housewalk = lambda path: (looked.append(path), real_is(path))[1]
+GM.AFRESH.clear()
+afresh = [GM.starts_afresh(x) for x in (HOUSE, EMERALD, GBA + "gone.gba", GBA + "house.zip", GBA + "house.nes")]
+again = [GM.starts_afresh(HOUSE), GM.starts_afresh(EMERALD)]
+check(f"a game that always starts afresh: Housewalk, by its cartridge; not another Game Boy Advance game, one that's "
+      f"gone, or a file that isn't one ({afresh}); a file's looked at once ({len(looked)} looks for two)",
+      afresh == [True, False, False, False, False] and again == [True, False]
+      and sorted(looked) == sorted([HOUSE, EMERALD]))
+open(EMERALD, "wb").write(bytes(cart) + b"\0")    # (your own house saved under that name: the file's changed)
+changed = GM.starts_afresh(EMERALD)
+open(EMERALD, "wb").write(other)
+check(f"...and again once it changes ({changed}, then {GM.starts_afresh(EMERALD)}: {looked.count(EMERALD)} looks)",
+      changed is True and GM.starts_afresh(EMERALD) is False and looked.count(EMERALD) == 3)
+HW.is_housewalk = real_is
+check(f"Games: another game picks up where you left off; Housewalk doesn't, whatever an older Pietato kept "
+      f"({GM.has_resume(EMERALD)}, {GM.has_resume(HOUSE)}: {os.path.isfile(SAVES + '/housewalk.state.auto')})",
+      GM.has_resume(EMERALD) is True and GM.has_resume(HOUSE) is False
+      and os.path.isfile(SAVES + "/housewalk.state.auto"))
+hints = {key: m.game_hint({"src": path, "kind": "game"}) for key, path in (("house", HOUSE), ("emerald", EMERALD))}
+check(f"...A on it: Play, not Continue ({hints})", hints == {"house": "Play", "emerald": "Continue"})
+started = {}
+
+
+class Popen:
+    def __init__(self, cmd, env=None, **k):
+        started["cmd"] = list(cmd)
+        self.stdout, self.stdin = iter(()), open(os.devnull, "w")
+
+    def wait(self, timeout=None):
+        return 0
+
+
+real_popen = GM.subprocess.Popen
+GM.subprocess.Popen = Popen
+cmds = {}
+for key, path, kw in (("house", HOUSE, {}), ("emerald", EMERALD, {}), ("emerald, new", EMERALD, {"resume": False}),
+                      ("the sample", HW.GAME_FILE, {})):
+    run = GM.GameRun({"path": path, "title": key, "system": "gba"})
+    run.start("/nowhere/core.so", sound="", cheevos=False, **kw)
+    cmds[key] = (run.fresh, "--fresh" in started["cmd"], "--resume" in started["cmd"])
+GM.subprocess.Popen = real_popen
+check(f"its emulator: started afresh and told to keep nothing, yours and the one that comes with Pietato; another "
+      f"game's from where it was left, as ever ({cmds})", cmds == {
+          "house": (True, True, False), "emerald": (False, False, True), "emerald, new": (False, False, False),
+          "the sample": (True, True, False)})
+out = io.StringIO()
+try:
+    with contextlib.redirect_stdout(out):
+        EMU.main(["--help"])
+except SystemExit:
+    pass
+check("...which the emulator knows (--fresh)", "--fresh" in out.getvalue() and "--resume" in out.getvalue())
+EMU.drop_state(SAVES + "/housewalk")
+EMU.drop_state(SAVES + "/housewalk")              # (nothing there the second time: nothing said)
+left = {name: [ext for ext in LEFT if os.path.isfile(f"{SAVES}/{name}{ext}")] for name in ("housewalk", "emerald")}
+check(f"...as it starts: where an older Pietato left it, and its achievements' progress beside that, removed; its "
+      f"other saves and another game's as they were ({left})",
+      left == {"housewalk": [".state", ".srm"], "emerald": list(LEFT)})
+
+
+class Playing:
+    """A game on, as far as its menu looks."""
+    def __init__(self, path, fresh):
+        self.game = {"path": path, "title": "Housewalk", "system": "gba"}
+        self.fresh, self.cheevos, self.state, self.ended, self.slow, self.disc = fresh, None, "on", False, False, (0, 1)
+
+
+was_game, was_view, was_menu = m.game, m.view, getattr(m, "game_menu", None)
+m.game = Playing(HOUSE, True)
+m.view, m.game_menu = "gamemenu", {"sel": 0, "confirm": (None, 0.0), "bg": None}
+house_menu = [j for j, _ in m.game_menu_items()]
+m.game = Playing(EMERALD, False)
+other_menu = [j for j, _ in m.game_menu_items()]
+m.game, m.view, m.game_menu = was_game, was_view, was_menu
+check(f"its menu: no Save state or Load state, Start over still ({house_menu}); another game's has them",
+      "save" not in house_menu and "load" not in house_menu and "reset" in house_menu and "quit" in house_menu
+      and other_menu == house_menu[:1] + ["save", "load"] + house_menu[1:])
+open(SAVES + "/housewalk.state.auto", "wb").write(b"as it was left")
+handed = {}
+for key, path in (("house", HOUSE), ("emerald", EMERALD)):
+    m.web_handoff = {"kind": "game", "moment": True}
+    m.here_moment(path)
+    handed[key] = m.web_handoff.get("state")
+m.web_handoff = None
+check(f"the web page's Play here: not handed where Housewalk was left; another game's is ({handed})",
+      handed == {"house": None, "emerald": "Saves/emerald.state.auto"})
+for name in ("housewalk", "emerald"):
+    for ext in LEFT:
+        if os.path.isfile(f"{SAVES}/{name}{ext}"):
+            os.remove(f"{SAVES}/{name}{ext}")
+os.remove(HOUSE)
+os.remove(H + "/Games/gba/house.nes")
 
 # ---- the AI player's Housewalk (pitato/housewalk_player.py): the house as it reads it, and its ways about it ---------
 from pitato import gameai as GA, housewalk_player as HP  # noqa: E402

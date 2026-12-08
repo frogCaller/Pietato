@@ -27,7 +27,9 @@ Housewalk comes with Pietato. Once Home Assistant is set up (its address and a l
 
 For your own house, open Library > Housewalk on the Pietato's web page: the editor is there, and **Save to Pietato** puts your house in Games, listed instead of the sample. Or use `editor.html` on its own and put the `housewalk.gba` from its `housewalk.zip` in `Games/gba` (or drop it on Pietato's web page). With that name, it's listed instead of the sample.
 
-A Pietato in the house has its screen lit while it's playing something, and A pauses it or plays it on. The other Pietatos need Settings > Share with other Pietatos on. If one's web page has a password, use Control another Pietato with it once, so the Pietato you play on knows it. If the Pietato you're playing on is in the house, you start beside it.
+A Pietato in the house has its screen lit while it's playing something, and A pauses it or plays it on. The other Pietatos need Settings > Share with other Pietatos on. If one's web page has a password, use Control another Pietato with it once, so the Pietato you play on knows it.
+
+On a Pietato, Housewalk always starts afresh: where the editor's Start is, or beside the Pietato you're playing on if it's in the house. It doesn't keep your place like other games, and its menu has no save states. A saved place belongs to one house and one build of the game, and both change whenever you save your house again or Housewalk is updated.
 
 Your other Pietatos playing the same house are in it too: you see them walk about where they are, they're in your way, and A on one says whose it is. A house saved with an older Housewalk needs saving again for that. The AI player in the game's menu plays Housewalk as well: it walks the house, reads things and says hello to the others, and switches nothing.
 

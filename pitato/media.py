@@ -1488,7 +1488,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.system_show(self.system_rows())
 
     def show_update(self):
-        """The update under way: its screen, till the Pi restarts (or the update doesn't work)."""
+        """The update under way: its screen, till Pietato starts again (the Pi restarting, for an update that changed
+        more than Pietato's own files), or the update doesn't work."""
         if self.proc:
             self.stop()                                # (nothing plays over it)
         self.view = "update"
@@ -1527,8 +1528,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if waiting != act or time.monotonic() > until:
             self.confirm = (act, time.monotonic() + 4)
             if act == "update":
-                self.toast("Press A again to update. The Pi restarts when it's done" if self.updater.available()
-                           else "Press A again to get the newest version. If there is one, the Pi restarts", 4)
+                self.toast("Press A again to update. Pietato restarts when it's done" if self.updater.available()
+                           else "Press A again to get the newest version. If there is one, Pietato restarts", 4)
             elif act == "desktop":
                 self.toast("Press A again for the desktop. " + self.desktop_back(), 4)
             elif act == "es":
@@ -2159,7 +2160,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.attract_on():                          # (left alone, the Bot doing something: START or A, it's
             return self.attract_press(name, repeat)    #  yours; the rest go back home)
         self.stir()
-        if self.view == "update":                      # (updating: nothing to press till the Pi restarts)
+        if self.view == "update":                      # (updating: nothing to press till it restarts)
             return None
         if self.prog is not None:                      # the buttons are cmatrix's and htop's keys (the others': B)
             return self.press_prog(name, repeat)

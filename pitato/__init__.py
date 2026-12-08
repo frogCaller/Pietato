@@ -13,7 +13,8 @@
   bluetooth.py      Bluetooth: finding, pairing and connecting devices (BlueZ)
   screen.py         the screen, the framebuffer, sound outputs (Bluetooth headphones too), a TV or
                     monitor's resolution, and a screen on its side (the picture turned)
-  fine.py           the menus drawn in finer detail on a big screen (a 4K TV): Image and ImageDraw for it
+  fine.py           the menus drawn in finer detail on a big screen (a 4K TV): Image and ImageDraw for it; and
+                    the menus' fonts, which keep the lines they've made (a list drawn again is mostly the same text)
   radio.py          internet radio
   lofi.py           Now playing's lofi art: three pixel-art scenes, drawn here
   tv.py             the TV tab's shelves: old cartoons and films, live channels' words
@@ -37,7 +38,8 @@
   jellyfin.py       Jellyfin
   computers.py      your other computers' files (shared folders, SSH), opened read-only
   shrink.py         big videos made smaller for this Pi, in the background
-  update.py         System > Update software: main's newest version (git), put in by setup.sh --update
+  update.py         System > Update software: main's newest version (git), put in by setup.sh --update (just
+                    Pietato's own files and a restart of Pietato alone, when nothing else has changed)
   release.py        which release is the latest: GitHub's answer, else the newest version tag (Update software
                     followed it before; it follows main now)
   sims.py           Apps' little worlds

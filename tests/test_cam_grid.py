@@ -188,6 +188,10 @@ one = [k for k, _ in m.cam_rows()]
 cameras(ADDRS[:4])
 m.open_app(ci)
 m.press("b")                                     # (your cameras)
+end = time.monotonic() + 3.0                     # (the first camera's own picture, opened and left: its threads go, and
+while time.monotonic() < end and any(t.name in ("cam-picture", "cam-control") for t in threading.enumerate()):
+    time.sleep(0.02)                             #  what one asked of the camera meanwhile is in before the grid's
+time.sleep(0.2)                                  #  asking is counted, below)
 rows = [k for k, _ in m.cam_rows()]
 check(f"the list: with one camera, no grid; with four, all of them at once after them ({one}, then {rows})",
       one == ["cam", "add"] and rows == ["cam", "cam", "cam", "cam", "grid", "add"] and m.on_camera_list())

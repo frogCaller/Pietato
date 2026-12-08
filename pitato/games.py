@@ -441,8 +441,36 @@ def save_name(path):
     return game_title(path)
 
 
+AFRESH = {}                    # a game's file -> ((when it last changed, its size), whether it starts afresh)
+AFRESH_MOST = 64               # ...of this many files at most (then looked at again)
+
+
+def starts_afresh(path):
+    """A game that's never picked up from where it was left: Housewalk (pitato/housewalk.py). Its file is your house,
+    and it changes under the game (the editor's Save; a newer Housewalk with an update): where you were in the game
+    as it was fits neither the house nor the game as they are now (the old house drawn, walls where none show, or
+    nothing at all). It starts at its house's start instead, or beside the Pietato you're playing on. (A file's
+    looked at once, till it changes.)"""
+    if not str(path).lower().endswith(".gba"):
+        return False
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    key = (st.st_mtime_ns, st.st_size)
+    was = AFRESH.get(path)
+    if was is None or was[0] != key:
+        from .housewalk import is_housewalk      # (here, not above: it brings its link's imports, evdev's among them)
+        if len(AFRESH) >= AFRESH_MOST:
+            AFRESH.clear()
+        was = AFRESH[path] = (key, is_housewalk(path))
+    return was[1]
+
+
 def has_resume(path):
-    return os.path.isfile(os.path.join(games_dir(), SAVES_FOLDER, save_name(path) + ".state.auto"))
+    """The game picks up where you left off (not one that always starts afresh, whatever an older Pietato kept)."""
+    return (os.path.isfile(os.path.join(games_dir(), SAVES_FOLDER, save_name(path) + ".state.auto"))
+            and not starts_afresh(path))
 
 
 # ---- pictures: box art from libretro's thumbnails, the game known by No-Intro's and Redump's lists -----------
@@ -999,6 +1027,7 @@ class GameRun:
         self.state = "starting"                      # starting, on, paused, done
         self.error = ""
         self.resumed = False
+        self.fresh = False                           # it always starts afresh (starts_afresh: no state kept or taken)
         self.slow = False                            # it was behind before its menu came up
         self.disc = (0, 1)                           # the disc in (from 0), of how many
         self.cheevos = None                          # its achievements: (yours, of how many), or None: none (not
@@ -1020,7 +1049,9 @@ class GameRun:
         screen).
         cheevos: its achievements, if you've signed in to RetroAchievements. saves: a folder of its own for its saves
         (attract mode's, apart from yours), instead of Games/Saves. net: ADDRESS:PORT:KEY, another Pietato's game,
-        joined as player 2 (pitato/netplay.py); watch: ADDRESS:PORT:KEY, another Pietato's game, watched."""
+        joined as player 2 (pitato/netplay.py); watch: ADDRESS:PORT:KEY, another Pietato's game, watched.
+        resume: from where you left off, unless it's a game that always starts afresh (starts_afresh: Housewalk)."""
+        self.fresh = self.game.get("system") == "gba" and starts_afresh(self.game["path"])
         exts = ",".join(system(self.game["system"])[3])
         saves = saves or os.path.join(games_dir(), SAVES_FOLDER)
         own = self.game["system"] in OWN_FILES          # (Mupen64Plus: its settings, its shaders)
@@ -1055,7 +1086,9 @@ class GameRun:
                "--exts", exts, "--saves", saves, "--name", save_name(self.game["path"]),
                "--system", sysdir, "--fb", fb, "--sound", sound or "",
                "--volume", str(int(volume)), "--picture", picture]
-        if resume:
+        if self.fresh:                                 # (never from where it was left, and that's not kept)
+            cmd.append("--fresh")
+        elif resume:
             cmd.append("--resume")
         if net:
             cmd += ["--net", net]

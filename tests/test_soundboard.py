@@ -258,7 +258,7 @@ check("...in THIRD-PARTY-LICENSES.md, in the README (a line or two), in what set
       "release's licences", "pitato/sounds" in third and "CC0" in third
       and "pitato/sounds" in open(ROOT + "/README.md").read()
       and sum("oundboard" in ln for ln in open(ROOT + "/README.md").read().splitlines()) <= 2
-      and 'install -m 644 "$f" /usr/local/share/pitato/pitato/sounds/' in open(ROOT + "/setup.sh").read()
+      and 'install -m 644 "$f" "$share/pitato.new/sounds/"' in open(ROOT + "/setup.sh").read()
       and "pitato/sounds/CREDITS.txt" in open(ROOT + "/image/licenses.py").read())
 starters = B.starter_sounds()
 check(f"...the banks it comes on: Starter, Drums, Arcade and Calm, eight sounds each, every sound of the pack on one "

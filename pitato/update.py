@@ -6,10 +6,13 @@ couldn't change), whether there's a newer version, and the row says so. It follo
 goes by, as GitHub says: whatever's pushed there is what every Pietato gets), not releases (they're for the SD card
 images). Pressed, the folder goes on to main's newest (a fast-forward, as git pull's); if that brought a newer
 version, setup.sh --update (no questions: it keeps how it was set up), then a restart of the Pi, as a job of its own
-(systemd-run), so setup.sh putting in a new media mode can't stop it partway. Nothing newer (main's newest, or a
-version newer than it, here already): it says it's up to date, and nothing's restarted. setup.sh notes what it put in:
-an update that got no further than git is put in the next time. A folder cloned from one of Pietato's names on GitHub
-before (pie-tato) gets it from its name now, once GitHub answers there (GitHub sends the old name on meanwhile).
+(systemd-run), so setup.sh putting in a new media mode can't stop it partway. When nothing but Pietato's own files
+changed (most updates: its Python, the web page, Housewalk; setup.sh works that out, from what git says was put in
+last), setup.sh puts just those in and says so, and only Pietato starts again, not the Pi: far quicker than the
+whole of setup.sh and a restart. Nothing newer (main's newest, or a version newer than it, here already): it says
+it's up to date, and nothing's restarted. setup.sh notes what it put in: an update that got no further than git is
+put in the next time. A folder cloned from one of Pietato's names on GitHub before (pie-tato) gets it from its name
+now, once GitHub answers there (GitHub sends the old name on meanwhile).
 A Pi that loses its power just after a version's fetched can be left with git's files for it there and empty, and git
 won't fetch again over them: those are taken away and it's fetched afresh (here, and in the update); and what a
 fetch brings is written to the card at once, so it isn't left that way."""
@@ -34,6 +37,7 @@ UPDATE_SCRIPT = UPDATE_RUN + "/update.sh"
 UPDATE_STATUS = UPDATE_RUN + "/update.status"
 UPDATE_LOG = "/var/log/pitato-update.log"
 UPDATE_UNIT = "pitato-update"
+APP_UNIT = "pitato"         # media mode's own service: what a quick update starts again (setup.sh's pitato.service)
 INSTALLED = os.path.join(os.path.dirname(STATE_FILE), "installed-commit")   # what setup.sh last put in (git's id)
 GIT_QUIET = {"GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=20",
              "LC_ALL": "C"}    # (a question from git or ssh would wait for ever, unseen: an error instead)
@@ -45,8 +49,9 @@ GITHUB_REMOTE = re.compile(r"(https?://(?:[^@/\s]+@)?github\.com/|git@github\.co
 UPDATE_SH = """#!/bin/bash
 # Pietato's update, from System > Update software (pitato/update.py wrote this): the Pietato folder brought to the
 # newest version on main (the branch the repository goes by), as its owner; then, if that brought a newer version (or
-# the last one wasn't put in), setup.sh --update puts it in, and the Pi restarts. Nothing newer (main's newest, or a
-# newer version, here already): it's up to date, and that's all.
+# the last one wasn't put in), setup.sh --update puts it in, and the Pi restarts: or just Pietato, when setup.sh says
+# its own files were all that had changed. Nothing newer (main's newest, or a newer version, here already): it's up
+# to date, and that's all.
 DIR="$1" OWNER="$2"
 cd "$DIR" 2> /dev/null || cd /       # (git looks at where it's run from: somewhere its owner can go into)
 STATUS={status}
@@ -128,9 +133,24 @@ if [ -n "$NOW" ] && [ "$PUT_IN" = "$NOW" ]; then
 fi
 say install
 echo "==> Putting it in"
-if ! SUDO_USER="$OWNER" DEBIAN_FRONTEND=noninteractive bash "$DIR/setup.sh" --update < /dev/null; then
+QUICK="$STATUS.quick"                # (setup.sh makes this when Pietato's own files were all it needed to put in)
+rm -f "$QUICK"
+if ! PIETATO_UPDATE_QUICK="$QUICK" SUDO_USER="$OWNER" DEBIAN_FRONTEND=noninteractive \\
+     bash "$DIR/setup.sh" --update < /dev/null; then
   say "failed install"
   exit 1
+fi
+if [ -e "$QUICK" ]; then             # (...so the Pi needn't restart: just Pietato, with its new files)
+  rm -f "$QUICK"
+  if systemctl is-active --quiet {app}; then     # (media mode as its service, as ever: that's what starts again)
+    say done
+    echo "==> Starting Pietato again"
+    sleep 2
+    if systemctl restart {app}; then exit 0; fi
+    echo "==> Pietato didn't start again: restarting the Pi instead"
+  else
+    echo "==> Pietato isn't running as its service: restarting the Pi, as after any update"
+  fi
 fi
 say restart
 echo "==> Restarting the Pi"
@@ -403,7 +423,8 @@ class Updater:
             os.makedirs(UPDATE_RUN, exist_ok=True)
             with open(UPDATE_SCRIPT, "w") as f:
                 f.write(UPDATE_SH.format(status=shlex.quote(UPDATE_STATUS), log=shlex.quote(UPDATE_LOG),
-                                         installed=shlex.quote(INSTALLED), damaged="|".join(DAMAGED)))
+                                         installed=shlex.quote(INSTALLED), damaged="|".join(DAMAGED),
+                                         app=shlex.quote(APP_UNIT)))
             os.chmod(UPDATE_SCRIPT, 0o700)
             with open(UPDATE_STATUS, "w") as f:
                 f.write("start\n")
@@ -440,22 +461,23 @@ class Updater:
         return now
 
     def under_way(self):
-        """An update that was going before media mode started (it was restarted meanwhile): taken up again."""
+        """An update that was going before media mode started (it was restarted meanwhile): taken up again. Not one
+        that's done (a quick one, which started media mode again itself: this is it, with the new version)."""
         status = read_text(UPDATE_STATUS)
-        if status and not status.startswith("failed") and self.going():
+        if status and status != "done" and not status.startswith("failed") and self.going():
             self.started = time.monotonic() - UPDATE_GRACE
             return True
         return False
 
     def progress(self):
-        """How the update's getting on: ("going", words), ("restarting", words), ("uptodate", words): main's newest
-        brought nothing newer, or ("failed", why)."""
+        """How the update's getting on: ("going", words), ("restarting", words: the Pi's about to restart, or just
+        Pietato), ("uptodate", words): main's newest brought nothing newer, or ("failed", why)."""
         status = read_text(UPDATE_STATUS)
         if status.startswith("failed"):
             return "failed", update_why(status)
         if status == "uptodate":
             return "uptodate", "Pietato is up to date"
-        if status == "restart":
+        if status in ("restart", "done"):              # (the Pi restarts; or, a quick update done, just Pietato)
             return "restarting", "The new version starts in a moment"
         if time.monotonic() - self.started > UPDATE_GRACE and not self.going():
             return "failed", update_why("failed stopped")

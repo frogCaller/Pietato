@@ -109,7 +109,9 @@ folder in a browser, and put the `housewalk.gba` it gives you in `Games/gba`. In
 Pietatos in the house too, each by its name as Settings > Other Pietatos lists it: one's screen is lit while it's
 playing something, and A pauses it or plays it on.
 They need Settings > Share with other Pietatos on, and if one's web page has a password, use Control another
-Pietato with it once, so this one knows it. If the Pietato you're playing on is in the house, you start beside
-it. When your other Pietatos (as Settings > Other Pietatos lists them) play the same house, you see each other in
+Pietato with it once, so this one knows it. Housewalk always starts afresh, where the editor's Start is, or beside
+the Pietato you're playing on if it's in the house. It doesn't keep your place like other games, and its menu has
+no save states, so a house you've just saved again always plays as it is now.
+When your other Pietatos (as Settings > Other Pietatos lists them) play the same house, you see each other in
 it, walking about, and A on one says whose it is. A house saved with an older Pietato needs saving again for that.
 The [AI player](bot.md) plays Housewalk too.

@@ -4,9 +4,13 @@ by: another, for a fork that goes by another), not releases: what's pushed to ma
 makes no difference, and its tags aren't even fetched. Update software always at the top of System, saying New
 version while there's a newer version (or Finish updating: one got and not put in), Up to date when there isn't;
 pressed twice, the update runs as a job of its own (a stand-in systemd-run): on to main's newest as the folder's
-owner, setup.sh --update (a stand-in: as root, no terminal, told who the user is), then a restart (a stand-in
-systemctl), its screen saying how it's getting on, nothing else let on the screen meanwhile. Nothing newer: it says
-it's up to date, back on System, no restart; a newer version it hadn't looked for yet: put in all the same. When it
+owner, setup.sh --update (a stand-in: as root, no terminal, told who the user is, and given a file to make if
+Pietato's own files were all it needed to put in), then a restart (a stand-in systemctl), its screen saying how it's
+getting on, nothing else let on the screen meanwhile. When setup.sh makes that file (a quick update: the real
+setup.sh's side of it is tests/test_update_quick.py's): just Pietato started again, not the Pi, and the Pietato that
+starts doesn't take the update for one still under way; Pietato not starting: the Pi restarts after all. Nothing
+newer: it says it's up to date, back on System, no restart; a newer version it hadn't looked for yet: put in all the
+same. When it
 doesn't work (changes here in the way, setup.sh failing, the job gone), System says why, and offers it again. GitHub's
 history written afresh (every id new, the same versions): taken as it is, up to date if it's the same
 version, put in if there's a newer one, but not over a version of its own here. A shallow clone (an SD card image's)
@@ -99,7 +103,13 @@ open(T + "/work/setup.sh", "w").write(f"""#!/bin/bash
 # stand-in setup.sh: what it was asked, as whom; then it notes what it put in, as the real one does
 HERE="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 {{ echo "args=$*"; echo "uid=$(id -u)"; echo "sudo_user=$SUDO_USER"; echo "tty=$([ -t 0 ] && echo yes || echo no)"
-   echo "debian=$DEBIAN_FRONTEND"; }} > {T}/setup.called
+   echo "debian=$DEBIAN_FRONTEND"; echo "quick=$PIETATO_UPDATE_QUICK"; }} > {T}/setup.called
+if [ "$(cat {T}/setup.result 2>/dev/null)" = quick ]; then      # (Pietato's own files were all that had changed)
+  echo "==> Putting in Pietato's own files (nothing else has changed since the version put in last)"
+  git -c safe.directory='*' -C "$HERE" rev-parse HEAD > {T}/installed-commit
+  : > "$PIETATO_UPDATE_QUICK"
+  exit 0
+fi
 echo "==> Installing packages"
 sleep 1.2
 echo "==> Installing the controller and media script"
@@ -122,8 +132,11 @@ touch {T}/unit.running
     "systemctl": f"""#!/bin/bash
 echo "systemctl $*" >> {T}/calls.log
 case "$1" in
-  is-active) [ -e {T}/unit.running ] && exit 0 || exit 3 ;;
+  is-active)
+    if [ "${{@: -1}}" = pitato ]; then [ ! -e {T}/app.off ] && exit 0 || exit 3; fi   # (media mode's own service)
+    [ -e {T}/unit.running ] && exit 0 || exit 3 ;;                                    # (the update's job)
   reboot) echo reboot >> {T}/reboot.log ;;
+  restart) echo "$2" >> {T}/restart.log; [ ! -e {T}/restart.fails ] || exit 1 ;;
 esac
 exit 0
 """}.items():
@@ -248,7 +261,7 @@ check("...on the screen", {"Update software", "New version"} <= set(drawn()))
 m.sels[si] = 0
 m.press("a")
 check(f"A once: asked again, and told what it does ({m.msg!r})", m.confirm[0] == "update" and m.view == "list"
-      and "press A again" in drawn() and "The Pi restarts when it's done" in str(m.msg))
+      and "press A again" in drawn() and "Pietato restarts when it's done" in str(m.msg))
 for f in ("setup.called", "reboot.log", "calls.log"):
     if os.path.exists(f"{T}/{f}"):
         os.remove(f"{T}/{f}")
@@ -300,8 +313,12 @@ check(f"...after it's on to main's newest, as the folder's owner (now {second[:7
       and sh(["git", "-C", CLONE, "branch", "--show-current"]).stdout.strip() == "main"
       and "==> The newest version on main" in read(T + "/update.log"))
 called = dict(line.split("=", 1) for line in read(T + "/setup.called").split())
-check(f"...and setup.sh --update, as root, no terminal, told who the user is ({called})",
-      called == {"args": "--update", "uid": "0", "sudo_user": USER, "tty": "no", "debian": "noninteractive"})
+check(f"...and setup.sh --update, as root, no terminal, told who the user is, and given a file to make if Pietato's "
+      f"own files were all it put in ({called})",
+      called == {"args": "--update", "uid": "0", "sudo_user": USER, "tty": "no", "debian": "noninteractive",
+                 "quick": T + "/run/update.status.quick"})
+check("...it made none: the Pi restarted, and nothing was started again on its own",
+      not os.path.exists(T + "/restart.log") and read(T + "/run/update.status").strip() == "restart")
 check("...which noted what it put in", read(T + "/installed-commit").strip() == second)
 check("...its log kept", "==> Installing packages" in read(T + "/update.log") and "Pietato update" in read(T + "/update.log"))
 u2 = g.Updater(folder=CLONE)
@@ -323,7 +340,7 @@ check(f"System: Update software at the top all the same, Up to date on it, not l
 m.sels[si] = 0
 m.press("a")
 check(f"A once: what it does ({m.msg!r})", m.confirm[0] == "update"
-      and m.msg == "Press A again to get the newest version. If there is one, the Pi restarts")
+      and m.msg == "Press A again to get the newest version. If there is one, Pietato restarts")
 m.press("a")
 check("A again: updating", m.view == "update")
 look = drawn()
@@ -394,6 +411,63 @@ check(f"...got but not put in: Update software says Finish updating ({u.new}, {u
 os.remove(T + "/setup.result")
 check("...pressed again: put in, and the Pi restarts", start_update()
       and until(lambda: "reboot" in read(T + "/reboot.log"), 25) and read(T + "/installed-commit").strip() == third)
+
+# ---- a quick update: setup.sh says Pietato's own files were all it needed to put in ----------------------------------
+u = g.Updater(folder=CLONE)                     # (after the restart: a new media mode's)
+m.updater = u
+u.on_change = m.update_found
+fourth = commit("README.md", "# Pitato\n\nA fourth.\n", "Fourth")
+u.check()
+open(T + "/setup.result", "w").write("quick")
+for f in ("restart.log", "calls.log"):
+    if os.path.exists(f"{T}/{f}"):
+        os.remove(f"{T}/{f}")
+check("a quick update (setup.sh makes the file it was given): pressed, updating", u.available() and start_update())
+seen_words = set()
+ok = until(lambda: (seen_words.add(u.progress()), "pitato" in read(T + "/restart.log").split())[1], 25)
+calls = [c for c in read(T + "/calls.log").splitlines() if c.startswith("systemctl re") or c.endswith(" pitato")]
+check(f"...put in, then just Pietato (running as its service: asked) started again, not the Pi ({calls}; it says "
+      f"{read(T + '/run/update.status').strip()!r})", ok
+      and calls == ["systemctl is-active --quiet pitato", "systemctl restart pitato"]
+      and not os.path.exists(T + "/reboot.log") and read(T + "/installed-commit").strip() == fourth
+      and read(T + "/run/update.status").strip() == "done" and not os.path.exists(T + "/run/update.status.quick")
+      and "==> Starting Pietato again" in read(T + "/update.log"))
+check(f"...its screen up meanwhile, saying the new version starts in a moment at the end ({u.progress()})",
+      m.view == "update" and u.progress() == ("restarting", "The new version starts in a moment"))
+until(lambda: not os.path.exists(T + "/unit.running"), 10)
+open(T + "/unit.running", "w").close()          # (the update's job, still listed as the Pietato it started comes up)
+u = g.Updater(folder=CLONE)
+took_up = u.under_way()
+os.remove(T + "/unit.running")
+u.check()
+check(f"...the Pietato that starts: not an update under way, even with its job still listed ({took_up}); nothing "
+      f"newer, Up to date ({u.words()!r})", took_up is False and not u.available() and u.words() == "Up to date")
+m.updater = u
+u.on_change = m.update_found
+fifth = commit("README.md", "# Pitato\n\nA fifth.\n", "Fifth")
+u.check()
+open(T + "/restart.fails", "w").close()
+for f in ("restart.log", "calls.log"):
+    if os.path.exists(f"{T}/{f}"):
+        os.remove(f"{T}/{f}")
+check("...Pietato not starting again: the Pi restarts instead", start_update()
+      and until(lambda: "reboot" in read(T + "/reboot.log"), 25) and "pitato" in read(T + "/restart.log").split()
+      and read(T + "/installed-commit").strip() == fifth and read(T + "/run/update.status").strip() == "restart")
+os.remove(T + "/restart.fails")
+sixth = commit("README.md", "# Pitato\n\nA sixth.\n", "Sixth")
+u.check()
+open(T + "/app.off", "w").close()               # (media mode started by hand, say: its service isn't what's running)
+for f in ("restart.log", "calls.log", "reboot.log"):
+    if os.path.exists(f"{T}/{f}"):
+        os.remove(f"{T}/{f}")
+check("...Pietato not running as its service: nothing started beside it, the Pi restarts as after any update",
+      start_update() and until(lambda: "reboot" in read(T + "/reboot.log"), 25)
+      and not os.path.exists(T + "/restart.log") and read(T + "/installed-commit").strip() == sixth
+      and read(T + "/run/update.status").strip() == "restart"
+      and "systemctl is-active --quiet pitato" in read(T + "/calls.log").splitlines())
+os.remove(T + "/app.off")
+os.remove(T + "/setup.result")
+third = sixth                                   # (the version here now, for what follows)
 
 # ---- GitHub's history written afresh (a line taken out of its notes): the same versions, every id new ------------------
 def rewrite(old, new):

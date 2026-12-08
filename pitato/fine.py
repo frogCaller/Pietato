@@ -9,6 +9,8 @@ menus' pixels, fonts SCALE times bigger, text measured with the usual ones (so i
 picture pasted onto it (a sim's dots, a photo made at the usual size) is enlarged to fit, pixel for pixel. Anything
 else asked of it is done on its usual-size copy: right, plain, just not sharper. (PIL itself is only imported when
 something's drawn: media mode says it's unavailable without it, as ever.)"""
+import threading
+
 SCALE = 1                       # the picture's pixels to each of the menus', each way (media mode sets it: Framebuffer.s)
 
 
@@ -320,6 +322,129 @@ def big_font(font, s):
         _fonts.clear()
     _fonts[key] = (font, big)
     return big
+
+
+# ---- text drawn before, kept ----------------------------------------------------------------------------------------
+# Most of drawing a screen is drawing its text: FreeType lays each line out and makes its picture, every time. From one
+# picture of a screen to the next, nearly all of it is the same text in the same font (a list with another row picked:
+# every other row, the tabs, the clock, the buttons along the bottom). A font made by quick_font keeps what it has made:
+# a line's picture (the same for any colour: PIL draws the colour through it), by its text, how it's anchored and the
+# part of a pixel it starts at, and a line's length. PIL draws with it as ever, so the screen is pixel for pixel what it
+# would be, for a fraction of the work. Anything out of the ordinary (an outline, a script's features, a font's own
+# colours) is made afresh each time, as before.
+KEEP_MOST = 6 * 1024 * 1024     # the kept pictures' pixels at most (a byte each): past that, all let go
+KEEP_LINES = 6000               # ...and this many lines and lengths
+_kept = {}                      # (a font's number, text, mode, anchor, start) -> (its picture, where it goes);
+_kept_size = [0]                # (a font's number, text, mode) -> its length. And the pictures' pixels, in all
+_font_no = [0]                  # the last font's number
+_quick = []                     # the kind of font that keeps them (made once PIL's there)
+_kept_lock = threading.Lock()   # (should lines ever be made on more than one thread at once)
+
+
+def _keep(key, value, size=0):
+    with _kept_lock:
+        if _kept_size[0] + size > KEEP_MOST or len(_kept) >= KEEP_LINES:
+            _kept.clear()
+            _kept_size[0] = 0
+        if key not in _kept:        # (two threads made the same line at once: its pixels counted once)
+            _kept_size[0] += size
+        _kept[key] = value
+
+
+def forget_text():
+    """Every kept line let go: each is made again when it's next drawn."""
+    with _kept_lock:
+        _kept.clear()
+        _kept_size[0] = 0
+
+
+def kept_text():
+    """(how many lines and lengths are kept, the kept pictures' pixels)."""
+    return len(_kept), _kept_size[0]
+
+
+def _quick_kind():
+    if _quick:
+        return _quick[0]
+    import inspect
+    from PIL import ImageFont
+    plain = ImageFont.FreeTypeFont
+    # (getmask2's own arguments after the text and the mode, in its order: PIL's text() gives them by place in one
+    # version and by name in another)
+    names = [n for n in list(inspect.signature(plain.getmask2).parameters)[3:] if n not in ("args", "kwargs")]
+    known = set(names) | {"stroke_filled"}
+
+    class QuickFont(plain):
+        """PIL's font, keeping the lines it has made (see above)."""
+
+        @property
+        def quick_no(self):
+            no = self.__dict__.get("_quick_no")
+            if no is None:
+                _font_no[0] += 1
+                no = self.__dict__["_quick_no"] = _font_no[0]
+            return no
+
+        def getmask2(self, text, mode="", *args, **kwargs):
+            key = got = None
+            if mode != "RGBA" and len(args) <= len(names) and known.issuperset(kwargs):
+                given = dict(zip(names, args))
+                given.update(kwargs)
+                if not (given.get("stroke_width") or given.get("direction") or given.get("features")
+                        or given.get("language") or "fill" in given):
+                    start = given.get("start")
+                    try:
+                        key = (self.quick_no, text, mode, given.get("anchor"), start and (start[0], start[1]))
+                        got = _kept.get(key)
+                    except (TypeError, IndexError):       # (something it can't keep by: made as ever)
+                        key = None
+            if key is None:
+                return plain.getmask2(self, text, mode, *args, **kwargs)
+            if got is None:
+                got = plain.getmask2(self, text, mode, *args, **kwargs)
+                w, h = got[0].size
+                _keep(key, got, w * h)
+            return got
+
+        def getlength(self, text, mode="", direction=None, features=None, language=None):
+            if direction or features or language:
+                return plain.getlength(self, text, mode, direction, features, language)
+            try:
+                key = (self.quick_no, text, mode)
+                got = _kept.get(key)
+            except TypeError:
+                return plain.getlength(self, text, mode)
+            if got is None:
+                got = plain.getlength(self, text, mode)
+                _keep(key, got)
+            return got
+
+        def font_variant(self, *args, **kwargs):          # (another size of it: one that keeps its lines too)
+            font = plain.font_variant(self, *args, **kwargs)
+            if type(font) is plain:
+                font.__class__ = type(self)
+            return font
+
+        def set_variation_by_name(self, name):            # (it draws another way from here: its lines made afresh)
+            self.__dict__.pop("_quick_no", None)
+            return plain.set_variation_by_name(self, name)
+
+        def set_variation_by_axes(self, axes):
+            self.__dict__.pop("_quick_no", None)
+            return plain.set_variation_by_axes(self, axes)
+
+    _quick.append(QuickFont)
+    return QuickFont
+
+
+def quick_font(path, size, **how):
+    """PIL's ImageFont.truetype(path, size, ...): a font that keeps the lines it has made (see above), drawing and
+    measuring just as PIL's does."""
+    from PIL import ImageFont
+    font = ImageFont.truetype(path, size, **how)
+    if type(font) is ImageFont.FreeTypeFont:
+        font.__class__ = _quick_kind()
+    return font
 
 
 def _flat(xy):

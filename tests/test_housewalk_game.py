@@ -5,8 +5,10 @@ it says it's this one; the home menu (START) switches a light through a stand-in
 address and token; another Pietato's player in the house, as the link tells the game, is drawn there, is in your way,
 and A on them says whose they are; the AI player (pitato/housewalk_player.py, with no model: it picks for itself)
 greets them, reads things and walks from room to room, switching nothing, while the link keeps going; the link ends
-with the game. (The test house: the sample with a few entities set and its Pietato named Den, in the game as it is
-here.)"""
+with the game. It's never picked up from where it was left (as an older Pietato kept that: it's removed, and the
+game starts afresh, beside its Pietato), and nothing of the kind's kept as it plays or ends; another game's place
+is kept and picked up as ever. (The test house: the sample with a few entities set and its Pietato named Den, in the
+game as it is here.)"""
 import json, os, shutil, struct, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
@@ -38,6 +40,7 @@ FBF = S + "/fb.bin"
 open(FBF, "wb").write(bytes(640 * 480 * 2))
 os.environ["PATH"] = S + "/bin:" + os.environ["PATH"]
 os.environ["PITATO_FB"] = FBF + ":640x480:16"
+os.environ["PITATO_AUTO_EVERY"] = "1"            # (where you are in a game, kept every second here: a minute on a Pi)
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"
 g.home_dir = lambda: S + "/home/u"
 ok_all = []
@@ -106,9 +109,12 @@ class Owner:
 
 
 check("the game's cartridge: Housewalk's", HW.is_housewalk(ROM))
+STATE = S + "/home/u/Games/Saves/housewalk.state.auto"   # where you were in a game, as it's kept
+real_afresh = GM.starts_afresh
+GM.starts_afresh = lambda path: False            # (a Pietato from before this: it kept where you were in it too)
 run = GM.GameRun({"path": ROM, "title": "housewalk", "system": "gba"})
-run.start(GM.find_core("gba"), resume=False)
-check(f"it plays ({run.wait_started(15)}, {run.state})", run.state == "on")
+run.start(GM.find_core("gba"))
+run.wait_started(15)
 
 
 def block():
@@ -167,6 +173,24 @@ def changed(a, b, mask=frozenset()):
     return (min(xs) / w, min(ys) / h, (max(xs) + 1) / w, (max(ys) + 1) / h), px
 
 
+# ---- where it was left, as an older Pietato kept it: not picked up -------------------------------------------------
+until(lambda: block()[:4] == b"HWLK")
+for _ in range(6):
+    tap("b")
+began = me_of(block()).get("at")
+run.press("right"); time.sleep(0.8); run.release("right"); time.sleep(0.4)
+went = me_of(block()).get("at")
+run.quit()
+until(lambda: run.ended)
+GM.starts_afresh = real_afresh
+kept = os.path.getsize(STATE) if os.path.isfile(STATE) else 0
+check(f"as a Pietato from before played it: where you were, kept as it ended ({began} to {went}: {kept} bytes)",
+      began and went and went != began and kept > 0)
+check("...Games doesn't say it'll pick up from there", GM.starts_afresh(ROM) and not GM.has_resume(ROM))
+run = GM.GameRun({"path": ROM, "title": "housewalk", "system": "gba"})
+run.start(GM.find_core("gba"))
+check(f"it plays, afresh ({run.wait_started(15)}, {run.state}; picked up from there: {run.resumed}), what was kept "
+      f"gone", run.state == "on" and run.fresh and not run.resumed and not os.path.exists(STATE))
 until(lambda: block()[:4] == b"HWLK")
 blk = block()
 n = blk[12]
@@ -276,5 +300,28 @@ check(f"...switching nothing (Home Assistant asked {len(ha_calls) - calls} times
 ai.stop()
 run.quit()
 check("the game ends: so does its link", until(lambda: not link.thread.is_alive()))
+until(lambda: run.ended)
+check(f"...and where you were isn't kept, as it played or as it ended ({sorted(os.listdir(os.path.dirname(STATE)))})",
+      run.ended and not os.path.exists(STATE))
+
+# ---- another game: where you are kept, and picked up the next time, as ever ----------------------------------------
+OTHER = S + "/home/u/Games/gba/arm.gba"
+shutil.copy(SP + "/roms/arm.gba", OTHER)
+OTHER_STATE = os.path.dirname(STATE) + "/arm.state.auto"
+run = GM.GameRun({"path": OTHER, "title": "arm", "system": "gba"})
+run.start(GM.find_core("gba"))
+on = run.wait_started(15)
+as_it_plays = until(lambda: os.path.isfile(OTHER_STATE), 6)
+run.quit()
+until(lambda: run.ended)
+first = (on, run.fresh, run.resumed, as_it_plays, os.path.isfile(OTHER_STATE), GM.has_resume(OTHER))
+run = GM.GameRun({"path": OTHER, "title": "arm", "system": "gba"})
+run.start(GM.find_core("gba"))
+on = run.wait_started(15)
+check(f"another Game Boy Advance game: where you are kept as it plays and as it ends, and picked up the next time "
+      f"({first}, then picked up: {run.resumed})", first == (True, False, False, True, True, True) and on
+      and run.resumed and not run.fresh)
+run.quit()
+until(lambda: run.ended)
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

@@ -618,9 +618,9 @@ class AssistScreen:
         if kind == "update":
             if self.updater.going():
                 return "It's updating already."
-            q = ("There's a new version. Update now? The Pi restarts when it's done. Say yes."
+            q = ("There's a new version. Update now? Pietato restarts when it's done. Say yes."
                  if self.updater.available()
-                 else "Look for a new version, and update if there is one? The Pi restarts if it does. Say yes.")
+                 else "Look for a new version, and update if there is one? Pietato restarts if it does. Say yes.")
             return self.assist_ask(q, lambda: self.assist_power("update"), "update")
         if kind == "shutdown":
             return self.assist_ask("Shut down the Pi? Say yes.", lambda: self.assist_power("poweroff"), "shutting down")

@@ -120,13 +120,14 @@ class DrawScreen:
         if self.fonts:
             return
         from PIL import ImageFont
+        from ..fine import quick_font                  # (fonts that keep the lines they've made: most of a screen's
 
-        def f(path, size):
+        def f(path, size):                             #  text is the same from one picture of it to the next)
             try:
                 if path in (FONT_THIN, FONT_UI, FONT_UI_BOLD) and path.endswith(".otf"):
                     basic = ImageFont.Layout.BASIC if hasattr(ImageFont, "Layout") else ImageFont.LAYOUT_BASIC
-                    return ImageFont.truetype(path, size, layout_engine=basic)   # (Inter: much quicker so)
-                return ImageFont.truetype(path, size)
+                    return quick_font(path, size, layout_engine=basic)           # (Inter: much quicker so)
+                return quick_font(path, size)
             except OSError:
                 return ImageFont.load_default()
         self.fonts = {
@@ -1112,8 +1113,9 @@ class DrawScreen:
 
 
     def render_update(self, dots_only=False):
-        """While it updates (System > Update software), till the Pi restarts by itself: Updating Pietato, and dots
-        under it, lit one after another (update_tick moves them on). dots_only: they're all that's changed."""
+        """While it updates (System > Update software), till the Pi (or, after a quick update, just Pietato)
+        restarts by itself: Updating Pietato, and dots under it, lit one after another (update_tick moves them on).
+        dots_only: they're all that's changed."""
         F = self.fonts
         img, d = self.canvas()
         W, H = self.fb.w, self.fb.h

@@ -8,7 +8,9 @@ the house, you start beside it. A device with no Home Assistant entity of its ow
 Home Assistant with its name, and the house's TV, if it's still without one, is this Pietato's (its TV Remote's). It
 comes with Pietato (the housewalk folder: the game with a sample house, its editor, its code), in Games once Home
 Assistant's set up here; your own house's, made with the editor, goes in Games/gba (named as the editor names it,
-it's the one listed).
+it's the one listed). It always starts afresh (pitato/games.py's starts_afresh): where you were in it is never kept
+or picked up, as other games' is, because its file's your house and changes under it (the editor's Save, a newer
+Housewalk with an update), and where you were in the game as it was fits neither.
 
 Your other Pietatos playing the same house (the same house in their game, whoever made it) are in it too, walking
 about: each says where its player is to the others, a few times a second while walking (UDP, on HOUSE_PORT, to your

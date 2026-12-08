@@ -243,16 +243,11 @@ os.remove(FILED)
 
 # ---- installed, as setup.sh puts it on a Pi: the page's server on its own, with pitato's folder beside it ----------
 import importlib.util
-setup = open(ROOT + "/setup.sh").read()
+from setup_files import put_in
 T = S + "/installed"
-steps = (setup[setup.index("rm -rf /usr/local/share/pitato/pitato "):setup.index("python3 -m compileall")]
-         + setup[setup.index('step "Installing the web page'):setup.index("cat > /etc/systemd/system/pitato-web.service")])
-rest = steps.replace("/usr/local/share/pitato", "")
-safe = not any(x in rest for x in ("/usr/", "/etc/", "/var/", "/boot", "systemctl", "apt-get"))   # (only its own folder)
+safe = put_in(T)                                 # (setup.sh's own put_app_files and put_web_files: only its own folder)
 d2, heard, kept, where, files = {}, None, None, "", []
 if safe:
-    subprocess.run(["bash", "-c", "set -e\nHERE=" + ROOT + "\n" + steps.replace("/usr/local/share/pitato", T)
-                    .replace('step "', 'echo "')], check=True, capture_output=True)
     spec = importlib.util.spec_from_file_location("webui_installed", T + "/webui.py")
     w2 = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(w2)
