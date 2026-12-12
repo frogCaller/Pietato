@@ -130,7 +130,7 @@ LED_PARTS = (("lcd_led_r", "Red"), ("lcd_led_g", "Green"), ("lcd_led_b", "Blue")
 SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "look": "Dark", "clock": "12-hour",
                     "units": "°F", "start": "Home screen", "location": None,
                     "screen": "Fit", "sound": "Auto", "sim_full": "Off", "cam_full": "Off", "bot_mode": "chat",
-                    "game_picture": "Fit", "start_song": "Off", "home_style": "Glass",
+                    "game_picture": "Fit", "start_song": "Off", "home_style": "Bright",
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
                     "sys_view": "Dashboard", "battery": "Auto", "share": "On",
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)

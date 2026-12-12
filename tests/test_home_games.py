@@ -1,7 +1,8 @@
 """The home screen's Games icon: a console you have games for (its picture from the Games list's, in its colour), the
 next one each time you come to the home screen (from an app, from the terminal, as it starts), in the Games list's
-order, round and round; drawn again without coming anew (a toast, the clock), the same one. Each look (Glass, Bright,
-Cards) draws it its own way. No games: the controller, as ever; games for one console: always that one."""
+order, round and round; drawn again without coming anew (a toast, the clock), the same one. Each look (Glass here
+first, then Bright and Cards) draws it its own way. No games: the controller, as ever; games for one console: always
+that one."""
 import json, os, shutil, subprocess, sys
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -60,6 +61,7 @@ game("gb", "Tetris (World).gb")
 game("gba", "Advance Wars (USA).gba")
 game("nes", "Zelda (USA).nes")
 m = g.Media()
+m.set_setting("home_style", "Glass")         # (Glass's way first: Bright starts)
 m.enter()
 gi = m.tab_index("games")
 have = m.games_systems()

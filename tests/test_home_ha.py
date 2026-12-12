@@ -34,6 +34,7 @@ class FB:
 
 g.Framebuffer = FB
 m = g.Media(); m.enter()
+m.set_setting("home_style", "Glass")         # (the look these places are Glass's: Bright starts)
 start_sel = m.home_sel
 m.weather.data = {"code": 2, "is_day": True, "temp": 68, "days": [{"hi": 72, "lo": 55}]}
 bars = []

@@ -133,7 +133,7 @@ class HomeScreen:
     #          accent round it, its name bold); the time and the weather as Glass has them, the WiFi and a handheld's
     #          battery small by the date
     # Each shows a page of apps at a time (page_grid()): 8 on the GPi Case's screen, up to 12 on a bigger one, as big
-    # as fit, with a dot under them for each page.
+    # as fit, with a dot under them for each page; on a TV or a monitor, all of them at once (three rows of them).
     # Over a pale background (Settings > Appearance > Background: Sky, Peach...), the words go dark, Glass's tiles are
     # light glass with dark glyphs, and Cards' cards are white.
     HOME_X = 36                                      # Glass's margins, left and right
@@ -146,9 +146,14 @@ class HomeScreen:
     }
     PAGE_ACROSS, PAGE_DOWN, PAGE_MOST = (4, 6), (2, 3), 12   # a page of apps: 4 to 6 across and 2 or 3 down, as many
     PAGE_PLACE = (150, 140)                          # as fit places about this big, 12 at most (the GPi Case's 640 by
-                                                     # 480: 4 by 2; a TV's 960 by 540: 6 by 2; a square 720 by 720: 4
-                                                     # by 3)
+                                                     # 480: 4 by 2; an 800 by 480: 5 by 2; a square 720 by 720: 4 by
+                                                     # 3; a TV's or a monitor's: all of them, ALL_ROWS)
     PAGE_FOOT = 24                                   # ...room under them for the pages' dots, over the buttons
+    ALL_WIDE, ALL_ROWS = 850, 3                      # a TV's or a monitor's screen (its menus this wide or wider: 853
+                                                     # at 720p and 1440p, 960 at 1080p and 4K): all its apps at once,
+                                                     # in this many rows, up to 6 across (15: 5 by 3); more than that,
+                                                     # pages of 18
+    LONE_FOOT = 6                                    # ...one page of them: no dots, so just this room under them
     PAGE_DOTS = 18                                   # ...the dots: this far apart
     TILE_MOST, TILE_UNDER, TILE_BESIDE = 104, 52, 58   # Bright's and Glass's tiles: this big at most; and smaller
                                                      # than their row (for its name) and than their place across
@@ -176,7 +181,7 @@ class HomeScreen:
 
     def home_style(self):
         style = self.setting("home_style")
-        return style if style in self.HOME_GEOMETRY else "Glass"
+        return style if style in self.HOME_GEOMETRY else "Bright"
 
     def home_size(self):
         """The menus' size (no screen, worked from the web page: the GPi Case's)."""
@@ -190,12 +195,17 @@ class HomeScreen:
         return self.HOME_GEOMETRY[style or self.home_style()][1] + max(0, self.home_size()[1] - 480) // 3
 
     def home_foot(self):
-        """Room under the apps for the pages' dots, over the buttons along the bottom."""
-        return self.SMALL_FOOT if self.home_small() else self.PAGE_FOOT
+        """Room under the apps for the pages' dots, over the buttons along the bottom (all of them on one page: no
+        dots, a little room)."""
+        if self.home_small():
+            return self.SMALL_FOOT
+        cols, rows = self.page_grid()
+        return self.LONE_FOOT if len(self.home_apps()) <= cols * rows else self.PAGE_FOOT
 
     def page_grid(self):
         """(apps across, rows) on a page, whichever the look: as many as fit at a size that's easy to see, from 8 on
-        the GPi Case's screen to 12 on a bigger one. A 1.69 inch LCD's: 4, or 6 on its side."""
+        the GPi Case's screen to 12 on a bigger one; on a TV's or a monitor's, all of them at once (ALL_ROWS rows,
+        as few across as hold them), there being room. A 1.69 inch LCD's: 4, or 6 on its side."""
         W, H = self.home_size()
         if self.home_small():
             return self.SMALL_COLS[W > H], self.SMALL_ROWS
@@ -204,6 +214,10 @@ class HomeScreen:
         rows = max(r0, min(r1, int(H - self.FOOTER - self.PAGE_FOOT - self.home_top("Glass")) // self.PAGE_PLACE[1]))
         while cols * rows > self.PAGE_MOST and rows > r0:
             rows -= 1
+        n = len(self.home_apps())
+        if W >= self.ALL_WIDE and n > cols * rows:     # (a TV or a monitor: them all, as many rows as there's room
+            rows = max(rows, self.ALL_ROWS)            #  for, as few across as that takes)
+            cols = min(c1, -(-n // rows))
         return cols, rows
 
     def home_pages(self, n):
@@ -270,7 +284,7 @@ class HomeScreen:
         W, H = self.home_size()
         top = self.home_top()
         cols, rows = self.page_grid()
-        room = H - self.FOOTER - self.PAGE_FOOT - top
+        room = H - self.FOOTER - self.home_foot() - top
         if style == "Cards":
             gap, across = self.CARD_GAP + 2, W - 2 * self.CARD_X
             tile = int(min((room - (rows - 1) * gap) / rows, (across - (cols - 1) * gap) / cols / self.CARD_SHAPE,
@@ -281,8 +295,8 @@ class HomeScreen:
             return tile, round(top + (room - rows * tile - (rows - 1) * gap) / 2), tile + gap, round(dy * tile / base)
         row = room / rows
         tile = int(min(row - self.TILE_UNDER, (W - 40) / cols - self.TILE_BESIDE, self.TILE_MOST))
-        dy = round(dy * tile / base)
-        return tile, round(top + (row - tile - dy - 11) / 2), row, dy
+        dy = max(dy, round(dy * tile / base))          # (a smaller tile than its look's own, three rows of them on a
+        return tile, round(top + (row - tile - dy - 11) / 2), row, dy   # TV: its name no nearer it, the type as big)
 
     def small_geometry(self):
         """A 1.69 inch LCD's (its menus 480 by 560 upright, 560 by 480 on its side): two rows of apps as big as fit
@@ -424,15 +438,16 @@ class HomeScreen:
     def card_grid(self, cols):
         """Cards across the screen: (the first one's left, a card's width, the gap between them). As wide as fits,
         the gap at least CARD_GAP, the rows' own gap and CARD_GAP_SHARE of a card (the GPi Case's: 108 wide, 14
-        apart; a TV's further apart, as its rows are); never wider than CARD_WIDEST of their height, the room left
-        either side of them all."""
+        apart; a TV's further apart, as its rows are); never wider than CARD_WIDEST of their height (then as far
+        apart as the rows are), the room left either side of them all."""
         tile, _, row, _ = self.home_geometry()
         room, gap = self.fb.w - 2 * self.CARD_X, max(self.CARD_GAP, row - tile)
         wide = (room - (cols - 1) * gap) / cols
         if self.CARD_GAP_SHARE * wide > gap:
             wide = room / (cols + (cols - 1) * self.CARD_GAP_SHARE)
             gap = self.CARD_GAP_SHARE * wide
-        wide = min(wide, self.CARD_WIDEST * tile)
+        if wide > self.CARD_WIDEST * tile:             # (no wider than that: as far apart as the rows are, an
+            wide, gap = self.CARD_WIDEST * tile, max(self.CARD_GAP, row - tile)   # ultrawide's three rows of them)
         return (self.fb.w - cols * wide - (cols - 1) * gap) / 2, wide, gap
 
     def card_box(self, k, slots, cols, first):
@@ -523,12 +538,13 @@ class HomeScreen:
                         patch.paste(shade, at, shade)
             img.paste(patch, strip[:2])
         if style == "Bright":
-            if picked:
-                out = round(6 * k)
-                d.rounded_rectangle((x0 - out, y0 - out, x1 + out, y1 + out), radius=round(24 * k),
-                                    outline=self.home_accent(ink), width=max(3, round(3 * k)))
             tile = self.home_icon(name)
-            img.paste(tile, (int(x0), int(y0)), tile)
+            tx, ty = int(x0), int(y0)                  # (where the tile goes, to the pixel)
+            if picked:                                 # (its ring as far out from it on every side: the tile's last
+                out, (tw, th) = round(6 * k), tile.size   # pixels, not one past them, as the ring's own are drawn)
+                d.rounded_rectangle((tx - out, ty - out, tx + tw - 1 + out, ty + th - 1 + out), radius=round(24 * k),
+                                    outline=self.home_accent(ink), width=max(3, round(3 * k)))
+            img.paste(tile, (tx, ty), tile)
             bold, plain = (F["home1_label_bl"], F["home_label_l"]) if small else (F["home1_label_b"], F["home_label"])
             font = bold if picked and d.textlength(name, font=bold) <= room else plain
             label = self.fit(d, name, font, room)
@@ -907,6 +923,8 @@ class HomeScreen:
     LINES_PICK = (0.24, 18, 3)                       # the panel round the app picked: this much of the accent in the
                                                      # background's colour; how round its corners are; its edge, in the
                                                      # accent, this wide
+    LINES_INSET = 0.15                               # ...a line icon's drawing: about this much of its square in from
+                                                     # its edges (the panel's as far above it as below the name)
     LINES_MARKS = 89                                 # the WiFi and the battery, by the date: their middle (the date's)
     LINES_GAP = 14                                   # ...this far after the date, and from each other
 
@@ -935,10 +953,19 @@ class HomeScreen:
                         (x0 + cw / 2, iy + size + gap + name_h / 2)))
         return out
 
-    def lines_panel(self, cell, at, name_at):
-        """Lines: the panel round an app when it's picked (its icon and its name in it): its box."""
-        under = 22 if self.home_small() else 18        # (its name's middle to the panel's foot)
-        return int(cell[0]) + 5, at[1] - 9, math.ceil(cell[2]) - 5, math.ceil(name_at[1]) + under
+    def lines_panel(self, cell, at, name_at, size):
+        """Lines: the panel round an app when it's picked (its icon, size across, and its name in it): its box. Its
+        edges as far from what's seen of them on each side: across, the icon's middle in the panel's; down, as far
+        above the icon's drawing (LINES_INSET into its square) as below its name's letters (a tail under the line
+        apart). The box's last pixels are drawn too (as PIL draws a box)."""
+        small = self.home_small()
+        under = 22 if small else 18                    # (its name's middle to the panel's foot, as ever, before it's
+        x0, y0, y1 = int(cell[0]) + 5, at[1] - 9, math.ceil(name_at[1]) + under   # moved to the middle)
+        x1 = 2 * at[0] + size - 1 - x0                 # (the icon's middle: half way across its pixels)
+        font = self.fonts["home1_label_bl" if small else "home5_label_b"]
+        seen_top, seen_foot = at[1] + self.LINES_INSET * size, name_at[1] + font.getbbox("H", anchor="mm")[3]
+        shift = round(((seen_top - y0) - (y1 + 1 - seen_foot)) / 2)
+        return x0, y0 + shift, x1, y1 + shift
 
     def home_quiet(self, y, ink=None):
         """The colour of what's quiet on the background (Lines' apps that aren't picked; the other pages' dots), this
@@ -967,7 +994,7 @@ class HomeScreen:
         shape = self.lines_icon(name, size)
         if picked:
             share, r, edge = self.LINES_PICK
-            box = self.lines_panel(cell, at, name_at)
+            box = self.lines_panel(cell, at, name_at, size)
             accent = self.home_accent(ink)
             d.rounded_rectangle(box, radius=r, fill=mix(self.home_tone((box[1] + box[3]) / 2), accent, share),
                                 outline=accent, width=edge)
@@ -1117,7 +1144,7 @@ class HomeScreen:
         for k, cell, at, size, name_at in places:
             self.tappable(cell, "sel", "attr", "home_sel", k)
             if k == sel or apps[k][0] == playing:      # (as it's drawn on the page, quiet: gone; then as it is now)
-                x0, y0, x1, y1 = self.lines_panel(cell, at, name_at)
+                x0, y0, x1, y1 = self.lines_panel(cell, at, name_at, size)
                 box = (x0 - 2, y0 - 2, x1 + 2, y1 + 2)
                 img.paste(self.wall[1].crop(box), box[:2])
                 self.lines_app(d, img, apps[k][0], cell, at, size, name_at, k == sel, apps[k][0] == playing)

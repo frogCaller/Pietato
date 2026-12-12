@@ -58,14 +58,14 @@ Pietato starts on a home screen of apps:
   video size, a TV or monitor's resolution, turning the picture and HATs, a page of its own
 - The home screen shows a page of apps at a time: 8 on the GPi Case's screen and up to 12 on a bigger one, with
   a dot for each page. ◀▶ and ▲▼ carry on to the next page, and L and R turn the page. On a touch screen or the
-  web page's copy of the screen, swipe across or tap a dot
+  web page's copy of the screen, swipe across or tap a dot. On a TV or a monitor, all the apps fit on one page
 - Settings > Appearance > Background changes the home screen's background: dark ones, colourful ones like
   Sunset, Candy and Arcade, pale ones like Sky, Peach and Mint, or a picture of yours. ◀▶ go through them, and
   A shows them all to pick from
-- Settings > Appearance > Home screen style changes how the home screen is drawn: Bright, Glass, Cards or
-  Lines. Lines is the plainest: each app is drawn in lines with nothing behind it, and the one picked has a
-  panel in your accent colour round it. Where there's room by the date, it also shows the WiFi and a
-  handheld's battery
+- Settings > Appearance > Home screen style changes how the home screen is drawn: Bright (the one it starts
+  with), Glass, Cards or Lines. Lines is the plainest: each app is drawn in lines with nothing behind it, and
+  the one picked has a panel in your accent colour round it. Where there's room by the date, it also shows the
+  WiFi and a handheld's battery
 - Settings > Appearance > App pages makes the pages inside the apps Light: pale pages with dark words, in
   place of the dark ones. The home screen keeps its background either way
 - If you'd rather see the apps on the whole screen, set Settings > Appearance > Full screen apps to On. The

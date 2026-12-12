@@ -1,9 +1,10 @@
 """Settings > Appearance > Home screen style > Lines, the plainest of the home screen's looks (pitato/screens/home.py,
 pitato/home.py's draw_line_icon): each app drawn in lines with nothing behind it, quiet but for the one picked, which
-has a panel round it (tinted with the accent and edged in it, its icon and its bold name as bright as the time), to
-see at a glance; a page of apps at a time, as every look has: 8 on the GPi Case's screen, 10 on a wider one and 12 on a
-TV's or a square one, a dot for each page; ◀▶ and ▲▼ carry on to the next page, L and R turn it (unless they go through
-several of your others' games), a tap on a dot and a finger swept across turn it too; the time, the date and the
+has a panel round it (tinted with the accent and edged in it, its icon and its bold name as bright as the time), as
+far round what's seen of it on every side, to see at a glance; a page of apps at a time, as every look has: 8 on the
+GPi Case's screen, 10 on a wider one and 12 on a square one, a dot for each page (on a TV's or a monitor's, all 15 at
+once, no dots); ◀▶ and ▲▼ carry on to the next page, L and R turn it (unless they go through several of your others'
+games), a tap on a dot and a finger swept across turn it too; the time, the date and the
 weather as Glass has them (the temperature and the sky, the weather in words, today's high and low), the WiFi and a
 handheld's battery small by the date in the room the weather leaves; what's playing or another of yours' game in the
 weather's place; the buttons along the bottom quiet, with every app's line; over a strong colour or a pale background,
@@ -149,17 +150,17 @@ def top():
 def panel_of(k, page=0):
     """App k's place on its page: (its panel when it's picked, its icon's square, its name's middle)."""
     cell, at, size, name_at = next((c, a, s, n) for j, c, a, s, n in m.lines_layout(N, page) if j == k)
-    return m.lines_panel(cell, at, name_at), (at[0], at[1], at[0] + size, at[1] + size), name_at
+    return m.lines_panel(cell, at, name_at, size), (at[0], at[1], at[0] + size, at[1] + size), name_at
 
 
 # ---- the setting ---------------------------------------------------------------------------------------------------
 rows = [r[0] for r in m.settings_page_rows("appearance")]
 row = m.settings_page_rows("appearance")[rows.index("home_style")]
-check(f"Settings > Appearance > Home screen style has Lines, after the others ({row[2]}), Glass still to start with",
-      row[2] == ["Bright", "Glass", "Cards", "Lines"] and m.home_style() == "Glass")
+check(f"Settings > Appearance > Home screen style has Lines, after the others ({row[2]}), Bright to start with",
+      row[2] == ["Bright", "Glass", "Cards", "Lines"] and m.home_style() == "Bright")
 m.tab = m.tab_index("settings"); m.view = "list"; m.set_page, m.set_sel = m.settings_place("home_style")
-m.press("right"); m.press("right")
-check(f"picked there (right, twice): the home screen's that way, and it's kept ({m.setting('home_style')})",
+m.press("right"); m.press("right"); m.press("right")
+check(f"picked there (right, three times): the home screen's that way, and it's kept ({m.setting('home_style')})",
       m.home_style() == "Lines" and json.load(open(g.STATE_FILE))["settings"]["home_style"] == "Lines")
 m.go_home()
 
@@ -177,8 +178,8 @@ check("...an app it has no icon for: a box with its first letter, not nothing",
       other.tobytes() not in {s.tobytes() for s in shapes.values()} and inked_share(other) > 0.05)
 
 # ---- how many a page: by the screen, the same in every look -------------------------------------------------------
-want = {(640, 480): (4, 2), (800, 480): (5, 2), (853, 480): (5, 2), (960, 540): (6, 2), (960, 600): (6, 2),
-        (720, 720): (4, 3), (1140, 480): (6, 2), (1280, 540): (6, 2)}
+want = {(640, 480): (4, 2), (800, 480): (5, 2), (853, 480): (5, 3), (960, 540): (5, 3), (960, 600): (5, 3),
+        (720, 720): (4, 3), (1140, 480): (5, 3), (1280, 540): (5, 3)}
 got = {}
 for style in ("Lines", "Bright", "Glass", "Cards"):
     m.state["settings"]["home_style"] = style
@@ -188,9 +189,10 @@ for style in ("Lines", "Bright", "Glass", "Cards"):
 del m.fb.w, m.fb.h                                    # (the GPi Case's again)
 m.state["settings"]["home_style"] = "Lines"
 sizes = {f"{w}x{h}": c * r for (w, h), (c, r) in got["Lines"].items()}
-check(f"a page of apps: 8 on the GPi Case's screen, 10 on a wider one, 12 on a TV's or a square one, never more "
-      f"({sizes}); the same in every look", all(page == want for page in got.values()) and len(got) == 4
-      and all(8 <= c * r <= 12 for c, r in want.values()))
+check(f"a page of apps: 8 on the GPi Case's screen, 10 on a wider one, 12 on a square one; on a TV's or a "
+      f"monitor's (720p and up, 16:10, ultrawide), all 15 at once, five across in three rows ({sizes}); the same in "
+      f"every look", all(page == want for page in got.values()) and len(got) == 4
+      and all(8 <= c * r <= 12 or (w >= 850 and (c, r) == (5, 3)) for (w, h), (c, r) in want.items()))
 
 # ---- the GPi Case's: two pages of them -----------------------------------------------------------------------------
 made.clear(); m.icons.clear()
@@ -235,6 +237,35 @@ plain = sum(1 for xy in ((other_panel[0] + 10, mid), (other_panel[2] - 10, mid),
             if img.getpixel(tuple(int(v) for v in xy)) == wall.getpixel(tuple(int(v) for v in xy)))
 check(f"...nothing behind an app that isn't picked (no tile, no card, no panel): the background's own colour round "
       f"its icon ({plain} of 5 places)", plain == 5 and share(img, box2, quiet) < 0.3)
+
+
+def panel_room(k):
+    """App k picked, as drawn: how far its panel's edge is from what's seen of it, (left, right) of its icon's square,
+    (above, below) its icon's drawing and its name's letters (a tail under the line apart: the row most of them end
+    on)."""
+    m.home_sel = k
+    drawn()
+    pic = np.asarray(m.fb.last.convert("RGB")).astype(int)
+    cols, rows = m.page_grid()
+    (x0, y0, x1, y1), sq, _ = panel_of(k, k // (cols * rows))
+    X0, Y0 = int(x0) - 4, int(y0) - 4
+    part = pic[Y0:int(y1) + 5, X0:int(x1) + 5]
+    ys, xs = np.where(np.abs(part - np.array(g.ACCENT[:3])).max(axis=2) < 30)
+    ex0, ey0, ex1, ey1 = X0 + xs.min(), Y0 + ys.min(), X0 + xs.max() + 1, Y0 + ys.max() + 1
+    ys, xs = np.where(np.abs(part - np.array(g.TEXT[:3])).max(axis=2) < 60)
+    feet = np.bincount(ys)                             # (the name's letters: the lowest row most of them reach)
+    foot = Y0 + max(y for y in range(len(feet)) if feet[y] >= feet[ys.max() - 6:].max() * 0.5) + 1
+    return (sq[0] - ex0, ex1 - sq[2]), (Y0 + ys.min() - ey0, ey1 - foot)
+
+
+rooms = {apps[k]: panel_room(k) for k in range(N)}
+across = sorted({a - b for (a, b), _ in rooms.values()})
+down = sorted(a - b for _, (a, b) in rooms.values())
+check(f"...the panel round the app picked in the middle of it: as far either side of its icon (the differences: "
+      f"{across}), as far above its icon's drawing as below its name, by and large (each app's: {down}; "
+      f"Home {rooms['Home'][1]})", across == [0] and abs(down[N // 2]) <= 1 and max(map(abs, down)) <= 10)
+m.home_sel = 0
+drawn()
 check("...the buttons along the bottom quiet: no line over them, each in a ring",
       img.getpixel((100, 480 - m.FOOTER + 4)) == wall.getpixel((100, 480 - m.FOOTER + 4))
       and "Open" in texts and "Terminal" in texts and inked["A"] == g.TEXT)
@@ -444,24 +475,27 @@ check(f"over a pale one (Peach): the time and the names dark, said once; the app
       and sum(img.getpixel((px0 + 10, mid))) < sum(m.home_tone(mid)) - 40)
 m.set_setting("wallpaper", "Midnight")
 
-# ---- a TV: 12 a page, drawn as finely as it is --------------------------------------------------------------------
+# ---- a TV: all 15 at once, drawn as finely as it is ---------------------------------------------------------------
 m.fb.w, m.fb.h, m.fb.s = 960, 540, 2
 m.fine_scale()
 m.set_setting("home_style", "Lines"); m.view = "home"; m.home_sel = 0
-m.dirty = True; m.flush()
+texts = drawn()
 pic = m.fb.last
 places = m.lines_layout(N, 0)
-check(f"a TV (1080p, its menus 960 x 540): 12 apps on the page, drawn twice as finely "
-      f"({getattr(pic, 's', 1)} x: {getattr(getattr(pic, 'pic', pic), 'size', None)})", len(places) == 12
-      and getattr(pic, "s", 1) == 2 and pic.pic.size == (1920, 1080) and m.home_pages(N) == 2
+dots = [w for box, w in m.taps if w[0] == "home_page"]
+check(f"a TV (1080p, its menus 960 x 540): all {len(places)} apps on the one page, five across in three "
+      f"rows ({m.page_grid()}), no dots for pages ({dots}), drawn twice as finely ({getattr(pic, 's', 1)} x: "
+      f"{getattr(getattr(pic, 'pic', pic), 'size', None)})",
+      len(places) == N == 15 and m.page_grid() == (5, 3) and m.home_pages(N) == 1 and not dots
+      and getattr(pic, "s", 1) == 2 and pic.pic.size == (1920, 1080) and all(a in texts for a in apps)
       and all(0 < c[0] and c[2] < 960 for _, c, _, _, _ in places))
 m.home_sel = 12
-m.dirty = True; m.flush()
-row = m.lines_layout(N, 1)
-mid = (row[0][1][1] + row[-1][1][3]) / 2
-room = (m.home_top() + 540 - m.FOOTER - m.PAGE_FOOT) / 2
-check(f"...its second page, three apps: in the middle of the screen, across and down ({mid:.0f} of {room:.0f})",
-      len(row) == 3 and abs((row[0][1][0] + row[-1][1][2]) / 2 - 480) < 1 and abs(mid - room) < 1)
+drawn()
+went = press("down", "right", "right", "up", "l", "r")
+foot = max(panel_of(k)[0][3] for k in range(N))
+check(f"...▼ from the last row stays there, ▶ along it, ▲ back up a row, L and R stay on the page ({went}); every "
+      f"panel clear of the buttons along the bottom ({foot} of {540 - m.FOOTER})",
+      went == ["Files", "System", "Settings", "Finance", "Finance", "Finance"] and foot <= 540 - m.FOOTER)
 del m.fb.w, m.fb.h, m.fb.s
 m.fine_scale()
 
