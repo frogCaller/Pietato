@@ -335,6 +335,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.fin_status = None       # "Looking…", or why it couldn't
         self.fin_token = 0           # (a search's answer is used only if it's the latest)
         self.last_shot = None        # a picture the Camera tab just saved, to select in Photos
+        self.last_video = None       # ...and a video, to select in Videos
         self.hass = HomeAssistant()
         self.lights = HomeLights()   # the Lights page, through the same Home Assistant
         self.pihole = Pihole()       # the Pi-hole page (in the Home tab), from Pi-hole itself
@@ -736,6 +737,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                              for p in find_files(tab["dirs"], tab["exts"])]
             if tab["kind"] == "video":
                 self.shrinker.poke()                   # (any new ones too big for this Pi: made smaller)
+                paths = [it["src"] for it in self.items[i]]
+                if self.last_video in paths:           # (the video just made on the Camera tab)
+                    self.sels[i] = paths.index(self.last_video)
+                    self.last_video = None
         elif tab["type"] == "photos":
             files = find_files(tab["dirs"], IMAGE_EXTS)
             files.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
@@ -838,6 +843,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.camera.on_change = self.camera_changed
             self.camera.on_frame = self.camera_frame
             self.camera.on_saved = self.picture_saved
+            self.camera.on_recorded = self.video_saved
             if not self.camera.addr:
                 self.cam_list = True
             if self.active and self.tab == i and self.view == "list":

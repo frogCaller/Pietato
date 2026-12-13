@@ -186,7 +186,8 @@ page = redraw()
 hints = foot.get("items")
 check(f"as ever: the tabs along the top, the buttons along the bottom ({hints}); none of them says full screen",
       not rows_are_picture(page, [5, 30]) and not rows_are_picture(page, [470]) and hints
-      and ("A", "Photo") in hints and all("Full" not in label for _, label in hints) and not m.camera_full())
+      and ("A", "Photo (hold: video)") in hints and all("Full" not in label for _, label in hints)
+      and not m.camera_full())
 del toasts[:]
 tap("select")
 check(f"SELECT: full screen, and a notice says how to leave it ({toasts})", m.camera_full()

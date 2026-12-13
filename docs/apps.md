@@ -31,7 +31,11 @@ Pietato starts on a home screen of apps:
 - **Files**: PDFs, documents, text, pictures, video and music, on the Pi or on your other computers
 - **Camera**: a USB camera plugged into the Pi, or a Raspberry Pi camera module on its ribbon (it shows up by
   itself, and on your other Pietatos under On your network), any camera on your network, or the ones on your other
-  Pis: switch between them with L and R, steer an OBSBOT, take pictures, and have your bot say what it sees
+  Pis: switch between them with L and R, steer an OBSBOT, take pictures, record videos, and have your bot say what
+  it sees. A takes a picture (into Pictures); hold A to record a video (into Videos, with how long it's been going
+  in the corner) and press A again to stop. Leaving the camera's picture stops it too, and so does the SD card
+  getting nearly full or the video reaching half an hour. Videos are saved as they come from the camera, so they
+  take next to no work for the Pi, play in the Videos tab, and play on a computer with VLC
 - **Bot**: does what you ask, like setting a timer, adding to your list or playing some music, and chats
   through Ollama on another computer. It sees through your camera and takes pictures, and talks out loud if
   you give it a voice

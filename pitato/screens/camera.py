@@ -1,5 +1,6 @@
-"""The Camera tab: your cameras, one camera's picture (on the whole screen, if you like: SELECT), several of them at
-once (the grid: 2 x 2 on a handheld, 3 x 3 on a TV), and the bot saying what it sees."""
+"""The Camera tab: your cameras, one camera's picture (on the whole screen, if you like: SELECT; A a photo of it, A
+held a video), several of them at once (the grid: 2 x 2 on a handheld, 3 x 3 on a TV), and the bot saying what it
+sees."""
 import math
 import time
 
@@ -7,11 +8,13 @@ from ..theme import ACCENT, BG, BODY, MUTED, ROW, TEXT, WARN
 from ..net import cam_address, cam_host, cam_key
 from ..library import LIBRARY
 from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_picture, fit_size, grid_shape, read_cameras, turn_picture
+from ..recording import rec_time
 from ..bot import friend_face
 
 CAM_PAGE_FOR = 1.0           # seconds the page's top and buttons are kept, as new pictures come: then drawn afresh
 FULL_BG = (0, 0, 0)          # round the picture, on the whole screen
 GRID_GAP = 4                 # between the grid's pictures (the menus' pixels; on the whole screen, half)
+REC_DOT = (232, 72, 72)      # a video being made: the dot by its time, over the picture
 
 
 class CameraScreen:
@@ -437,6 +440,17 @@ class CameraScreen:
         if self.on_camera_page():
             self.toast("Saved to Pictures", 3)
 
+    def video_saved(self, path, why=""):
+        """A video from the Camera tab landed in ~/Videos (None: nothing did); why: it stopped by itself (too long,
+        the disk nearly full). Said wherever you are (leaving the camera's picture stops it)."""
+        if path is None:
+            self.dirty = True
+            return
+        self.last_video = path
+        said = "Saved to Videos" if self.on_camera_page() else "Your video's saved to Videos"
+        self.toast(f"Stopped: {why}. {said}" if why else said, 5 if why else 3)
+        self.dirty = True
+
     def render_camera(self, picture_only=False):
         """The camera's picture, as big as it fits (full screen: filling it), with what's going on over it.
         picture_only: a new picture and nothing else: it goes on the page as last drawn (its top and its buttons, kept
@@ -561,10 +575,21 @@ class CameraScreen:
             d.rounded_rectangle((12, top + 10, 12 + tw, top + 40), radius=15, fill=BG)
             d.text((26, top + 25), text, font=F["small"], fill=ACCENT if action else BODY,
                    anchor="lm")
+        rec = cam.recording                         # a video being made: how long it's gone on, top right
+        below = 0                                   # (...and a photo just taken under it)
+        if rec is not None and frame is not None:
+            below = 40
+            said = rec_time(rec.secs)
+            tw = d.textlength("0:00:00" if len(said) > 5 else "00:00", font=F["small_b"])
+            x1, y0 = W - 12, top + 10
+            x0 = x1 - tw - 52
+            d.rounded_rectangle((x0, y0, x1, y0 + 30), radius=15, fill=BG)
+            d.ellipse((x0 + 14, y0 + 9, x0 + 26, y0 + 21), fill=REC_DOT)
+            d.text((x0 + 36, y0 + 15), said, font=F["small_b"], fill=TEXT, anchor="lm")
         shot = cam.shot                             # the picture just taken, in the corner
         if shot and time.monotonic() - shot[2] < CAM_SHOT_SHOW:
             small = shot[0]
-            x1, y0 = W - 14, top + 12
+            x1, y0 = W - 14, top + 12 + below
             x0 = x1 - small.width
             d.rounded_rectangle((x0 - 5, y0 - 5, x1 + 5, y0 + small.height + 5), radius=8, fill=TEXT)
             img.paste(small, (int(x0), int(y0)))
@@ -592,23 +617,24 @@ class CameraScreen:
             self.fb.show(img)
 
     def camera_hints(self, tag):
-        """The Camera tab's buttons, along the bottom: X, the bot says what it sees, when there's one (holding START,
-        on one that turns, where X zooms it: START's Home isn't said then, for room); a lit key: on. SELECT, the
-        picture on the whole screen, isn't said: it's what SELECT does on Apps' pages, and it says so as it's
-        pressed."""
+        """The Camera tab's buttons, along the bottom: A a photo (held: a video; while one's going, A stops it); X,
+        the bot says what it sees, when there's one (holding START, on one that turns, where X zooms it: START's Home
+        isn't said then, for room); a lit key: on. SELECT, the picture on the whole screen, isn't said: it's what
+        SELECT does on Apps' pages, and it says so as it's pressed."""
         cam = self.camera
         bot = self.friend.ready()
         said = "Stop" if self.voice.speaking else "Describe"
+        shutter = [("A", "Stop video" if cam.recording else "Taking…" if cam.shooting else "Photo (hold: video)")]
         if cam.steers:
-            hints = [("X Y", "Zoom"), ("A", "Taking…" if cam.shooting else "Photo")] \
-                + ([("Hold START", said)] if bot else [("START", "Home"), ("Hold START", "Speed")])
+            hints = [("X Y", "Zoom")] + shutter + ([("Hold START", said)] if bot else [("START", "Home")])
             if cam.can_follow:
                 hints.append(("Hold SEL", "Follow", cam.following))
             else:
                 hints.append(("B", "Cameras"))
+            if not bot:                               # (last: where there's no room for it, it's left out; it's in
+                hints.append(("Hold START", "Speed"))   # the camera's settings too, START on it in your list)
         else:
-            hints = [("A", "Taking…" if cam.shooting else "Photo"), ("Y", "Rotate")] + ([("X", said)] if bot else []) \
-                + [("B", "Cameras")]
+            hints = shutter + [("Y", "Rotate")] + ([("X", said)] if bot else []) + [("B", "Cameras")]
             if not tag:
                 hints.append(("L R", "Tabs"))
         return hints

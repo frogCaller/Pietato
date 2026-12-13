@@ -295,7 +295,7 @@ m.press("r"); m.release("r")
 check(f"R: Garage, which turns: {cam.addr}", cam.addr == GARAGE)
 check("its picture", settle(lambda: cam.frame is not None and cam.info and cam.steers))
 redraw()
-check(f"footer: {footer()}", footer()[:3] == [("X Y", "Zoom"), ("A", "Photo"), ("Hold START", "Describe")]
+check(f"footer: {footer()}", footer()[:3] == [("X Y", "Zoom"), ("A", "Photo (hold: video)"), ("Hold START", "Describe")]
       and footer()[3][:2] == ("Hold SEL", "Follow") and len(footer()) == 4)
 said.clear()
 ptz.clear()
@@ -322,8 +322,8 @@ check(f"START let go quickly: home ({ptz})", settle(lambda: ("/api/ptz/home", {}
 # without a bot, START held is the speed, as it was
 bot()
 redraw()
-check(f"no bot: START Home and Hold START Speed {footer()}",
-      footer()[2:4] == [("START", "Home"), ("Hold START", "Speed")])
+check(f"no bot: START Home, and Hold START Speed last (where there's room for it) {footer()}",
+      footer()[2] == ("START", "Home") and footer()[-1] == ("Hold START", "Speed"))
 m.press("start"); settle(lambda: False, g.CAM_HOLD + 0.3); m.release("start")
 check(f"START held: the next speed ({cam.speed}), and not home",
       cam.speed == "fast" and ptz.count(("/api/ptz/home", {})) == 1 and not fr.busy)

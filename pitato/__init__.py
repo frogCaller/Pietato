@@ -24,6 +24,7 @@
   documents.py      documents to text
   filters.py        photo filters
   cameras.py        the Camera tab's cameras
+  recording.py      ...and a video of one (A held): into ~/Videos, as the camera sends it
   nearby.py         what another Pi on your network has already fetched
   voice.py          the bot's voice (Piper)
   listen.py         the bot's ears: a USB microphone, the wake phrase, and Vosk fetched the first time

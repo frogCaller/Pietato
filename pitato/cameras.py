@@ -17,6 +17,7 @@ from .util import save_picture
 from .net import cam_address, cam_host, cam_json, CAM_JSON_MAX, cam_key, cam_open, read_capped
 from .screen import slow_pi
 from .camera import OwnCameras
+from .recording import Recording
 
 
 # Camera tab: cameras on other Pis (PiE-ink, or camera.py from this repo), or any camera on your network
@@ -61,7 +62,7 @@ CAM_KEEP_MAX = 1_500_000
 CAM_PHOTO_MAX = 32_000_000   # and a picture at its biggest size is well under this
 
 
-CAM_HOLD = 0.6           # seconds: holding SELECT this long turns Follow me on/off
+CAM_HOLD = 0.6           # seconds: holding SELECT this long turns Follow me on/off (A: a video starts)
 CAM_SHOT_SHOW = 4        # seconds the picture you just took stays in the corner
 CAM_TURNS = (0, 90, 180, 270)   # a camera's picture turned clockwise (a camera on its side), a quarter at a time
 TURNED_DPAD = {90: {"up": "left", "right": "up", "down": "right", "left": "down"},   # (the picture's up, as the
@@ -442,7 +443,8 @@ class Camera:
     that say they have one (PiE-ink and camera.py announce themselves) are listed as found. A USB
     camera plugged into this Pi is first among yours, by itself, while it's plugged in: camera.py's
     OwnCameras answers for it, as camera.py does for one on another Pi; and for your other Pietatos, which are
-    told it's there (media mode's share_cameras) and list it as found, like a Pi running camera.py."""
+    told it's there (media mode's share_cameras) and list it as found, like a Pi running camera.py. A held on any
+    of them makes a video of what it sends (recording.py), into ~/Videos, till A again."""
 
     def __init__(self):
         self.patterns = []
@@ -486,6 +488,12 @@ class Camera:
         self.on_saved = lambda path: None
         self.shooting = False        # a picture on its way
         self.shot = None             # (small copy, path, when) of the last one taken
+        self.a_down = None           # when A went down: tap = a picture, hold = a video (the picture as it goes)
+        self.a_used = False
+        self.recording = None        # the video being made (recording.py's Recording), while A's held one going
+        self.on_recorded = lambda path, why: None   # ...stopped and kept (path None: nothing was), and why if it
+                                                    # stopped by itself
+        self.saving_videos = 0       # videos stopped, still being finished
         self.sel_down = None         # when SELECT went down: hold = follow, tap = on_select
         self.sel_used = False
         self.on_select = self.next_speed   # (media mode: its picture on the whole screen, or back)
@@ -645,9 +653,11 @@ class Camera:
 
     # choosing one, and finding out what it is
     def select(self, addr):
-        """A camera on screen; what answers at its address is found out first (once)."""
+        """A camera on screen; what answers at its address is found out first (once). (A video of the one before:
+        stopped and kept.)"""
         if addr and self.addr and cam_key(addr) == cam_key(self.addr):
             return
+        self.stop_recording()
         with self.lock:
             self.gen += 1
             self.addr = addr or ""
@@ -657,7 +667,7 @@ class Camera:
             self.fitted, self.connecting = None, False
         self.held.clear()
         self.tapped, self.unfollow = set(), False
-        self.zoom_dir, self.sel_down, self.start_down, self.action = 0, None, None, ""
+        self.zoom_dir, self.sel_down, self.start_down, self.a_down, self.action = 0, None, None, None, ""
         if self.running:
             self.begin()
         self.on_change()
@@ -776,10 +786,12 @@ class Camera:
         self.begin()
 
     def stop(self):
+        """The camera's picture let go (the Camera tab left, its list, the grid): a video of it stopped and kept."""
+        self.stop_recording()
         self.held.clear()
         self.tapped, self.unfollow = set(), False
         self.zoom_dir = 0
-        self.sel_down = self.start_down = None
+        self.sel_down = self.start_down = self.a_down = None
         with self.lock:
             if self.running:
                 self.running = False
@@ -872,7 +884,9 @@ class Camera:
                     fails, self.connecting = 0, True
                     self.wait_a_moment(gen, CAM_RETRY[0])   # (a camera that serves one at a time: done with us)
                     continue
-                self.show(gen, cam_grab(url + "/api/camera.jpg" if kind == "pie" else url))
+                got = cam_grab(url + "/api/camera.jpg" if kind == "pie" else url)
+                self.record(gen, got)
+                self.show(gen, got)
                 fails = 0
             except Exception:
                 fails += 1
@@ -951,6 +965,7 @@ class Camera:
             try:
                 for jpeg in mjpeg_frames(r, alive, patience=CAM_STREAM_WAIT):
                     came += 1
+                    self.record(gen, jpeg)            # (a video being made: every one, not just those shown)
                     now = time.monotonic()
                     if now - last >= every:
                         last = now
@@ -1126,8 +1141,12 @@ class Camera:
 
     # buttons
     def press(self, name):
-        if name == "a":
-            self.take_photo()
+        if name == "a":                               # decided when let go (a picture), or once held long enough
+            if self.recording is not None:            # (a video); while one's going, it stops there and then
+                self.stop_recording()
+                self.a_down = None
+            else:
+                self.a_down, self.a_used = time.monotonic(), False
             return True
         if not self.steers:
             if name in ("up", "down", "left", "right", "x", "y", "start", "select"):
@@ -1174,7 +1193,21 @@ class Camera:
         self.action = f"Speed: {self.speed}"
 
     def check_hold(self):
-        """Called every loop: SELECT held long enough turns Follow me on or off; START, on_start_hold."""
+        """Called every loop: SELECT held long enough turns Follow me on or off; START, on_start_hold; A, a video
+        starts. A video that's going: stopped and kept once it has stopped by itself (too long, the disk full).
+        True when the screen should be drawn again (the video's time, too, each second)."""
+        rec = self.recording
+        if rec is not None:
+            if rec.why:
+                self.stop_recording()
+                return True
+            if int(rec.secs) != self.rec_shown:
+                self.rec_shown = int(rec.secs)
+                return True
+        if self.a_down is not None and not self.a_used and time.monotonic() - self.a_down >= CAM_HOLD:
+            self.a_used = True
+            self.start_recording()
+            return True
         if self.sel_down is not None and not self.sel_used \
                 and time.monotonic() - self.sel_down >= CAM_HOLD:
             self.sel_used = True
@@ -1186,6 +1219,55 @@ class Camera:
             self.on_start_hold()
             return True
         return False
+
+    # making a video (A held)
+    rec_shown = -1                   # the second of it the screen last showed
+
+    def start_recording(self):
+        """A video of the camera on screen starts: what it sends from now on, into ~/Videos (A again stops it)."""
+        if not self.addr or self.recording is not None:
+            return
+        if self.frame is None:
+            self.action = "No picture to record yet"
+            return
+        try:
+            self.recording = Recording(turn=self.turn_of(self.addr))
+        except FileNotFoundError:
+            self.action = "Can't record: ffmpeg isn't installed"
+            return
+        except OSError as e:
+            self.action = f"Can't record: {e.strerror or e}"[:60]
+            return
+        self.rec_shown = 0
+        self.action = "Recording a video"
+        self.on_change()
+
+    def stop_recording(self):
+        """The video being made stopped and kept (finished on a thread of its own: ffmpeg takes a moment). Then
+        on_recorded(its path or None, why it stopped if it stopped by itself)."""
+        rec, self.recording = self.recording, None
+        if rec is None:
+            return
+        self.saving_videos += 1
+        self.action = "Saving the video…"
+
+        def finish():
+            try:
+                path = rec.stop()
+            except Exception:
+                path = None
+            self.saving_videos -= 1
+            self.action = "" if path else "No video: nothing came from the camera" if not rec.frames \
+                else "No video: it couldn't be saved"
+            self.on_recorded(path, rec.why)
+            self.on_change()
+        threading.Thread(target=finish, daemon=True, name="cam-video").start()
+
+    def record(self, gen, jpeg):
+        """A picture that came from the camera on screen: into the video, when one's being made of it."""
+        rec = self.recording
+        if rec is not None and gen == self.gen:
+            rec.feed(jpeg)
 
     # taking a picture
     def take_photo(self):
@@ -1288,6 +1370,11 @@ class Camera:
         return "Moving " + "-".join(parts) if parts else ""
 
     def release(self, name):
+        if name == "a":
+            down, self.a_down = self.a_down, None
+            if down is not None and not self.a_used:  # a tap: a picture (held: the video it started goes on)
+                self.take_photo()
+            return
         if name in self.held:
             self.held.discard(name)
             self.poked.set()
