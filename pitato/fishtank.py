@@ -50,6 +50,8 @@ SIDES = ((-1, 0, "← {}"), (1, 0, "{} →"), (0, -1, "↑ {}"), (0, 1, "↓ {}"
 SIDES_SECS = 5.0             # ...for this many seconds on the screen once it's opened, or once they change...
 SIDES_FADE = 0.8             # ...the last of it fading away
 SIDES_AWAY = 2.0             # seconds off the screen (another page, its options): opened again, as far as they go
+HINTS_GAP = "     "          # its buttons, said with them along the bottom (the tank's the whole screen: nothing
+                             # else says them): between one and the next
 
 
 def fish_default(name):
@@ -567,6 +569,9 @@ class FishTank(Sim):
     options = (("kind", "Fish", FISH_KINDS, FISH_KINDS[0]),
                ("light", "Light", ("Day", "Night"), "Day"))
     backdrop = (8, 38, 70)
+    whole = True                    # the tank's the whole screen, always: no box, nothing beside it, no bars
+    bits = (8, 8, 8)                # the screen's colours: its bits of red, green and blue (media mode says: a GPi
+                                    # Case's are 5, 6, 5), which the water's shaded for
 
     def __init__(self, w, h, rng=None, values=None):
         super().__init__(w, h, rng, values)
@@ -575,6 +580,7 @@ class FishTank(Sim):
         self.made = 0                                  # (fish pictures drawn so far this frame)
         self.near = None                               # the tanks next door, as their names were shown (SIDES)...
         self.near_at = 0.0                             # ...from then: seconds it had been on the screen
+        self.hints_at = None                           # its buttons, said from then (None: opened just now)
         self.shown = 0.0                               # seconds it's been on the screen
         self.looked = time.monotonic()                 # (its last frame: long ago, and it's been opened again)
 
@@ -587,8 +593,8 @@ class FishTank(Sim):
 
     def update(self, dt):
         now = time.monotonic()
-        if now - self.looked > SIDES_AWAY:             # (opened again: the tanks next door said again)
-            self.near = None
+        if now - self.looked > SIDES_AWAY:             # (opened again: the tanks next door said again, and its
+            self.near = self.hints_at = None           #  buttons)
         else:
             self.shown += now - self.looked            # (real seconds, however few frames a second it draws)
         self.looked = now
@@ -610,11 +616,12 @@ class FishTank(Sim):
                         if not g.has(c + dc, r + dr))
         deep = max(1.0, g.rows * g.py - g.gy)          # (the grid's height, its gaps too)
         oy = g.origin(c, r)[1]
-        key = (self.w, self.h, fs, aq.seed, c, aq.light, sides, round(oy, 4), round(deep, 4))
+        bits = tuple(self.bits)
+        key = (self.w, self.h, fs, aq.seed, c, aq.light, sides, round(oy, 4), round(deep, 4), bits)
         got = self.pictures.get("back")
         if got is None or got[0] != key:
             got = self.pictures["back"] = (key, back(self.w * fs, self.h * fs, aq.seed + c, aq.light, oy / deep,
-                                                     (oy + 1) / deep, "t" in sides, sides))
+                                                     (oy + 1) / deep, "t" in sides, sides, bits))
         return got[1]
 
     def fish_frame(self, kind, length, frame):
@@ -696,7 +703,7 @@ class FishTank(Sim):
                 pic = self.flake(size, fid % 5)
                 tank.paste(pic, (int(u * W - pic.width / 2), int(v * H - pic.height / 2)), pic)
         self.draw_fish(tank, fs, c, r)
-        self.draw_sides(tank, fs, c, r)
+        self.draw_sides(tank, fs, c, r, self.draw_hints(tank, fs))
         img.paste(made_fine(tank, fs), (x0, y0))
 
     def draw_fish(self, tank, fs, c, r):
@@ -731,9 +738,29 @@ class FishTank(Sim):
                 t = self.tag(who or "?", colour, fs)
                 tank.paste(t, (int(px - t.width / 2), int(py + length * 0.34)), t)
 
-    def draw_sides(self, tank, fs, c, r):
+    def draw_hints(self, tank, fs):
+        """Its buttons, along the bottom for a few seconds once it's opened, then gone: the tank's the whole screen,
+        and nothing else on it says them. How much of the bottom they take meanwhile (the name of a tank below goes
+        above them)."""
+        if not self.whole:
+            return 0
+        if self.hints_at is None:
+            self.hints_at = self.shown
+        left = SIDES_SECS - (self.shown - self.hints_at)
+        if left <= 0:
+            return 0
+        t = self.tag(HINTS_GAP.join(f"{key} {does}" for key, does in self.hints()), (200, 222, 236), fs)
+        fade = min(1.0, left / SIDES_FADE)
+        if fade < 1:
+            t = t.copy()
+            t.putalpha(t.getchannel("A").point(lambda a: int(a * fade)))
+        W, H, m = self.w * fs, self.h * fs, 6 * fs
+        tank.paste(t, ((W - t.width) // 2, H - t.height - m), t)
+        return t.height + m
+
+    def draw_sides(self, tank, fs, c, r, foot=0):
         """The tanks next door: their names at the edges they're through, for a few seconds once it's opened (or once
-        they change), then gone."""
+        they change), then gone. foot: how much of the bottom its buttons have just now."""
         g = self.aq.grid
         near = tuple(g.at.get((c + dc, r + dr)) for dc, dr, _ in SIDES)
         if near != self.near:
@@ -751,7 +778,7 @@ class FishTank(Sim):
                 t = t.copy()
                 t.putalpha(t.getchannel("A").point(lambda a: int(a * fade)))
             x = m if dc < 0 else W - t.width - m if dc > 0 else (W - t.width) // 2
-            y = m if dr < 0 else H - t.height - m if dr > 0 else int(H * 0.42)
+            y = m if dr < 0 else H - t.height - m - foot if dr > 0 else int(H * 0.42)
             tank.paste(t, (int(x), int(y)), t)
 
     def stats(self):

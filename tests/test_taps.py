@@ -425,7 +425,8 @@ check(f"a link tapped: opened ({names}, {want})", names == ["a"]
 srv.shutdown()
 
 # ---- Apps: its buttons along the bottom, though they're drawn once and kept ------------------------------
-sim = next((i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "fish"), None)
+g.FishTank.whole = False             # (a world in a box on its page, as worlds can be: the Fish Tank's own way is
+sim = next((i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "fish"), None)   # the whole screen, no buttons)
 if sim is not None:
     m.tab, m.view = sim, "list"; m.load_tab(sim)
     for _ in range(3):

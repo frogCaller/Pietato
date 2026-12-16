@@ -8,6 +8,8 @@ import numpy as np
 S = SP + "/tparts"
 shutil.rmtree(S, ignore_errors=True); os.makedirs(S + "/home/u")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
+g.FishTank.whole = False             # (a world in a box, sent a part at a time: the tank's own way is the whole
+                                     #  screen, test_fishtank.py's)
 g.home_dir = lambda: S + "/home/u"
 g.FRIEND_LOG = S + "/friend.json"
 g.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "1", "returncode": 0})()

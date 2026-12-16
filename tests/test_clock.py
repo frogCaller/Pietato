@@ -436,8 +436,9 @@ m.press("down")
 check("the next one down is the Fish Tank (no Notes or Fortune Cookie in Apps any more)",
       m.tab_items()[m.sels[SIMI]]["title"] == "Fish Tank")
 m.press("a")
-check("...and then the Fish Tank, in its box as before",
-      m.sim_game().key == "fish" and not m.sim_bare() and (m.sim_game().w, m.sim_game().h) == (436, 342))
+check("...and then the Fish Tank, the whole screen its own (as it always is)",
+      m.sim_game().key == "fish" and not m.sim_bare() and m.sim_full()
+      and (m.sim_game().w, m.sim_game().h) == (m.fb.w, m.fb.h) == (640, 480))
 n = frames(1)
 check(f"...moving at once, not waiting for the Clock's minute ({n} frames in a second)", n >= 10)
 m.press("b")

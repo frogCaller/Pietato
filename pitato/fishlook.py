@@ -1,7 +1,7 @@
-"""How the Fish Tank looks (pitato/fishtank.py has what happens in it): a tank's water, drawn once and kept (back); a
-flake of food (a little picture, kept); and the fish themselves (fish_picture: each kind's own, simply drawn, like a
-cartoon: flat colours, a dark outline, a few marks; a picture for each place its tail swings to, each drawn once and
-kept)."""
+"""How the Fish Tank looks (pitato/fishtank.py has what happens in it): a tank's water, drawn once and kept (back),
+shaded for the screen's own colours so it's smooth on a screen with few of them (shaded); a flake of food (a little
+picture, kept); and the fish themselves (fish_picture: each kind's own, simply drawn, like a cartoon: flat colours, a
+dark outline, a few marks; a picture for each place its tail swings to, each drawn once and kept)."""
 import math
 import random
 
@@ -38,7 +38,8 @@ def water(pw, ph, depth0, depth1, light, top, sides):
 
 
 def rays(pw, ph, seed, light, depth0):
-    """Soft beams of light from the surface, fading as they go down: an L picture (drawn small, then made big)."""
+    """Soft beams of light from the surface, fading as they go down: how much of the light each pixel has, 0 to 1
+    (drawn small, then made big, and never in whole steps: an array)."""
     lay = Image.new("L", (max(8, pw // 4), max(8, ph // 4)), 0)
     d = ImageDraw.Draw(lay)
     r = rnd_for("rays", seed)
@@ -49,8 +50,8 @@ def rays(pw, ph, seed, light, depth0):
         d.polygon([(x, 0), (x + spread, 0), (x + spread * 1.8 + lean, h), (x + lean, h)], fill=r.randint(22, 44))
     lay = lay.filter(ImageFilter.GaussianBlur(max(1, w // 50)))
     fade = np.clip(1.0 - (depth0 + np.linspace(0, 1, h, dtype=np.float32) * 0.6) * 1.3, 0, 1)[:, None]
-    a = np.asarray(lay, np.float32) * fade * (0.55 if light == "Night" else 1.0)
-    return Image.fromarray(a.astype(np.uint8), "L").resize((pw, ph), Image.BILINEAR)
+    a = np.asarray(lay, np.float32) * fade * ((0.55 if light == "Night" else 1.0) / 255.0)
+    return np.asarray(Image.fromarray(a.astype(np.float32), "F").resize((pw, ph), Image.BILINEAR), np.float32)
 
 
 def vignette(pw, ph, sides):
@@ -63,17 +64,49 @@ def vignette(pw, ph, sides):
     return 1 - 0.18 * (np.abs(y) * ky) ** 2.5, 1 - 0.2 * (np.abs(x) * kx) ** 2.5
 
 
-def back(pw, ph, seed, light, depth0, depth1, top, sides):
+WEAVE = 8                                             # shading: a square of this many pixels, each rounded its own way
+WEAVE_AT = ((0, 0), (3, 5), (5, 2))                   # ...red's, green's and blue's each started somewhere else in it
+
+
+def weave(n=WEAVE):
+    """An n x n square of the fractions from 0 to 1, each once, as evenly spread as they go (Bayer's)."""
+    m = np.zeros((1, 1), np.float32)
+    while m.shape[0] < n:
+        m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])
+    return ((m + 0.5) / (m.shape[0] * m.shape[1])).astype(np.float32)
+
+
+def shaded(col, bits=(8, 8, 8)):
+    """Colours worked out finely (an array, each part 0 to 255 with fractions) as a screen with that many bits of red,
+    green and blue shows them. Cut down to the colours it has, one slowly turning into another comes out as steps
+    (on a GPi Case's 5, 6 and 5 bits, plain to see: stripes with jagged edges). So each pixel's rounded up or down by
+    its place in a fine weave, and a patch of them comes out at the colour in between: smooth, from where you sit.
+    An RGB array of whole numbers, every one a colour that screen has exactly."""
+    h, w = col.shape[:2]
+    out = np.empty((h, w, 3), np.uint8)
+    square = weave()
+    n = square.shape[0]
+    wide = np.tile(square, (h // n + 2, w // n + 2))
+    for c, (ox, oy) in enumerate(WEAVE_AT):
+        step = 256 >> max(1, min(8, int(bits[c])))    # (how far apart that screen's colours are, of 256)
+        level = np.floor(col[..., c] / step + wide[oy:oy + h, ox:ox + w])
+        out[..., c] = np.clip(level, 0, 256 // step - 1) * step
+    return out
+
+
+def back(pw, ph, seed, light, depth0, depth1, top, sides, bits=(8, 8, 8)):
     """A tank's water (pw x ph pixels): darker the deeper it is, light coming down from the surface, the surface itself
     along the top of a tank at the top, and its glass at the sides with no tank beyond them (sides: which those are,
-    of "l", "r", "t", "b"). An RGB picture."""
-    pic = Image.fromarray(water(pw, ph, depth0, depth1, light, top, sides).astype(np.uint8), "RGB")
-    pic.paste(LIGHT[light], (0, 0), rays(pw, ph, seed, light, depth0))
+    of "l", "r", "t", "b"). Worked out finely all the way, then shaded for a screen with that many bits of red, green
+    and blue (shaded). An RGB picture."""
+    col = water(pw, ph, depth0, depth1, light, top, sides)
+    col += (np.array(LIGHT[light], np.float32) - col) * rays(pw, ph, seed, light, depth0)[:, :, None]
     if top:                                           # (the surface, seen from below: silvery)
-        band = max(3, int(ph * 0.035))
-        a = np.linspace(1, 0, band, dtype=np.float32) ** 1.6 * (150 if light == "Day" else 90)
-        sheen = Image.fromarray(np.repeat(a[:, None], pw, axis=1).astype(np.uint8), "L")
-        pic.paste(mix(LIGHT[light], (255, 255, 255), 0.3), (0, 0), sheen)
+        band = min(ph, max(3, int(ph * 0.035)))
+        a = np.linspace(1, 0, band, dtype=np.float32) ** 1.6 * ((150 if light == "Day" else 90) / 255.0)
+        sheen = np.array(mix(LIGHT[light], (255, 255, 255), 0.3), np.float32)
+        col[:band] += (sheen - col[:band]) * a[:, None, None]
+    pic = Image.fromarray(shaded(col, bits), "RGB")
     if sides:                                         # (the glass: a fine line of light at its edges)
         d = ImageDraw.Draw(pic)
         line = mix(LIGHT[light], (0, 0, 0), 0.25)

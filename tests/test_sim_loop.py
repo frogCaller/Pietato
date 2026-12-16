@@ -1,6 +1,6 @@
 """Apps in the real main loop, in real time: opened with the d-pad from the home screen, the Fish Tank runs at about
-SIM_FPS frames a second, mostly sending just its box; START's card stops the frames; leaving it stops them too; full
-screen, it keeps up, each frame the whole screen. A button held down on the web page's remote is one press in Apps'
+SIM_FPS frames a second, each the whole screen (the tank always is); START's card stops the frames; leaving it stops
+them too; SELECT's nothing there; and it keeps up. A button held down on the web page's remote is one press in Apps'
 worlds."""
 import os, sys, time, shutil, threading
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -162,9 +162,10 @@ t0 = time.monotonic()
 time.sleep(1.2)
 got = since(t0)
 fps = len(got) / 1.2
-small = sum(b == g.SIM_BOX for b in got)
 check(f"{fps:.1f} frames a second ({len(got)} in 1.2 s)", g.SIM_FPS - 3 <= fps <= g.SIM_FPS + 2)
-check(f"...{small} of them just the box, {got.count('whole')} whole", small >= 0.6 * len(got) and got.count("whole") <= 2)
+check(f"...each the whole screen: the tank is ({got.count('whole')} of {len(got)}), with Full screen "
+      f"{m.setting('sim_full')}", got and all(b == "whole" for b in got) and m.sim_full()
+      and (G.w, G.h) == (640, 480) and m.setting("sim_full") == "Off")
 check(f"...its fish swims: {G.clock:.1f} s of it by now", G.clock > 0.8)
 press(e.BTN_START, 0.3)
 drawn()
@@ -190,15 +191,14 @@ check("L, L: back to Apps' list", m.tab == SIMI)
 press(e.BTN_SOUTH, 0.5)
 check("...A: and on it goes", m.tab_type() == "sim" and G.clock > clock)
 press(e.BTN_SELECT, 0.4)
-check("SELECT: full screen", m.sim_full() and (G.w, G.h) == (640, 480))
+check("SELECT: nothing (the whole screen already: Full screen's the other apps' to turn on)",
+      m.sim_full() and (G.w, G.h) == (640, 480) and m.setting("sim_full") == "Off")
 t0 = time.monotonic()
 time.sleep(2.0)
 got = since(t0)
 fps = len(got) / 2.0
 check(f"...it keeps up: {fps:.1f} frames a second, each the whole screen", g.SIM_FPS - 3 <= fps <= g.SIM_FPS + 2
       and all(b == "whole" for b in got))
-press(e.BTN_SELECT, 0.4)
-check("SELECT: back beside its numbers", not m.sim_full() and (G.w, G.h) == (436, 342))
 calls = []
 real_call = m.aquarium.call
 m.aquarium.call = lambda: (calls.append(1), real_call())[1]

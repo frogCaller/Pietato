@@ -27,6 +27,8 @@ for n in ("Metroid Fusion.gba", "Golden Sun.gba"):
     open(f"{HOME}/Games/gba/{n}", "wb").write(b"\0" * 64)
 open(f"{HOME}/Games/snes/Super Metroid.sfc", "wb").write(b"\0" * 64)
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
+g.FishTank.whole = False             # (a world in a box, for the page worlds share on each size of screen: the tank's
+                                     #  own way is the whole screen, test_fishtank.py's)
 g.PADS_FILE = S + "/pads.json"; g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"
 g.FRIEND_LOG = S + "/friend.json"; g.FRIEND_PICS = S + "/bot-pictures"
 json.dump({"settings": {"location": {"name": "Portland", "admin1": "Oregon", "country": "US", "lat": 45.5, "lon": -122.6}}},

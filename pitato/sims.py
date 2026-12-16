@@ -34,6 +34,7 @@ class Sim:
                                     # instead, till you pick any of them: {key: choice}
     bare = False                    # drawn on the page itself, in the middle: no box, no numbers beside it
     beside = True                   # its numbers beside its box (False: the box in the middle, nothing beside it)
+    whole = False                   # always the whole screen: no box, nothing beside it, no bars (the Fish Tank)
     paced = False                   # its picture changes now and then (frame_in says when), not frame by frame
     look_now = False                # what look() says is drawn the moment it changes (the numbers: 4 times a second)
     backdrop = SIM_FLOOR            # what's behind it on the whole screen

@@ -42,7 +42,8 @@ Pietato starts on a home screen of apps:
 - **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer), a [Band](#band), a
   Clock with the time and the date (A switches between a dial and big
   figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, and
-  START has its seconds) and a [Fish Tank](#fish-tank). Press SELECT to watch one full screen.
+  START has its seconds) and a [Fish Tank](#fish-tank), which fills the whole screen. Press SELECT to watch the
+  Clock full screen too.
   It can also start cmatrix, hollywood, nyancat, cacafire and htop without a keyboard: in cmatrix, ◀▶ change
   its colour and ▲▼ its speed; in htop, ▲▼ move through what's running and X or Y sort it by CPU or memory;
   and B stops any of them. Konami code saves button codes of your own: hold Home and press Right, then put
@@ -537,11 +538,12 @@ four bars ahead, and the band never waits for it.
 
 ## Fish Tank
 
-Each Pietato has a fish of its own in Apps > Fish Tank. With two or more on the same network, their tanks join up
-into one big tank, and the fish swim from one to the next. A calls your fish back, X feeds it, and START picks the
-fish and the light.
+Each Pietato has a fish of its own in Apps > Fish Tank, and the tank fills the whole screen. With two or more on
+the same network, their tanks join up into one big tank, and the fish swim from one to the next. A calls your fish
+back, X feeds it, START picks the fish and the light, and B goes back to Apps.
 
-When you open it, the names of the tanks next door show at the edges they're through for a few seconds, then go.
+When you open it, its buttons show along the bottom for a few seconds, then go. So do the names of the tanks next
+door, at the edges they're through.
 
 The web page's Library has a Fish Tank too, with every tank at once. Tap a tank to feed it, or press Arrange and
 drag the tanks into a grid: side by side, one above another, or both. Fish swim between tanks that touch, with the

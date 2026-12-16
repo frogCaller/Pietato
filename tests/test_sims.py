@@ -1,4 +1,6 @@
-"""Apps' list, and what its worlds to watch share, in media mode (the Fish Tank's fish: test_fishtank.py). Apps' icon
+"""Apps' list, and what its worlds to watch share, in media mode (the Fish Tank's fish: test_fishtank.py). The world
+tried here is the Fish Tank as a world in a box, its numbers beside it (FishTank.whole off): the page any world can
+have. The tank itself is the whole screen now, always, which test_fishtank.py tries. Apps' icon
 on the home screen; the list as it is: Group chat after the Fish Tank, and no Game of Life, Mandelbrot Set, Rock Paper
 Scissors or The Cookie any more, in the list or behind it (asked for by name, they're not there). Then a world opened
 from the list: its frames (mostly just its box), the box's round corners, START's options (each changes, and is kept;
@@ -19,7 +21,8 @@ g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + 
 g.home_dir = lambda: S + "/home/u"
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
-ok_all = []
+g.FishTank.whole = False             # (a world in a box, for the page worlds share: the tank's own way is the whole
+ok_all = []                          #  screen, test_fishtank.py's)
 
 
 def check(what, cond):

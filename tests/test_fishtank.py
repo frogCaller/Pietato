@@ -2,9 +2,11 @@
 the grid (where each tank goes, the same on each of them; what's next to what; the way from one to another; the space
 between screens), a fish swimming in its own tank and through the others', food sinking to the bottom and eaten (in
 another's tank too), two Pietatos telling each other where their fish are (each drawn smoothly by the other), the
-grid arranged on one and kept by both, and what's checked of what another says. Then media mode: its page and
-buttons, its options, how it's drawn (each fish's pictures once, a few at a time; quick; a fish in the space between
-screens on neither), telling your others (straight to each, on the beacons' port) and hearing them, one gone quiet,
+grid arranged on one and kept by both, and what's checked of what another says. Then media mode: its page (the
+whole screen, always: no box, nothing beside it, no bars; its buttons said along the bottom for a few seconds as it
+opens) and buttons, its options, how it's drawn (each fish's pictures once, a few at a time; quick; a fish in the
+space between screens on neither; its water shaded for the screen's colours, so it's smooth on a GPi Case's 16-bit
+screen and not in steps), telling your others (straight to each, on the beacons' port) and hearing them, one gone quiet,
 sharing off; the web page's Fish Tank (the whole grid, a fish's picture, food dropped in, the tanks arranged); and the
 page itself in a real browser: drawn, a tap feeds a tank, a tank dragged somewhere new, and the space between screens
 set."""
@@ -370,9 +372,35 @@ check("Y: nothing (it's all water: nothing to move)", m.aquarium.seed == seed an
 m.dirty = True; m.flush()
 shot = FB.last.convert("RGB")
 shot.save(S + "/fish_page.png")
-box = shot.crop((g.SIM_BOX[0] + 4, g.SIM_BOX[1] + 4, g.SIM_BOX[2] - 4, g.SIM_BOX[1] + 60))
-blue = sum(1 for r, gg, b in box.getdata() if b > r + 40 and b > 120)
-check(f"...drawn: water in its box ({blue} of {box.width * box.height} pixels blue)", blue > 0.8 * box.width * box.height)
+
+
+def water_in(pic, box):
+    """How much of that part of a picture is the tank's water (blue), 0 to 1."""
+    part = pic.crop(box)
+    return sum(1 for r, gg, b in part.getdata() if b > r + 30 and b > 60) / (part.width * part.height)
+
+
+whole = getattr(m, "sim_whole", lambda: False)()
+check(f"the tank's the whole screen, with Full screen off as it starts (sim_full {m.setting('sim_full')}): its box "
+      f"{m.sim_box()[0]}, the tank {s.w}x{s.h}", m.setting("sim_full") == "Off" and whole and m.sim_full()
+      and m.sim_box() == ((0, 0, 640, 480), 0) and (s.w, s.h) == (640, 480))
+parts = {"the tabs": (0, 0, 640, g.Media.HEADER),
+         "its box": (g.SIM_BOX[0] + 4, g.SIM_BOX[1] + 4, g.SIM_BOX[2] - 4, 300),
+         "the numbers beside it": (g.SIM_PANEL[0], g.SIM_PANEL[1], g.SIM_PANEL[2], g.SIM_PANEL[3]),
+         "the buttons' ends": (0, 480 - g.Media.FOOTER, 110, 480), "...and": (530, 480 - g.Media.FOOTER, 640, 480)}
+blue = {name: round(water_in(shot, box), 2) for name, box in parts.items()}
+check(f"...drawn: water everywhere, where the tabs, the numbers and the buttons were too ({blue})",
+      all(v > 0.9 for v in blue.values()))
+m.msg = None
+m.press("select")
+check(f"SELECT: nothing (it's the whole screen already; Full screen's left {m.setting('sim_full')} for the other apps)",
+      m.setting("sim_full") == "Off" and m.sim_full() and m.msg is None)
+m.web_tab("Clock")
+check(f"another app (the Clock): on its page as ever, between the bars ({m.sim_box()[0]})",
+      not m.sim_full() and not getattr(m, "sim_whole", lambda: True)() and m.sim_box()[0] != (0, 0, 640, 480)
+      and g.SIM_FULL in m.sim_rows(g.Clock))
+m.web_tab("Fish Tank")
+check("...and back: the whole screen again", m.sim_full() and m.sim_game() is s and (s.w, s.h) == (640, 480))
 
 # how it's drawn: the water once, and each fish's pictures once (a few new ones a frame, at most), so a frame's quick
 import pitato.fishlook as FL
@@ -413,6 +441,53 @@ check(f"...each drawn once, and kept: by now, each of every kind's ({len(made)} 
       len(made) == len(set(made)) == len(kinds) * tails)
 took = sorted(took[-20:])
 check(f"...so a frame's quick, once they're made ({took[10] * 1000:.2f} ms)", took[10] < 0.015)
+
+# its water: shaded for the screen's colours. A GPi Case's screen has 5, 6 and 5 bits of red, green and blue, and the
+# water cut down to those was plain steps (stripes with jagged edges); shaded, a patch of it's the colour in between
+import numpy as np
+
+
+def water_for(bits):
+    try:
+        pic = FL.back(640, 480, 7, "Day", 0.0, 1.0, True, "lrtb", bits)
+    except TypeError:                                  # (before it was shaded: one water for every screen)
+        pic = FL.back(640, 480, 7, "Day", 0.0, 1.0, True, "lrtb")
+    return np.asarray(pic.convert("RGB")).astype(np.float64)[:, 8:-8]   # (but for its glass's lines, at the sides)
+
+
+def patches(a):
+    """A picture as its 8x8 patches' colours: what it looks like from where you sit."""
+    h, w = a.shape[0] // 8 * 8, a.shape[1] // 8 * 8
+    return a[:h, :w].reshape(h // 8, 8, w // 8, 8, 3).mean(axis=(1, 3))
+
+
+STEPS = np.array([8, 4, 8])                            # (how far apart a 5, 6, 5 screen's colours are)
+gpi, real = water_for((5, 6, 5)), water_for((8, 8, 8))
+exact = float((gpi % STEPS == 0).all(axis=-1).mean())
+check(f"the water for a GPi Case's screen: every colour in it one that screen has ({exact:.0%} of its pixels)",
+      exact == 1.0)
+cut = real // STEPS * STEPS                            # (the real colours cut down to that screen's, as it would)
+off, was = float(np.abs(patches(gpi) - patches(real)).mean()), float(np.abs(patches(cut) - patches(real)).mean())
+check(f"...and smooth: a patch of it is the real colour to within {off:.2f} of 255 on average (cut down, {was:.2f}: "
+      f"steps)", off < 0.6 < 2.0 < was)
+kinds = len({tuple(c) for c in gpi[100:108, 100:108].reshape(-1, 3).astype(int).tolist()})
+check(f"...made of that screen's colours woven together (an 8x8 patch of it: {kinds} of them)", kinds >= 2)
+shade = getattr(FL, "shaded", None)
+fine = FL.water(320, 240, 0.0, 1.0, "Night", True, "lrtb").astype(np.float64)
+check("a screen with all its colours (8 bits each): the real ones to within a level, everywhere",
+      shade is not None and float(np.abs(shade(fine).astype(np.float64) - fine).max()) < 1.0
+      and float((water_for((8, 8, 8)) % 1).max()) == 0.0)
+FB.bpp, FB.fields = 16, [(11, 5), (5, 6), (0, 5)]      # (a GPi Case's screen: media mode tells the tank)
+m.sim_game()
+m.dirty = True; m.flush()
+drawn = np.asarray(FB.last.convert("RGB")).astype(int)[70:400, 8:-8]
+exact = float((drawn % STEPS == 0).all(axis=-1).mean())
+check(f"media mode on a GPi Case's screen: the tank told its colours ({getattr(s, 'bits', None)}), its water drawn in "
+      f"them ({exact:.0%} of what's drawn, the fish aside)", getattr(s, "bits", None) == (5, 6, 5) and exact > 0.93
+      and getattr(m, "screen_bits", lambda: None)() == (5, 6, 5))
+del FB.bpp, FB.fields
+m.sim_game()
+check(f"...on any other screen: all its colours ({getattr(s, 'bits', None)})", getattr(s, "bits", None) == (8, 8, 8))
 
 
 def view(me, x):
@@ -487,9 +562,67 @@ below = side_name(0.1, "↓ Kitchen", "below")
 check(f"...gone, and the tanks moved round (the Kitchen's below now): its name at the bottom, for a while again "
       f"({below:.0f})", below > 1000)
 check("...then gone again", side_name(F.SIDES_SECS + 1, "↓ Kitchen", "below") == 0)
+
+# its buttons: said along the bottom for a few seconds as it opens (the tank's the whole screen, and nothing else on it
+# says them), then gone
+GAP = getattr(F, "HINTS_GAP", "     ")
+
+
+def new_tank(below=False, w=640, h=480):
+    t = F.FishTank(w, h, random.Random(5))
+    t.aq.me, t.aq.kind, t.aq.fish = "Den", "Goldfish", None
+    if below:
+        t.aq.arrange({"Den": (0, 0), "Kitchen": (0, 1)}, 1.0, (0.0, 0.3))
+        t.aq.others["o"] = {"name": "Kitchen", "accent": "", "decor": {"light": "Day"}, "food": [], "ate": [], "at": 0,
+                            "age": 0, "fish": None}
+        t.aq.regrid()
+    return t
+
+
+def said(t, on=0.0, away=0.0, word=None, up=0):
+    """How much of its buttons' words (or of word) is drawn along the bottom, up higher than the very bottom, after
+    on more seconds on the screen, or away seconds off it: its pixels' difference from the water there, added up."""
+    word = GAP.join(f"{k} {v}" for k, v in t.hints()) if word is None else word
+    t.looked -= away
+    while on > 0:
+        t.looked -= min(on, 1.5)
+        t.update(0.05)
+        on -= 1.5
+    t.update(0.05)
+    out = Image.new("RGB", (t.w, t.h))
+    t.draw(out, 0, 0)
+    tag = t.tag(word, (200, 222, 236), 1)
+    x0, y0 = (t.w - tag.width) // 2, t.h - tag.height - 6 - up
+    box = (x0, y0, x0 + tag.width, y0 + tag.height)
+    return sum(ImageStat.Stat(ImageChops.difference(out.crop(box), t.back(1).convert("RGB").crop(box))).sum)
+
+
+hint = new_tank()
+words = GAP.join(f"{k} {v}" for k, v in hint.hints())
+there = said(hint)
+check(f"its buttons, said along the bottom as it opens ({words!r}: {there:.0f})",
+      there > 3000 and words.split(GAP) == ["A Call your fish", "X Feed", "START Options"])
+check("...a few seconds on, still", abs(said(hint, 1.5) - there) < 1 and abs(said(hint, 1.5) - there) < 1)
+fading = said(hint, F.SIDES_SECS - 3.0 - F.SIDES_FADE / 2)
+check(f"...then fading away ({fading / max(there, 1):.0%} of it)", 0.2 * there < fading < 0.8 * there)
+check(f"...then gone: just the water there ({said(hint, 1.0):.0f}), and it stays gone",
+      said(hint) == 0 and said(hint, 1.5) == 0 and said(hint, F.SIDES_SECS * 2) == 0)
+check("...opened again (a while on another page, or its options): said again",
+      abs(said(hint, away=F.SIDES_AWAY + 5) - there) < 1)
+low = new_tank(below=True)
+tag_h = low.tag(words, (200, 222, 236), 1).height
+check(f"a tank below, as it opens: its name above the buttons' words, not under them "
+      f"({said(low, word='↓ Kitchen', up=tag_h + 6):.0f}), the words in their place ({said(low):.0f})",
+      said(low, word="↓ Kitchen", up=tag_h + 6) > 1000 and said(low) > 3000)
+check("...both gone a few seconds on, the name where it always is if the tanks move round after",
+      said(low, F.SIDES_SECS + 1) == 0 and said(low, word="↓ Kitchen", up=tag_h + 6) == 0)
+boxed = new_tank(w=436, h=342)
+boxed.whole = False                                    # (a world in a box: its page says its buttons along the bottom)
+check("a tank in a box on a page (as a world can be): no words in it", said(boxed) == 0)
 m.press("start")
 rows = [k for k, _, _, _ in m.sim_rows(type(s))]
-check(f"START: its options ({rows})", rows == ["kind", "light", "full"])
+check(f"START: its options: the fish and the light (no Full screen: it always is) ({rows})",
+      rows == ["kind", "light"])
 m.press("right")
 tick(0.1)
 check(f"...another fish, kept ({m.aquarium.kind}, {m.setting('sim_fish_kind')})",
