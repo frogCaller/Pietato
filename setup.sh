@@ -366,7 +366,7 @@ quick_update() {   # true when just Pietato's own files need putting in again
     case "$f" in
       "") ;;
       pitato.py|pitato/*|templates/*|static/fonts/*|housewalk/*) ;;           # (put in again, below)
-      docs/*|tests/*|licenses/*|image/*|esp32/*|.github/*) ;;                 # (never put in)
+      docs/*|tests/*|licenses/*|image/*|esp32/*|trimui-brick-pro/*|.github/*) ;;   # (never put in)
       README.md|LICENSE|THIRD-PARTY-LICENSES.md|.gitignore) ;;
       start.sh|stop.sh|uninstall.sh) ;;                                       # (run from the Pietato folder)
       *) return 1 ;;

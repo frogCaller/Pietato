@@ -1,13 +1,14 @@
 """A quick update: the real setup.sh --update, asked by System > Update software (which gives it a file to make when
 that's all it did: PIETATO_UPDATE_QUICK), on a Pi set up before. When nothing has changed since the version put in
 last but Pietato's own files (its Python, the web page, Housewalk; or what's never put in: the docs, the tests, the
-scripts beside it), just those are put in again (the pitato folder a fresh copy, in whole: no module the new version
-hasn't, nothing half there), the web page starts again, what's put in is noted, and it says so: no package looked at,
-no emulator, and no restart of the Pi. Anything else changed (setup.sh itself, native or patches, a file it doesn't
-know), run by hand, a Pi not set up before, or what was put in last not known: the whole of it, as ever. Then the
-real update's own script (pitato/update.py's) with the real setup.sh: main's newest fetched and put in the quick way,
-and just Pietato started again; with setup.sh changed too, the whole of it (stopped here at its first package).
-Everything in a mount namespace of its own (tests/fixtures/setupspin has the like): what it writes is on tmpfs there."""
+scripts beside it, a TrimUI Brick Pro's own folder), just those are put in again (the pitato folder a fresh copy, in
+whole: no module the new version hasn't, nothing half there), the web page starts again, what's put in is noted, and
+it says so: no package looked at, no emulator, and no restart of the Pi. Anything else changed (setup.sh itself,
+native or patches, a file it doesn't know), run by hand, a Pi not set up before, or what was put in last not known:
+the whole of it, as ever. Then the real update's own script (pitato/update.py's) with the real setup.sh: main's newest
+fetched and put in the quick way, and just Pietato started again; with setup.sh changed too, the whole of it (stopped
+here at its first package). Everything in a mount namespace of its own (tests/fixtures/setupspin has the like): what
+it writes is on tmpfs there."""
 import os, shutil, subprocess, sys, time
 
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -106,6 +107,8 @@ C = version("Never put in", lambda: (write("docs/setup.md", "\nMore words.\n", "
                                      write(".github/workflows/tests.yml", "name: Tests\n"),
                                      write("licenses/one.txt", "a licence\n"), write("image/build.sh", "# build\n"),
                                      write("esp32/pietato_led/pietato_led.ino", "// a sketch\n"),
+                                     write("trimui-brick-pro/setup.sh", "# (a TrimUI Brick Pro's own)\n"),
+                                     write("trimui-brick-pro/README.md", "A Brick Pro's.\n"),
                                      write("THIRD-PARTY-LICENSES.md", "More of them.\n")))
 D = version("setup.sh", lambda: write("setup.sh", "\n# (a line more: what it sets up may have changed)\n", "a"))
 E = version("The web page again", lambda: write("templates/index.html", "\n<!-- again -->\n", "a"))
@@ -261,8 +264,9 @@ check("...what starts it, the web page's server and page, Housewalk, the typefac
 check(f"...its modules made ready to start ({read(W + '/compiled').strip()} compiled), and what's put in noted "
       f"({names.get(r['installed'])})", int(read(W + "/compiled") or 0) > 100 and r["installed"] == B)
 r = run(C, was=B)
-check(f"only what's never put in changed (the docs, the tests, the scripts beside it): quick too ({r['calls']}), "
-      f"noted ({names.get(r['installed'])})", r["rc"] == 0 and r["quick"] and r["apt"] == [] and r["installed"] == C)
+check(f"only what's never put in changed (the docs, the tests, the scripts beside it, a Brick Pro's own folder): "
+      f"quick too ({r['calls']}), noted ({names.get(r['installed'])})",
+      r["rc"] == 0 and r["quick"] and r["apt"] == [] and r["installed"] == C)
 r = run(E, was=D)
 check("a version after setup.sh last changed, from the one that changed it: quick again",
       r["rc"] == 0 and r["quick"] and r["apt"] == [] and r["installed"] == E

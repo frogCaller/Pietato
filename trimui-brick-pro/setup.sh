@@ -1,0 +1,4502 @@
+#!/usr/bin/env bash
+# setup.sh - set up Raspberry Pi OS Lite (Bookworm) on any Raspberry Pi with a screen, or Ubuntu 24.04 or Debian
+#   12 or 13 on a PC
+#   - in a RetroFlag GPi Case 2W (Pi Zero 2 W): the case screen as the console (with
+#     GPIO 18/19 left free for the speaker), the case speaker, and its power switch:
+#     switching off shuts the Pi down safely (GPIO 26 and 27, as RetroFlag's own script)
+#   - in a RetroFlag GPi Case 2 (Compute Module 4): the case screen, or in its dock the TV
+#     (picked as the Pi starts, GPIO 18 saying which; Pietato restarts the Pi when it's
+#     docked or taken out), the case's sound, and its power switch, as the 2W's
+#   - on any other Pi: the screen on HDMI as it is
+#   - with PiSugar's Whisplay HAT on its pins (it asks): the HAT's screen as Pietato's own, SPI on for it, and
+#     PiSugar's whisplay-daemon (which draws on the same screen) turned off
+#   - on a PC (Intel or AMD, Ubuntu or Debian): every emulator built for it, and it starts in Pietato; with a desktop,
+#     the terminal instead of the desktop at start-up (System > Desktop starts the desktop till it restarts); on
+#     Debian, its non-free packages on (the SNES and Genesis emulators are there, as Raspberry Pi OS has them on)
+#   - on a TrimUI Brick Pro running Debian from an SD card of its own (README.md, with this file, says how): its
+#     screen, buttons, volume keys, battery and LED lights. There's no systemd there, so Pietato starts from the
+#     Brick's own menu (or: systemctl start pitato), and HOME (MENU) with left closes it. Nothing needs spruceOS.
+#     (Where spruce does run the Brick, with Debian in a folder on it: Pietato's in spruce's Apps menu as well)
+#   - anything else whose system starts in a desktop (a board of another make with its own system, Raspberry Pi OS
+#     with its desktop): the terminal instead of the desktop at start-up too, as on a PC
+#   - game controller buttons as keys + media mode (the case buttons, or any USB or
+#     Bluetooth controller), which opens at start-up on a home screen of app icons: TV (Plex,
+#     cartoons, free movies, news, sports, streams, a TV remote through Home Assistant),
+#     music, radio, photos (filters, delete), videos, weather, stock and coin prices and charts,
+#     the web (a browser of its own, and Chromium on a Pi 4 or 5),
+#     a file browser for PDFs/documents/text, cameras on your other Pis (see
+#     --camera below) with OBSBOT steering and pictures, a bot (Ollama on another
+#     computer, a Piper voice on the Pi), Apps (a clock, notes, a fish tank, a soundboard,
+#     cmatrix, hollywood, nyancat, cacafire, htop), Snake
+#     and your own Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear,
+#     PlayStation and (on a Pi 4 or
+#     5) N64, PSP, DS and Dreamcast games, two players on two controllers (mGBA, Nestopia, Snes9x,
+#     Genesis Plus GX, and PCSX ReARMed, Mupen64Plus-Next, PPSSPP, melonDS and Flycast built here),
+#     system info, and settings (WiFi, Bluetooth and its headphones, background, colours,
+#     location, sound, controller, bot...)  (pitato.py and the Pietato folder, run at boot)
+#   - a web page for your phone or computer (webui.py, port 5432): see the screen, work
+#     it with a remote, put cartoons, films, news or radio on it, and drag in files
+#     that land in Music, Videos, Pictures or Documents
+#   - the console signs you in by itself at start-up, so it's ready after a reboot
+#   - Bluetooth on: pair controllers, keyboards, headphones and the rest in Settings >
+#     Bluetooth, or on the web page; sound plays through headphones and speakers (BlueALSA)
+#
+# Your settings files (radio.txt, bot.txt, finance.txt...) go in this folder's static folder, so
+# keep the folder where it is. Ones left in your home folder by an earlier version move there.
+#
+# Usage (from the repo folder):  sudo bash setup.sh
+#   (on Debian without sudo, where root has a password of its own:  su -c "bash setup.sh")
+#   This one is the TrimUI Brick Pro's: the Pietato folder's own setup.sh with the Brick's parts added. It's kept
+#   in the Pietato folder's trimui-brick-pro, and run from the Pietato folder:  bash trimui-brick-pro/setup.sh
+#   (README.md, beside it, says how). On anything else, use the Pietato folder's own.
+# On a terminal of its own it starts with a few questions (pitato/wizard.py: arrows, Space and Enter): Default or
+# Custom (what goes in: the big emulator builds can wait), your services to connect now (Home Assistant, Pi-hole,
+# Ollama, Plex, Jellyfin, RetroAchievements, the web page's password), and whether to restart after. Then it works
+# by itself, a line for each step, with all it does in /var/log/pietato-setup.log. Without one (Update software, an
+# SD card image, answers piped in), or with --plain, it asks the old way. What's left out is kept for next time.
+#   --default   everything this Pi can run, without asking what goes in (what was left out before goes in too)
+#   --custom    straight to what goes in
+#   --without PARTS   these left out, without asking: --without ps1,neogeo. The parts: classic (Game Boy, NES, SNES,
+#               Genesis...), ps1, n64, psp, nds, dc, ps2, gc, neogeo, ngp, link, cheevos, chromium, office, toys,
+#               computers
+#   --plain     the old way, on a terminal too: a question at a time, and everything it does on the screen
+#   --gpi       it's in a GPi Case (don't ask): the 2W on a Pi Zero, the GPi Case 2 on a CM4
+#   --gpi2      it's in a GPi Case 2 (don't ask)
+#   --no-gpi    it isn't (don't ask)
+#   --whisplay  a Whisplay HAT is on its pins (don't ask): its screen as Pietato's
+#   --no-whisplay   there isn't one (don't ask)
+#   --login     keep asking for your password at start-up (instead of signing you in by itself)
+#   --camera    only share this Pi's camera (USB, or a camera module) on the network, for Pietato's Camera tab on
+#               another Pi (camera.py, port 5433); nothing else is installed
+#   --update    no questions: it's set up as it was before (System > Update software runs it
+#               once it has the newest version, then restarts the Pi itself; when nothing but
+#               Pietato's own files changed, it has just those put in, and starts only Pietato again)
+#   --image     for an SD card image (image/build.sh): no questions, every emulator built (for any
+#               Pi), nothing started and no restart; with --gpi for the GPi Case 2W, --gpi2
+#               for the GPi Case 2
+# Safe to run again: it replaces its own settings instead of adding duplicates.
+# Beside it: stop.sh turns Pietato off (start.sh turns it back on), and uninstall.sh takes it off.
+
+set -e
+for d in /usr/local/sbin /usr/sbin /sbin; do     # (su keeps your own PATH, without these: modprobe, usermod...)
+  case ":$PATH:" in *":$d:"*) ;; *) PATH="$PATH:$d" ;; esac
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+  if command -v sudo > /dev/null 2>&1; then
+    echo "Run with sudo:  sudo bash setup.sh"
+  else                                           # (Debian, when root has a password of its own: no sudo)
+    echo "Run it as root:  su -c \"bash setup.sh\""
+  fi
+  exit 1
+fi
+
+GPI=""          # yes: it's in a GPi Case (CASE says which); no: it isn't; "": ask
+CASE=""         # 2w: the GPi Case 2W (a Pi Zero 2 W); 2: the GPi Case 2 (a Compute Module 4)
+WHISPLAY=""     # yes: PiSugar's Whisplay HAT is on its pins (its screen: Pietato's); no: it isn't; keep: as it is,
+                # unasked (an update, a PC, a GPi Case...); "": ask
+CAMERA=no
+LOGIN=no
+UPDATE=no
+IMAGE=no
+PLAIN=no        # yes: asked the old way, even on a terminal
+MODE=""         # default or custom: what the questions start with (--default, --custom)
+WITHOUT=""      # --without's parts
+next_is=""
+for arg in "$@"; do
+  if [ "$next_is" = without ]; then WITHOUT="$WITHOUT ${arg//,/ }"; next_is=""; continue; fi
+  case "$arg" in
+    --gpi) GPI=yes ;;
+    --gpi2) GPI=yes CASE=2 ;;
+    --no-gpi) GPI=no ;;
+    --whisplay) WHISPLAY=yes ;;
+    --no-whisplay) WHISPLAY=no ;;
+    --login) LOGIN=yes ;;
+    --camera) CAMERA=yes ;;
+    --update) UPDATE=yes ;;
+    --image) IMAGE=yes ;;
+    --plain) PLAIN=yes ;;
+    --default) MODE=default ;;
+    --custom) MODE=custom ;;
+    --without) next_is=without ;;
+    --without=*) WITHOUT="$WITHOUT ${arg#--without=}"; WITHOUT="${WITHOUT//,/ }" ;;
+    *) echo "Unknown option: $arg (use --gpi, --gpi2, --no-gpi, --whisplay, --no-whisplay, --login, --camera," \
+         "--update, --image, --plain, --default, --custom or --without)"; exit 1 ;;
+  esac
+done
+if [ "$next_is" = without ]; then echo "--without needs the parts after it: --without ps1,neogeo"; exit 1; fi
+# the parts that can be left out (Custom, or --without), by setup.sh's names for them
+PARTS="classic ps1 n64 psp nds dc ps2 gc neogeo ngp link cheevos chromium office toys computers"
+for p in $WITHOUT; do
+  case " $PARTS " in
+    *" $p "*) ;;
+    *) echo "There's no part called $p. The parts: ${PARTS// /, }"; exit 1 ;;
+  esac
+done
+
+# a TrimUI Brick Pro (an Allwinner A133P) running Debian, from a card of its own (or in a folder beside spruceOS): told
+# by its device tree, or by what its bootloader says it is. Known first: that Debian has no one but root, and no systemd
+BRICK=no
+BRICK_NAME="TrimUI Brick Pro"
+if [ "$IMAGE" != yes ] && { tr '\0' '\n' 2> /dev/null < "${PITATO_COMPATIBLE_FILE:-/proc/device-tree/compatible}" \
+     | grep -qx 'arm,sun50iw10p1' || grep -qs 'androidboot.hardware=sun50iw10p1' /proc/cmdline; }; then
+  BRICK=yes
+  if [ "$(cat /proc/sys/kernel/hostname 2> /dev/null)" != brickpro ] \
+     && ! grep -qs 'lcd=gh7003' /proc/cmdline; then BRICK_NAME="TrimUI handheld"; fi   # (another with its chip)
+fi
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF=setup.sh                          # this, as it's run from the Pietato folder
+if [ ! -d "$HERE/pitato" ] && [ -d "$HERE/../pitato" ]; then   # (the Brick's, in a folder of its own in the Pietato
+  SELF="$(basename "$HERE")/setup.sh"                          #  folder: the Pietato folder's the one above)
+  HERE="$(cd "$HERE/.." && pwd)"
+fi
+AGAIN="sudo bash $SELF"                # how to run it again, in what it says
+if [ "$BRICK" = yes ]; then AGAIN="bash $SELF"; fi   # (root's all there is there)
+USER_NAME="${SUDO_USER:-}"             # you: who ran sudo, or with su (no sudo), whose the Pietato folder is
+if [ -z "$USER_NAME" ]; then
+  USER_NAME="$(stat -c %U "$HERE" 2>/dev/null || true)"
+  case "$USER_NAME" in ""|root|UNKNOWN) USER_NAME="$(logname 2>/dev/null || echo pi)" ;; esac
+fi
+USER_HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)"
+if [ "$BRICK" = yes ]; then            # (root's all there is, and all that can use its screen and sound: no udev
+  USER_NAME=root                       #  to let anyone else. Pietato looks for your files in /home/*, so it has one)
+  USER_HOME=/home/pietato
+  install -d "$USER_HOME"
+fi
+STATIC="$HERE/static"                  # your settings files
+case "$HERE" in
+  *[\"\\]*) echo "Move the Pietato folder somewhere without quotes or backslashes in its path."; exit 1 ;;
+esac
+if [ "$HERE" = "$USER_HOME" ] || [ "$HERE" = / ]; then
+  echo "Keep Pietato in a folder of its own (git clone makes one), not in $HERE itself."
+  exit 1
+fi
+UNIT_STATIC="${STATIC//%/%%}"          # (as a systemd unit writes it)
+if id "$USER_NAME" >/dev/null 2>&1 && command -v runuser >/dev/null \
+   && ! runuser -u "$USER_NAME" -- test -r "$HERE" -a -x "$HERE"; then
+  echo "$USER_NAME can't open $HERE, so the web page couldn't reach your settings in it."
+  echo "Clone Pietato into $USER_HOME and run setup.sh from there."
+  exit 1
+fi
+
+step() { echo; echo "==> $*"; }
+doing() {          # doing WHAT: on setup's own screen, beside its step's moving line, what it's on now (and while
+  if [ -n "${PIETATO_PROGRESS:-}" ]; then echo "@@working $*|"; fi   # apt's on a package, which: wizard.py)
+}
+
+# A long quiet job (a download, a build): its output into a log, and meanwhile a line that keeps moving, with how
+# long it's taken so far (and how far it's got, for a build that says), so it's clear the Pi is still working.
+# When the output goes to a file rather than a screen: a line a minute
+SPIN=""
+SPIN_ON=""         # (a file that's there while the moving line should be)
+working() {        # working WHAT LOG COMMAND...: COMMAND's exit status
+  local what="$1" log="$2" rc=0 t0=$SECONDS
+  shift 2
+  SPIN_ON="$log.spinning"; : > "$SPIN_ON"
+  trap - EXIT; spin "$what" "$log" "$SPIN_ON" & SPIN=$!; trap on_exit EXIT   # (it mustn't run setup.sh's tidy-up)
+  ( "$@" ) < /dev/null >> "$log" 2>&1 || rc=$?       # (in a subshell: if it's stopped, setup.sh still says so)
+  stop_spin
+  if [ "$rc" -eq 0 ]; then echo "  $what: done (took $(elapsed $((SECONDS - t0))))"; fi
+  return "$rc"
+}
+spin() {           # (working's moving line, while its file is there)
+  set +e
+  local what="$1" log="$2" on="$3" t0=$SECONDS t i=0 next=60 p pct="" cols line marks='|/-\'
+  trap - TERM                                               # (stopped at once, wherever it's got to, with nothing of
+  trap '' INT                                               #  its own to run then: bash can trip over that, in the
+                                                            #  middle of a $( ). Ctrl+C: setup.sh stops this itself)
+  exec 3>&1
+  while [ -e "$on" ] && kill -0 "$$" 2> /dev/null; do       # (setup.sh: if it's gone, this goes too)
+    t=$((SECONDS - t0))
+    if [ -t 1 ]; then
+      p=$(tail -c 3000 "$log" 2> /dev/null | grep -o '^\[ *[0-9]*%\]' | tail -n 1 | tr -dc 0-9)
+      if [ -n "$p" ]; then pct=" $p%"; fi
+      cols=$(stty size <&3 2> /dev/null); cols=${cols#* }
+      [ "${cols:-0}" -gt 20 ] 2> /dev/null || cols=80
+      line="  ${marks:i++%4:1} $what$pct  $(elapsed "$t")  Still working: leave the $MACHINE on"
+      printf '\r%s\033[K' "${line:0:cols-1}"                # (one line, however narrow the screen)
+    elif [ -n "${PIETATO_PROGRESS:-}" ]; then               # (setup's own screen: it shows how far it's got)
+      p=$(tail -c 3000 "$log" 2> /dev/null | grep -o '^\[ *[0-9]*%\]' | tail -n 1 | tr -dc 0-9)
+      echo "@@working $what|$p"
+    elif [ "$t" -ge "$next" ]; then
+      echo "  $what: still working ($((t / 60)) min so far)"
+      next=$((next + 60))
+    fi
+    sleep 1 & wait $!
+  done
+  if [ -t 1 ]; then printf '\r\033[K'; fi
+}
+stop_spin() {
+  if [ -n "$SPIN" ]; then
+    rm -f "$SPIN_ON"                        # (it stops at its next look, even if what's next goes astray,
+    kill "$SPIN" 2> /dev/null || true       #  as it can when it's only just started; this stops it at once)
+    wait "$SPIN" 2> /dev/null || true
+    SPIN=""
+    if [ -t 1 ]; then printf '\r\033[K'; fi # (its line wiped)
+  fi
+}
+elapsed() {        # elapsed SECONDS: 4:05, or 1:02:05
+  if [ "$1" -ge 3600 ]; then printf '%d:%02d:%02d' $(($1 / 3600)) $(($1 % 3600 / 60)) $(($1 % 60))
+  else printf '%d:%02d' $(($1 / 60)) $(($1 % 60)); fi
+}
+how_long() {       # how_long PI PC: how long it takes, on a Pi or on a PC
+  if [ "$PC" = yes ]; then echo "$2"; else echo "$1"; fi
+}
+fetch_source() {   # fetch_source URL FOLDER: a .tar.gz, unpacked into FOLDER
+  curl -fsSL "$1" | tar -xz -C "$2" --strip-components=1
+}
+
+# your settings files: into the static folder (an earlier version kept them in your home folder)
+settings_folder() {
+  mkdir -p "$STATIC"
+  chown "$USER_NAME:$USER_NAME" "$STATIC" || true
+  local f
+  for f in "$@"; do
+    [ -f "$USER_HOME/$f" ] && [ ! -L "$USER_HOME/$f" ] || continue
+    if [ -e "$STATIC/$f" ]; then
+      echo "Keeping $STATIC/$f (there's an older $f in $USER_HOME you can delete)"
+    else
+      mv "$USER_HOME/$f" "$STATIC/$f" && echo "Moved $f from $USER_HOME into $STATIC" || true
+    fi
+  done
+  return 0
+}
+
+# Pietato's own files, from the Pietato folder to where they run from. (Functions: an update that changed nothing else
+# puts just these in again, below.)
+put_whole() {      # put_whole FROM TO MODE: a file put in whole (a power cut as it's written can't leave half of it)
+  install -m "$3" "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+put_app_files() {  # media mode: what starts it, the pitato folder, Housewalk
+  local f share=/usr/local/share/pitato
+  put_whole "$HERE/pitato.py" /usr/local/bin/pitato.py 755        # (it starts the rest: the Pietato folder)
+  rm -rf "$share/pitato.new" "$share/pitato.old"                 # (a fresh copy: no old files left in it. Made
+  install -d "$share/pitato.new/screens"                         #  beside the one there, then put in its place whole)
+  install -m 644 "$HERE"/pitato/*.py "$share/pitato.new/"
+  install -m 644 "$HERE"/pitato/screens/*.py "$share/pitato.new/screens/"
+  install -d "$share/pitato.new/icons/consoles"            # the Games tab's console pictures (CREDITS.txt)
+  for f in "$HERE"/pitato/icons/consoles/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/icons/consoles/"; fi
+  done
+  install -d "$share/pitato.new/sounds"                    # the Soundboard's starter sounds (CREDITS.txt)
+  for f in "$HERE"/pitato/sounds/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/sounds/"; fi
+  done
+  if [ -e "$share/pitato" ]; then mv "$share/pitato" "$share/pitato.old"; fi
+  mv "$share/pitato.new" "$share/pitato"
+  rm -rf "$share/pitato.old"
+  rm -rf "$share/housewalk"                                # Housewalk, the game of your own house (CREDITS.txt), beside
+  install -d "$share/housewalk"                            # pitato's folder where the Games list looks for it, and its
+  for f in "$HERE"/housewalk/{housewalk.gba,CREDITS.txt,editor.html}; do   # editor (the web page's Library > Housewalk)
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/housewalk/"; fi
+  done
+  python3 -m compileall -q "$share/pitato" > /dev/null || true   # (quicker to start)
+}
+put_web_files() {  # the web page: its server, its pages, the typefaces
+  local f share=/usr/local/share/pitato
+  install -d "$share/templates"
+  put_whole "$HERE/pitato/webui.py" "$share/webui.py" 644
+  rm -f "$share/coder_hooks.py" "$share/agent_link.py"     # (an older Pietato's: gone)
+  install -m 644 "$HERE/templates/index.html" "$HERE/templates/play.html" "$HERE/templates/play.js" \
+    "$share/templates/"                                    # (play: a game on your phone, Play here)
+  install -d "$share/static/fonts"   # the typefaces: the page's, and the home screen's (without them: the system's)
+  for f in "$HERE"/static/fonts/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/static/fonts/"; fi
+  done
+  rm -rf "$share/index.html" "$share/fonts"                # (where they were before)
+}
+
+# --------------------------------------------------------------------------
+# a TrimUI Brick Pro: Pietato runs on Debian there, started from an SD card of its own (TrimUI's kernel: no systemd).
+# So this is what does systemd's work: a systemctl that knows Pietato (its own calls, start.sh and stop.sh go through
+# it, and the Brick's own menu starts Pietato with it), a script that runs Pietato and its web page together, and
+# what's the Brick's own put in place as Pietato starts (its files themselves are left as they are).
+# Nothing here needs spruceOS. Where spruce does run the Brick (Debian in a folder on it, a chroot: brick_spruce),
+# Pietato goes in spruce's Apps menu as well, and turning off goes spruce's way.
+BRICK_LIB=/usr/local/lib/pietato-brick
+BRICK_APP=/mnt/SDCARD/App/Pietato
+brick_spruce() { [ -f /proc/1/root/mnt/SDCARD/spruce/scripts/helperFunctions.sh ]; }   # (spruce's there)
+brick_host() {     # brick_host COMMAND: on the Brick's own system, outside this Debian
+  env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin chroot /proc/1/root /bin/sh -c "$1" < /dev/null
+}
+brick_systemctl() {
+  install -d "$BRICK_LIB"
+  cat > "$BRICK_LIB/systemctl.new" <<'CTL'
+#!/bin/bash
+# systemctl, as far as Pietato needs one on a TrimUI Brick Pro (setup.sh put it here: there's no systemd). It starts,
+# stops and restarts Pietato, and turns the Brick off or restarts it, the Brick's own way (spruce's, where spruce
+# runs the Brick). Anything else: nothing to do.
+RUN=/run/pietato-brick
+APP=/mnt/SDCARD/App/Pietato
+HOST=/proc/1/root
+mkdir -p "$RUN"
+running() { local p; p="$(cat "$RUN/pid" 2> /dev/null)" && [ -n "$p" ] && grep -qs pietato-brick "/proc/$p/cmdline"; }
+# host COMMAND: on the Brick's own system (this Debian itself, when it's started from a card of its own). What a card
+# keeps in /usr/local/sbin is found first: its own poweroff and reboot (what its menu's Turn off and Restart run)
+OWN_PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+host() { env -i HOME=/root PATH="$OWN_PATH" chroot "$HOST" /bin/sh -c "$1" < /dev/null; }
+menus() {          # spruce's menu, while it's up (not its listeners)
+  local p args
+  for p in /proc/[0-9]*; do
+    args="$(tr '\0' ' ' 2> /dev/null < "$p/cmdline")" || continue
+    case "$args" in
+      *MainUI*/PyUI/main-ui/mainui.py*-buttonListenerMode*) ;;
+      *MainUI*/PyUI/main-ui/mainui.py*) echo "${p#/proc/}" ;;
+    esac
+  done
+}
+start() {
+  if running; then return 0; fi
+  if [ ! -f "$HOST/mnt/SDCARD/spruce/scripts/helperFunctions.sh" ]; then    # (Debian's the Brick's own system:
+    setsid "$(dirname "$(readlink -f "$0")")/run" < /dev/null > "$RUN/log" 2>&1 &   # started from here, what it says
+    return 0                                                                       # kept in /run/pietato-brick/log)
+  fi
+  local p pids
+  pids="$(menus)"
+  for p in $pids; do
+    if grep -qs '^State:[[:space:]]*T' "/proc/$p/status"; then pids=""; fi   # (held still by another app that's open)
+  done
+  if [ -z "$pids" ] || [ ! -f "$APP/launch.sh" ]; then
+    echo "Close what's open on the Brick, then open Apps > Pietato in spruce's menu." >&2
+    return 1
+  fi
+  # as spruce's menu starts an app itself: what to run left for it, then the menu closes
+  printf 'cd "%s"; chmod a+x "./launch.sh"; "./launch.sh"' "$APP" > "$HOST/tmp/cmd_to_run.sh"
+  kill $pids 2> /dev/null
+  echo "Starting on the Brick's screen."
+}
+ask() {            # ask WHAT: the runner told to stop or restart, and Pietato to close
+  running || return 1
+  touch "$RUN/$1"
+  kill "$(cat "$RUN/app" 2> /dev/null)" 2> /dev/null
+}
+stop() {
+  ask stop || return 0
+  local i
+  for i in $(seq 60); do running || return 0; sleep 0.25; done
+  kill -9 "$(cat "$RUN/app" 2> /dev/null)" 2> /dev/null
+}
+spruce_proc() {    # one of spruce's own processes: the one that started this app, or its main ones
+  local p args n=0
+  p="$(cat "$RUN/pid" 2> /dev/null)"
+  while [ -n "$p" ] && [ "$p" -gt 1 ] 2> /dev/null && [ "$n" -lt 30 ]; do
+    args="$(tr '\0' ' ' 2> /dev/null < "/proc/$p/cmdline")"
+    case "$args" in
+      *cmd_to_run.sh*|*spruce/scripts/principal.sh*|*spruce/scripts/runtime.sh*) echo "$p"; return 0 ;;
+    esac
+    p="$(awk '/^PPid:/ {print $2}' "/proc/$p/status" 2> /dev/null)"
+    n=$((n + 1))
+  done
+  for p in /proc/[0-9]*; do
+    args="$(tr '\0' ' ' 2> /dev/null < "$p/cmdline")" || continue
+    case "$args" in *spruce/scripts/principal.sh*|*spruce/scripts/runtime.sh*) echo "${p#/proc/}"; return 0 ;; esac
+  done
+  return 1
+}
+power() {          # power [--reboot]: the Brick's own way
+  # Debian's the Brick's own system: its poweroff or reboot (a card's own first: host, above).
+  # Where spruce runs the Brick: spruce's own way, so it's saved what it keeps. spruce's save_poweroff.sh, run as
+  # spruce runs it itself: outside this Debian, in the surroundings spruce gives its own (its PATH, its libraries),
+  # in a session of its own (it closes Pietato on its way).
+  # What's said is kept in power.log (beside pietato.log under spruce; else in /run/pietato-brick). And if the
+  # Brick's still on a minute later, it's turned off plainly.
+  local how="${1:-}" log="$APP/power.log" pid="" vars=() v name word=poweroff
+  [ -n "$how" ] && word=reboot
+  [ -d "$APP" ] || log="$RUN/power.log"
+  touch "$RUN/stopping"
+  {
+    echo "$(date '+%F %T') $word asked for"
+    if [ -f "$HOST/mnt/SDCARD/spruce/scripts/save_poweroff.sh" ]; then
+      if pid="$(spruce_proc)" && [ -r "/proc/$pid/environ" ]; then
+        mapfile -d '' vars < "/proc/$pid/environ"
+        echo "spruce's save_poweroff.sh $how, as its own process $pid would run it"
+      else
+        vars=("HOME=/" "PATH=/usr/trimui/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+              "LD_LIBRARY_PATH=/usr/trimui/lib:/usr/lib:/lib")
+        echo "spruce's save_poweroff.sh $how (none of spruce's own processes found to run it as)"
+      fi
+      : > "$HOST/tmp/pietato-power.env"
+      for v in "${vars[@]}"; do
+        name="${v%%=*}"
+        case "$name" in ""|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        printf "export %s='%s'\n" "$name" "$(printf '%s' "${v#*=}" | sed "s/'/'\\\\''/g")" \
+          >> "$HOST/tmp/pietato-power.env"
+      done
+      setsid env -i HOME=/ PATH=/usr/sbin:/usr/bin:/sbin:/bin chroot "$HOST" /bin/sh -c \
+        '. /tmp/pietato-power.env; cd /; exec /bin/sh /mnt/SDCARD/spruce/scripts/save_poweroff.sh "$@"' \
+        sh $how < /dev/null &
+    else
+      echo "the Brick's own $word"
+      host "sync; $word"
+    fi
+    setsid /bin/bash -c 'sleep 60; echo "$(date "+%F %T") still on: $2, plainly"
+      env -i HOME=/ PATH="$3" chroot "$1" /bin/sh -c "sync; $2; sleep 15; $2 -f"' \
+      bash "$HOST" "$word" "$OWN_PATH" < /dev/null &
+  } >> "$log" 2>&1
+}
+verb="" units="" now=no quiet=no
+for a in "$@"; do
+  case "$a" in
+    --now) now=yes ;;
+    -q|--quiet) quiet=yes ;;
+    -*) ;;
+    *) if [ -z "$verb" ]; then verb="$a"; else units="$units ${a%.service}"; fi ;;
+  esac
+done
+case "$verb" in
+  poweroff|halt) power ;;
+  reboot) power --reboot ;;
+  get-default) echo multi-user.target ;;
+  is-system-running) if [ -e "$RUN/stopping" ]; then echo stopping; else echo running; fi ;;
+  is-active|is-enabled)
+    for u in $units; do
+      word=inactive
+      case "$u" in pitato|pitato-web)
+        if [ "$verb" = is-enabled ] && [ -f "/etc/systemd/system/$u.service" ]; then word=enabled
+        elif [ "$verb" = is-active ] && running; then word=active; fi ;;
+      esac
+      if [ "$verb" = is-enabled ] && [ "$word" = inactive ]; then word=disabled; fi
+      [ "$quiet" = yes ] || echo "$word"
+      case "$word" in active|enabled) ;; *) exit $([ "$verb" = is-active ] && echo 3 || echo 1) ;; esac
+    done ;;
+  start|stop|restart|try-restart|enable|disable)
+    for u in $units; do
+      case "$verb:$now:$u" in
+        start:*:pitato|enable:yes:pitato) start || exit 1 ;;
+        stop:*:pitato|disable:yes:pitato) stop ;;
+        restart:*:pitato) ask restart || start || exit 1 ;;
+        try-restart:*:pitato) ask restart ;;
+        restart:*:pitato-web|try-restart:*:pitato-web)          # (the runner starts it again)
+          if running; then kill "$(cat "$RUN/web" 2> /dev/null)" 2> /dev/null; fi ;;
+      esac
+    done ;;
+esac
+exit 0
+CTL
+  chmod 755 "$BRICK_LIB/systemctl.new"
+  mv -f "$BRICK_LIB/systemctl.new" "$BRICK_LIB/systemctl"    # (a new file in its place, never written over: one that's
+  ln -sfn "$BRICK_LIB/systemctl" /usr/local/bin/systemctl    #  running reads on from its own)
+  hash -r
+}
+brick_install() {
+  local f="" d
+  if brick_spruce; then step "Putting Pietato in spruce's Apps menu"; else step "Putting in the Brick's own pieces"; fi
+  cat > "$BRICK_LIB/run.new" <<RUNNER
+#!/bin/bash
+# Pietato and its web page on a TrimUI Brick Pro, till it's closed (setup.sh put this here). Its systemctl, beside
+# this, runs it (systemctl start pitato: what the Brick's own menu does). Where spruce runs the Brick, spruce's Apps
+# menu does, through $BRICK_APP/launch.sh. What had the screen before has it back when this ends.
+export PITATO_STATIC="$STATIC" PIETATO_BRICK_NAME="$BRICK_NAME"
+cd "$USER_HOME" || exit 1
+RUNNER
+  cat >> "$BRICK_LIB/run.new" <<'RUNNER'
+RUN=/run/pietato-brick
+LIB="$(dirname "$(readlink -f "$0")")"
+# its own systemctl first (beside this: it turns the Brick off the Brick's way, and restarts Pietato), then Debian's
+# own places, then wherever what started this had it look
+PATH="$LIB:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/games:/usr/games${PATH:+:$PATH}"
+export PATH
+mkdir -p "$RUN"
+other="$(cat "$RUN/pid" 2> /dev/null)"            # (one of these at a time: is the last one still running?)
+if [ -n "$other" ] && [ "$other" != "$$" ] && grep -qs pietato-brick "/proc/$other/cmdline"; then
+  echo "Pietato's on already."
+  exit 1
+fi
+echo $$ > "$RUN/pid"
+rm -f "$RUN/stop" "$RUN/restart" "$RUN/stopping"
+unset LD_LIBRARY_PATH LD_PRELOAD
+( while :; do                                    # its web page, started again if it goes
+    HOME="$PWD" python3 /usr/local/share/pitato/webui.py & echo $! > "$RUN/web"
+    wait $!; sleep 2
+  done ) &
+WEB=$!
+APP=""
+finish() {
+  trap - EXIT TERM INT HUP
+  [ -n "$APP" ] && kill "$APP" 2> /dev/null && wait "$APP" 2> /dev/null
+  kill "$WEB" "$(cat "$RUN/web" 2> /dev/null)" 2> /dev/null
+  rm -f "$RUN/pid" "$RUN/app" "$RUN/web" "$RUN/stop" "$RUN/restart"
+}
+trap finish EXIT
+trap 'exit 0' TERM INT HUP
+bad=0
+while :; do
+  t0=$SECONDS
+  python3 "$LIB/brick.py" & APP=$!
+  echo "$APP" > "$RUN/app"
+  wait "$APP"; rc=$?
+  APP=""
+  if [ -e "$RUN/stop" ] || [ -e "$RUN/stopping" ]; then break; fi   # (closed; or the Brick's being turned off)
+  if [ -e "$RUN/restart" ]; then rm -f "$RUN/restart"; bad=0; continue; fi
+  if [ "$rc" -eq 0 ]; then break; fi             # (closed)
+  echo "Pietato stopped by itself (exit $rc, after $((SECONDS - t0)) seconds)"
+  if [ $((SECONDS - t0)) -gt 60 ]; then bad=0; fi
+  bad=$((bad + 1))
+  if [ "$bad" -ge 3 ]; then echo "It keeps stopping."; break; fi
+  sleep 2
+done
+RUNNER
+  chmod 755 "$BRICK_LIB/run.new"
+  mv -f "$BRICK_LIB/run.new" "$BRICK_LIB/run"      # (a new file in its place: a runner that's on reads on from its own)
+  cat > "$BRICK_LIB/brick.py" <<'BRICK'
+"""Pietato on a TrimUI Brick Pro: what's the Brick's own, put in place as Pietato starts. (setup.sh put this here.
+Pietato's own files are as they are everywhere else.) The Brick runs Debian from a card of its own; or spruceOS, with
+this Debian in a folder on it: then a few things are spruce's (leaving goes back to it, the WiFi's set up there)."""
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("PITATO_SHARE", "/usr/local/share/pitato"))
+
+import collections  # noqa: E402
+import glob  # noqa: E402
+import importlib  # noqa: E402
+import math  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+import struct  # noqa: E402
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from evdev import ecodes as e  # noqa: E402
+import numpy as np  # noqa: E402
+from pitato import app, asyou, config, games, handheld, inputs, media, screen, system  # noqa: E402
+from pitato.library import VOLUME_STEP  # noqa: E402
+from pitato.screens import progs  # noqa: E402
+from pitato.screens.player import quiet_child  # noqa: E402
+
+try:                                               # (for its lights, following the music: Pietato's ear for a song)
+    from pitato.ear import BEAT_FADE, BEAT_SOFT, Ear, EXPORT_LEAD, EXPORT_RATE, EXPORT_SIZE, SOFTVOL_TOP
+    from pitato.ear import mplayer_exports  # noqa: E402
+    from pitato.glow import BEAT_BASS  # noqa: E402
+    from pitato.library import LISTEN_KINDS  # noqa: E402
+except ImportError:
+    Ear = None
+try:
+    from pitato.party import PartyProc  # noqa: E402
+except ImportError:
+    PartyProc = None
+
+PAD = "TRIMUI Player1"                             # its buttons and sticks, as TrimUI's own program hands them on
+NAME = os.environ.get("PIETATO_BRICK_NAME") or "TrimUI Brick Pro"
+HOST = os.environ.get("PIETATO_BRICK_HOST") or "/proc/1/root"   # the Brick's own system (this Debian itself, on a card)
+SPRUCE = os.path.exists(HOST + "/mnt/SDCARD/spruce/scripts/helperFunctions.sh")   # spruceOS runs the Brick, not Debian
+TO_LEAVE = "To go back to spruce, hold MENU and press ◀" if SPRUCE else "To close Pietato, hold MENU and press ◀"
+HERE = os.path.dirname(os.path.abspath(__file__))
+if os.environ.get("PATH", "").split(os.pathsep)[0] != HERE:   # Pietato's own systemctl (beside this: it turns the
+    os.environ["PATH"] = HERE + os.pathsep + (os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin")   # Brick off
+GAME = os.path.join(HERE, "brick_emu.py")          # the Brick's way) before any other; a game's process, here
+SPEAKER = "audiocodec"                             # its own sound card (the speaker and the headphone socket)
+ALSA_OWN = "/usr/share/alsa/alsa.conf"             # ALSA's own settings
+SOUND_CONF = os.path.join(HERE, "sound.conf")      # ...and the Brick's, after them (setup.sh's, beside this)
+SOUND_ASKS = 48000                                 # a video's sound: samples a second (music's: 44,100)
+CARD_RUNS = os.environ.get("PIETATO_BRICK_CARD") or "/proc/asound/card*/pcm*p/sub*/hw_params"   # how the card's run
+WIFI_EVERY = 10.0                                  # seconds between looks at how strong the WiFi is
+NO_WIFI = ("WiFi is spruce's here: set it up in spruce's settings" if SPRUCE
+           else "WiFi is set up on the card: wifi.txt, or the wifi command")
+the_media = []
+
+# what it is: a handheld, with its battery and temperatures on the status bar and in System
+handheld._found["it"] = {"chip": "a133p", "model": NAME, "name": NAME}
+# its buttons as they're printed on it: A on the right, B at the bottom, X at the top, Y on the left. MENU is HOME. (L2,
+# R2, the d-pad and the sticks are the usual axes)
+handheld.GAMEPADS[PAD] = {
+    "BTN_EAST": "a", "BTN_SOUTH": "b", "BTN_WEST": "x", "BTN_NORTH": "y", "BTN_TL": "l", "BTN_TR": "r",
+    "BTN_SELECT": "select", "BTN_START": "start", "BTN_MODE": "home"}
+asyou.AS_YOU = False                               # (root's all there is here)
+
+
+def everywhere(old, new):
+    """new in old's place, in each of Pietato's parts that has it by name."""
+    for mod in list(sys.modules.values()):
+        if getattr(mod, "__name__", "").startswith("pitato"):
+            for key, value in list(vars(mod).items()):
+                if value is old:
+                    setattr(mod, key, new)
+
+
+everywhere(system.nm, lambda args, timeout=20: (False, "", NO_WIFI))
+everywhere(handheld.wifi_adapter, lambda net=None: "wlan0")    # (its own, not a dongle)
+
+# the screen: every pixel solid (its display can take a pixel's fourth byte for how see-through it is)
+plain_bgrx = screen.bgrx
+
+
+def solid_bgrx(img):
+    v = np.frombuffer(plain_bgrx(img), "<u4").copy()
+    v |= 0xFF000000
+    return v.tobytes()
+
+
+screen.bgrx = solid_bgrx
+
+# a video: mplayer draws it on the screen itself, and left to choose it writes a TV picture's kind of pixels there (two
+# bytes each: the picture squashed into the left half, green and pink). Told the screen's own kind: four bytes, the
+# fourth solid
+media_spawn = media.Media.spawn
+
+
+def spawn_solid(self, args, target):
+    args = list(args)
+    if "fbdev2" in args:
+        if "-vf" in args:
+            i = args.index("-vf") + 1
+            if "format=" not in args[i]:
+                args[i] += ",format=bgr32"
+        else:
+            args += ["-vf", "format=bgr32"]
+    return media_spawn(self, args, target)
+
+
+def player_errors(p):
+    """What the player says went wrong, kept as ever; what it says of the sound, in Pietato's log too."""
+    said = getattr(p, "said", None)
+    for line in getattr(p, "stderr", None) or ():
+        if said is not None and line.strip() and "LIRC" not in line:
+            said.append(line.strip())
+        if re.search(r"alsa|audio|\bAO\b|fbdev", line, re.I):
+            print("mplayer: " + line.strip(), flush=True)
+
+
+media.Media.spawn, media.Media.errors = spawn_solid, staticmethod(player_errors)
+
+
+# a game: in a process of its own, which writes its pictures to the screen itself. Started through brick_emu.py (beside
+# this), which makes every pixel it writes solid
+class GameProcs:
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+    @staticmethod
+    def Popen(cmd, *args, **kw):
+        cmd = list(cmd)
+        if "pitato.emulator" in cmd:
+            i = cmd.index("pitato.emulator")
+            if i and cmd[i - 1] == "-m":
+                cmd[i - 1:i + 1] = [GAME]
+        return subprocess.Popen(cmd, *args, **kw)
+
+
+games.subprocess = GameProcs()
+
+# Pietato's own sound players (the one Apps' Sequencer, Bounce and Soundboard play through; the Band's): processes of
+# their own too, each with an aplay of its own. Started through brick_sound.py (beside this; brick_band.py is its name
+# for the Band's), which asks the sound card for a buffer it will give: the short one Pietato asks for, or a longer
+SOUND_PLAYERS = []                                 # the ones started so (in Pietato's log, as it starts)
+for screen_name, file in (("soundboard", "brick_sound.py"), ("band", "brick_band.py")):
+    try:
+        its_screen = importlib.import_module("pitato.screens." + screen_name)
+    except ImportError:                            # (a Pietato from before it)
+        continue
+    if isinstance(getattr(its_screen, "PLAYER", None), str) and os.path.exists(os.path.join(HERE, file)):
+        its_screen.PLAYER = os.path.join(HERE, file)
+        SOUND_PLAYERS.append(screen_name)
+
+# System > Update software can't on a Brick: there's no systemd to hand the update to, and what it would run is the
+# Pietato folder's own setup.sh, which isn't the Brick's. Said so when it's pressed, with where it says how by hand
+UPDATE_BY_HAND = "Update by hand on the Brick: trimui-brick-pro/README.md says how"
+try:
+    from pitato import update as its_update  # noqa: E402
+except ImportError:                                # (a Pietato from before it)
+    its_update = None
+if its_update is not None and hasattr(getattr(its_update, "Updater", None), "begin"):
+    its_update.Updater.begin = lambda self: UPDATE_BY_HAND
+
+
+# the sound. Music and radio played (44,100 samples a second); a video's sound (48,000) and a game's (a Game Boy
+# Advance's: 32,768) didn't. So everything's made music's kind on its way to the card: sound.conf, beside this, is
+# ALSA's usual way to the card with the card always run at 44,100, two channels, 16 bits, and ALSA reads it after its
+# own for Pietato and whatever Pietato starts (mplayer, a game's aplay). Left out if the card can't be opened so.
+# And through the Brick's own card, when it isn't the first one the kernel lists (ALSA plays through the first).
+def sound_cards():
+    try:
+        return re.findall(r"^\s*(\d+)\s+\[(\S+)\s*\]", open("/proc/asound/cards").read(), re.M)
+    except OSError:
+        return []
+
+
+def use_speaker():
+    cards = sound_cards()
+    ids = [name for _, name in cards]
+    if SPEAKER in ids and ids[0] != SPEAKER and not os.environ.get("ALSA_CARD"):
+        os.environ["ALSA_CARD"] = SPEAKER
+    return cards
+
+
+def read_text(path, most=4000):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read(most)
+    except OSError:
+        return ""
+
+
+def card_says():
+    """How the card's being run now, as the kernel says: {"rate": "44100", "buffer_size": ...} and which card; or
+    ({}, "") while nothing plays."""
+    for path in sorted(glob.glob(CARD_RUNS)):
+        said = dict(re.findall(r"^(\w+): (\S+)", read_text(path), re.M))
+        if said.get("rate"):
+            return said, path.split("/")[-4]
+    return {}, ""
+
+
+def card_runs():
+    """...in words ("" while nothing plays)."""
+    said, card = card_says()
+    if not said:
+        return ""
+    return (f"{said['rate']} a second, {said.get('format', '?')}, {said.get('channels', '?')} channels, "
+            f"{said.get('period_size', '?')} a period, {said.get('buffer_size', '?')} its buffer ({card})")
+
+
+def sound_check(env, rate=SOUND_ASKS, secs=0.12):
+    """A moment of silence through ALSA's default, at a video's rate: (it played, what aplay said, how the card
+    was run meanwhile)."""
+    try:
+        p = subprocess.Popen(["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", str(rate)], env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except OSError as ex:
+        return False, str(ex), ""
+    ran = ""
+    try:
+        try:
+            p.stdin.write(bytes(int(rate * secs) * 4))
+            p.stdin.flush()
+            end = time.monotonic() + 0.4
+            while not ran and p.poll() is None and time.monotonic() < end:   # (opened: the kernel says how)
+                time.sleep(0.03)
+                ran = card_runs()
+            p.stdin.close()
+        except OSError:
+            pass
+        try:
+            p.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        said = " | ".join(ln.strip() for ln in p.stderr.read().decode(errors="replace").splitlines() if ln.strip())
+    finally:
+        p.stderr.close()
+    return p.returncode == 0, said[:600], ran
+
+
+def sound_way():
+    """ALSA told of sound.conf, if a moment of silence plays through it (and as it was, if it only plays without)."""
+    if os.environ.get("ALSA_CONFIG_PATH") or not (os.path.exists(SOUND_CONF) and os.path.exists(ALSA_OWN)):
+        print(f"sound: ALSA as it is ({os.environ.get('ALSA_CONFIG_PATH') or 'no sound.conf here'})", flush=True)
+        return
+    way = ALSA_OWN + ":" + SOUND_CONF
+    ok, said, ran = sound_check(dict(os.environ, ALSA_CONFIG_PATH=way))
+    if ok:
+        os.environ["ALSA_CONFIG_PATH"] = way
+        print(f"sound: through sound.conf. {SOUND_ASKS} a second asked for, and the card's run at: "
+              f"{ran or 'not said'}", flush=True)
+        return
+    print(f"sound: not through sound.conf (aplay: {said or 'it stopped'})", flush=True)
+    ok, said2, ran = sound_check(dict(os.environ))
+    if ok:
+        print(f"sound: ALSA as it was, then. {SOUND_ASKS} a second asked for, and the card's run at: "
+              f"{ran or 'not said'}", flush=True)
+    else:                                              # (neither way just now: sound.conf's, to try as it plays)
+        os.environ["ALSA_CONFIG_PATH"] = way
+        print(f"sound: nor as it was (aplay: {said2 or 'it stopped'}): through sound.conf", flush=True)
+
+
+def found():
+    """What's here, in Pietato's log: the screen as the kernel has it, the sound cards and how ALSA's set, the WiFi."""
+    try:
+        with open("/dev/fb0", "rb") as f:
+            import fcntl
+            v = struct.unpack("8I12I", fcntl.ioctl(f, 0x4600, bytes(160))[:80])
+        print(f"screen: {v[0]}x{v[1]} (virtual {v[2]}x{v[3]}), {v[6]} bits, red {v[8]}/{v[9]} green {v[11]}/{v[12]} "
+              f"blue {v[14]}/{v[15]} alpha {v[17]}/{v[18]}", flush=True)
+    except Exception as ex:
+        print(f"screen: {ex}", flush=True)
+    cards = use_speaker()
+    print(f"sound cards: {cards or 'none in /proc/asound/cards'}; ALSA_CARD={os.environ.get('ALSA_CARD', '')!r}; "
+          f"/dev/snd: {sorted(os.path.basename(x) for x in glob.glob('/dev/snd/*')) or 'nothing there'}", flush=True)
+    for n, name in cards:
+        try:
+            r = subprocess.run(["amixer", "-c", n, "scontents"], capture_output=True, text=True, timeout=5)
+            lines = [ln.strip() for ln in r.stdout.splitlines() if "Simple mixer" in ln or "[o" in ln or "%" in ln]
+            print(f"card {n} ({name}): " + " | ".join(lines)[:1500], flush=True)
+        except Exception as ex:
+            print(f"card {n} ({name}): {ex}", flush=True)
+    # ALSA's settings: the Brick's own system's (where that's outside this Debian), and any here
+    paths = [HOST + "/etc/asound.conf", "/etc/asound.conf", os.path.expanduser("~/.asoundrc")]
+    if os.path.realpath(paths[0]) == os.path.realpath(paths[1]):
+        del paths[0]                                   # (Debian's the Brick's own system: the one file, once)
+    for path in paths:
+        text = " ".join(read_text(path).split())
+        if text:
+            print(f"{path}: {text[:1500]}", flush=True)
+    try:
+        sound_way()
+    except Exception as ex:
+        print(f"sound: {ex!r}", flush=True)
+    try:
+        wifi_seen["q"], wifi_seen["at"] = wifi_look(), time.monotonic()
+        print(f"wifi: {wifi_dev_here()}: the kernel's own figure {plain_quality()}, iw's {wifi_seen['q']} (of 70)",
+              flush=True)
+    except Exception as ex:
+        print(f"wifi: {ex!r}", flush=True)
+
+
+# the WiFi's strength, for its bars on the status bar: Pietato reads it from /proc/net/wireless, which this WiFi's
+# driver doesn't fill in (no bars: "no WiFi", while it's connected). Asked of iw instead, now and then, off to one side
+plain_quality = system.wifi_quality
+wifi_seen = {"q": None, "at": -1e9, "busy": False}
+
+
+def wifi_dev_here():
+    devs = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/phy80211"))
+    return devs[0] if devs else "wlan0"
+
+
+def wifi_look():
+    """How strong it is, 0 to 70 as the kernel would have it (its dBm + 110), or None: not connected."""
+    dev = wifi_dev_here()
+    try:
+        out = subprocess.run(["iw", "dev", dev, "link"], capture_output=True, text=True, timeout=4).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    m = re.search(r"signal:\s*(-?\d+)", out)
+    if m:
+        return float(max(1, min(70, int(m.group(1)) + 110)))
+    if "Connected to" in out:
+        return 45.0                                    # (connected, and no figure: three bars)
+    if out.strip():
+        return None                                    # ("Not connected.")
+    # (iw had nothing to say: connected if the link's up)
+    return 45.0 if read_text(f"/sys/class/net/{dev}/carrier").strip() == "1" else None
+
+
+def wifi_ask():
+    try:
+        wifi_seen["q"] = wifi_look()
+    except Exception as ex:
+        print(f"wifi: {ex!r}", flush=True)
+    finally:
+        wifi_seen["busy"] = False
+
+
+def wifi_quality_here():
+    q = plain_quality()
+    if q:                                              # (the kernel says, after all: as everywhere)
+        return q
+    now = time.monotonic()
+    if now - wifi_seen["at"] >= WIFI_EVERY and not wifi_seen["busy"]:
+        wifi_seen["busy"], wifi_seen["at"] = True, now
+        threading.Thread(target=wifi_ask, daemon=True, name="brick-wifi").start()
+    return wifi_seen["q"]
+
+
+everywhere(plain_quality, wifi_quality_here)
+
+# its buttons go to Pietato alone while it's on (what else runs on the Brick acts on them too, else: spruce, or its own
+# terminal), so its volume keys are Pietato's volume
+pad_init, pad_translate = inputs.Pad.__init__, inputs.Pad.translate
+
+
+def pad_start(self, dev, kind, learned=None):
+    pad_init(self, dev, kind, learned)
+    if dev.name == PAD:
+        try:
+            dev.grab()
+        except OSError as ex:
+            print(f"its buttons: something else has them too ({ex})", flush=True)
+
+
+def pad_events(self, ev):
+    if ev.type == e.EV_KEY and ev.code in (e.KEY_VOLUMEUP, e.KEY_VOLUMEDOWN):
+        if ev.value and the_media:
+            m = the_media[0]
+            m.set_volume(VOLUME_STEP if ev.code == e.KEY_VOLUMEUP else -VOLUME_STEP)
+            m.toast(f"Volume {m.volume}", 1.5)
+        return []
+    return pad_translate(self, ev)
+
+
+inputs.Pad.__init__, inputs.Pad.translate = pad_start, pad_events
+
+# Apps' cmatrix, hollywood, nyancat, cacafire and htop. Everywhere else they run on a Linux console, which draws them;
+# this screen has none, so here they run on a terminal of Pietato's own (brick_term.py, beside this), drawn on the
+# screen as the menus are. The buttons, and how each is stopped, are as everywhere (screens/progs.py): what's typed
+# goes into that terminal.
+prog_stop, prog_tick, tick_limit = media.Media.prog_stop, media.Media.prog_tick, media.Media.tick_limit
+term_said = set()
+
+
+def term_start(self, name):
+    try:
+        term_begin(self, name)
+    except Exception as ex:                            # (never the main loop's end)
+        self.prog = None
+        print(f"{name}: didn't start ({ex!r})", flush=True)
+        self.toast(f"{name} didn't start", 3)
+
+
+def term_begin(self, name):
+    if self.prog is not None:
+        return
+    fb = self.fb
+    if fb is None or not (hasattr(fb, "put") and hasattr(fb, "pack") and getattr(fb, "bpp", 0) in (16, 32)):
+        self.toast(f"There's no screen here for {name}", 4)
+        return
+    path = progs.prog_path(name)
+    if not path:
+        self.toast(f"{name} isn't installed: the Brick's setup.sh puts it in" if progs.PROG_OWN.get(name)
+                   else f"{name} isn't installed: apt install {name}", 4)
+        return
+    try:
+        import brick_term
+    except Exception as ex:                            # (pyte isn't here: setup.sh puts it in with the toys)
+        print(f"{name}: no terminal to show it on ({ex!r})", flush=True)
+        self.toast(f"{name} needs python3-pyte: apt install python3-pyte", 5)
+        return
+    env = dict(os.environ)
+    if name == "hollywood":
+        try:
+            os.makedirs(os.path.join(progs.HW_DIR, "byobu"), mode=0o700, exist_ok=True)
+        except OSError as ex:
+            self.toast(f"hollywood can't start ({ex.strerror or ex})", 3)
+            return
+        env = progs.hw_env()
+        if progs.hw_up():
+            progs.hw_kill()                            # (one left from before: a fresh start)
+    try:
+        term = brick_term.Term(fb.real_w, fb.real_h, fb.pack, fb.bpp)
+        args = progs.PROG_ARGS.get(name, []) + (progs.htop_args(path) if name == "htop" else [])
+        self.prog = term.start([path] + args, env=env, before=quiet_child)
+    except Exception as ex:
+        self.prog = None
+        print(f"{name}: didn't start ({ex!r})", flush=True)
+        self.toast(f"{name} didn't start ({getattr(ex, 'strerror', None) or ex})", 3)
+        return
+    self.brick_term, self.prog_name = term, name
+    self.cm_colour, self.cm_bold, self.cm_speed = 0, 0, progs.CM_SPEED
+    print(f"{name}: started ({self.prog.pid}), on a terminal {term.cols} letters by {term.rows}", flush=True)
+
+
+def term_key(self, keys):
+    term = getattr(self, "brick_term", None)
+    if term is not None:
+        term.type(keys)
+
+
+def term_stop(self):
+    try:
+        prog_stop(self)                                # (its way out typed into the terminal: it's still there)
+    finally:
+        term, self.brick_term = getattr(self, "brick_term", None), None
+        if term is not None:
+            term.close()
+
+
+def term_tick(self):
+    prog_tick(self)                                    # (it stopped by itself: the menus again)
+    term = getattr(self, "brick_term", None)
+    if self.prog is None or term is None or self.fb is None:
+        return
+    try:
+        term.draw(self.fb.put)
+    except Exception as ex:                            # (never the main loop's end; said once)
+        if repr(ex) not in term_said:
+            term_said.add(repr(ex))
+            print(f"{self.prog_name}: not drawn ({ex!r})", flush=True)
+
+
+def term_tick_limit(self):
+    wait = tick_limit(self)
+    return min(wait, 0.06) if getattr(self, "brick_term", None) is not None else wait   # (its next picture)
+
+
+def no_console(self, *args, **kw):
+    """(The console in text mode for them, in front, unblanked: there's no console on this screen.)"""
+
+
+if all(hasattr(progs, n) for n in ("prog_path", "htop_args", "hw_env", "hw_up", "hw_kill", "PROG_ARGS", "PROG_OWN",
+                                   "HW_DIR", "CM_SPEED")):
+    media.Media.prog_start, media.Media.prog_key, media.Media.prog_stop = term_start, term_key, term_stop
+    media.Media.prog_tick, media.Media.tick_limit = term_tick, term_tick_limit
+    media.Media.prog_mode = media.Media.prog_front = media.Media.prog_unblank = no_console
+else:                                                  # (a Pietato from before these: its toys as they were)
+    print("Apps' terminal toys: this Pietato's own way (it's older than this setup.sh's)", flush=True)
+
+
+# its own lights: along the top, under the shoulder buttons, round the two sticks and round the two Fn buttons. Settings
+# has a page for them here, and only here: LED lights (as they are, till it's set: on, in a colour, or off).
+# They're the kernel's led_anim files, written as spruce writes them; as they were is put back when Pietato closes
+# (and spruce, where it runs the Brick, sets them again itself when its menu's back).
+# Effect: On the beat has them follow the music: a flash with each beat, fading till the next. A song of yours is
+# listened to by Pietato's own ear (ear.py: FFmpeg decodes it a second time, quietly, and its kick drums are found a
+# moment before they're heard; the song itself plays as it always has). A station can't be listened to twice, so
+# MPlayer shares its sound as it plays it (its export filter, as for Now playing's bars on a quicker machine), and a
+# beat's where its bass rises over what it's lately been. In a party: the beats party mode's player finds. Nothing
+# playing, or nothing that can be followed: steady. (The screen resting: the lights are off with it, but for these:
+# they go on following music that's playing, and are dark between songs.)
+LIGHTS = os.environ.get("PIETATO_BRICK_LIGHTS") or "/sys/class/led_anim"
+LIGHT_ZONES = ("m", "rear", "l", "r", "f1", "f2")
+LIGHT_SCALES = ("max_scale", "max_scale_lr", "max_scale_f1f2", "max_scale_rear")   # how bright, each group of them
+LIGHT_PAGE = "brick_lights"
+LIGHT_AS, LIGHT_ON, LIGHT_OFF = "As they are", "On", "Off"   # (as they are: as what else runs on the Brick has them)
+LIGHT_ACCENT = "Accent"                            # Settings > Appearance > Accent color's, as near as they get
+LIGHT_COLOURS = {"White": "FFFFFF", "Red": "FF0000", "Orange": "FF1100", "Yellow": "FFFF00", "Green": "00FF00",
+                 "Teal": "00FF22", "Cyan": "00FFFF", "Blue": "0000FF", "Purple": "FF00FF", "Pink": "FF3333"}   # (as
+#                 spruce has each: what looks that colour on these lights)
+LIGHT_BEAT = "On the beat"                         # Effect: following the music
+LIGHT_EFFECTS = {"Steady": 4, "Breathe": 2, "Blink": 5, LIGHT_BEAT: 4}   # the kernel's numbers for them (on the beat:
+#                                                    steady, written brighter and dimmer as the music goes)
+LIGHT_BRIGHT = {"10%": 6, "25%": 15, "50%": 30, "75%": 45, "100%": 60}   # of 60: as bright as spruce lets them be
+LIGHT_SPEEDS = {"Slow": 3000, "Medium": 1500, "Fast": 700}    # milliseconds a breath, or a blink
+LIGHT_QUICK = 60                                   # ...and on the beat: no slower than this from one look to the next
+LIGHT_USUAL = {"brick_light": LIGHT_AS, "brick_light_colour": LIGHT_ACCENT, "brick_light_effect": "Steady",
+               "brick_light_bright": "25%", "brick_light_speed": "Medium"}
+BEAT_NEEDS = ("pos_said", "sound_share_args", "bars_here", "play", "cmd", "tick", "tick_limit")
+BEAT_CAN = Ear is not None and all(hasattr(media.Media, n) for n in BEAT_NEEDS)
+if not BEAT_CAN:                                   # (a Pietato from before its ear: no such choice)
+    del LIGHT_EFFECTS[LIGHT_BEAT]
+    print("lights: no On the beat among their effects (this Pietato's older than this setup.sh's)", flush=True)
+LIGHT_ROWS = [("brick_light", "Lights", [LIGHT_AS, LIGHT_ON, LIGHT_OFF]),
+              ("brick_light_colour", "Colour", [LIGHT_ACCENT] + list(LIGHT_COLOURS)),
+              ("brick_light_effect", "Effect", list(LIGHT_EFFECTS)),
+              ("brick_light_bright", "Brightness", list(LIGHT_BRIGHT)),
+              ("brick_light_speed", "Speed", list(LIGHT_SPEEDS))]
+BEAT_EVERY = 0.03                                  # seconds between looks at the music, while they follow it...
+BEAT_IDLE = 0.3                                    # ...and while there's none to follow
+BEAT_AHEAD = BEAT_EVERY / 2                        # ...each look this far ahead (half the time till the next)
+BEAT_FLOOR = 0.12                                  # how lit they are between beats: this much of their colour
+BEAT_STEPS = 10                                    # ...from none of it to all of it (a beat), in this many steps
+BEAT_NONE = 8.0                                    # seconds with no beat (a long quiet part) till they're steady again
+BEAT_EASE = (0.3, 0.6)                             # ...seconds they take to dim for the beats to show, and to come back
+BEAT_FAILS = 25                                    # looks in a row that couldn't be written before it's said (once)
+STATION_RISE, STATION_GAP = 4.0, 0.25              # a station's beat: its bass up this many decibels on what it's
+STATION_SLOW, STATION_QUIET = 0.12, 60.0           # lately been (that, followed this fast), no sooner than this after
+STATION_LATE = 0.025                               # the last; under this: silence. Found this long after it's shared
+POS_HALF = 0.05                                    # the player says where a song is to a tenth of a second: so it's
+POS_SLOP = (0.012, 0.022)                          # within this of what it said; and a little more either way (its
+POS_DRIFT = 0.0005                                 # word takes a moment to get here: more, later). What was known a
+POS_KEPT = 3.0                                     # second ago is this much less sure now; nothing said this long: not
+POS_WIDE = 0.07                                    # known. Known no nearer than this (a song just begun, or moved
+POS_ASK, POS_ASKS = (0.21, 0.12), 16               # in): asked again between Pietato's own asking, this long after the
+#                                                    last time and up to that much more (so it's rounded another way
+#                                                    each time, which is what narrows it down), this many times at most
+POS_JUMP = 0.25                                    # a word this far from what was known: a jump in the song
+
+
+def light_hex(rgb):
+    """A colour on the screen as these lights show it: as bright as it goes (how bright is its own setting), its
+    weaker parts much weaker (the lights' green and blue are strong: spruce's orange is FF1100)."""
+    top = max(max(rgb), 1)
+    return "".join(f"{round(255 * (max(0, c) / top) ** 3):02X}" for c in rgb[:3])
+
+
+class Lights:
+    def __init__(self, folder=LIGHTS):
+        self.folder = folder
+        self.zones = [z for z in LIGHT_ZONES if os.path.exists(self.path("effect_rgb_hex_" + z))]
+        self.scales = [x for x in LIGHT_SCALES if os.path.exists(self.path(x))]
+        self.was = None                                # as they were before Pietato set them: put back
+        self.dark = False                              # the screen's resting: off meanwhile (but for music's beats)
+        self.lock = threading.RLock()                  # (Settings' thread sets them, and the one following the music)
+        self.follow = False                            # they're lit, and set to follow the music
+        self.colour = "FFFFFF"                         # ...in this colour, at their brightest
+        self.step = None                               # ...lit this much of it just now (of BEAT_STEPS), once written
+        self.shows = 0                                 # times Settings has set them
+
+    def path(self, name):
+        return os.path.join(self.folder, name)
+
+    def write(self, name, value):
+        path = self.path(name)
+        for again in (False, True):
+            try:
+                with open(path, "w") as f:
+                    f.write(str(value))
+                return True
+            except OSError as ex:
+                if again:
+                    print(f"lights: {name}: {ex}", flush=True)
+                    return False
+                try:
+                    os.chmod(path, 0o666)              # (spruce locks "enable" while its own LEDs setting is off)
+                except OSError:
+                    pass
+        return False
+
+    def put(self, name, value):
+        """(Following the music: many times a second.) Written, or not: nothing's said here."""
+        try:
+            with open(self.path(name), "w") as f:
+                f.write(str(value))
+            return True
+        except OSError:
+            return False
+
+    def lit(self, step, colour=None):
+        """Their colour, lit that much of it (of BEAT_STEPS)."""
+        base = colour or self.colour
+        return "".join(f"{round(int(base[i:i + 2], 16) * step / BEAT_STEPS):02X}" for i in (0, 2, 4))
+
+    def names(self):
+        names = ["effect_enable"] + list(self.scales)
+        for z in self.zones:
+            names += ["effect_rgb_hex_" + z, "effect_cycles_" + z, "effect_duration_" + z, "effect_" + z]
+        return names + ["enable"]
+
+    def keep(self):
+        """As they are now (as spruce, or the Brick's own menu, left them), to put back."""
+        files = {n: read_text(self.path(n), 200).strip() for n in self.names() if os.path.exists(self.path(n))}
+        try:
+            mode = os.stat(self.path("enable")).st_mode & 0o777
+        except OSError:
+            mode = None
+        self.was = (files, mode)
+
+    def back(self):
+        """As they were."""
+        with self.lock:
+            self.follow = False
+            if self.was is None:
+                return
+            (files, mode), self.was = self.was, None
+            for n in self.names():
+                if files.get(n, "") != "":
+                    self.write(n, files[n])
+            if mode is not None:
+                try:
+                    os.chmod(self.path("enable"), mode)
+                except OSError:
+                    pass
+
+    def show(self, m):
+        """As Settings > LED lights has them."""
+        with self.lock:
+            self.shows += 1
+            self.follow = False
+            want = m.setting("brick_light")
+            if want not in (LIGHT_ON, LIGHT_OFF):      # (as they are: left alone, or put back)
+                self.back()
+                return
+            if self.was is None:
+                self.keep()
+            kind = m.setting("brick_light_effect")
+            beat = kind == LIGHT_BEAT and LIGHT_BEAT in LIGHT_EFFECTS
+            if want == LIGHT_OFF or (self.dark and not beat):
+                self.write("enable", 0)
+                return
+            name = m.setting("brick_light_colour")
+            colour = LIGHT_COLOURS.get(name) or light_hex(m.dual_accent())
+            effect = LIGHT_EFFECTS.get(kind, 4)
+            bright = LIGHT_BRIGHT.get(m.setting("brick_light_bright"), 15)
+            speed = LIGHT_QUICK if beat else LIGHT_SPEEDS.get(m.setting("brick_light_speed"), 1500)
+            first = colour
+            if beat:                                   # (following the music: as lit as they are just now; not yet:
+                step = self.step if self.step is not None else 0 if self.dark else BEAT_STEPS   # steady; or dark,
+                first = self.lit(step, colour)                                                  # the screen resting)
+            self.write("effect_enable", 1)
+            for x in self.scales:
+                self.write(x, bright)
+            for z in self.zones:
+                self.write("effect_rgb_hex_" + z, first)
+                self.write("effect_cycles_" + z, -1)
+                self.write("effect_duration_" + z, speed)
+                self.write("effect_" + z, effect)
+            self.write("enable", 1)
+            self.colour, self.follow = colour, beat
+
+
+class Follow:
+    """The lights following the music (Effect: On the beat). A thread of its own looks at what's playing many times a
+    second, and writes how lit they are when that's changed: all of their colour on a beat, fading to a little of
+    it; all of it, steady, while there's no beat to go by."""
+
+    def __init__(self, lights):
+        self.lights = lights
+        self.m = None                                  # Pietato: what it's playing, and where the song is
+        self.thread = None
+        self.asking = False                            # (party mode's player's being started: its beats asked for)
+        self.heard = collections.deque(maxlen=64)      # beats: (when it's heard, by this clock; how hard: 0 to 1)
+        self.ear = None                                # the ear for the song that's playing (Pietato's own: ear.py)
+        self.deaf = None                               # ...since when it's had no FFmpeg (a moment: starting again)
+        self.player, self.hold = None, None            # (a new player, or paused: where it is, once it's said again)
+        self.lock = threading.Lock()
+        self.lo = self.hi = None                       # where the song is, less the clock: between these (seconds)
+        self.said_at, self.said_by = -1e9, None        # ...as its player last said, and when
+        self.odd = False                               # (its last word didn't fit what was known: left out, that once)
+        self.known = False                             # it's known nearly enough (till it jumps): not asked any more
+        self.ask_at, self.asks = 0.0, 0                # (asked again, till it's known nearly enough)
+        self.narrowing = False                         # ...which it's being, just now (the main loop: sooner back)
+        self.tap = None                                # a station's sound, as its MPlayer shares it
+        self.bass = None                               # ...and what finds the bass in it
+        self.lead_is, self.lead_at = 0.5, -1e9         # ...how long before it's heard that is, and when to ask again
+        self.base, self.lit_at = 1.0, -1e9             # how lit with no beat just now; when one last showed
+        self.idle = True                               # (nothing's been followed since they were last steady)
+        self.shown, self.looked = None, None           # what's written (for which of Settings' goes), and when
+        self.fails = 0
+        self.logged, self.noted = set(), None          # (what's been said in Pietato's log: each once)
+
+    # -- its thread ----------------------------------------------------------------------------------------------
+    def wake(self, m):
+        """(Pietato's thread.) They follow the music from now."""
+        self.m = m
+        if self.thread is None or not self.thread.is_alive():
+            self.thread = threading.Thread(target=self.run, daemon=True, name="brick-lights")
+            self.thread.start()
+
+    def run(self):
+        while True:
+            try:
+                wait = self.step(time.monotonic())
+            except Exception as ex:                    # (never its end: said once, and they're left as they are)
+                wait = 1.0
+                self.say(f"lights: not following the music ({ex!r})")
+            time.sleep(wait)
+
+    def say(self, text):
+        if text not in self.logged:
+            self.logged.add(text)
+            print(text, flush=True)
+
+    def note(self, what):
+        """What they're following now, in Pietato's log: said when it's another kind of thing than last time."""
+        if what != self.noted:
+            self.noted = what
+            print("lights: " + what, flush=True)
+
+    def step(self, now):
+        """A look at the music, and the lights written if they've changed: how long till the next."""
+        m, lights = self.m, self.lights
+        with lights.lock:                              # (Settings setting them just now: once it has)
+            on = lights.follow
+        if m is None or not on:
+            self.quiet()
+            return BEAT_IDLE
+        steady = 0.0 if lights.dark else 1.0           # with no beat to go by: all of their colour (the screen
+        if self.looked is None:                        # resting: none of it)
+            self.base = steady
+        dt = min(0.5, now - self.looked) if self.looked is not None else 0.0
+        self.looked = now
+        level = self.level(m, now, BEAT_AHEAD)
+        if level is not None and (level > 0.02 or self.idle):   # (a beat; or music's just begun: dimmed, for the
+            self.lit_at = now                                   #  first of its beats to show)
+        self.idle = level is None
+        aim = BEAT_FLOOR if level is not None and now - self.lit_at < BEAT_NONE else steady
+        self.base += (aim - self.base) * (1.0 - math.exp(-dt / BEAT_EASE[0 if aim < self.base else 1]))
+        lit = self.base + (1.0 - self.base) * (level or 0.0)
+        step = max(0 if lights.dark else 1, min(BEAT_STEPS, round(lit * BEAT_STEPS)))
+        if (lights.shows, step) != self.shown and not self.write(step):
+            self.fails += 1
+            if self.fails >= BEAT_FAILS:               # (their files can't be written: tried again, not so often)
+                self.say(f"lights: not following the music (their files in {lights.folder} can't be written)")
+                return 1.0
+        return BEAT_EVERY if level is not None or abs(aim - self.base) > 0.005 else BEAT_IDLE
+
+    def write(self, step):
+        """Every one of them lit that much of their colour (of BEAT_STEPS): whether it was written."""
+        lights = self.lights
+        with lights.lock:
+            if not lights.follow:                      # (Settings has just set them some other way)
+                return True
+            colour, ok = lights.lit(step), True
+            for z in lights.zones:
+                ok = lights.put("effect_rgb_hex_" + z, colour) and lights.put("effect_" + z, 4) and ok
+            if ok:
+                self.shown, self.fails, lights.step = (lights.shows, step), 0, step
+        return ok
+
+    def quiet(self):
+        """They aren't following anything: nothing kept of what was."""
+        self.let_go()
+        self.base, self.lit_at, self.shown, self.looked, self.idle = 1.0, -1e9, None, None, True
+        self.lights.step = None
+
+    def let_go(self):
+        self.ear_gone()
+        self.tap = None
+        self.heard.clear()
+
+    def ear_gone(self):
+        ear, self.ear, self.deaf = self.ear, None, None
+        if ear is not None:
+            ear.close()
+
+    # -- the music -------------------------------------------------------------------------------------------------
+    def level(self, m, now, ahead=0.0):
+        """How lit a beat has them now, 0 (none lately) to 1 (a hard one, this moment); None: nothing's playing that
+        can be followed (they're steady)."""
+        p = m.proc
+        if p is None or m.kind not in LISTEN_KINDS:
+            self.let_go()
+            return None
+        if m.paused:
+            return None
+        if PartyProc is not None and isinstance(p, PartyProc):   # (party mode's player: the beats it finds itself)
+            self.ear_gone()
+            if getattr(p.player, "beats", None) is None:
+                self.note("party mode's player, started before they followed the music: steady till its next song")
+                return None
+            self.note("following the beats party mode's player finds")
+            return self.beat_level(now + ahead)
+        src = (m.cur or {}).get("src") or ""
+        if m.kind == "audio" and src.startswith("/"):             # a song of yours (a file here): the ear's
+            ear = self.ear
+            if ear is None or ear.src != src:
+                self.ear_gone()
+                ear = self.ear = Ear(src, self.where)
+            if ear.proc is not None or ear.finder is None:
+                self.deaf = None
+            elif self.deaf is None:                              # (its FFmpeg's gone: for a moment, as it starts
+                self.deaf = now                                  #  again from another place in the song)
+            elif now - self.deaf > 1.0:                          # (...or for good: none here, or it stopped)
+                self.note("a song, and no FFmpeg listening to it (it didn't start: apt install ffmpeg): steady")
+                return None
+            self.note("following a song (Pietato's ear for it: FFmpeg plays it a second time, quietly)")
+            place = self.where()
+            return ear.level(place + ahead if place is not None else None)
+        self.ear_gone()
+        if m.kind == "radio" and getattr(p, "shares_sound", False):   # a station: its sound, as MPlayer shares it
+            self.tap_look(m, p, now)
+            self.note(f"following a station (its sound as MPlayer shares it, {self.lead(now) * 1000:.0f} ms before "
+                      f"it's heard)")
+            return self.beat_level(now + ahead)
+        self.note("a station whose sound MPlayer isn't sharing: steady" if m.kind == "radio"
+                  else "a song that isn't a file here: steady")
+        return None
+
+    def where(self):
+        """(The ear's thread too.) The place in the song that's heard now (seconds), or None: it's paused, or its
+        player hasn't said since it started, or since it was."""
+        m = self.m
+        p = m.proc if m is not None else None
+        if p is None or m.paused or p is not self.player:
+            self.player, self.hold = p, self.said_at
+            return None
+        if self.hold is not None:
+            if self.said_at == self.hold:
+                return None
+            self.hold = None
+        now = time.monotonic()
+        with self.lock:
+            if self.lo is None or now - self.said_at > POS_KEPT:
+                return None
+            return now + (self.lo + self.hi) / 2
+
+    def said(self, m, pos):
+        """(The player's reader thread, by way of Pietato.) The player's said where the song is, to a tenth of a
+        second: so it's within a twentieth of that. One word after another, each rounded its own way, narrows it down
+        (to a few hundredths, in a few words). A word that doesn't fit what's known: a jump in the song (or another
+        song, or it's played on after a pause), and it's known from that word alone again; unless it's only a little
+        out, once (a word that was slow getting here): left out."""
+        now = time.monotonic()
+        lo, hi = pos - now - POS_HALF - POS_SLOP[0], pos - now + POS_HALF + POS_SLOP[1]
+        with self.lock:
+            grow = POS_DRIFT * (now - self.said_at)
+            if self.lo is None or m.proc is not self.said_by or now - self.said_at > POS_KEPT:
+                self.lo, self.hi, self.said_by, self.asks, self.odd, self.known = lo, hi, m.proc, 0, False, False
+            elif lo > self.hi + POS_JUMP or hi < self.lo - POS_JUMP:   # (a jump: asked a few times again, too)
+                self.lo, self.hi, self.asks, self.odd, self.known = lo, hi, 0, False, False
+            elif lo > self.hi + grow or hi < self.lo - grow:           # (a little out: the second running counts)
+                if self.odd:
+                    self.lo, self.hi, self.known = lo, hi, False
+                self.odd = not self.odd
+            else:
+                self.lo, self.hi, self.odd = max(self.lo - grow, lo), min(self.hi + grow, hi), False
+                self.known = self.known or self.hi - self.lo <= POS_WIDE
+            self.said_at = now
+
+    def ask(self, m):
+        """(Pietato's thread, each tick.) A song the ear's following, and where it is isn't known nearly enough yet:
+        its player's asked (as Pietato asks it each second), a few times."""
+        p = m.proc
+        if self.ear is None or p is None or p is not self.player or m.paused or not self.lights.follow:
+            return False
+        if self.known or self.asks >= POS_ASKS:
+            return False
+        now = time.monotonic()
+        if now >= self.ask_at:
+            self.ask_at, self.asks = now + POS_ASK[0] + random.random() * POS_ASK[1], self.asks + 1
+            m.cmd("pausing_keep_force get_time_pos")
+        return True
+
+    def beat_level(self, now):
+        best = 0.0
+        for when, hard in reversed(list(self.heard)):
+            since = now - when
+            if since < 0:                              # (not heard yet)
+                continue
+            if since > 6 * BEAT_FADE:
+                break
+            best = max(best, (BEAT_SOFT + (1.0 - BEAT_SOFT) * hard) * math.exp(-since / BEAT_FADE))
+        return best
+
+    def beat(self, when, hard):
+        """(Party mode's player's thread.) A beat it's found, heard at `when` (this clock)."""
+        self.heard.append((when, hard))
+
+    def tap_look(self, m, p, now):
+        """A station's sound as MPlayer's just shared it (the last it played, and a count that goes up with each lot):
+        a beat where its bass has risen over what it's lately been, heard once that sound's out of the sound card."""
+        tap = self.tap
+        if tap is None or tap["player"] is not p:
+            tap = self.tap = {"player": p, "count": None, "usual": 0.0, "was": 0.0, "beat": -1e9, "seen": -1e9,
+                              "lot": None}
+            self.heard.clear()
+        path = getattr(getattr(m, "sound_tap", None), "path", None)
+        gain = 0.0 if getattr(m, "muted", False) else m.volume / 100 * SOFTVOL_TOP
+        if not path or gain < 0.01:
+            return
+        want = 16 + 2 * EXPORT_SIZE                    # (its count and the rest, then its first channel: the others
+        try:                                           #  come after it, and aren't needed)
+            with open(path, "rb") as f:
+                data = f.read(want)
+        except OSError:
+            return
+        if len(data) < want:
+            return
+        nch, size = struct.unpack_from("=ii", data, 0)
+        count = struct.unpack_from("=Q", data, 8)[0]
+        if count == tap["count"] or not 1 <= nch <= 8 or size < 2 * EXPORT_SIZE * nch:
+            return
+        tap["count"] = count
+        lot, was = np.frombuffer(data, dtype="=i2", count=EXPORT_SIZE, offset=16), tap["lot"]
+        tap["lot"] = lot                               # (where MPlayer plays less than a lot's worth at once, only the
+        new = EXPORT_SIZE                              #  first channel has it from the lot's start, and the lot's end
+        if was is not None:                            #  is still the lot before's: just what's new of it, then)
+            changed = np.flatnonzero(was != lot)
+            new = int(changed[-1]) + 1 if len(changed) else 0
+        if new < EXPORT_SIZE // 4:
+            return
+        if self.bass is None:
+            f = np.fft.rfftfreq(EXPORT_SIZE, 1.0 / EXPORT_RATE)
+            self.bass = ((f >= BEAT_BASS[0]) & (f <= BEAT_BASS[1]), {})
+        band, windows = self.bass
+        if new not in windows:
+            if len(windows) > 64:
+                windows.clear()
+            windows[new] = np.hanning(new).astype(np.float32) * (EXPORT_SIZE / new)   # (as loud as a whole lot)
+        bass = float(np.abs(np.fft.rfft(lot[:new] * windows[new], EXPORT_SIZE))[band].sum()) / gain   # (...and as at
+        #                                                                                                full volume)
+        loud = 20.0 * math.log10(bass + 1.0)           # its bass, in decibels
+        up = loud - tap["usual"]
+        if now - tap["seen"] > 0.5:                    # (the first of it, or after a pause: from here)
+            tap["usual"] = loud
+        elif loud > STATION_QUIET and up > STATION_RISE and loud > tap["was"] and now - tap["beat"] > STATION_GAP:
+            tap["beat"] = now
+            self.heard.append((now + self.lead(now) - STATION_LATE, min(1.0, 0.3 + up / 20.0)))
+        tap["usual"] += (loud - tap["usual"]) * STATION_SLOW
+        tap["was"], tap["seen"] = loud, now
+
+    def lead(self, now):
+        """How long before it's heard MPlayer shares a station's sound: what it keeps waiting in the sound card (half
+        a second; the card's whole buffer where that's less: the kernel says how the card's being run)."""
+        if now >= self.lead_at:
+            self.lead_at, self.lead_is = now + 0.5, EXPORT_LEAD   # (not said, the card's not opened yet: asked again
+            said = card_says()[0]                                 #  soon; said: now and then)
+            try:
+                rate, room, period = (int(said[k]) for k in ("rate", "buffer_size", "period_size"))
+                if rate > 0:
+                    self.lead_at, self.lead_is = now + 5.0, max(0.05, min(EXPORT_LEAD, (room - period / 2) / rate))
+            except (KeyError, ValueError):
+                pass
+        return self.lead_is
+
+
+lights = Lights()
+follow = Follow(lights)
+LIGHT_NEEDS = ("set_setting", "settings_page_rows", "settings_page_value", "rest_start", "rest_end", "dual_accent")
+if not (all(hasattr(media.Media, n) for n in LIGHT_NEEDS) and hasattr(config, "SETTINGS_PAGES")):
+    lights.zones = []                                  # (a Pietato from before Settings' pages: no page for them)
+    print("lights: no page in Settings for them (this Pietato's older than this setup.sh's)", flush=True)
+set_setting, page_rows, page_value = (getattr(media.Media, n, None) for n in LIGHT_NEEDS[:3])
+rest_start, rest_end = (getattr(media.Media, n, None) for n in LIGHT_NEEDS[3:5])
+plain_setting = media.Media.setting
+plain_share, plain_said, plain_tick = (getattr(media.Media, n, None) for n in ("sound_share_args", "pos_said", "tick"))
+plain_beat, plain_party_proc = getattr(media.Media, "music_beat", None), getattr(media.Media, "party_proc", None)
+plain_led_on = getattr(media.Media, "lcd_led_on", None)
+
+
+def lights_show(m):
+    try:
+        lights.show(m)
+        if lights.follow:
+            follow.wake(m)
+    except Exception as ex:                            # (never Settings' end, or the main loop's)
+        print(f"lights: {ex!r}", flush=True)
+
+
+def lights_set(self, key, value):
+    set_setting(self, key, value)
+    if key.startswith("brick_light") or (key in ("accent", "accent_rgb")
+                                         and self.setting("brick_light_colour") == LIGHT_ACCENT):
+        lights_show(self)
+        if key.startswith("brick_light"):
+            station_catch(self)
+
+
+def lights_setting(self, key):
+    """What a setting's at. The lights' first choice has gone by another name (As in spruce): that's it too."""
+    value = plain_setting(self, key)
+    if key == "brick_light" and value not in (LIGHT_AS, LIGHT_ON, LIGHT_OFF):
+        return LIGHT_AS
+    return value
+
+
+def lights_rows(self, page):
+    """Settings > LED lights' rows: how they look, while they're on (how quick: for a breath or a blink)."""
+    rows = page_rows(self, page)
+    if page != LIGHT_PAGE:
+        return rows
+    if self.setting("brick_light") != LIGHT_ON:
+        return rows[:1]
+    moves = self.setting("brick_light_effect") in ("Breathe", "Blink")
+    return [r for r in rows if r[0] != "brick_light_speed" or moves]
+
+
+def lights_value(self, page):
+    """Its row on Settings' first page: on (in which colour), off, or left as they are."""
+    if page != LIGHT_PAGE:
+        return page_value(self, page)
+    want = self.setting("brick_light")
+    return self.setting("brick_light_colour") if want == LIGHT_ON else want
+
+
+def lights_rest(self):
+    rest_start(self)
+    lights.dark = True
+    lights_show(self)                                  # (the screen's dark: they are too, but for music's beats)
+
+
+def lights_wake(self):
+    was = self.resting
+    rest_end(self)
+    if was:
+        lights.dark = False
+        lights_show(self)
+
+
+def share_here(self):
+    """What MPlayer's told for a station, so its sound can be followed: Pietato has it shared where Now playing has
+    its bars (not on a handheld); here, for the lights too, while they follow the music."""
+    if not lights.follow or self.bars_here():
+        return plain_share(self)
+    self.bars_fit = True
+    try:
+        return plain_share(self)
+    finally:
+        self.bars_fit = False
+
+
+def station_catch(self):
+    """The lights are to follow the music from now, and a station's playing with its sound not shared: played again
+    from here with it shared (a moment's quiet), as Pietato does for its own lights (its oled_catch)."""
+    try:
+        p = self.proc
+        plain = (lights.follow and p is not None and self.kind == "radio" and not self.paused and p.poll() is None
+                 and not (PartyProc is not None and isinstance(p, PartyProc)) and self.party is None
+                 and not getattr(p, "shares_sound", False) and not self.sound_share_off and mplayer_exports()
+                 and 0 <= self.qi < len(self.queue))
+        if plain:
+            self.play(self.queue, self.qi, start=0.0, show=False)
+    except Exception as ex:                            # (never Settings' end)
+        print(f"lights: {ex!r}", flush=True)
+
+
+def said_here(self, pos):
+    """(The player's reader.) Where the song is, as its player's just said: for the lights' own reckoning too."""
+    plain_said(self, pos)
+    try:
+        follow.said(self, pos)
+    except Exception as ex:
+        follow.say(f"lights: {ex!r}")
+
+
+def tick_here(self):
+    plain_tick(self)
+    try:
+        follow.narrowing = lights.follow and follow.ask(self)
+    except Exception as ex:                            # (never the main loop's end)
+        follow.narrowing = False
+        follow.say(f"lights: {ex!r}")
+
+
+def tick_limit_here(self):
+    wait = limit_before(self)
+    return min(wait, 0.08) if follow.narrowing else wait   # (asking where the song is: again in a moment)
+
+
+def beat_here(self, t, strength, part="bass"):
+    """(Party mode's player, as it plays.) A beat, heard at t (its clock): the Brick's lights', too."""
+    plain_beat(self, t, strength, part)
+    if part == "bass" and lights.follow:
+        try:
+            if self.party is not None and not self.party.get("lead"):
+                t -= self.party_clock() - time.monotonic()   # (the leader's clock, as this one's)
+            follow.beat(t, strength)
+        except Exception as ex:
+            follow.say(f"lights: {ex!r}")
+
+
+def party_proc_here(self, *args, **kw):
+    follow.asking = lights.follow                      # (its beats found, for the lights: asked for as a Whisplay
+    try:                                               #  HAT's light asks for them)
+        return plain_party_proc(self, *args, **kw)
+    finally:
+        follow.asking = False
+
+
+def led_on_here(self):
+    return follow.asking or plain_led_on(self)
+
+
+if lights.zones:
+    at = next((i for i, row in enumerate(config.SETTINGS) if row[0] == "display"), len(config.SETTINGS) - 1) + 1
+    config.SETTINGS.insert(at, (LIGHT_PAGE, "LED lights", None))
+    config.SETTINGS_PAGES[LIGHT_PAGE] = list(LIGHT_ROWS)
+    config.SETTINGS_DEFAULT.update(LIGHT_USUAL)
+    media.Media.setting = lights_setting
+    media.Media.set_setting, media.Media.settings_page_rows = lights_set, lights_rows
+    media.Media.settings_page_value = lights_value
+    media.Media.rest_start, media.Media.rest_end = lights_rest, lights_wake
+    if BEAT_CAN:
+        limit_before = media.Media.tick_limit          # (Pietato's own, or the one for Apps' terminal toys, above)
+        media.Media.sound_share_args, media.Media.pos_said = share_here, said_here
+        media.Media.tick, media.Media.tick_limit = tick_here, tick_limit_here
+        if plain_beat is not None and plain_party_proc is not None and plain_led_on is not None:
+            media.Media.music_beat, media.Media.party_proc = beat_here, party_proc_here
+            media.Media.lcd_led_on = led_on_here
+
+# there's no terminal to go to (the kernel has none on the screen): going there closes Pietato, and what started it
+# is back (spruce; or the Brick's own terminal)
+media_init, media_leave, media_toast = media.Media.__init__, media.Media.leave, media.Media.toast
+
+
+def media_start(self, *args, **kw):
+    media_init(self, *args, **kw)
+    self.boot_media = True
+    the_media[:] = [self]
+    if lights.zones:
+        lights_show(self)                              # (Settings > LED lights, as it was left)
+
+
+def media_gone(self):
+    was = self.active
+    media_leave(self)
+    if was and not getattr(self, "closing", False):
+        self.closing = True
+        raise SystemExit(0)
+
+
+def media_says(self, text, secs=4):
+    media_toast(self, TO_LEAVE if str(text).startswith("For the terminal") else text, secs)
+
+
+media.Media.__init__, media.Media.leave, media.Media.toast = media_start, media_gone, media_says
+
+if __name__ == "__main__":
+    found()
+    print(f"lights: {' '.join(lights.zones) or 'none'} in {LIGHTS}" + (": Settings > LED lights" if lights.zones
+                                                                       else ""), flush=True)
+    print(f"sound players started through brick_sound.py: {' '.join(SOUND_PLAYERS) or 'none'}", flush=True)
+    try:
+        app.main()
+    except KeyboardInterrupt:
+        sys.exit(0)
+    finally:
+        for m in the_media:                            # (a toy still on: gone with Pietato)
+            if getattr(m, "brick_term", None) is not None:
+                m.brick_term.close()
+        lights.back()                                  # (the lights: as they were)
+        follow.quiet()                                 # (...and nothing left listening to a song)
+BRICK
+  cat > "$BRICK_LIB/brick_emu.py" <<'BRICKEMU'
+#!/usr/bin/env python3
+"""A game on a TrimUI Brick Pro: Pietato's own game process (pitato/emulator.py), with every pixel it writes to the
+screen made solid (its display takes a pixel's fourth byte for how see-through it is, and a game's are see-through:
+a black screen), and what its sound's player says kept in pietato.log. brick.py, beside this, starts games through
+it. (setup.sh put this here.)"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("PITATO_SHARE", "/usr/local/share/pitato"))
+
+import numpy as np  # noqa: E402
+from pitato import emulator  # noqa: E402
+
+SOLID = np.uint32(0xFF000000)
+SOON = 0.3                   # seconds: aplay gone sooner than this didn't take what it was asked for
+
+
+class SolidOs:
+    """os, as the game's process uses it, but for a picture's rows on their way to the screen: solid first."""
+
+    def __getattr__(self, name):
+        return getattr(os, name)
+
+    @staticmethod
+    def pwrite(fd, data, at):
+        if isinstance(data, np.ndarray) and data.dtype.itemsize == 4:
+            data |= SOLID                              # (in place: the rows are the game's own, written again later)
+        return os.pwrite(fd, data, at)
+
+
+class Players:
+    """subprocess, as the game's process uses it, but for aplay (its sound's player): what aplay says goes where
+    the game's own words go (pietato.log), not nowhere; and once aplay has turned down the buffer it's asked for
+    (plain), it's started without it: the buffer it picks itself."""
+    plain = False
+    last = None                                        # (aplay, as it was last started)
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+    def Popen(self, cmd, *args, **kw):
+        cmd = list(cmd)
+        if not (cmd and cmd[0] == "aplay"):
+            return subprocess.Popen(cmd, *args, **kw)
+        kw["stderr"] = None
+        if self.plain:
+            cmd = [c for c in cmd if not c.startswith(("--buffer-time=", "--period-time="))]
+        self.last = subprocess.Popen(cmd, *args, **kw)
+        return self.last
+
+
+class Sound(emulator.Sound):
+    """The game's sound: as Pietato has it, but started again plainly if aplay goes at once (a card that won't
+    take the little buffer a game asks for, so it keeps in step: sound a touch later is better than none)."""
+    tried = False
+
+    def start(self):
+        players = emulator.subprocess
+        before = players.last
+        super().start()
+        p = players.last
+        if p is None or p is before or Sound.tried:    # (no aplay started just now; or it's been seen to already)
+            return
+        Sound.tried = True
+        try:
+            p.wait(timeout=SOON)
+        except subprocess.TimeoutExpired:
+            return                                     # (still there: it's playing)
+        print(f"game: aplay went at once ({p.returncode}): again, with the buffer it picks itself", file=sys.stderr,
+              flush=True)
+        self.p = None
+        players.plain = True
+        super().start()
+
+
+emulator.os = SolidOs()
+emulator.subprocess = Players()
+emulator.Sound = Sound
+
+if __name__ == "__main__":
+    sys.exit(emulator.main())
+BRICKEMU
+  chmod 755 "$BRICK_LIB/brick_emu.py"
+  cat > "$BRICK_LIB/brick_term.py" <<'BRICK_TERM'
+"""A terminal of Pietato's own, for a screen with no Linux console on it (a TrimUI Brick Pro's): Apps' cmatrix,
+hollywood, nyancat, cacafire and htop run on a pty, what they write is taken in by pyte (a terminal's screen, kept in
+memory), and that's drawn on the screen as the console would have drawn it: its 16 colours, bold as bright, 80 columns
+or a few more. (setup.sh put this here, for brick.py beside it.)"""
+import fcntl
+import os
+import pty
+import re
+import select
+import struct
+import subprocess
+import termios
+import threading
+import time
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+import pyte
+from pyte import charsets, modes
+
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+COLUMNS = 80                 # at least this many across, in letters as big as that allows
+FRAME = 0.06                 # seconds between pictures, at least (what's written meanwhile: all in the next)
+READ = 4096                  # bytes taken in at a time (the screen's drawn between them)
+MOST_TILES = 8192            # letters in their colours kept drawn, at most (then: afresh)
+# the Linux console's colours: the 8, then each one bright (bold letters; a blinking background)
+BASIC = {"black": (0, 0, 0), "red": (170, 0, 0), "green": (0, 170, 0), "brown": (170, 85, 0), "blue": (0, 0, 170),
+         "magenta": (170, 0, 170), "cyan": (0, 170, 170), "white": (170, 170, 170)}
+BRIGHT = {"black": (85, 85, 85), "red": (255, 85, 85), "green": (85, 255, 85), "brown": (255, 255, 85),
+          "blue": (85, 85, 255), "magenta": (255, 85, 255), "cyan": (85, 255, 255), "white": (255, 255, 255)}
+INK, PAPER = "white", "black"                    # letters and what's behind them, when nothing's said
+LINES = {"⎺": 1, "⎻": 3, "⎼": 7, "⎽": 9}   # a graph's lines, which the font hasn't: tenths down
+ESC, SHIFTS = "\x1b", "\x0e\x0f"
+QUICK = "\n\r\x08\t\x07\x0b\x0c"                 # (controls done straight away, as pyte's own parser would)
+
+
+class Screen(pyte.Screen):
+    """pyte's screen, with the console's bright backgrounds (a blinking one, as nyancat and cacafire ask for bright
+    there, is kept as its colour's bright one: "+red"), and its two busiest parts made quick: plain letters are put
+    in by the row, and a change of colours that's been worked out before isn't again."""
+
+    blinking = False
+
+    def __init__(self, columns, lines):
+        self.renditions, self.letters = {}, {}
+        super().__init__(columns, lines)
+
+    def reset(self):
+        self.blinking = False
+        super().reset()
+
+    def select_graphic_rendition(self, *attrs, **kw):
+        if kw.get("private"):                          # (CSI ? ... m isn't colours)
+            return
+        key = (self.cursor.attrs, self.blinking, attrs, modes.DECSCNM in self.mode)   # (the whole screen reversed:
+        got = self.renditions.get(key)                                                #  "no colours" is reversed too)
+        if got is not None:
+            self.cursor.attrs, self.blinking = got
+            return
+        super().select_graphic_rendition(*attrs)
+        i, attrs = 0, attrs or (0,)
+        while i < len(attrs):
+            a = attrs[i]
+            if a in (38, 48):                          # (a colour by number: its numbers aren't attributes)
+                i += 4 if i + 1 < len(attrs) and attrs[i + 1] == 2 else 2
+            elif a == 5:
+                self.blinking = True
+            elif a in (0, 25):
+                self.blinking = False
+            i += 1
+        bg = self.cursor.attrs.bg.lstrip("+")
+        want = "+" + bg if self.blinking and bg in BASIC else bg
+        if want != self.cursor.attrs.bg:
+            self.cursor.attrs = self.cursor.attrs._replace(bg=want)
+        if len(self.renditions) > 20000:
+            self.renditions.clear()
+        self.renditions[key] = (self.cursor.attrs, self.blinking)
+
+    def draw(self, data):
+        cursor = self.cursor
+        x = cursor.x
+        if not (x + len(data) <= self.columns and data.isascii() and data.isprintable() and not self.charset
+                and self.g0_charset is charsets.LAT1_MAP and modes.IRM not in self.mode):
+            return super().draw(data)                  # (anything but plain letters that fit on the row: pyte's way)
+        attrs = cursor.attrs
+        made = self.letters.get(attrs)
+        if made is None:
+            if len(self.letters) > 4096:
+                self.letters.clear()
+            made = self.letters[attrs] = {}
+        line = self.buffer[cursor.y]
+        for ch in data:
+            c = made.get(ch)
+            if c is None:
+                c = made[ch] = attrs._replace(data=ch)
+            line[x] = c
+            x += 1
+        cursor.x = x
+        self.dirty.add(cursor.y)
+
+
+class Stream(pyte.ByteStream):
+    """pyte's stream, with what's written most (letters, a change of colours, the cursor to a place) read a whole
+    piece at a time, and handed to the screen just as pyte's own parser would. Anything else goes to that parser,
+    a character at a time, as ever."""
+
+    def attach(self, screen):
+        super().attach(screen)
+        self.quick = {ch: getattr(screen, name) for ch, name in self.basic.items() if ch in QUICK}
+        self.finals = {ch: getattr(screen, name) for ch, name in self.csi.items() if hasattr(screen, name)}
+        self.sequence = re.compile(r"\x1b\[([0-9;]*)([" + re.escape("".join(sorted(self.finals))) + "])").match
+        self.said = set()
+
+    def new_parser(self):
+        self._parser = self._parser_fsm()              # (an older pyte's is no use after an error)
+        self._taking_plain_text = next(self._parser)
+
+    def feed(self, data):
+        if self.use_utf8:
+            data = self.utf8_decoder.decode(data)
+        else:
+            data = "".join(map(chr, data))
+        text, sequence, quick, finals = self._text_pattern.match, self.sequence, self.quick, self.finals
+        draw = self.listener.draw
+        plain = self._taking_plain_text
+        at, n = 0, len(data)
+        while at < n:
+            try:
+                if not plain:                          # (in the middle of something: pyte's parser has it)
+                    at += 1
+                    plain = self._parser.send(data[at - 1])
+                    continue
+                m = text(data, at)
+                if m:
+                    at = m.end()
+                    draw(m.group())
+                    continue
+                ch = data[at]
+                if ch == ESC:
+                    m = sequence(data, at)
+                    if m:
+                        at = m.end()
+                        finals[m.group(2)](*[min(int(p or 0), 9999) for p in m.group(1).split(";")])
+                        continue
+                elif ch in quick:
+                    at += 1
+                    quick[ch]()
+                    continue
+                elif ch in SHIFTS and self.use_utf8:   # (left alone in UTF-8, as pyte does)
+                    at += 1
+                    continue
+                plain = False
+            except Exception as ex:                    # (something pyte can't take: said once, and on with the rest)
+                if isinstance(ex, StopIteration) or not plain:
+                    self.new_parser()
+                    plain = True
+                if repr(ex) not in self.said and len(self.said) < 20:
+                    self.said.add(repr(ex))
+                    print(f"terminal: {ex!r}", flush=True)
+        self._taking_plain_text = plain
+
+
+def colour(name, bright):
+    if name in BASIC:
+        return (BRIGHT if bright else BASIC)[name]
+    if len(name) == 6:
+        try:
+            return int(name[0:2], 16), int(name[2:4], 16), int(name[4:6], 16)
+        except ValueError:
+            pass
+    return None
+
+
+def colours(c):
+    """A cell as pyte has it: its letter's colour and the colour behind it, as the console has them (bold: a bright
+    letter; reversed: the two swapped, the brightness staying where it was)."""
+    fg, bg, light = c.fg, c.bg.lstrip("+"), c.bg.startswith("+")
+    fg, bg = (fg if fg != "default" else INK), (bg if bg != "default" else PAPER)
+    if c.reverse:
+        fg, bg = bg, fg
+    return colour(fg, c.bold) or BASIC[INK], colour(bg, light) or BASIC[PAPER]
+
+
+class Term:
+    """A program on a terminal that fills a screen width x height pixels big: start() it, type() its keys, draw()
+    what it shows now, close() when it's over. pack: an RGB picture as the screen's own bytes (the Framebuffer's);
+    bits: the screen's, a pixel."""
+
+    def __init__(self, width, height, pack, bits=32, columns=COLUMNS, font=FONT):
+        self.w, self.h, self.pack = int(width), int(height), pack
+        self.kind = "<u2" if bits == 16 else "<u4"
+        basic = getattr(getattr(ImageFont, "Layout", None), "BASIC", None)
+        basic = getattr(ImageFont, "LAYOUT_BASIC", 0) if basic is None else basic
+        for size in range(48, 7, -1):                  # the biggest letters that leave that many columns
+            self.font = ImageFont.truetype(font, size, layout_engine=basic)
+            self.cw = max(1, round(self.font.getlength("M")))
+            if self.w // self.cw >= columns:
+                break
+        up, down = self.font.getmetrics()
+        self.ch = up + down
+        self.cols, self.rows = max(1, self.w // self.cw), max(1, self.h // self.ch)
+        self.ox, self.oy = (self.w - self.cols * self.cw) // 2, (self.h - self.rows * self.ch) // 2
+        self.screen = Screen(self.cols, self.rows)
+        self.screen.write_process_input = self.type    # (what a program asks the terminal: answered)
+        self.stream = Stream(self.screen)
+        self.lock = threading.Lock()                   # (pyte's screen: read into, and drawn from)
+        self.typing = threading.Lock()                 # (the terminal's file: typed into, and closed)
+        self.none = self.mask("\U0010ffff")            # (how the font draws a letter it hasn't)
+        self.shapes = {}                               # each letter's shape (None: nothing to draw)
+        self.inks = {}                                 # a colour, as the screen has it
+        self.tiles = np.zeros((256, self.ch, self.cw), dtype=self.kind)   # letters in their colours, drawn
+        self.tile_of = {}
+        self.changed = self.all = self.first = True    # (all: every row drawn again, as the first time)
+        self.cursor = None                             # (where the cursor was drawn)
+        self.drawn_at = 0.0
+        self.master = self.proc = self.reader = None
+        self.closed = False
+
+    # -- the program ---------------------------------------------------------------------------------------------
+    def start(self, argv, env=None, before=None):
+        """argv on the terminal (a pty, its own: Ctrl+C there is its own, and it goes when the terminal does)."""
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                    struct.pack("HHHH", self.rows, self.cols, self.cols * self.cw, self.rows * self.ch))
+
+        def own_terminal():
+            try:
+                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+            except OSError:
+                pass
+            if before is not None:
+                before()
+        env = dict(os.environ if env is None else env)
+        env.update(TERM="linux", COLUMNS=str(self.cols), LINES=str(self.rows), LANG="C.UTF-8", LC_ALL="C.UTF-8",
+                   NCURSES_NO_UTF8_ACS="1")
+        try:
+            self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, close_fds=True, env=env,
+                                         start_new_session=True, preexec_fn=own_terminal)
+        except OSError:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)
+        self.master = master
+        self.reader = threading.Thread(target=self.read_loop, args=(master,), daemon=True, name="brick-term")
+        self.reader.start()
+        return self.proc
+
+    def read_loop(self, master):
+        """(Its own thread.) What the program writes, taken in as it comes, till the terminal's closed or the program
+        has gone; then the terminal's file is closed, here and nowhere else."""
+        try:
+            while not self.closed:
+                if not select.select([master], [], [], 0.25)[0]:
+                    continue
+                try:
+                    data = os.read(master, READ)
+                except OSError:                        # (it's gone, and everything else that had the terminal)
+                    return
+                if not data:
+                    return
+                with self.lock:
+                    self.stream.feed(data)
+                    self.changed = True
+        finally:
+            with self.typing:
+                self.master = None
+                os.close(master)
+
+    def type(self, keys):
+        """Keys typed into it."""
+        with self.typing:
+            if self.master is None or self.closed:
+                return
+            try:
+                os.write(self.master, keys.encode() if isinstance(keys, str) else keys)
+            except OSError:
+                pass
+
+    def close(self):
+        """The terminal's over: nothing more is read from it or drawn (anything still on it is hung up on)."""
+        self.closed = True
+
+    # -- its picture ---------------------------------------------------------------------------------------------
+    def mask(self, ch):
+        try:
+            m = self.font.getmask(ch)
+            return m.size, bytes(m)
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def shape(self, ch, under):
+        """A letter's shape, a cell big: how much of the letter's colour each pixel has (None: none anywhere)."""
+        key = (ch, under)
+        if key in self.shapes:
+            return self.shapes[key]
+        img = Image.new("L", (self.cw, self.ch), 0)
+        d = ImageDraw.Draw(img)
+        if ch in LINES:
+            y = min(self.ch - 1, self.ch * LINES[ch] // 10)
+            d.rectangle((0, y, self.cw, y + max(1, self.ch // 16) - 1), fill=255)
+        elif ch.strip() and self.mask(ch) != self.none:
+            d.text((0, 0), ch, font=self.font, fill=255)
+        if under:
+            d.rectangle((0, self.ch - 2, self.cw, self.ch - 2), fill=255)
+        got = self.shapes[key] = np.asarray(img, dtype=np.uint16) if img.getbbox() else None
+        return got
+
+    def ink(self, rgb):
+        got = self.inks.get(rgb)
+        if got is None:
+            got = self.inks[rgb] = np.frombuffer(self.pack(Image.new("RGB", (1, 1), rgb)), dtype=self.kind)[0]
+        return got
+
+    def tile(self, c, cursor=False):
+        """A cell as pyte has it, drawn: which of the tiles it is (cursor: with the cursor on it, a block)."""
+        key = (c, True) if cursor else c
+        n = self.tile_of.get(key)
+        if n is not None:
+            return n
+        ink, paper = colours(c)
+        if cursor:                                     # (a block of the letters' usual colour, the letter dark on it)
+            ink, paper = paper, BASIC[INK]
+        shape = self.shape(c.data[:1] or " ", bool(c.underscore))
+        n = self.tile_of[key] = len(self.tile_of)
+        if n >= len(self.tiles):
+            self.tiles = np.concatenate([self.tiles, np.zeros_like(self.tiles)])
+        if shape is None:
+            self.tiles[n] = self.ink(paper)
+        else:
+            a, b = np.array(ink, dtype=np.uint16), np.array(paper, dtype=np.uint16)
+            rgb = (b * (255 - shape[..., None]) + a * shape[..., None] + 127) // 255
+            img = Image.frombuffer("RGB", (self.cw, self.ch), rgb.astype(np.uint8).tobytes(), "raw", "RGB", 0, 1)
+            self.tiles[n] = np.frombuffer(self.pack(img), dtype=self.kind).reshape(self.ch, self.cw)
+        return n
+
+    def draw(self, put, now=None):
+        """What it shows now, onto the screen: put(bytes, x, y, w, h) writes a block of the screen's own pixels (the
+        Framebuffer's put). Just the rows that changed; nothing if none has, or the last time was less than FRAME
+        ago. True: something was drawn."""
+        now = time.monotonic() if now is None else now
+        if not self.changed or now - self.drawn_at < FRAME:
+            return False
+        if len(self.tile_of) > MOST_TILES:             # (colours and letters without end: begun again)
+            self.tile_of.clear()
+            self.all = True
+        cols, tile, was = self.cols, self.tile, self.cursor
+        with self.lock:
+            self.changed = False
+            s = self.screen
+            at = (s.cursor.y, s.cursor.x)
+            cur = at if not s.cursor.hidden and 0 <= at[0] < self.rows and 0 <= at[1] < cols else None
+            rows = set(range(self.rows)) if self.all else {y for y in s.dirty if 0 <= y < self.rows}
+            s.dirty.clear()
+            if cur != was:
+                rows.update(p[0] for p in (cur, was) if p is not None)
+            taken = []
+            for y in sorted(rows):
+                line = s.buffer[y]
+                ids = [tile(line[x]) for x in range(cols)]
+                if cur is not None and cur[0] == y:
+                    ids[cur[1]] = tile(line[cur[1]], True)
+                taken.append((y, ids))
+        if self.first:                                 # the first time: black to the edges
+            put(self.pack(Image.new("RGB", (self.w, self.h))), 0, 0, self.w, self.h)
+        self.all = self.first = False
+        self.cursor, self.drawn_at = cur, now
+        ch, wide, i = self.ch, cols * self.cw, 0
+        while i < len(taken):                          # rows one under another: put on together
+            j = i + 1
+            while j < len(taken) and taken[j][0] == taken[j - 1][0] + 1:
+                j += 1
+            ids = np.array([t[1] for t in taken[i:j]], dtype=np.intp)
+            block = self.tiles[ids].transpose(0, 2, 1, 3).reshape((j - i) * ch, wide)
+            put(block.tobytes(), self.ox, self.oy + taken[i][0] * ch, wide, (j - i) * ch)
+            i = j
+        return bool(taken)
+BRICK_TERM
+  cat > "$BRICK_LIB/brick_sound.py" <<'BRICKPLAY'
+#!/usr/bin/env python3
+"""Pietato's sound players on a TrimUI Brick Pro: the one Apps' Sequencer, Bounce and Soundboard play through
+(pitato/soundplay.py), and the Band's (bandplay.py: this, by its other name, brick_band.py). They're Pietato's own, as
+they are, but for how the sound card's asked. Pietato asks aplay for a short buffer (32 ms), so a sound's heard as its
+button's pressed. A card that turns that down ("Unable to install hw params": aplay goes at once) would be no sound at
+all: Pietato's player tries the same again. Here the next longer of its buffers is asked for instead (64 ms, then
+120 ms), and after those the one aplay picks itself. And Pietato's told the buffer the card's really run with (the
+kernel says), so what it draws stays in step with what's heard. A card that's in use is left as Pietato has it: said,
+and tried again. brick.py, beside this, starts Pietato's players through this. (setup.sh put it here.)"""
+import glob
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+SHARE = os.environ.get("PITATO_SHARE", "/usr/local/share/pitato")
+BAND = "band" in os.path.basename(sys.argv[0])     # (started as brick_band.py: the Band's player)
+SOON = 1.0                   # seconds: aplay gone sooner than this never played: it turned down what it was asked
+PLAIN_MS = 500               # the buffer aplay picks itself, when the kernel won't say: half a second at most
+CARD_RUNS = os.environ.get("PIETATO_BRICK_CARD") or "/proc/asound/card*/pcm*p/sub*/hw_params"   # how the card's run
+
+
+def beside(name):
+    """One of Pietato's players, loaded as Pietato loads them itself (run with -I, they aren't in a package)."""
+    spec = importlib.util.spec_from_file_location("pitato_" + name, os.path.join(SHARE, "pitato", name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def note(words):
+    """In Pietato's log (what this says goes where Pietato's own words go)."""
+    print(f"{'band' if BAND else 'soundboard'}: {words}", file=sys.stderr, flush=True)
+
+
+class Sub:
+    """subprocess, as Pietato's player uses it, but for aplay once the card's turned down every buffer the player
+    asks for (plain): started without one, and aplay picks."""
+    plain = False
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+    def Popen(self, cmd, *args, **kw):
+        if Sub.plain and cmd and cmd[0] == "aplay":
+            cmd = [c for c in cmd if not c.startswith(("--buffer-time=", "--period-time="))]
+        return subprocess.Popen(cmd, *args, **kw)
+
+
+def card_ms():
+    """The sound card's buffer as it's run now, in ms (the kernel says); None while it can't be told."""
+    for path in sorted(glob.glob(CARD_RUNS)):
+        try:
+            with open(path) as f:
+                said = dict(re.findall(r"^(\w+): (\S+)", f.read(), re.M))
+            return int(said["buffer_size"]) * 1000 // int(said["rate"])
+        except (OSError, KeyError, ValueError, ZeroDivisionError):
+            continue
+    return None
+
+
+def early_words(out):
+    """All aplay has said since it started, kept (Pietato's player keeps just its last line), and left where the
+    player's own looks find it too."""
+    try:
+        data = os.read(out.err, 65536)
+    except (BlockingIOError, OSError):
+        data = b""
+    out.brick_said = getattr(out, "brick_said", b"") + data
+    out.left += data
+    return out.brick_said.decode("utf-8", "replace")
+
+
+TURNED_DOWN = ("params", "available", "configuration", "period")   # aplay's words for a card that won't be run so
+
+
+def turned_down(text):
+    """Why the card wouldn't be run as asked, in aplay's words; None if that's not why aplay went (the card's in
+    use, or there's none, or it didn't say: a longer buffer wouldn't help)."""
+    if "busy" in text.lower():
+        return None
+    for line in text.splitlines():
+        if any(word in line.lower() for word in TURNED_DOWN):
+            return line.strip().rstrip(":")[:120]
+    return None
+
+
+def brick_player(SP, base):
+    class Player(base):
+        def watch(self, now, spoke=False):
+            out = self.out
+            if out is None or Sub.plain or now - out.started >= SOON:
+                return super().watch(now, spoke)
+            text = early_words(out)
+            alive = out.alive()                        # (looked at once: aplay may go between two looks)
+            why = None if alive else turned_down(text)
+            if why is None:
+                out.alive = lambda: alive              # (...so Pietato's player goes by this look as well)
+                try:
+                    return super().watch(now, spoke)
+                finally:
+                    out.__dict__.pop("alive", None)
+            asked = SP.BUFFERS[min(out.level, len(SP.BUFFERS) - 1)][0] // 1000
+            if self.level + 1 < len(SP.BUFFERS):
+                self.level += 1
+                note(f"the sound card won't give a {asked} ms buffer ({why}): "
+                     f"{SP.BUFFERS[self.level][0] // 1000} ms asked for")
+            else:
+                Sub.plain = True
+                note(f"the sound card won't give a {asked} ms buffer ({why}): the one aplay picks, then")
+            self.close()
+            self.open(now, force=True)
+
+        def sound(self, ok, why=""):
+            out = self.out
+            if ok and out is not None and isinstance(why, tuple) and len(why) == 2:
+                ms = getattr(out, "brick_ms", None)
+                if ms is None:
+                    ms = out.brick_ms = card_ms()      # (asked once it's playing: the same from then on)
+                if ms is None and Sub.plain:
+                    ms = PLAIN_MS
+                if ms:
+                    why = (max(1, min(ms, 999)), why[1])   # (Pietato goes by it under a second)
+            super().sound(ok, why)
+    return Player
+
+
+def main():
+    mod = beside("bandplay" if BAND else "soundplay")
+    try:
+        SP = mod.SP if BAND else mod
+        if not (hasattr(SP, "BUFFERS") and hasattr(SP.Out, "alive") and hasattr(mod.Player, "watch")
+                and hasattr(mod.Player, "sound") and hasattr(mod.Player, "open")):
+            raise AttributeError("its player's another kind")
+        SP.subprocess = Sub()
+        SP.Player = brick_player(SP, mod.Player)
+    except AttributeError as ex:                       # (a Pietato whose player isn't this kind: as it is)
+        note(f"its player as it is ({ex})")
+        return mod.main()
+    return SP.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+BRICKPLAY
+  chmod 755 "$BRICK_LIB/brick_sound.py"
+  ln -sfn brick_sound.py "$BRICK_LIB/brick_band.py"   # (its name for the Band's player)
+  cat > "$BRICK_LIB/sound.conf" <<'BRICKSOUND'
+# Pietato's sound on a TrimUI Brick Pro (setup.sh put this here; brick.py, beside it, has ALSA read it after its own).
+# ALSA's usual way to the card (default: its plug, straight to the card), with the card always run as music runs it:
+# 44,100 samples a second, two channels, 16 bits. Whatever plays (a video's 48,000, a game's 32,768) is made that
+# on its way there.
+pcm.!default {
+    @args [ CARD ]
+    @args.CARD {
+        type string
+        default {
+            @func getenv
+            vars [ ALSA_PCM_CARD ALSA_CARD ]
+            default {
+                @func refer
+                name defaults.pcm.card
+            }
+        }
+    }
+    type plug
+    slave {
+        pcm {
+            type hw
+            card $CARD
+        }
+        rate 44100
+        channels 2
+        format S16_LE
+    }
+}
+BRICKSOUND
+  if ! brick_spruce; then return 0; fi           # (Debian's the Brick's own system: nothing of spruce's to put it in)
+  if [ ! -d /mnt/SDCARD/App ]; then
+    echo "(There's no /mnt/SDCARD/App here, so it's not in spruce's Apps menu. Start it with: systemctl start pitato)"
+    return 0
+  fi
+  # what starts this Debian (debian.sh), kept with the app, so moving the one you have doesn't stop it
+  for d in /mnt/SDCARD/Projects/debian "$BRICK_APP" /mnt/SDCARD/debian /mnt/SDCARD/Projects /mnt/SDCARD/App/*; do
+    if [ -f "$d/debian.sh" ]; then f="$d/debian.sh"; break; fi
+  done
+  if [ -z "$f" ]; then
+    echo "(Couldn't find debian.sh on the SD card, so Pietato isn't in spruce's Apps menu. Put it in"
+    echo " /mnt/SDCARD/Projects/debian, then run setup.sh again.)"
+    return 0
+  fi
+  install -d "$BRICK_APP"
+  if [ "$f" != "$BRICK_APP/debian.sh" ]; then cat "$f" > "$BRICK_APP/debian.sh"; fi
+  cat > "$BRICK_APP/launch.sh" <<LAUNCH
+#!/bin/sh
+# Pietato, from spruce's Apps menu (its setup.sh put this here). What it says goes in pietato.log, beside this.
+cd "\$(dirname "\$0")" || exit 1
+exec sh ./debian.sh $BRICK_LIB/run > ./pietato.log 2>&1
+LAUNCH
+  cat > "$BRICK_APP/config.json" <<'CONF'
+{
+  "label": "Pietato",
+  "icon": "icon.png",
+  "launch": "launch.sh",
+  "description": "Music, radio, videos, games and your house"
+}
+CONF
+  python3 - "$BRICK_APP/icon.png" <<'ICON' || true
+import sys
+from PIL import Image, ImageDraw, ImageFont
+k = 4
+im = Image.new("RGBA", (160 * k, 160 * k), (0, 0, 0, 0))
+d = ImageDraw.Draw(im)
+d.rounded_rectangle((8 * k, 8 * k, 152 * k, 152 * k), 34 * k, fill=(243, 156, 64, 255))
+font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104 * k)
+d.text((82 * k, 80 * k), "P", font=font, fill=(255, 255, 255, 255), anchor="mm")
+im.resize((160, 160), Image.LANCZOS).save(sys.argv[1])
+ICON
+  echo "It's in spruce's menu: Apps > Pietato."
+}
+brick_how() {      # how to open it, at the end
+  local ip
+  ip="$(hostname -I 2> /dev/null | awk '{print $1}')"
+  if [ -z "$ip" ]; then ip="its address"; fi
+  if [ -f "$BRICK_APP/launch.sh" ]; then
+    echo "Open it on the Brick: Apps > Pietato. Hold MENU and press left to go back to spruce."
+    echo "If it goes straight back, $BRICK_APP/pietato.log says why."
+  elif ! brick_spruce; then
+    if [ -d /opt/brick ]; then                   # (a Debian card made for the Brick: Pietato's in its menu, now)
+      echo "Open it on the Brick: Pietato, in its menu (START in the terminal opens the menu)."
+    else
+      echo "Open it on the Brick: type  systemctl start pitato"
+    fi
+    echo "Hold MENU and press left to close it. If it closes by itself, /run/pietato-brick/log says why."
+  fi
+  echo "While it's on, open  http://$ip:5432  on your phone or computer"
+  echo "to see its screen, work it with a remote, and add files."
+}
+
+
+# --------------------------------------------------------------------------
+# the camera server (camera.py, port 5433): this Pi's camera, for Pietato's Camera tab on another Pi
+install_camera() {
+  if [ "$BRICK" = yes ]; then
+    echo "The camera server needs systemd, which there isn't on the $BRICK_NAME."
+    exit 1
+  fi
+  step "Installing the camera server (this Pi's camera, port 5433)"
+  apt-get update
+  apt-get install -y ffmpeg v4l-utils python3
+  if ! command -v rpicam-vid > /dev/null && ! command -v libcamera-vid > /dev/null \
+      && LC_ALL=C apt-cache policy rpicam-apps-lite 2> /dev/null | grep -q '^ *Candidate: [^(]'; then
+    apt-get install -y rpicam-apps-lite || echo "(Couldn't install rpicam-apps-lite: a camera module won't work.)"
+  fi
+  install -d /usr/local/share/pitato
+  install -m 644 "$HERE/pitato/camera.py" /usr/local/share/pitato/camera.py
+  settings_folder camera-server.txt
+  usermod -aG video "$USER_NAME" || true
+  if [ -f /etc/systemd/system/gpi-camera.service ]; then     # (by the name it had before Pietato's)
+    systemctl disable --now gpi-camera 2>/dev/null || true
+    rm -f /etc/systemd/system/gpi-camera.service /usr/local/share/gpi-media/camera.py
+    rmdir /usr/local/share/gpi-media 2>/dev/null || true
+  fi
+  cat > /etc/systemd/system/pitato-camera.service <<CAMSVC
+[Unit]
+Description=Pietato camera server: this Pi's camera on the network (port 5433)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USER_NAME
+SupplementaryGroups=video
+WorkingDirectory=$USER_HOME
+Environment="PITATO_STATIC=$UNIT_STATIC"
+ExecStart=/usr/bin/python3 /usr/local/share/pitato/camera.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+CAMSVC
+  systemctl daemon-reload
+  systemctl enable pitato-camera
+  systemctl restart pitato-camera || true
+}
+
+# --camera: this Pi only shares its camera
+if [ "$CAMERA" = yes ]; then
+  if [ ! -f "$HERE/pitato/camera.py" ]; then
+    echo "pitato/camera.py isn't here. Run this from the Pietato folder."
+    exit 1
+  fi
+  install_camera
+  echo
+  echo "Done. On Pietato's Camera tab, add this Pi:  $(hostname -I 2>/dev/null | awk '{print $1}')"
+  echo "It also shows up there by itself, under On your network."
+  echo "To see the picture in a browser:  http://$(hostname).local:5433"
+  exit 0
+fi
+
+for f in pitato.py pitato/app.py pitato/webui.py templates/index.html; do
+  if [ ! -f "$HERE/$f" ]; then
+    echo "$f isn't here. Run this from the Pietato folder."
+    exit 1
+  fi
+done
+
+# --------------------------------------------------------------------------
+# An update that changed nothing but Pietato's own files (most do: its Python, its pictures and sounds, the web page,
+# Housewalk; or what's never put in at all: the docs, the tests): just those are put in again, and only Pietato needs
+# starting again, not the Pi. Far quicker than the whole of setup.sh (every package looked at again, and every
+# emulator) and a restart. Only when System > Update software asks for it (PIETATO_UPDATE_QUICK: a file to make, to say
+# that's what was done), on a Pi set up before, by the version git says was put in last. Anything else changed since
+# (setup.sh itself; native and patches, which it builds from; a file it doesn't know), in the versions or by hand in
+# this folder, or anything not as expected: the whole of it, as ever. So is  sudo bash setup.sh --update  by hand.
+quick_update() {   # true when just Pietato's own files need putting in again
+  local was now changed mine f git_=(git -c safe.directory='*' -C "$HERE")
+  [ "$UPDATE" = yes ] && [ -n "${PIETATO_UPDATE_QUICK:-}" ] || return 1
+  [ -d "$HERE/.git" ] && command -v git > /dev/null 2>&1 || return 1
+  [ -f /etc/systemd/system/pitato.service ] && [ -f /etc/systemd/system/pitato-web.service ] \
+    && [ -d /usr/local/share/pitato/pitato ] && [ -f /usr/local/bin/pitato.py ] || return 1
+  was="$(cat /var/lib/pitato/installed-commit 2> /dev/null)" || return 1
+  [[ "$was" =~ ^[0-9a-f]{40,64}$ ]] || return 1
+  "${git_[@]}" cat-file -e "$was^{commit}" 2> /dev/null || return 1
+  now="$("${git_[@]}" rev-parse HEAD 2> /dev/null)" || return 1
+  changed="$("${git_[@]}" diff --name-only --no-renames "$was" "$now" 2> /dev/null)" || return 1
+  # (...and what's been changed in this folder by hand since, in files git knows. Just looked at: as root, git
+  # mustn't write anything of its own here)
+  mine="$("${git_[@]}" --no-optional-locks diff --name-only --no-renames HEAD 2> /dev/null)" || return 1
+  while IFS= read -r f; do
+    case "$f" in
+      "") ;;
+      pitato.py|pitato/*|templates/*|static/fonts/*|housewalk/*) ;;           # (put in again, below)
+      docs/*|tests/*|licenses/*|image/*|esp32/*|trimui-brick-pro/*|.github/*) ;;   # (never put in)
+      README.md|LICENSE|THIRD-PARTY-LICENSES.md|.gitignore) ;;
+      start.sh|stop.sh|uninstall.sh) ;;                                       # (run from the Pietato folder)
+      *) return 1 ;;
+    esac
+  done <<< "$changed"$'\n'"$mine"
+  return 0
+}
+if quick_update; then
+  step "Putting in Pietato's own files (nothing else has changed since the version put in last)"
+  put_app_files
+  put_web_files
+  sync                               # (on the card, before it's noted as put in)
+  install -d /var/lib/pitato
+  git -c safe.directory='*' -C "$HERE" rev-parse HEAD > /var/lib/pitato/installed-commit.new
+  mv -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
+  sync
+  systemctl restart pitato-web || true
+  : > "$PIETATO_UPDATE_QUICK"        # (Update software: Pietato starts again, not the Pi)
+  echo
+  echo "All set: Pietato's own files are in. Pietato starts again with them."
+  exit 0
+fi
+
+if [ -d /boot/firmware ]; then BOOT=/boot/firmware; else BOOT=/boot; fi
+CONFIG="$BOOT/config.txt"
+MODEL="$(tr -d '\0' 2> /dev/null < "${PITATO_MODEL_FILE:-/proc/device-tree/model}" || true)"   # (none where an
+                                                                                                # image is made)
+# a computer of your own (Intel or AMD, with Ubuntu or Debian) rather than a Pi: no config.txt, no GPi Case, and every
+# emulator
+PC=no
+if [[ "$MODEL" != *"Raspberry Pi"* ]] && [ ! -f "$CONFIG" ] && [ "$IMAGE" != yes ]; then
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    amd64|x86_64) PC=yes ;;
+  esac
+fi
+# an RK3326 handheld (the R36S and its kind, on dArkOS: Debian's ArkOS), from its device tree as Pietato tells it
+# (pitato/handheld.py): its own gamepad, screen and battery, dArkOS's own emulators, no config.txt and no GPi Case
+HANDHELD=no
+HANDHELD_NAME=""
+HANDHELD_FRONT="dArkOS's EmulationStation"     # (what plays the games Pietato doesn't, there)
+if [ "$PC" != yes ] && [ "$IMAGE" != yes ] && tr '\0' '\n' 2> /dev/null \
+     < "${PITATO_COMPATIBLE_FILE:-/proc/device-tree/compatible}" | grep -qx 'rockchip,rk3326'; then
+  HANDHELD=yes
+  HANDHELD_NAME="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from pitato.handheld import nice_name
+print(nice_name(sys.argv[2]))' "$HERE" "$MODEL" 2> /dev/null || true)"
+  HANDHELD_NAME="${HANDHELD_NAME:-RK3326 handheld}"
+fi
+if [ "$BRICK" = yes ]; then      # (a TrimUI Brick Pro: a handheld too. Where spruce runs it, spruce is in dArkOS's
+  PC=no HANDHELD=yes HANDHELD_NAME="$BRICK_NAME" HANDHELD_FRONT="spruce"       # place; else nothing is)
+  if ! brick_spruce; then HANDHELD_FRONT=""; fi
+fi
+if [ "$PC" = yes ]; then MACHINE=computer; elif [ "$HANDHELD" = yes ]; then MACHINE=handheld; else MACHINE=Pi; fi
+                                                                    # (what to leave on while it works)
+# A system that starts in a desktop, which would cover Pietato on the screen: a PC whose start-up target is the
+# graphical one; anything else whose is, with a display manager to start (a board of another make's own system,
+# Raspberry Pi OS with its desktop: one with no desktop can name that target too, as Debian does till it's told
+# otherwise). Not an RK3326 handheld (dArkOS starts EmulationStation its own way), nor an image being made.
+STARTS_IN_DESKTOP=no
+if [ "$HANDHELD" != yes ] && [ "$IMAGE" != yes ] && [ "$(systemctl get-default 2>/dev/null)" = graphical.target ] \
+   && { [ "$PC" = yes ] || [ -e /etc/systemd/system/display-manager.service ]; }; then
+  STARTS_IN_DESKTOP=yes
+fi
+os_field() {       # os_field NAME: os-release's (ID: ubuntu, or debian, as Raspberry Pi OS's is too; VERSION_CODENAME)
+  sed -n "s/^$1=//p" "${PITATO_OS_RELEASE:-/etc/os-release}" 2> /dev/null | tr -d '"' | head -n 1
+}
+OS_ID="$(os_field ID)"
+
+# What was left out (Custom, or --without), kept for the next time it's run (Update software too): --default puts it
+# all back. An SD card image has everything
+SETUP_CONF=/var/lib/pitato/setup.conf
+KEEP_LOGIN=/var/lib/pitato/keep-login     # (--login is remembered for the next time it's run)
+clean_parts() {    # clean_parts WORDS: the parts' names among them, once each
+  local p out=""
+  for p in $PARTS; do
+    case " ${1//,/ } " in *" $p "*) out="$out $p" ;; esac
+  done
+  echo "${out# }"
+}
+SAVED=no
+if [ -f "$SETUP_CONF" ]; then SAVED=yes; fi
+LEAVE_OUT="$(clean_parts "$(sed -n 's/^leave_out *= *//p' "$SETUP_CONF" 2> /dev/null | head -n 1)")"
+if [ "$IMAGE" = yes ] || [ "$MODE" = default ]; then LEAVE_OUT=""; fi
+if [ -n "$WITHOUT" ]; then LEAVE_OUT="$(clean_parts "$WITHOUT")"; fi
+darkos_has() {     # darkos_has CORE...: an RK3326 handheld's dArkOS has all these emulators already (nothing to build)
+  local c
+  [ -n "${DARKOS_CORES:-}" ] || return 1
+  for c in "$@"; do [ -f "$DARKOS_CORES/${c}_libretro.so" ] || return 1; done
+}
+wanted() {         # wanted PART: it goes in (it wasn't left out)
+  case " $LEAVE_OUT " in *" $1 "*) return 1 ;; esac
+  return 0
+}
+left_out() {       # left_out PART WHAT: said, when it's left out
+  echo "(Left out: $2. $AGAIN --default puts everything in.)"
+}
+
+# Until it's done, a shutdown asked for gently (a Pi 5's power button, the GPi Case's switch, poweroff without
+# sudo) waits. Nothing can stop a pulled plug, so it says to leave the Pi on. If it stops early (an error, Ctrl+C),
+# it says so, and clears away the emulator it was partway through building
+FINISHED=no
+BUILDING=""        # (that emulator's folder in /var/tmp)
+HOLD=""
+if command -v systemd-inhibit > /dev/null 2>&1; then
+  systemd-inhibit --what=shutdown:sleep:handle-power-key --mode=block --who="Pietato setup" \
+    --why="Setting up Pietato: leave the $MACHINE on until it says All set" \
+    bash -c 'while kill -0 "$1" 2> /dev/null; do sleep 2; done' _ "$$" > /dev/null 2>&1 &   # (ends with setup.sh)
+  HOLD=$!
+fi
+BRICK_AWAKE=no      # (where spruce runs the Brick, it turns it off when no button's pressed for a while: told not to)
+if [ "$BRICK" = yes ] && brick_spruce; then
+  brick_host "/bin/sh /mnt/SDCARD/spruce/scripts/long_task.sh start Pietato" > /dev/null 2>&1 && BRICK_AWAKE=yes
+fi
+SHOW=""            # (setup's own screen, drawing what it does: pitato/wizard.py's, on a terminal)
+ANSWERS=""
+show_end() {       # its last words drawn, before anything else is
+  if [ -n "$SHOW" ]; then
+    echo "@@end"
+    exec 1>&3 2>&4
+    local i=0
+    while kill -0 "$SHOW" 2> /dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    SHOW=""
+  fi
+  if [ -n "$ANSWERS" ]; then rm -f "$ANSWERS"; ANSWERS=""; fi
+}
+let_go() {
+  if [ "${BRICK_AWAKE:-no}" = yes ]; then
+    BRICK_AWAKE=no
+    brick_host "/bin/sh /mnt/SDCARD/spruce/scripts/long_task.sh end Pietato" > /dev/null 2>&1 || true
+  fi
+  if [ -n "$HOLD" ]; then
+    kill "$HOLD" 2> /dev/null || true
+    wait "$HOLD" 2> /dev/null || true
+    HOLD=""
+  fi
+}
+on_exit() {
+  [ "$BASHPID" = "$$" ] || return 0
+  set +e
+  stop_spin
+  let_go
+  if [ -n "$SWAPPED" ]; then swapoff "$SWAPPED" 2>/dev/null; rm -f "$SWAPPED"; fi   # (a build's swap file)
+  if [ -n "$BUILDING" ]; then rm -rf "$BUILDING"; fi
+  if [ "$FINISHED" != yes ]; then
+    echo
+    echo "setup.sh stopped before it was done. Run  $AGAIN  again to finish."
+  fi
+  show_end
+}
+trap on_exit EXIT
+trap 'exit 130' INT      # (Ctrl+C stops it, even when what was running when you pressed it took it in its stride)
+
+
+# --------------------------------------------------------------------------
+# a GPi Case needs its own screen and sound settings (the 2W's, or the GPi Case 2's); any other Pi uses HDMI
+CM4=no          # a Compute Module 4 (not a 4S): what the GPi Case 2 takes
+case "$MODEL" in
+  *"Compute Module 4 "*|*"Compute Module 4") CM4=yes ;;
+esac
+WAS=""          # the case it was set up for before (setup.sh's part of config.txt says): 2w, 2, or none
+if grep -q '^# >>> gpi-case setup >>>' "$CONFIG" 2>/dev/null; then
+  if sed -n '/^# >>> gpi-case setup >>>/,/^# <<< gpi-case setup <<</p' "$CONFIG" | grep -q '^# GPi Case 2 (CM4)'; then
+    WAS=2
+  else
+    WAS=2w
+  fi
+fi
+CASE2_HAND=no   # the GPi Case 2's screen set up by hand, as RetroFlag's patch sets it up (its timings in config.txt)
+if grep -qE '^[[:space:]]*hdmi_timings=640 0 41 40 41 480 0 18 9 18 ' "$CONFIG" 2>/dev/null; then
+  CASE2_HAND=yes
+fi
+BIG=no          # a Pi 4 or 5: N64, PSP, DS and Dreamcast games too (their emulators built here), and Chromium
+case "$MODEL" in
+  *"Pi 4"*|*"Pi 5"*|*"Compute Module 4"*|*"Compute Module 5"*) BIG=yes ;;
+esac
+if [ "$IMAGE" = yes ]; then  # (an image, for any Pi: made on another computer, whose own model doesn't count)
+  BIG=yes
+  if [ -z "$GPI" ]; then GPI=no; fi
+fi
+if [ "$PC" = yes ]; then     # (a PC: every emulator, and Chromium; never in a GPi Case)
+  BIG=yes GPI=no CASE=""
+fi
+if [ "$HANDHELD" = yes ]; then   # (an RK3326 handheld: a Pi Zero 2's kind of emulators, dArkOS's own; no GPi Case)
+  BIG=no GPI=no CASE=""
+fi
+if [ -z "$GPI" ] && [ "$UPDATE" = yes ]; then       # (as it was set up: the case's settings there, or not)
+  if [ -n "$WAS" ]; then GPI=yes CASE="${CASE:-$WAS}"; else GPI=no; fi
+fi
+ASK_CASE=""     # the case it asks about (2w, or 2), and the answer Enter takes (ASK_YES)
+ASK_YES=yes
+if [ -z "$GPI" ]; then
+  if [ "$WAS" = 2 ]; then                          # (set up for it before: yes, unless you say otherwise)
+    ASK_CASE=2
+  elif [ "$CM4" = yes ] && [ "$CASE2_HAND" = yes ]; then   # (its screen set up by hand: yes, unless you say)
+    ASK_CASE=2
+  elif [ "$CM4" = yes ]; then                      # (a CM4 is often on a board of its own, on HDMI: no, unless you say)
+    ASK_CASE=2 ASK_YES=no
+  elif [[ "$MODEL" == *"Raspberry Pi"*Zero* ]] || [ "$WAS" = 2w ]; then   # (not another make's Zero: no case takes it)
+    ASK_CASE=2w
+  else
+    GPI=no      # the cases take a Pi Zero (the 2W) or a Compute Module 4 (the GPi Case 2)
+  fi
+fi
+# PiSugar's Whisplay HAT on its pins (a 1.69 inch screen, a button, a light, a speaker and microphones): its screen as
+# Pietato's own (Settings > Screen > HATs: Whisplay, showing Menus and games), with the Pi's SPI on for it. Asked on
+# a Raspberry Pi that isn't in a GPi Case (the case has its pins); Yes to start with if Pietato's set up for one, or
+# one's there (its name on the pins, or PiSugar's driver's sound card). Not asked on an update, or for an image
+WHISPLAY_SEED=/var/lib/pitato/setup-settings.json   # (settings for it, for Pietato to take in as it starts: media.py)
+WHISPLAY_WAS=no         # Pietato's set up for one now (its settings say so)
+if python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])).get("settings") or {}
+sys.exit(0 if s.get("lcd_board") == "Whisplay" and s.get("lcd", "Off") != "Off" else 1)' \
+     /var/lib/pitato/state.json 2> /dev/null; then
+  WHISPLAY_WAS=yes
+fi
+WHISPLAY_YES=no         # (the answer Enter takes)
+if [ "$WHISPLAY_WAS" = yes ] || grep -qis whisplay "${PITATO_HAT_FILE:-/proc/device-tree/hat/product}" \
+     "${PITATO_SOUND_CARDS:-/proc/asound/cards}"; then
+  WHISPLAY_YES=yes
+fi
+SPI_ON=no               # the Pi's SPI on in config.txt already (Pietato's own part of it, or a line of yours)
+if grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG"; then SPI_ON=yes; fi
+ASK_WHISPLAY=no
+if [ "$PC" = yes ] || [ "$HANDHELD" = yes ] || [ "$GPI" = yes ]; then
+  WHISPLAY=keep
+elif [ -z "$WHISPLAY" ]; then
+  if [ "$UPDATE" = yes ] || [ "$IMAGE" = yes ] || [[ "$MODEL" != *"Raspberry Pi"* ]]; then
+    WHISPLAY=keep
+  else
+    ASK_WHISPLAY=yes
+  fi
+fi
+case "$MODEL" in                                   # (Neo Geo games: a Pi 2 or newer)
+  *"Zero 2"*) ;;
+  *Zero*|"Raspberry Pi Model"*|*"Compute Module Rev"*) NEO_OLD=yes ;;   # (the first Pis, and the Zero W: too slow)
+esac
+case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in armel|armv6l) NEO_OLD=yes ;; esac
+if [ "$IMAGE" = yes ]; then NEO_OLD=no; fi
+
+# an RK3326 handheld: dArkOS's own emulators (RetroArch's cores: Pietato plays games with them, nothing to build), and
+# whether it starts in dArkOS's EmulationStation now (Pietato takes its place: System > EmulationStation starts it)
+DARKOS_CORES=""
+ES_ON=no
+if [ "$HANDHELD" = yes ]; then
+  for d in "$USER_HOME/.config/retroarch/cores" /home/*/.config/retroarch/cores; do
+    if [ -d "$d" ]; then DARKOS_CORES="$d"; break; fi
+  done
+  if [ "$(systemctl is-enabled emulationstation 2> /dev/null)" = enabled ]; then ES_ON=yes; fi
+fi
+
+# Setup's own screen (pitato/wizard.py), on a terminal: the questions first, then a line for each step (all it does
+# in its log). Without a terminal (Update software, an SD card image, answers piped in), or with --plain: the old way
+UI=plain
+if [ "$UPDATE" != yes ] && [ "$IMAGE" != yes ] && [ "$PLAIN" != yes ] && [ "${PIETATO_SETUP_UI:-}" != plain ] \
+   && [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && [ -f "$HERE/pitato/wizard.py" ] \
+   && command -v python3 > /dev/null 2>&1; then
+  UI=rich
+fi
+if [ "$BRICK" = yes ]; then UI=plain; fi   # (setup's own screen speaks of dArkOS, and of restarting)
+AUTO_AGAIN=no      # (signing in by itself picked again, after a --login)
+KEEP_DESKTOP=no    # (one that starts in its desktop: left so)
+REBOOT_ANS=""
+if [ "$UI" = rich ]; then
+  ANSWERS="$(mktemp /var/tmp/pietato-answers-XXXXXX)"
+  KEPT=no
+  if [ -f "$KEEP_LOGIN" ] || [ -f /var/lib/gpi-keys/keep-login ] || [ "$LOGIN" = yes ]; then KEPT=yes; fi
+  rc=0
+  PIETATO_W_MODEL="$MODEL" PIETATO_W_PC="$PC" PIETATO_W_BIG="$BIG" PIETATO_W_NEO_OLD="${NEO_OLD:-no}" \
+    PIETATO_W_ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)" PIETATO_W_ASK_CASE="$ASK_CASE" \
+    PIETATO_W_ASK_YES="$ASK_YES" PIETATO_W_GPI="$GPI" PIETATO_W_CASE="$CASE" PIETATO_W_MACHINE="$MACHINE" \
+    PIETATO_W_STATIC="$STATIC" PIETATO_W_USER="$USER_NAME" PIETATO_W_HOME="$USER_HOME" \
+    PIETATO_W_OS="$(os_field PRETTY_NAME)" PIETATO_W_MEM="$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" \
+    PIETATO_W_FREE="$(df -Pm "$HERE" 2> /dev/null | awk 'NR == 2 {print $4}')" PIETATO_W_SAVED="$SAVED" \
+    PIETATO_W_LEAVE_OUT="$LEAVE_OUT" PIETATO_W_KEEP_LOGIN="$KEPT" PIETATO_W_DESKTOP="$STARTS_IN_DESKTOP" \
+    PIETATO_W_MODE="$MODE" PIETATO_W_WITHOUT="$WITHOUT" PIETATO_W_HANDHELD="$HANDHELD_NAME" PIETATO_W_ES="$ES_ON" \
+    PIETATO_W_DARKOS_CORES="$DARKOS_CORES" PIETATO_W_ASK_WHISPLAY="$ASK_WHISPLAY" PIETATO_W_WHISPLAY="$WHISPLAY" \
+    PIETATO_W_WHISPLAY_YES="$WHISPLAY_YES" PIETATO_W_SPI="$SPI_ON" \
+    python3 "$HERE/pitato/wizard.py" ask "$ANSWERS" || rc=$?
+  answer() {       # answer KEY: the wizard's (letters, numbers and a few marks only)
+    sed -n "s/^$1=//p" "$ANSWERS" 2> /dev/null | head -n 1 | tr -cd 'A-Za-z0-9 ,._:/()-'
+  }
+  if [ "$rc" -eq 0 ] && [ "$(answer GO)" = yes ]; then
+    case "$(answer GPI)" in yes) GPI=yes ;; no) GPI=no ;; esac
+    case "$(answer CASE)" in 2w) CASE=2w ;; 2) CASE=2 ;; esac
+    if [ "$GPI" != yes ]; then CASE=""; fi
+    case "$(answer WHISPLAY)" in yes) WHISPLAY=yes ;; no) WHISPLAY=no ;; keep) WHISPLAY=keep ;; esac
+    LEAVE_OUT="$(clean_parts "$(answer LEAVE_OUT)")"
+    case "$(answer AUTOLOGIN)" in no) LOGIN=yes ;; yes) if [ "$LOGIN" != yes ]; then AUTO_AGAIN=yes; fi ;; esac
+    if [ "$(answer DESKTOP)" = keep ]; then KEEP_DESKTOP=yes; fi
+    if [ "$(answer REBOOT)" = no ]; then REBOOT_ANS=n; else REBOOT_ANS=y; fi
+  elif [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || [ "$rc" -eq 130 ]; then   # (Not now, or Ctrl+C: nothing's changed)
+    rm -f "$ANSWERS"
+    FINISHED=yes
+    exit 0
+  else
+    echo "(Setup's own screen didn't start, so it asks here instead.)"
+    rm -f "$ANSWERS"
+    ANSWERS="" UI=plain
+  fi
+fi
+if [ -n "$ASK_CASE" ] && [ -z "$GPI" ]; then       # (the old way)
+  if [ "$ASK_CASE" = 2w ]; then name="GPi Case 2W"; else name="GPi Case 2"; fi
+  if [ "$ASK_YES" = yes ]; then
+    read -r -p "Is this Pi in a RetroFlag $name? [Y/n] " ans
+    if [[ "$ans" =~ ^[Nn] ]]; then GPI=no; else GPI=yes CASE=$ASK_CASE; fi
+  else
+    read -r -p "Is this Pi in a RetroFlag $name? [y/N] " ans
+    if [[ "$ans" =~ ^[Yy] ]]; then GPI=yes CASE=$ASK_CASE; else GPI=no; fi
+  fi
+fi
+if [ -z "$GPI" ]; then GPI=no; fi
+if [ "$GPI" = yes ]; then WHISPLAY=keep; fi        # (the case has the Pi's pins)
+if [ -z "$WHISPLAY" ] && [ "$ASK_WHISPLAY" = yes ]; then   # (the old way)
+  if [ "$WHISPLAY_YES" = yes ]; then
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [Y/n] " ans || ans=""
+    if [[ "$ans" =~ ^[Nn] ]]; then WHISPLAY=no; else WHISPLAY=yes; fi
+  else
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [y/N] " ans || ans=""
+    if [[ "$ans" =~ ^[Yy] ]]; then WHISPLAY=yes; else WHISPLAY=no; fi
+  fi
+fi
+if [ -z "$WHISPLAY" ]; then WHISPLAY=keep; fi
+if [ "$IMAGE" != yes ]; then                       # (what's left out, for next time: Update software too)
+  install -d /var/lib/pitato
+  printf '# setup.sh: what was left out (Custom, or --without), for the next time it runs (Update software too).\n# sudo bash setup.sh --default puts it all in.\nleave_out = %s\n' "$LEAVE_OUT" > "$SETUP_CONF"
+fi
+if [ "$UI" = rich ]; then                          # from here, its own screen draws what it does
+  SETUP_LOG="${PIETATO_SETUP_LOG:-/var/log/pietato-setup.log}"     # (the tests': a log of their own)
+  if [ -f "$SETUP_LOG" ]; then mv -f "$SETUP_LOG" "$SETUP_LOG.1" 2> /dev/null || true; fi
+  if ! : > "$SETUP_LOG" 2> /dev/null; then SETUP_LOG=/var/tmp/pietato-setup.log; : > "$SETUP_LOG"; fi
+  exec 3>&1 4>&2
+  exec > >(python3 "$HERE/pitato/wizard.py" show "$SETUP_LOG" "$ANSWERS" >&3 2>&4) 2>&1
+  SHOW=$!
+  exec 0< /dev/null                                # (no more questions: what it runs can't wait for an answer)
+  export PIETATO_PROGRESS=1 DEBIAN_FRONTEND=noninteractive
+fi
+if [ "$GPI" = yes ] && [ -z "$CASE" ]; then         # (--gpi: the case this Pi goes in; an image's, the 2W)
+  if [ "$CM4" = yes ] && [ "$IMAGE" != yes ]; then CASE=2; else CASE=2w; fi
+fi
+if [ "$GPI" = yes ] && [ "$CASE" = 2 ]; then
+  echo "Setting up for the GPi Case 2: its screen (or a TV, in its dock), sound and buttons."
+elif [ "$GPI" = yes ]; then
+  echo "Setting up for the GPi Case 2W: its screen, speaker and buttons."
+elif [ "$PC" = yes ]; then
+  echo "Setting up this computer. Plug in any USB or Bluetooth game controller."
+elif [ "$BRICK" = yes ] && ! brick_spruce; then
+  echo "Setting up for the $HANDHELD_NAME: its own screen, buttons, volume keys, battery and lights. WiFi's as it is."
+elif [ "$BRICK" = yes ]; then
+  echo "Setting up for the $HANDHELD_NAME: its own screen, buttons, volume keys and battery. WiFi and Bluetooth" \
+    "stay spruce's."
+elif [ "$HANDHELD" = yes ]; then
+  echo "Setting up for the $HANDHELD_NAME: its own screen, buttons and battery, and WiFi through a USB dongle."
+elif [ "$WHISPLAY" = yes ]; then
+  echo "Setting up for the Whisplay HAT's screen${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
+else
+  echo "Setting up for a screen on HDMI${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
+fi
+if [ "$UI" = rich ]; then
+  :                                                # (the questions said how long it takes)
+elif [ "$PC" = yes ]; then
+  echo "The first time takes a while (about an hour) as it builds the game emulators."
+elif [ "$BRICK" = yes ]; then
+  echo "The first time takes a while (an hour or more), as it builds some game emulators. Keep it on its charger."
+elif [ "$HANDHELD" = yes ]; then
+  echo "The first time takes a while (about half an hour): dArkOS has most game emulators already."
+else
+  echo "The first time takes a while: an hour or more on a Pi 4, as it builds the game emulators."
+fi
+echo "Leave the $MACHINE on until it says All set."
+
+# --------------------------------------------------------------------------
+# Debian on a PC: the SNES and Genesis emulators (Snes9x, Genesis Plus GX) are in Debian's non-free packages, which
+# Raspberry Pi OS has on and a new Debian doesn't. Debian's own sources for this release get non-free beside main,
+# and nothing else changes: anyone else's sources, and the rest of each line, stay as they are. If apt can't read
+# them then, they go back as they were.
+apt_has() {        # apt_has PACKAGE: there to install (or put in already)
+  LC_ALL=C apt-cache policy "$1" 2> /dev/null | grep -q '^ *Candidate: [^(]'
+}
+NON_FREE_AWK=$(cat <<'AWK'
+# (setup.sh's: -v code=trixie, and -v deb822=1 for a .sources file)
+function debian(uri) {                     # Debian's own archive (or a mirror of it), or its security archive
+  sub(/\/+$/, "", uri)
+  return uri !~ /^cdrom:/ && (uri ~ /\/debian(-security)?$/ || uri ~ /\/debian(-security)?\.list$/)
+}
+function ours(suite) {                     # this release's: trixie, trixie-updates, trixie-security...
+  sub(/\/+$/, "", suite)
+  return suite == code || suite == "stable" || index(suite, code "-") == 1 || index(suite, "stable-") == 1
+}
+function has(list, word,    n, w, i) {     # (a comment after the list left out)
+  sub(/#.*/, "", list)
+  n = split(list, w, /[ \t]+/)
+  for (i = 1; i <= n; i++) if (w[i] == word) return 1
+  return 0
+}
+function non_free(list,    t) {            # " main non-free-firmware": " main non-free non-free-firmware"
+  t = " " list " "
+  if (!match(t, /[ \t]main[ \t#]/)) return list
+  t = substr(t, 1, RSTART + 4) " non-free" substr(t, RSTART + 5)
+  return substr(t, 2, length(t) - 2)
+}
+function stanza(    i, k, v, p, uris, suites, comps, at, on, n, w, j, u, s) {   # (a .sources file's, as it ends)
+  uris = suites = comps = ""; at = 0; on = 1
+  for (i = 1; i <= nb; i++) {
+    p = index(buf[i], ":")
+    if (buf[i] ~ /^[ \t#]/ || p == 0) continue          # (a comment, or a field's next line: a key's)
+    k = tolower(substr(buf[i], 1, p - 1)); v = substr(buf[i], p + 1)
+    if (k == "uris") uris = v
+    else if (k == "suites") suites = v
+    else if (k == "components") { comps = v; at = i }
+    else if (k == "enabled" && tolower(v) ~ /^[ \t]*(no|false|0)[ \t]*$/) on = 0
+  }
+  u = s = 0
+  n = split(uris, w, /[ \t]+/); for (j = 1; j <= n; j++) if (w[j] != "" && debian(w[j])) u = 1
+  n = split(suites, w, /[ \t]+/); for (j = 1; j <= n; j++) if (w[j] != "" && ours(w[j])) s = 1
+  if (on && at && u && s && has(comps, "main") && !has(comps, "non-free")) {
+    p = index(buf[at], ":")
+    buf[at] = substr(buf[at], 1, p) non_free(substr(buf[at], p + 1))
+  }
+  for (i = 1; i <= nb; i++) print buf[i]
+  nb = 0
+}
+deb822 && /^[ \t]*$/ { stanza(); print; next }
+deb822 { buf[++nb] = $0; next }
+/^[ \t]*deb(-src)?[ \t]/ {                 # deb [options] address suite components
+  match($0, /^[ \t]*deb(-src)?[ \t]+/)
+  head = substr($0, 1, RLENGTH); rest = substr($0, RLENGTH + 1)
+  if (substr(rest, 1, 1) == "[") {
+    p = index(rest, "]")
+    if (p == 0) { print; next }
+    head = head substr(rest, 1, p); rest = substr(rest, p + 1)
+  }
+  if (match(rest, /^[ \t]*[^ \t#]+[ \t]+[^ \t#]+/)) {
+    where = substr(rest, 1, RLENGTH); comps = substr(rest, RLENGTH + 1)
+    t = where; sub(/^[ \t]+/, "", t); split(t, w, /[ \t]+/)
+    if (debian(w[1]) && ours(w[2]) && has(comps, "main") && !has(comps, "non-free")) {
+      print head where non_free(comps); next
+    }
+  }
+}
+{ print }
+END { if (deb822) stanza() }
+AWK
+)
+debian_non_free() {   # non-free on in Debian's own sources for this release: the files changed, or 1 if none
+  local code f kind keep changed=""
+  code="$(os_field VERSION_CODENAME)"
+  if [ -z "$code" ]; then return 1; fi
+  keep="$(mktemp -d /var/tmp/pietato-apt-XXXXXX)" || return 1
+  for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    case "$f" in *.sources) kind=1 ;; *) kind=0 ;; esac
+    awk -v code="$code" -v deb822="$kind" "$NON_FREE_AWK" "$f" > "$keep/new" || continue
+    if ! awk 1 "$f" | cmp -s - "$keep/new"; then
+      cp -p "$f" "$keep/$(echo "$f" | tr / _)"       # (as it was)
+      cat "$keep/new" > "$f"                       # (its owner and permissions kept)
+      changed="$changed $f"
+    fi
+  done
+  if [ -z "$changed" ]; then rm -rf "$keep"; return 1; fi
+  echo "Non-free is on now in:$changed"
+  if ! apt-get update; then                        # (back as they were)
+    for f in $changed; do cp -p "$keep/$(echo "$f" | tr / _)" "$f"; done
+    rm -rf "$keep"
+    apt-get update || true
+    return 1
+  fi
+  rm -rf "$keep"
+}
+
+if [ "$BRICK" = yes ]; then    # (before anything asks systemctl; and a bare Debian's packages would ask for a keyboard)
+  export DEBIAN_FRONTEND=noninteractive
+  brick_systemctl
+fi
+step "Installing packages"
+doing "Updating package lists"
+apt-get update
+if { [ "$PC" = yes ] || [ "$BRICK" = yes ]; } && [ "$OS_ID" = debian ] && ! apt_has libretro-snes9x; then
+  doing "Turning on Debian's non-free packages"
+  echo "Turning on Debian's non-free packages: the SNES and Genesis emulators are there."
+  debian_non_free || echo "(Couldn't turn on Debian's non-free packages: SNES and Genesis games won't start. Add" \
+    "non-free after main in Debian's sources in /etc/apt, then run setup.sh again.)"
+fi
+# (kbd: chvt, to change the screen over; openssl: the web page's secure page)
+doing "What Pietato needs"
+if [ "$BRICK" = yes ]; then     # (no bluez, and no hotspot: the WiFi's the Brick's own system's to set up, or spruce's)
+  apt-get install -y python3-evdev python3-pil python3-numpy fonts-dejavu-core \
+    mplayer poppler-utils iw evtest python3-flask alsa-utils ffmpeg kbd openssl procps hostname
+else
+apt-get install -y python3-evdev python3-pil python3-numpy fonts-dejavu-core \
+  mplayer poppler-utils iw evtest device-tree-compiler python3-flask alsa-utils ffmpeg bluez kbd openssl
+fi
+if [ "$BRICK" = yes ]; then
+  :                                                 # (nothing to run avahi there: the web page by its address)
+elif [ "$PC" = yes ] || [ "$HANDHELD" = yes ]; then   # (NAME.local, for the web page, as on a Pi: Ubuntu's and
+                                                    # Debian's servers haven't it, nor has dArkOS)
+  apt-get install -y avahi-daemon || echo "(Couldn't install avahi-daemon: open the web page by its address.)"
+fi
+# Settings > WiFi > Hotspot: NetworkManager hands out the addresses on it with dnsmasq's (most systems have it already)
+if [ "$BRICK" != yes ]; then           # (no hotspot on a Brick: its WiFi isn't Pietato's to set up)
+apt-get install -y dnsmasq-base || echo "(Couldn't install dnsmasq-base: Settings > WiFi > Hotspot may not turn on.)"
+fi
+# a USB camera (v4l2-ctl: its sizes, and turning one that turns) and a USB microphone (Vosk needs libatomic); a
+# camera module on a Pi's ribbon: Raspberry Pi OS's rpicam-vid and rpicam-still, if they aren't there already
+doing "What a camera and microphone need"
+apt-get install -y v4l-utils libatomic1 || echo "(Couldn't install v4l-utils or libatomic1: a USB camera or microphone may not work.)"
+if [ "$PC" != yes ] && [ "$HANDHELD" != yes ] && ! command -v rpicam-vid > /dev/null \
+    && ! command -v libcamera-vid > /dev/null && apt_has rpicam-apps-lite; then
+  apt-get install -y rpicam-apps-lite || echo "(Couldn't install rpicam-apps-lite: a camera module won't work.)"
+fi
+# Apps' cmatrix, nyancat, htop and hollywood: Linux's own. hollywood with what its panes show, but not
+# atop or plocate, which would keep running in the background
+if wanted toys; then
+doing "Apps' terminal toys"
+apt-get install -y cmatrix || echo "(Couldn't install cmatrix: Apps' cmatrix won't start.)"
+apt-get install -y nyancat || echo "(Couldn't install nyancat: Apps' nyancat won't start.)"
+apt-get install -y htop || echo "(Couldn't install htop: Apps' htop won't start.)"
+apt-get install -y --no-install-recommends hollywood \
+  || echo "(Couldn't install hollywood: Apps' hollywood won't start.)"
+apt-get install -y --no-install-recommends apg bmon bsdextrautils ccze htop jp2a moreutils speedometer tree \
+  || echo "(Couldn't install some of what hollywood's panes show: it shows the rest.)"
+if [ "$BRICK" = yes ]; then     # (no Linux console on its screen: they're drawn on a terminal of Pietato's own)
+  apt-get install -y python3-pyte \
+    || echo "(Couldn't install python3-pyte: Apps' terminal toys won't show on the screen.)"
+fi
+else
+  left_out toys "Apps' terminal toys (cmatrix, hollywood, nyancat, cacafire, htop)"
+fi
+# and cacafire: libcaca's own, built here from its one source file, without its "Powered by libcaca"
+CACAFIRE=373c88b9890e67bde91e6acb8f1c442e847d1203        # (libcaca 0.99.beta20: Raspberry Pi OS's own libcaca)
+PROGS=/usr/local/lib/pitato
+build_cacafire() {
+  local tmp
+  apt-get install -y build-essential curl libcaca-dev || return 1
+  tmp="$(mktemp -d /var/tmp/cacafire-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  curl -fsSL "https://raw.githubusercontent.com/cacalabs/libcaca/$CACAFIRE/src/aafire.c" -o "$tmp/aafire.c" \
+    && sed -i 's/ -=\[ Powered by libcaca \]=- //' "$tmp/aafire.c" && ! grep -q 'Powered by libcaca' "$tmp/aafire.c" \
+    && : > "$tmp/config.h" \
+    && gcc -O2 -DLIBCACA -I"$tmp" -o "$tmp/cacafire" "$tmp/aafire.c" -lcaca -lm > "$tmp/build.log" 2>&1 \
+    || { tail -n 20 "$tmp/build.log" 2> /dev/null; rm -rf "$tmp"; return 1; }
+  install -d "$PROGS" && install -m 755 "$tmp/cacafire" "$PROGS/cacafire" || { rm -rf "$tmp"; return 1; }
+  echo "$CACAFIRE" > "$PROGS/cacafire.version"
+  rm -rf "$tmp"
+}
+if [ "$(cat "$PROGS/cacafire.version" 2>/dev/null)" = "$CACAFIRE" ] && [ -x "$PROGS/cacafire" ]; then
+  echo "Apps' cacafire is built already."
+elif wanted toys; then
+  doing "Building cacafire"
+  build_cacafire || echo "(Couldn't build cacafire: Apps' cacafire won't start.)"
+fi
+# Files > Other computers: Windows and Mac shared folders (cifs-utils, smbclient, and nmblookup in samba-common-bin
+# for a PC's own name), Linux computers over SSH (sshfs). (Without questions: samba-common asks one about WINS, and
+# the answer it'd take is No.)
+if wanted computers; then
+  doing "What opens other computers' files"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y cifs-utils smbclient samba-common-bin sshfs \
+    || echo "(Couldn't install what opens other computers' files: Files > Other computers won't open them.)"
+else
+  left_out computers "what opens your other computers' files (Files > Other computers)"
+fi
+# the Games tab's emulators: Game Boy, Color and Advance (mGBA), NES (Nestopia), SNES (Snes9x), and Genesis (Mega
+# Drive), Master System and Game Gear (Genesis Plus GX)
+if wanted classic && darkos_has mgba snes9x genesis_plus_gx; then   # (an RK3326 handheld: dArkOS's own)
+  echo "dArkOS's own emulators play Game Boy, NES, SNES and Genesis games: nothing to install."
+elif wanted classic; then
+  doing "Game Boy, NES, SNES and Genesis emulators"
+  for pkg in libretro-mgba libretro-nestopia libretro-snes9x libretro-genesisplusgx; do
+    apt-get install -y "$pkg" || echo "(Couldn't install $pkg: the games it plays won't start without it.)"
+  done
+else
+  left_out classic "the Game Boy, NES, SNES and Genesis emulators"
+fi
+doing "Checking the game emulators"     # (each built here: a step of its own if it's to be built now)
+
+# PlayStation: PCSX ReARMed, built here from its source (Debian doesn't have it), tuned for this Pi
+PCSX_REARMED=c8816799b50388e61cfe237fe2cdbb7d8175f20a
+CORES=/usr/local/lib/libretro
+build_pcsx_rearmed() {
+  local plat jobs tmp
+  # (the system's own kind, not the kernel's: a 32-bit Raspberry Pi OS can run a 64-bit kernel)
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    arm64|aarch64)
+      case "$MODEL" in
+        *"Pi 4"*|*"Pi 5"*|*"Compute Module 4"*|*"Compute Module 5"*) plat=rpi4_64 ;;   # (400 and 500 too)
+        *"Pi 3"*|*"Zero 2"*|*"Compute Module 3"*) plat=rpi3_64 ;;
+        *) plat=unix ;;
+      esac
+      if [ "$BRICK" = yes ]; then plat=rpi3_64; fi        # (four Cortex-A53s, as a Pi 3 and a Zero 2 have)
+      if [ "$IMAGE" = yes ]; then plat=rpi3_64; fi ;;     # (an image: the slowest 64-bit Pi's, which all run)
+    armhf|armv7l|armv6l)
+      case "$MODEL" in
+        *"Pi 4"*|*"Pi 5"*|*"Compute Module 4"*) plat=rpi4 ;;
+        *"Pi 3"*|*"Zero 2"*|*"Compute Module 3"*) plat=rpi3 ;;
+        *"Pi 2"*) plat=rpi2 ;;
+        *Zero*|"Raspberry Pi Model"*|*"Compute Module Rev"*) plat=rpi1 ;;   # (the first Pis, and the Zero W)
+        *) plat=unix ;;
+      esac ;;
+    *) plat=unix ;;
+  esac
+  jobs=$(nproc 2>/dev/null || echo 1)
+  if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 1000 ]; then jobs=1; fi   # (a Pi Zero's 512 MB)
+  apt-get install -y build-essential curl || return 1
+  tmp="$(mktemp -d /var/tmp/pcsx_rearmed-XXXXXX)" || return 1      # (not /tmp: on some systems that's in memory)
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" \
+      fetch_source "https://github.com/libretro/pcsx_rearmed/archive/$PCSX_REARMED.tar.gz" "$tmp" \
+    && working "Building" "$tmp/build.log" make -C "$tmp" -f Makefile.libretro platform="$plat" -j"$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$CORES" && install -m 644 "$tmp/pcsx_rearmed_libretro.so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$PCSX_REARMED" > "$CORES/pcsx_rearmed.version"
+  rm -rf "$tmp"
+}
+if ! wanted ps1; then
+  left_out ps1 "the PlayStation emulator (PCSX ReARMed)"
+elif darkos_has pcsx_rearmed; then
+  echo "dArkOS's own PlayStation emulator (PCSX ReARMed) is here already."
+elif [ "$(cat "$CORES/pcsx_rearmed.version" 2>/dev/null)" = "$PCSX_REARMED" ] && [ -f "$CORES/pcsx_rearmed_libretro.so" ]; then
+  echo "The PlayStation emulator (PCSX ReARMed) is built already."
+else
+  step "Building the PlayStation emulator (PCSX ReARMed): $(how_long "a few minutes, longer on a Pi Zero" "a few minutes")"
+  if ! build_pcsx_rearmed; then
+    echo "(Couldn't build PCSX ReARMed. Trying Debian's Beetle PSX instead: it needs scph5501.bin in"
+    echo " ~/Games/BIOS, and it's too slow for a Pi Zero.)"
+    apt-get install -y libretro-beetle-psx || echo "(No PlayStation emulator: PlayStation games won't start.)"
+  fi
+fi
+
+# N64: Mupen64Plus-Next, built here from its source, on a Pi 4 or 5 only: it draws in 3D with their graphics
+# chip (OpenGL ES 3), which older Pis don't have
+MUPEN64PLUS=12edd2c74a517ff86dfa8cfc71ad75e4c10486d5
+build_mupen64plus() {
+  local plat arch jobs tmp mem gles=""
+  # (the system's own kind, not the kernel's: a 32-bit Raspberry Pi OS can run a 64-bit kernel). A Pi 5
+  # runs the Pi 4's build: the same OpenGL ES 3 drawing, without the extras it'd add. A PC: its own build,
+  # drawing with OpenGL ES 3 too (media mode's way of drawing a 3D game: pitato/gpu.py)
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    arm64|aarch64) arch=aarch64; plat=rpi4_64 ;;
+    armhf|armv7l) arch=arm; plat=rpi4 ;;
+    amd64|x86_64) arch=x86_64; plat=unix; gles="FORCE_GLES3=1" ;;
+    *) return 1 ;;
+  esac
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ "$mem" -lt 1000 ]; then jobs=1; elif [ "$mem" -lt 2000 ] && [ "$jobs" -gt 2 ]; then jobs=2; fi
+  apt-get install -y build-essential curl libgles-dev libegl-dev \
+    libegl-mesa0 libgl1-mesa-dri libgbm1 || return 1                      # (Mesa too, to run it)
+  tmp="$(mktemp -d /var/tmp/mupen64plus-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" \
+      fetch_source "https://github.com/libretro/mupen64plus-libretro-nx/archive/$MUPEN64PLUS.tar.gz" "$tmp" \
+    && working "Building" "$tmp/build.log" make -C "$tmp" platform="$plat" ARCH="$arch" $gles -j"$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$CORES" && install -m 644 "$tmp/mupen64plus_next_libretro.so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$MUPEN64PLUS" > "$CORES/mupen64plus_next.version"
+  rm -rf "$tmp"
+}
+if [ "$BIG" = yes ] && ! wanted n64; then
+  left_out n64 "the N64 emulator (Mupen64Plus-Next)"
+elif [ "$BIG" = yes ]; then
+  if [ "$(cat "$CORES/mupen64plus_next.version" 2>/dev/null)" = "$MUPEN64PLUS" ] \
+      && [ -f "$CORES/mupen64plus_next_libretro.so" ]; then
+    echo "The N64 emulator (Mupen64Plus-Next) is built already."
+  else
+    step "Building the N64 emulator (Mupen64Plus-Next): $(how_long "about 20 minutes on a Pi 4, less on a Pi 5" "a few minutes")"
+    build_mupen64plus || echo "(Couldn't build Mupen64Plus-Next: N64 games won't start.)"
+  fi
+elif [ "$HANDHELD" = yes ]; then
+  echo "(N64 games aren't Pietato's on the $HANDHELD_NAME${HANDHELD_FRONT:+: $HANDHELD_FRONT plays them}.)"
+else
+  echo "(N64 games need a Pi 4 or 5: no N64 emulator on this one.)"
+fi
+
+# PSP: PPSSPP, built here from its source, on a Pi 4 or 5 only (it draws in 3D with their graphics chip too),
+# with patches/ppsspp-libretro-threads.patch (pausing, starting over and quitting made safe). Its own files (the
+# PSP's fonts and so on) go beside it, in $CORES/PPSSPP
+PPSSPP=v1.20.4
+PPSSPP_BUILT="$PPSSPP+threads"    # (what's noted once it's built: a new patch builds it again)
+ppsspp_source() {  # ppsspp_source FOLDER ARCH
+  local tmp="$1" arch="$2" sha
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  # its source, and the parts it's built from (not its tests, nor what other systems need)
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$PPSSPP" https://github.com/hrydgard/ppsspp.git "$tmp/src" \
+    && git -C "$tmp/src" submodule update -q --init --depth 1 --recursive -- libretro/libretro-common \
+         ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson ext/zstd ext/cpu_features ext/rcheevos ext/naett \
+         ext/libchdr ext/OpenXR-SDK ext/lua ext/nanosvg ext/aemu_postoffice ext/miniupnp \
+    && git -C "$tmp/src" apply "$HERE/patches/ppsspp-libretro-threads.patch" \
+    && sha=$(git -C "$tmp/src" ls-tree HEAD ffmpeg | awk '{print $3}') \
+    || return 1
+  # FFmpeg (for a game's films), ready-built for this kind of Pi: only that part of it
+  git clone -q --filter=blob:none --no-checkout --depth 1 https://github.com/hrydgard/ppsspp-ffmpeg.git "$tmp/src/ffmpeg" \
+    && git -C "$tmp/src/ffmpeg" sparse-checkout set --no-cone "/linux/$arch/" \
+    && git -C "$tmp/src/ffmpeg" fetch -q --depth 1 origin "$sha" \
+    && git -C "$tmp/src/ffmpeg" checkout -q "$sha"
+}
+ppsspp_make() {    # ppsspp_make FOLDER JOBS (OpenGL ES, drawn in for media mode: no X11 or Wayland)
+  cmake -S "$1/src" -B "$1/build" -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON -DUSING_GLES2=ON \
+      -DUSING_X11_VULKAN=OFF -DUSE_WAYLAND_WSI=OFF -DUSE_DISCORD=OFF -DUSE_MINIUPNPC=OFF \
+      -DCMAKE_DISABLE_FIND_PACKAGE_X11=ON -DCMAKE_DISABLE_FIND_PACKAGE_Wayland=ON \
+    && make -C "$1/build" -j"$2" ppsspp_libretro
+}
+build_ppsspp() {
+  local arch jobs mem tmp so
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    arm64|aarch64) arch=aarch64 ;;
+    armhf|armv7l) arch=armv7 ;;
+    amd64|x86_64) arch=x86_64 ;;
+    *) return 1 ;;
+  esac
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ "$mem" -lt 1500 ]; then jobs=1; elif [ "$mem" -lt 3000 ] && [ "$jobs" -gt 2 ]; then jobs=2; fi
+  apt-get install -y build-essential git cmake libgles-dev libegl-dev \
+    libegl-mesa0 libgl1-mesa-dri libgbm1 || return 1                      # (Mesa too, to run it)
+  tmp="$(mktemp -d /var/tmp/ppsspp-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" ppsspp_source "$tmp" "$arch" \
+    && working "Building" "$tmp/build.log" ppsspp_make "$tmp" "$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  so="$(find "$tmp/build" -name ppsspp_libretro.so | head -n 1)"
+  install -d "$CORES" && install -m 644 "$so" "$CORES/" \
+    && rm -rf "$CORES/PPSSPP" && cp -r "$tmp/src/assets" "$CORES/PPSSPP" || { rm -rf "$tmp"; return 1; }
+  echo "$PPSSPP_BUILT" > "$CORES/ppsspp.version"
+  rm -rf "$tmp"
+}
+if [ "$BIG" = yes ] && ! wanted psp; then
+  left_out psp "the PSP emulator (PPSSPP)"
+elif [ "$BIG" = yes ]; then
+  if [ "$(cat "$CORES/ppsspp.version" 2>/dev/null)" = "$PPSSPP_BUILT" ] && [ -f "$CORES/ppsspp_libretro.so" ] \
+      && [ -f "$CORES/PPSSPP/compat.ini" ]; then
+    echo "The PSP emulator (PPSSPP) is built already."
+  else
+    step "Building the PSP emulator (PPSSPP): $(how_long "about an hour on a Pi 4, 20 minutes on a Pi 5" "about 15 minutes")"
+    build_ppsspp || echo "(Couldn't build PPSSPP: PSP games won't start.)"
+  fi
+elif [ "$HANDHELD" = yes ]; then
+  echo "(PSP games aren't Pietato's on the $HANDHELD_NAME${HANDHELD_FRONT:+: $HANDHELD_FRONT plays them}.)"
+else
+  echo "(PSP games need a Pi 4 or 5: no PSP emulator on this one.)"
+fi
+
+# DS: melonDS, built here from its source, on a Pi 4 or 5 with the 64-bit Raspberry Pi OS: its quick way of running
+# a DS's two processors (a JIT) is 64-bit ARM's, and without it the games play too slowly. It draws them itself, in
+# the Pi's processor; Pi 4's build, on a Pi 5 too
+MELONDS=66b5d2634cd0a79030562811e6e05f5532f800ba
+melonds_source() {  # melonds_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  git init -q "$1/src" \
+    && git -C "$1/src" fetch -q --depth 1 https://github.com/libretro/melonDS.git "$MELONDS" \
+    && git -C "$1/src" -c advice.detachedHead=false checkout -q FETCH_HEAD
+}
+build_melonds() {
+  local jobs mem tmp plat=rpi4_64
+  if [ "$PC" = yes ]; then plat=unix; fi            # (a PC's: melonDS's JIT for Intel and AMD)
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ "$mem" -lt 1500 ]; then jobs=1; elif [ "$mem" -lt 3000 ] && [ "$jobs" -gt 2 ]; then jobs=2; fi
+  apt-get install -y build-essential git libgles-dev || return 1
+  tmp="$(mktemp -d /var/tmp/melonds-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" melonds_source "$tmp" \
+    && working "Building" "$tmp/build.log" make -C "$tmp/src" platform="$plat" -j"$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$CORES" && install -m 644 "$tmp/src/melonds_libretro.so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$MELONDS" > "$CORES/melonds.version"
+  rm -rf "$tmp"
+}
+if [ "$BIG" = yes ]; then
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    arm64|aarch64|amd64|x86_64)
+      if ! wanted nds; then
+        left_out nds "the DS emulator (melonDS)"
+      elif [ "$(cat "$CORES/melonds.version" 2>/dev/null)" = "$MELONDS" ] && [ -f "$CORES/melonds_libretro.so" ]; then
+        echo "The DS emulator (melonDS) is built already."
+      else
+        step "Building the DS emulator (melonDS): $(how_long "about 10 minutes on a Pi 4, less on a Pi 5" "a few minutes")"
+        build_melonds || echo "(Couldn't build melonDS: DS games won't start.)"
+      fi ;;
+    *) echo "(DS games need the 64-bit Raspberry Pi OS: no DS emulator on this one.)" ;;
+  esac
+elif [ "$HANDHELD" = yes ]; then
+  echo "(DS games aren't Pietato's on the $HANDHELD_NAME${HANDHELD_FRONT:+: $HANDHELD_FRONT plays them}.)"
+else
+  echo "(DS games need a Pi 4 or 5: no DS emulator on this one.)"
+fi
+
+# Dreamcast: Flycast, built here from its source, on a Pi 4 or 5 only (it draws in 3D with their graphics chip,
+# OpenGL ES 3). It's built for this Pi's memory pages (a Pi 5's are bigger than a Pi 4's): moved to the other
+# kind, it's built again. A Dreamcast's BIOS isn't needed (Flycast has its own); dc_boot.bin in ~/Games/BIOS is
+# used if it's there
+FLYCAST=v2.7
+flycast_source() {  # flycast_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  local x86=""
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    amd64|x86_64|i386|i686) x86=core/deps/xbyak ;;    # (a PC's quick way of running the Dreamcast's processor)
+  esac
+  # its source, and the parts it's built from (not what other systems need, nor its own window and menus)
+  git -c advice.detachedHead=false clone -q --depth 1 --branch "$FLYCAST" https://github.com/flyinghead/flycast.git "$1/src" \
+    && git -C "$1/src" submodule update -q --init --depth 1 --recursive -- core/deps/libchdr core/deps/tinygettext \
+         core/deps/asio $x86
+}
+flycast_make() {   # flycast_make FOLDER JOBS (OpenGL ES 3, drawn in for media mode: no Vulkan)
+  cmake -S "$1/src" -B "$1/build" -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON -DUSE_GLES=ON -DUSE_VULKAN=OFF \
+      -DUSE_LUA=OFF -DUSE_OPENMP=OFF \
+    && make -C "$1/build" -j"$2" flycast_libretro
+}
+flycast_built() {  # what's noted once it's built: the version, and the memory pages it's for
+  echo "$FLYCAST pages $(getconf PAGESIZE 2>/dev/null || echo 4096)"
+}
+build_flycast() {
+  local jobs mem tmp so
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ "$mem" -lt 1500 ]; then jobs=1; elif [ "$mem" -lt 3000 ] && [ "$jobs" -gt 2 ]; then jobs=2; fi
+  apt-get install -y build-essential git cmake libgles-dev libegl-dev \
+    libegl-mesa0 libgl1-mesa-dri libgbm1 || return 1                      # (Mesa too, to run it)
+  tmp="$(mktemp -d /var/tmp/flycast-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" flycast_source "$tmp" \
+    && working "Building" "$tmp/build.log" flycast_make "$tmp" "$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  so="$(find "$tmp/build" -name flycast_libretro.so | head -n 1)"
+  install -d "$CORES" && install -m 644 "$so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  flycast_built > "$CORES/flycast.version"
+  rm -rf "$tmp"
+}
+if [ "$BIG" = yes ] && ! wanted dc; then
+  left_out dc "the Dreamcast emulator (Flycast)"
+elif [ "$BIG" = yes ]; then
+  if [ "$(cat "$CORES/flycast.version" 2>/dev/null)" = "$(flycast_built)" ] && [ -f "$CORES/flycast_libretro.so" ]; then
+    echo "The Dreamcast emulator (Flycast) is built already."
+  else
+    step "Building the Dreamcast emulator (Flycast): $(how_long "about 20 minutes on a Pi 4, less on a Pi 5" "a few minutes")"
+    build_flycast || echo "(Couldn't build Flycast: Dreamcast games won't start.)"
+  fi
+elif [ "$HANDHELD" = yes ]; then
+  echo "(Dreamcast games aren't Pietato's on the $HANDHELD_NAME${HANDHELD_FRONT:+: $HANDHELD_FRONT plays them}.)"
+else
+  echo "(Dreamcast games need a Pi 4 or 5: no Dreamcast emulator on this one.)"
+fi
+
+# Neo Geo Pocket and Pocket Color: Beetle NeoPop, built here from its source (Debian doesn't have it), on any Pi
+NEOPOP=a50d5ac288a81f2104ddf43195a4efdd15c72227
+neopop_source() {  # neopop_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  git init -q "$1/src" \
+    && git -C "$1/src" fetch -q --depth 1 https://github.com/libretro/beetle-ngp-libretro.git "$NEOPOP" \
+    && git -C "$1/src" -c advice.detachedHead=false checkout -q FETCH_HEAD
+}
+build_neopop() {
+  local jobs tmp
+  jobs=$(nproc 2>/dev/null || echo 1)
+  if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 1000 ]; then jobs=1; fi   # (a Pi Zero's 512 MB)
+  apt-get install -y build-essential git || return 1
+  tmp="$(mktemp -d /var/tmp/neopop-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" neopop_source "$tmp" \
+    && working "Building" "$tmp/build.log" make -C "$tmp/src" -j"$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$CORES" && install -m 644 "$tmp/src/mednafen_ngp_libretro.so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$NEOPOP" > "$CORES/mednafen_ngp.version"
+  rm -rf "$tmp"
+}
+if ! wanted ngp; then
+  left_out ngp "the Neo Geo Pocket emulator (Beetle NeoPop)"
+elif darkos_has mednafen_ngp; then
+  echo "dArkOS's own Neo Geo Pocket emulator (Beetle NeoPop) is here already."
+elif [ "$(cat "$CORES/mednafen_ngp.version" 2>/dev/null)" = "$NEOPOP" ] && [ -f "$CORES/mednafen_ngp_libretro.so" ]; then
+  echo "The Neo Geo Pocket emulator (Beetle NeoPop) is built already."
+else
+  step "Building the Neo Geo Pocket emulator (Beetle NeoPop): $(how_long "a few minutes" "a minute or so")"
+  build_neopop || echo "(Couldn't build Beetle NeoPop: Neo Geo Pocket games won't start.)"
+fi
+
+# The Game Boy's link cable, over your network (two of your Pietatos: Pokémon to trade, or Tetris against each other):
+# gambatte, built here from its source (Debian's may not have its network link), with patches/gambatte-link.patch
+# (the two link up in a moment, not minutes; its port free again straight away; a Pietato that's gone keeps it
+# waiting a second, not minutes; a byte comes across whole even when a game looks at it mid-way). mGBA plays Game
+# Boy games otherwise
+GAMBATTE=77f2567d718b8973d02caa2daa8dce4953faf811
+GAMBATTE_BUILT="$GAMBATTE+link"    # (what's noted once it's built: a new patch builds it again)
+gambatte_source() {  # gambatte_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  git init -q "$1/src" \
+    && git -C "$1/src" fetch -q --depth 1 https://github.com/libretro/gambatte-libretro.git "$GAMBATTE" \
+    && git -C "$1/src" -c advice.detachedHead=false checkout -q FETCH_HEAD \
+    && git -C "$1/src" apply "$HERE/patches/gambatte-link.patch"
+}
+build_gambatte() {
+  local jobs tmp
+  jobs=$(nproc 2>/dev/null || echo 1)
+  if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 1000 ]; then jobs=1; fi   # (a Pi Zero's 512 MB)
+  apt-get install -y build-essential git || return 1
+  tmp="$(mktemp -d /var/tmp/gambatte-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" gambatte_source "$tmp" \
+    && working "Building" "$tmp/build.log" make -C "$tmp/src" -f Makefile.libretro platform=unix -j"$jobs" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$CORES" && install -m 644 "$tmp/src/gambatte_libretro.so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$GAMBATTE_BUILT" > "$CORES/gambatte.version"
+  rm -rf "$tmp"
+}
+if ! wanted link; then
+  left_out link "the Game Boy's link cable (gambatte)"
+elif [ "$(cat "$CORES/gambatte.version" 2>/dev/null)" = "$GAMBATTE_BUILT" ] && [ -f "$CORES/gambatte_libretro.so" ]; then
+  echo "The Game Boy's link cable (gambatte) is built already."
+else
+  step "Building the Game Boy's link cable (gambatte): $(how_long "a few minutes" "a minute or so")"
+  build_gambatte || echo "(Couldn't build gambatte: Game Boy games play, but not linked to another Pietato's.)"
+fi
+
+# Neo Geo: FinalBurn Neo, built here from its source with just its Neo Geo games (all of it would take hours on a
+# Pi), and its error screen's plain letters instead of its big font of Chinese ones (half a GB of memory to build).
+# Its list of the games it knows goes beside it: media mode finds them by their names (mslug.zip). Their BIOS,
+# neogeo.zip, isn't in it: that goes in ~/Games/BIOS. On a Pi with little memory, a swap file helps it build (taken
+# away again after)
+FBNEO=16e0f2339591bc023d4560255c000e508417f562
+SWAPPED=""
+fbneo_source() {  # fbneo_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  local lr="$1/src/src/burner/libretro"
+  git init -q "$1/src" \
+    && git -C "$1/src" fetch -q --depth 1 https://github.com/libretro/FBNeo.git "$FBNEO" \
+    && git -C "$1/src" -c advice.detachedHead=false checkout -q FETCH_HEAD \
+    && sed -i 's/UG_FontSelect(FONT_SourceHanSansCN_Medium_13X17);/UG_FontSelect(FONT_8X8);/' "$lr/ugui_tools.c" \
+    && sed -i '/SourceHanSansCN_Medium_13X17\.c/d' "$lr/Makefile.common" \
+    && grep -q "UG_FontSelect(FONT_8X8);" "$lr/ugui_tools.c"
+}
+fbneo_make() {   # fbneo_make FOLDER JOBS PLATFORM (its list of games first: just the Neo Geo's)
+  make -C "$1/src/src/burner/libretro" SUBSET=neogeo generate-files \
+    && make -C "$1/src/src/burner/libretro" SUBSET=neogeo platform="$3" -j"$2"
+}
+swap_on() {        # swap_on FILE: 1 GB more room for a build, if the card has it to spare
+  local free
+  free=$(df -Pm "$(dirname "$1")" | awk 'NR == 2 {print $4}')
+  [ "${free:-0}" -gt 2000 ] || return 1
+  dd if=/dev/zero of="$1" bs=1M count=1024 status=none && chmod 600 "$1" && mkswap "$1" > /dev/null \
+    && swapon "$1" && SWAPPED="$1"
+}
+swap_off() {
+  if [ -n "$SWAPPED" ]; then swapoff "$SWAPPED" 2>/dev/null || true; rm -f "$SWAPPED"; SWAPPED=""; fi
+}
+build_fbneo() {
+  local plat jobs mem tmp
+  case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+    arm64|aarch64)
+      case "$MODEL" in
+        *"Pi 4"*|*"Pi 5"*|*"Compute Module 4"*|*"Compute Module 5"*) plat=rpi4_64 ;;   # (a Pi 5's card runs in a Pi 4)
+        *"Pi 3"*|*"Zero 2"*|*"Compute Module 3"*) plat=rpi3_64 ;;
+        *) plat=unix ;;
+      esac
+      if [ "$BRICK" = yes ]; then plat=rpi3_64; fi        # (four Cortex-A53s, as a Pi 3 and a Zero 2 have)
+      if [ "$IMAGE" = yes ]; then plat=rpi3_64; fi ;;     # (an image: the slowest 64-bit Pi's, which all run)
+    armhf|armv7l)                                         # (the 32-bit Raspberry Pi OS: no Pi 4 build of its own)
+      case "$MODEL" in
+        *"Pi 3"*|*"Pi 4"*|*"Pi 5"*|*"Zero 2"*|*"Compute Module 3"*|*"Compute Module 4"*) plat=rpi3 ;;
+        *"Pi 2"*) plat=rpi2 ;;
+        *) plat=unix ;;
+      esac
+      if [ "$IMAGE" = yes ]; then plat=rpi2; fi ;;        # (an image: the Pi 2's, which the newer ones run too)
+    *) plat=unix ;;
+  esac
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ "$mem" -lt 1500 ]; then jobs=1; elif [ "$mem" -lt 3000 ] && [ "$jobs" -gt 2 ]; then jobs=2; fi
+  apt-get install -y build-essential git perl || return 1
+  for old in /var/tmp/fbneo-*/swap; do              # (one a power cut left behind: its gigabyte back)
+    if [ -f "$old" ] && ! grep -qF "$old " /proc/swaps; then rm -f "$old"; fi
+  done
+  tmp="$(mktemp -d /var/tmp/fbneo-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  if [ "$mem" -lt 1000 ]; then swap_on "$tmp/swap" || true; fi   # (a Pi Zero's 512 MB)
+  working "Downloading" "$tmp/build.log" fbneo_source "$tmp" \
+    && working "Building" "$tmp/build.log" fbneo_make "$tmp" "$jobs" "$plat" \
+    || { tail -n 20 "$tmp/build.log"; swap_off; rm -rf "$tmp"; return 1; }
+  swap_off
+  install -d "$CORES" && install -m 644 "$tmp/src/src/burner/libretro/fbneo_neogeo_libretro.so" "$CORES/" \
+    && install -m 644 "$tmp/src/gamelist.txt" "$CORES/fbneo_neogeo.gamelist.txt" || { rm -rf "$tmp"; return 1; }
+  echo "$FBNEO" > "$CORES/fbneo_neogeo.version"
+  rm -rf "$tmp"
+}
+if [ "${NEO_OLD:-no}" = yes ] && [ "$IMAGE" != yes ]; then      # (NEO_OLD: worked out before the questions)
+  echo "(Neo Geo games need a Pi 2 or newer: no Neo Geo emulator on this one.)"
+elif ! wanted neogeo; then
+  left_out neogeo "the Neo Geo emulator (FinalBurn Neo)"
+elif darkos_has fbneo; then
+  echo "dArkOS's own Neo Geo emulator (FinalBurn Neo) is here already."
+elif [ "$(cat "$CORES/fbneo_neogeo.version" 2>/dev/null)" = "$FBNEO" ] && [ -f "$CORES/fbneo_neogeo_libretro.so" ] \
+    && [ -f "$CORES/fbneo_neogeo.gamelist.txt" ]; then
+  echo "The Neo Geo emulator (FinalBurn Neo) is built already."
+else
+  step "Building the Neo Geo emulator (FinalBurn Neo): $(how_long "about half an hour on a Pi Zero 2, 10 minutes on a Pi 4" "a few minutes")"
+  build_fbneo || echo "(Couldn't build FinalBurn Neo: Neo Geo games won't start.)"
+fi
+
+# PlayStation 2, GameCube and Wii: on a PC alone (a Pi can't keep up). Dolphin (GameCube and Wii) and LRPS2
+# (PlayStation 2), built here from their source; media mode gives them OpenGL ES to draw with. Dolphin's own files
+# (Sys: its fonts, its game settings) go beside it. A PlayStation 2 game needs the BIOS from your own PS2, in
+# ~/Games/BIOS
+DOLPHIN=b93001ed50c8b34e6ead4eed713c2005a80386e4
+LRPS2=1457fdf67885841c1b5299a95441532b3309eef7
+git_at() {         # git_at URL COMMIT FOLDER: that commit's files, alone
+  git init -q "$3" && git -C "$3" remote add origin "$1" && git -C "$3" fetch -q --depth 1 origin "$2" \
+    && git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
+}
+dolphin_source() {  # dolphin_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0     # (a question from git would wait unseen: an error instead)
+  local parts
+  git_at https://github.com/libretro/dolphin.git "$DOLPHIN" "$1/src" || return 1
+  # the parts it's built from, not Windows' or Android's, its tests, or its bzip2 (the system's, below)
+  parts=$(git -C "$1/src" config -f .gitmodules --get-regexp 'submodule\..*\.path' | awk '{print $2}' \
+    | grep -v -E '^Externals/(Qt|FFmpeg-bin|libadrenotools|wil|bzip2/bzip2|gtest)$')
+  # shellcheck disable=SC2086
+  git -C "$1/src" submodule update -q --init --depth 1 -- $parts
+}
+dolphin_make() {   # dolphin_make FOLDER JOBS
+  cmake -S "$1/src" -B "$1/build" -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON -DENABLE_TESTS=OFF \
+    && make -C "$1/build" -j"$2" dolphin_libretro
+}
+lrps2_source() {   # lrps2_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0
+  git_at https://github.com/libretro/ps2.git "$LRPS2" "$1/src"
+}
+lrps2_make() {     # lrps2_make FOLDER JOBS
+  cmake -S "$1/src" -B "$1/build" -DCMAKE_BUILD_TYPE=Release && make -C "$1/build" -j"$2" pcsx2_libretro
+}
+big_jobs() {       # jobs at once for a big C++ emulator: about 2 GB of memory each
+  local jobs mem
+  jobs=$(nproc 2>/dev/null || echo 1)
+  mem=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
+  if [ $((mem / 2000)) -lt "$jobs" ]; then jobs=$((mem / 2000)); fi
+  if [ "$jobs" -lt 1 ]; then jobs=1; fi
+  echo "$jobs"
+}
+build_dolphin() {
+  local tmp so
+  apt-get install -y build-essential git cmake pkg-config libasound2-dev libx11-dev libxi-dev libxrandr-dev \
+    libudev-dev libevdev-dev libegl-dev libgl-dev libgles-dev libbz2-dev libmbedtls-dev libcurl4-openssl-dev \
+    zlib1g-dev libegl-mesa0 libgl1-mesa-dri libgbm1 || return 1
+  tmp="$(mktemp -d /var/tmp/dolphin-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" dolphin_source "$tmp" \
+    && working "Building" "$tmp/build.log" dolphin_make "$tmp" "$(big_jobs)" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  so="$(find "$tmp/build" -name dolphin_libretro.so | head -n 1)"
+  install -d "$CORES" && install -m 644 "$so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  rm -rf "$CORES/dolphin-emu" && install -d "$CORES/dolphin-emu" && cp -a "$tmp/src/Data/Sys" "$CORES/dolphin-emu/Sys" \
+    && chmod -R a+rX "$CORES/dolphin-emu" || { rm -rf "$tmp"; return 1; }
+  echo "$DOLPHIN" > "$CORES/dolphin.version"
+  rm -rf "$tmp"
+}
+build_lrps2() {
+  local tmp so
+  apt-get install -y build-essential git cmake liblzma-dev libgl-dev libgles-dev libegl-dev zlib1g-dev \
+    libegl-mesa0 libgl1-mesa-dri libgbm1 || return 1
+  tmp="$(mktemp -d /var/tmp/lrps2-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" lrps2_source "$tmp" \
+    && working "Building" "$tmp/build.log" lrps2_make "$tmp" "$(big_jobs)" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  so="$(find "$tmp/build" -name pcsx2_libretro.so | head -n 1)"
+  install -d "$CORES" && install -m 644 "$so" "$CORES/" || { rm -rf "$tmp"; return 1; }
+  echo "$LRPS2" > "$CORES/pcsx2.version"
+  rm -rf "$tmp"
+}
+if [ "$PC" = yes ]; then
+  if ! wanted gc; then
+    left_out gc "the GameCube and Wii emulator (Dolphin)"
+  elif [ "$(cat "$CORES/dolphin.version" 2>/dev/null)" = "$DOLPHIN" ] && [ -f "$CORES/dolphin_libretro.so" ] \
+      && [ -d "$CORES/dolphin-emu/Sys" ]; then
+    echo "The GameCube and Wii emulator (Dolphin) is built already."
+  else
+    step "Building the GameCube and Wii emulator (Dolphin): about 15 minutes"
+    build_dolphin || echo "(Couldn't build Dolphin: GameCube and Wii games won't start.)"
+  fi
+  if ! wanted ps2; then
+    left_out ps2 "the PlayStation 2 emulator (LRPS2)"
+  elif [ "$(cat "$CORES/pcsx2.version" 2>/dev/null)" = "$LRPS2" ] && [ -f "$CORES/pcsx2_libretro.so" ]; then
+    echo "The PlayStation 2 emulator (LRPS2) is built already."
+  else
+    step "Building the PlayStation 2 emulator (LRPS2): about 15 minutes"
+    build_lrps2 || echo "(Couldn't build LRPS2: PlayStation 2 games won't start.)"
+  fi
+fi
+
+# Achievements (RetroAchievements, with your account: Settings > Achievements on the web page): rcheevos, built here
+# from its source as a library each game's process loads, with a little C of Pietato's (native/) that reads the
+# game's memory for it quickly
+RCHEEVOS=1433173220a7eaede6a9ed7a18e94117be1821e0        # (rcheevos 12.5.0)
+RCHEEVOS_PARTS="rc_client rc_compat rc_util rc_version rc_libretro rapi/rc_api_common rapi/rc_api_info
+  rapi/rc_api_runtime rapi/rc_api_user rcheevos/alloc rcheevos/condition rcheevos/condset rcheevos/consoleinfo
+  rcheevos/format rcheevos/lboard rcheevos/memref rcheevos/operand rcheevos/richpresence rcheevos/runtime
+  rcheevos/runtime_progress rcheevos/trigger rcheevos/value rhash/md5 rhash/hash rhash/hash_rom rhash/hash_disc
+  rhash/cdreader rhash/hash_zip rhash/hash_encrypted rhash/aes"
+rcheevos_source() {   # rcheevos_source FOLDER
+  local -x GIT_TERMINAL_PROMPT=0
+  git_at https://github.com/RetroAchievements/rcheevos.git "$RCHEEVOS" "$1/src"
+}
+rcheevos_make() {     # rcheevos_make FOLDER: its .so in FOLDER (its 64-bit time and files on a 32-bit Pi too; its
+  local rc="$1/src" part             # own names alone shown, and its own calls kept to itself)
+  for part in $RCHEEVOS_PARTS; do
+    cc -c -O2 -g0 -fPIC -fvisibility=hidden -DRC_SHARED -DRC_CLIENT_SUPPORTS_HASH -D_DEFAULT_SOURCE \
+      -D_LARGEFILE64_SOURCE -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64 -DNDEBUG -I"$rc/include" -I"$rc/src" \
+      -I"$HERE/native" "$rc/src/$part.c" -o "$1/$(echo "$part" | tr / _).o" || return 1
+  done
+  cc -c -O2 -g0 -fPIC -fvisibility=hidden -DRC_SHARED -DRC_CLIENT_SUPPORTS_HASH -D_DEFAULT_SOURCE \
+    -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64 -DNDEBUG -I"$rc/include" -I"$rc/src" -I"$HERE/native" \
+    "$HERE/native/rcheevos_glue.c" -o "$1/glue.o" \
+    && cc -shared -Wl,-soname,librcheevos.so -Wl,-Bsymbolic -Wl,--no-undefined -Wl,-O1 -o "$1/librcheevos.so" \
+      "$1"/*.o -lpthread -lm
+}
+build_rcheevos() {
+  local tmp
+  apt-get install -y build-essential git || return 1
+  tmp="$(mktemp -d /var/tmp/rcheevos-XXXXXX)" || return 1
+  BUILDING="$tmp"
+  working "Downloading" "$tmp/build.log" rcheevos_source "$tmp" \
+    && working "Building" "$tmp/build.log" rcheevos_make "$tmp" \
+    || { tail -n 20 "$tmp/build.log"; rm -rf "$tmp"; return 1; }
+  install -d "$PROGS" && install -m 644 "$tmp/librcheevos.so" "$PROGS/librcheevos.so" || { rm -rf "$tmp"; return 1; }
+  echo "$RCHEEVOS $GLUE" > "$PROGS/rcheevos.version"
+  rm -rf "$tmp"
+}
+GLUE="$(cksum < "$HERE/native/rcheevos_glue.c" | cut -d' ' -f1)"   # (Pietato's own C: built again when it changes)
+if ! wanted cheevos; then
+  left_out cheevos "achievements (rcheevos)"
+elif [ "$(cat "$PROGS/rcheevos.version" 2>/dev/null)" = "$RCHEEVOS $GLUE" ] && [ -f "$PROGS/librcheevos.so" ]; then
+  echo "Achievements (rcheevos) are built already."
+else
+  step "Building achievements (rcheevos): $(how_long "a few minutes" "a minute or so")"
+  build_rcheevos || echo "(Couldn't build rcheevos: games won't have achievements.)"
+fi
+
+# Chromium, from Web's first page on a Pi 4 or 5: the whole web on the whole screen. cage shows it there with no
+# desktop round it (through Xwayland, so it can be a TV's size), and wlr-randr gives it the size and turn media mode
+# has. It runs as you, in a session of your own on a console of its own, and this is that session's PAM service:
+# Pietato starts it (as root), so no password is asked.
+if [ "$BIG" = yes ] && [ "$CASE" != 2w ] && ! wanted chromium; then
+  left_out chromium "Chromium, for the whole web from Web's first page"
+elif [ "$BIG" = yes ] && [ "$CASE" != 2w ]; then
+  step "Installing Chromium, for the whole web from Web's first page (about 300 MB)"
+  CHROMIUM_PKGS="chromium chromium-browser"     # (Debian's, or its older name)
+  if grep -qx 'ID=ubuntu' "${PITATO_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then   # (Ubuntu's: it puts in the
+    CHROMIUM_PKGS=chromium-browser                                                    # chromium snap)
+  fi
+  chromium_install() {
+    local pkg
+    for pkg in $CHROMIUM_PKGS; do apt-get install -y "$pkg" && return 0; done
+    return 1
+  }
+  if apt-get install -y cage xwayland wlr-randr fonts-liberation fonts-noto-color-emoji libpam-systemd \
+     && chromium_install; then
+    cat > /etc/pam.d/pietato-chromium <<'EOF'
+# Pietato's Chromium: a session of your own on its console. Pietato starts it, as root, so no password is asked.
+auth      required  pam_unix.so nullok
+account   required  pam_unix.so
+session   required  pam_unix.so
+session   optional  pam_env.so readenv=1 envfile=/etc/default/locale
+session   required  pam_systemd.so
+EOF
+  else
+    echo "(Couldn't install Chromium: Web shows pages its own way.)"
+  fi
+fi
+
+if wanted office; then
+  step "Installing LibreOffice (Word, Excel and PowerPoint files with their real layout; about 400 MB)"
+  apt-get install -y --no-install-recommends libreoffice-core libreoffice-writer \
+    libreoffice-calc libreoffice-impress || echo "(Couldn't install LibreOffice: documents open as plain text.)"
+else
+  left_out office "LibreOffice (documents open as plain text)"
+fi
+
+# --------------------------------------------------------------------------
+if [ "$GPI" = yes ] && [ "$CASE" = 2 ]; then
+step "Building screen overlays (dpi24 without the dock and power switch pins; the 3D chip on its own)"
+TMP="$(mktemp -d)"
+# the case's screen is RGB666 on GPIOs 0-9, 12-17 and 20-25 (dpi_output_format 0x16): 18 says it's in the dock
+# with the TV on, 26 and 27 are the power switch. Its pins are set through the LEDs' node, as RetroFlag's own dpi24
+# overlay sets them (that node's there whatever draws the screen); RetroFlag's takes 26 and 27 as well, and then the
+# power switch can't shut the Pi down
+cat > "$TMP/gpicase2-dpi.dts" <<'EOF'
+/dts-v1/;
+/plugin/;
+/ {
+    compatible = "brcm,bcm2835";
+    fragment@0 {
+        target = <&leds>;
+        __overlay__ {
+            pinctrl-names = "default";
+            pinctrl-0 = <&gpicase2_dpi_pins>;
+        };
+    };
+    fragment@1 {
+        target = <&gpio>;
+        __overlay__ {
+            gpicase2_dpi_pins: gpicase2_dpi_pins {
+                brcm,pins = <0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 20 21 22 23 24 25>;
+                brcm,function = <6>;
+                brcm,pull = <0>;
+            };
+        };
+    };
+};
+EOF
+dtc -@ -q -I dts -O dtb -o "$BOOT/overlays/gpicase2-dpi.dtbo" "$TMP/gpicase2-dpi.dts"
+# the 3D chip on its own, with the firmware drawing the case's screen (no KMS or fkms): N64, PSP and Dreamcast games
+# are drawn by it and read back onto the screen
+cat > "$TMP/gpicase2-3d.dts" <<'EOF'
+/dts-v1/;
+/plugin/;
+/ {
+    compatible = "brcm,bcm2711";
+    fragment@0 {
+        target = <&v3d>;
+        __overlay__ {
+            status = "okay";
+        };
+    };
+};
+EOF
+dtc -@ -q -I dts -O dtb -o "$BOOT/overlays/gpicase2-3d.dtbo" "$TMP/gpicase2-3d.dts"
+# in the dock, the TV taken as plugged in: KMS goes by the CM4's own HDMI hotplug line, which the dock may not pass on
+# (RetroFlag's settings force it too; hdmi_force_hotplug is the firmware's alone)
+cat > "$TMP/gpicase2-tv.dts" <<'EOF'
+/dts-v1/;
+/plugin/;
+/ {
+    compatible = "brcm,bcm2711";
+    fragment@0 {
+        target-path = "/chosen";
+        __overlay__ {
+            bootargs = "vc4.force_hotplug=1";
+        };
+    };
+};
+EOF
+dtc -@ -q -I dts -O dtb -o "$BOOT/overlays/gpicase2-tv.dtbo" "$TMP/gpicase2-tv.dts"
+rm -rf "$TMP"
+
+# --------------------------------------------------------------------------
+step "Updating $CONFIG (backup saved next to it)"
+cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+
+# remove this script's old block
+sed -i '/^# >>> gpi-case setup >>>/,/^# <<< gpi-case setup <<</d' "$CONFIG"
+# remove settings added by hand earlier (RetroFlag's patch for the case, or its dpi24 overlay by another name, say),
+# so nothing is duplicated and nothing takes the power switch's pins: the case's screen goes in its own part, KMS in
+# the TV's, and fkms nowhere
+sed -i -E '/^\s*dtoverlay=(dpi24|gpi2-dpi24|gpicase-dpi|gpicase2-dpi|gpicase2-3d|gpicase2-tv|audremap|vc4-fkms-v3d)/d;
+           /^\s*(enable_dpi_lcd|display_default_lcd|dpi_group|dpi_mode|dpi_output_format|hdmi_timings|framebuffer_width|framebuffer_height)=/d;
+           /^\s*dtoverlay=gpio-shutdown.*gpio_pin=26/d;
+           /^\s*gpio=(27=op,dh|18=ip,pd)/d;
+           /^\s*disable_audio_dither=/d;
+           /^# GPi Case 2W screen/d;
+           /^# GPi Case 2 screen/d;
+           /^# case speaker/d' "$CONFIG"
+sed -i -E 's/^\s*dtoverlay=vc4-kms-v3d/#dtoverlay=vc4-kms-v3d/' "$CONFIG"
+USB_ON=""       # the case's buttons and sound are on the CM4's USB, which needs turning on (Bookworm's config.txt does,
+                # in its [cm4] part; RetroFlag's patch with dwc2): a line for any Pi, [all], [pi4] or [cm4] does it
+if ! awk '/^[[:space:]]*\[/ { part = $0 }
+          /^[[:space:]]*(otg_mode=1|dtoverlay=dwc2)/ && (part == "" || part ~ /^[[:space:]]*\[(all|pi4|cm4)\]/) { on = 1 }
+          END { exit !on }' "$CONFIG"; then
+  USB_ON=$'# the case\'s buttons and sound are on the CM4\'s USB: on\notg_mode=1\n'
+fi
+
+{
+cat <<'EOF'
+# >>> gpi-case setup >>>
+[all]
+# GPi Case 2 (CM4): the case's screen, or the TV through its dock, picked as the Pi starts. GPIO 18 is high in
+# the dock with the TV on (as RetroFlag's own script reads it); Pietato restarts the Pi when that changes.
+gpio=18=ip,pd
+EOF
+printf '%s' "$USB_ON"
+cat <<'EOF'
+# the power switch: GPIO 27 keeps the case on while the Pi shuts down, and switching off (GPIO 26 goes low)
+# shuts it down safely. The case's SAFE SHUTDOWN switch goes to ON.
+gpio=27=op,dh
+dtoverlay=gpio-shutdown,gpio_pin=26,active_low=1,gpio_pull=up
+[gpio18=0]
+# the case's screen (RetroFlag's settings for it, drawn by the firmware alone, the way it shows on a CM4), the 3D
+# chip on its own for N64, PSP and Dreamcast games, and the sound through the case's own (USB) sound
+dtoverlay=gpicase2-dpi
+dtoverlay=gpicase2-3d
+enable_dpi_lcd=1
+display_default_lcd=1
+dpi_group=2
+dpi_mode=87
+dpi_output_format=0x00016
+hdmi_timings=640 0 41 40 41 480 0 18 9 18 0 0 0 60 0 24000000 1
+framebuffer_width=640
+framebuffer_height=480
+disable_overscan=1
+dtparam=audio=off
+[gpio18=1]
+# in the dock: the TV, as on any Pi on HDMI (the dock's HDMI taken as plugged in, as RetroFlag's settings have it)
+dtoverlay=vc4-kms-v3d
+dtoverlay=gpicase2-tv
+hdmi_force_hotplug=1
+[all]
+# <<< gpi-case setup <<<
+EOF
+} >> "$CONFIG"
+
+# RetroFlag's own scripts for the case would fight over the same pins, and swap config.txt for theirs
+if [ -f /etc/rc.local ] && grep -qE '^[^#]*RetroFlag/(SafeShutdown\.py|lcdfirst\.sh)' /etc/rc.local; then
+  sed -i -E 's@^([^#]*RetroFlag/(SafeShutdown\.py|lcdfirst\.sh).*)$@# \1   # (Pietato looks after the case)@' /etc/rc.local
+  echo "Turned off RetroFlag's scripts in /etc/rc.local: Pietato looks after the case."
+fi
+
+elif [ "$GPI" = yes ]; then
+step "Building screen overlay (dpi24 without the speaker and power switch pins)"
+TMP="$(mktemp -d)"
+cat > "$TMP/gpicase-dpi.dts" <<'EOF'
+/dts-v1/;
+/plugin/;
+/ {
+    compatible = "brcm,bcm2835";
+    fragment@0 {
+        target = <&fb>;
+        __overlay__ {
+            pinctrl-names = "default";
+            pinctrl-0 = <&gpicase_dpi_pins>;
+        };
+    };
+    fragment@1 {
+        target = <&vc4>;
+        __overlay__ { status = "disabled"; };
+    };
+    fragment@2 {
+        target = <&gpio>;
+        __overlay__ {
+            gpicase_dpi_pins: gpicase_dpi_pins {
+                brcm,pins = <0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 20 21 22 23 24 25>;
+                brcm,function = <6>;
+                brcm,pull = <0>;
+            };
+        };
+    };
+};
+EOF
+dtc -@ -q -I dts -O dtb -o "$BOOT/overlays/gpicase-dpi.dtbo" "$TMP/gpicase-dpi.dts"
+rm -rf "$TMP"
+
+# --------------------------------------------------------------------------
+step "Updating $CONFIG (backup saved next to it)"
+cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+
+# remove this script's old block
+sed -i '/^# >>> gpi-case setup >>>/,/^# <<< gpi-case setup <<</d' "$CONFIG"
+# remove settings added by hand earlier, so nothing is duplicated
+sed -i -E '/^\s*dtoverlay=(dpi24|gpicase-dpi|audremap)/d;
+           /^\s*(enable_dpi_lcd|display_default_lcd|dpi_group|dpi_mode|dpi_output_format|hdmi_timings|framebuffer_width|framebuffer_height)=/d;
+           /^\s*dtoverlay=gpio-shutdown.*gpio_pin=26/d;
+           /^\s*gpio=27=op,dh/d;
+           /^\s*disable_audio_dither=/d;
+           /^# GPi Case 2W screen/d;
+           /^# case speaker/d' "$CONFIG"
+# the legacy screen settings only work with KMS off
+sed -i -E 's/^\s*dtoverlay=vc4-kms-v3d/#dtoverlay=vc4-kms-v3d/' "$CONFIG"
+
+cat >> "$CONFIG" <<'EOF'
+# >>> gpi-case setup >>>
+[all]
+# GPi Case 2W screen
+dtoverlay=gpicase-dpi
+enable_dpi_lcd=1
+display_default_lcd=1
+dpi_group=2
+dpi_mode=87
+dpi_output_format=0x00016
+hdmi_timings=640 0 1 1 20 480 0 1 1 2 0 0 0 60 0 19200000 1
+framebuffer_width=640
+framebuffer_height=480
+disable_overscan=1
+# GPi Case 2W speaker (PWM on GPIO 18/19); no hiss under quiet sound
+dtparam=audio=on
+dtoverlay=audremap,pins_18_19,enable_jack
+disable_audio_dither=1
+# GPi Case 2W power switch: GPIO 27 keeps the case on while the Pi shuts down, and
+# switching off (GPIO 26 goes low) shuts it down safely. The case's SAFE SHUTDOWN
+# switch, behind the cartridge, goes to ON.
+gpio=27=op,dh
+dtoverlay=gpio-shutdown,gpio_pin=26,active_low=1,gpio_pull=up
+# <<< gpi-case setup <<<
+EOF
+
+# RetroFlag's own safe-shutdown script would fight over the same pins
+if [ -f /etc/rc.local ] && grep -qE '^[^#]*RetroFlag/SafeShutdown\.py' /etc/rc.local; then
+  sed -i -E 's|^([^#]*RetroFlag/SafeShutdown\.py.*)$|# \1   # (Pietato looks after the power switch)|' /etc/rc.local
+  echo "Turned off RetroFlag's SafeShutdown.py in /etc/rc.local: Pietato looks after the power switch."
+fi
+
+else
+  if grep -q '^# >>> gpi-case setup >>>' "$CONFIG" 2>/dev/null; then     # (a PC has no config.txt)
+    step "Taking the GPi Case settings out of $CONFIG (backup saved next to it)"
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+    sed -i '/^# >>> gpi-case setup >>>/,/^# <<< gpi-case setup <<</d' "$CONFIG"
+    # HDMI screens need KMS, which the case's settings had turned off
+    sed -i -E 's/^#dtoverlay=vc4-kms-v3d/dtoverlay=vc4-kms-v3d/' "$CONFIG"
+  fi
+  # (the screen's own resolution, as it is: Settings > Screen > Resolution changes it)
+fi
+
+# --------------------------------------------------------------------------
+# a Whisplay HAT: the Pi's SPI on for its screen, unless it's on (in Pietato's own part of config.txt, as Pietato
+# puts it there itself: uninstall.sh takes it out); PiSugar's whisplay-daemon off (it draws on the same screen); and
+# its screen as Pietato's, the other HATs off: settings left for Pietato to take in as it next starts (it may be
+# running now, and keeps its own). Set up for one before: as you have it. No, where it was: its screen off
+SPI_BOOT=""        # (SPI turned on now: this start of the Pi's, which it isn't on for yet)
+if [ "$WHISPLAY" = yes ]; then
+  step "Setting up the Whisplay HAT: its screen shows Pietato"
+  if [ -f "$CONFIG" ] && ! grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG" \
+     && ! grep -qs '^# >>> pietato led grid >>>$' "$CONFIG"; then
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+    printf '\n# >>> pietato led grid >>>\n[all]\ndtparam=spi=on\n# <<< pietato led grid <<<\n' >> "$CONFIG"
+    SPI_BOOT="$(tr -dc 'a-f0-9-' 2> /dev/null < /proc/sys/kernel/random/boot_id || true)"
+    SPI_BOOT="${SPI_BOOT:-now}"
+    echo "Turned the Pi's SPI on in $CONFIG for its screen (backup saved next to it): it's on once the Pi restarts."
+  fi
+  if systemctl is-enabled whisplay-daemon > /dev/null 2>&1 || systemctl is-active --quiet whisplay-daemon; then
+    systemctl disable --now whisplay-daemon || true
+    echo "Turned off PiSugar's whisplay-daemon, which draws on the same screen" \
+         "(sudo systemctl enable --now whisplay-daemon turns it back on)."
+  fi
+  SEED_SETTINGS=""
+  if [ "$WHISPLAY_WAS" != yes ]; then
+    SEED_SETTINGS='"lcd_board": "Whisplay", "lcd": "Menus and games", "oled": "Off", "eink": "Off",'
+    SEED_SETTINGS="$SEED_SETTINGS"' "dualeye": "Off", "glow_on": "Off"'
+  fi
+  if [ -n "$SEED_SETTINGS" ] || [ -n "$SPI_BOOT" ]; then
+    install -d /var/lib/pitato
+    printf '{"settings": {%s}, "spi_boot": "%s"}\n' "$SEED_SETTINGS" "$SPI_BOOT" > "$WHISPLAY_SEED"
+  fi
+elif [ "$WHISPLAY" = no ]; then
+  rm -f "$WHISPLAY_SEED"                           # (one from a setup.sh that stopped before Pietato took it in)
+  if [ "$WHISPLAY_WAS" = yes ]; then
+    step "Turning the Whisplay HAT's screen off in Pietato: there's no Whisplay HAT on this Pi"
+    install -d /var/lib/pitato
+    printf '{"settings": {"lcd": "Off"}}\n' > "$WHISPLAY_SEED"
+  fi
+fi
+
+# --------------------------------------------------------------------------
+step "Installing the controller and media script"
+put_app_files
+
+grep -qx uinput /etc/modules || echo uinput >> /etc/modules
+modprobe uinput || true
+
+# (told to stop, it has 20 seconds to go, not systemd's 90: the Pi shutting down never waits long for it)
+cat > /etc/systemd/system/pitato.service <<EOF
+[Unit]
+Description=Pietato: controller buttons as keys, and media mode
+After=multi-user.target
+
+[Service]
+Environment="PITATO_STATIC=$UNIT_STATIC"
+ExecStart=/usr/bin/python3 /usr/local/bin/pitato.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable pitato            # (started at the end: media mode would cover these questions)
+if [ -f /etc/systemd/system/gpi-keys.service ]; then
+  systemctl disable gpi-keys 2>/dev/null || true   # (Pietato by the name it had before: it goes at the end)
+fi
+
+# --------------------------------------------------------------------------
+# the console signs you in by itself at start-up (what raspi-config calls Console Autologin), so
+# after a reboot it's ready to use; --login puts the password prompt back
+AUTOLOGIN=/etc/systemd/system/getty@tty1.service.d/autologin.conf
+if [ "$AUTO_AGAIN" = yes ]; then           # (picked in setup's questions: the password prompt from before, gone)
+  rm -f "$KEEP_LOGIN" /var/lib/gpi-keys/keep-login
+fi
+if [ "$LOGIN" = yes ]; then
+  install -d /var/lib/pitato
+  touch "$KEEP_LOGIN"
+  if [ -f "$AUTOLOGIN" ]; then
+    step "The console asks for your password at start-up again"
+    rm -f "$AUTOLOGIN"
+    systemctl daemon-reload
+  fi
+elif [ -f "$KEEP_LOGIN" ] || [ -f /var/lib/gpi-keys/keep-login ]; then
+  :                                         # (you asked for the password prompt before)
+elif [ "$USER_NAME" != root ] && id "$USER_NAME" >/dev/null 2>&1; then
+  step "Signing $USER_NAME in by itself at start-up (sudo bash setup.sh --login undoes it)"
+  install -d /etc/systemd/system/getty@tty1.service.d
+  cat > "$AUTOLOGIN" <<AUTO
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin $USER_NAME --noclear %I \$TERM
+AUTO
+  systemctl daemon-reload
+fi
+
+# --------------------------------------------------------------------------
+# A system that starts in a desktop (STARTS_IN_DESKTOP: a PC's Ubuntu or Debian, a board of another make's own,
+# Raspberry Pi OS with its desktop): it starts in the terminal instead, with Pietato on the screen, as Raspberry Pi OS
+# Lite does. System > Desktop starts the desktop when you want it, and restarting comes back to Pietato. (Not on an
+# update: you may have set it back yourself.)
+DESK_OFF=no        # (the desktop taken out of start-up just now: said again at the end)
+if [ "$STARTS_IN_DESKTOP" = yes ] && [ "$UPDATE" != yes ] && [ "$KEEP_DESKTOP" != yes ]; then
+  step "This $MACHINE starts in Pietato now, not the desktop (System > Desktop starts the desktop)"
+  systemctl set-default multi-user.target
+  install -d /var/lib/pitato
+  touch /var/lib/pitato/was-graphical          # (it started in its desktop: stop.sh and uninstall.sh put that back)
+  DESK_OFF=yes
+fi
+
+# A system with a desktop: Pietato in the desktop's menu too, to come back from the desktop without restarting (after
+# System > Desktop, or on one that starts in its desktop: Settings > At start-up > Desktop). It stops the desktop and
+# starts Pietato, never both at once, as root through pkexec: whoever's at the desktop may, with no password (its
+# polkit action says so). pkexec's put in where it isn't (a desktop nearly always has it).
+BACK=/usr/local/bin/pietato-back
+MENU=/usr/local/share/applications/pietato.desktop
+POLKIT=/usr/share/polkit-1/actions/org.pietato.back.policy
+if [ "$HANDHELD" != yes ] && [ "$IMAGE" != yes ] && [ -e /etc/systemd/system/display-manager.service ]; then
+  if ! command -v pkexec > /dev/null 2>&1; then
+    apt-get install -y pkexec > /dev/null 2>&1 || apt-get install -y policykit-1 > /dev/null 2>&1 || true
+  fi
+  cat > "$BACK" <<'BACKEOF'
+#!/bin/sh
+# Pietato, from the desktop (its entry in the desktop's menu runs this, as root through pkexec): the desktop stops and
+# Pietato starts, by a job of its own, as this goes when the desktop does. The console's sign-in too (a display manager
+# can stop it as it starts: GDM does), for Pietato's terminal.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec systemd-run --no-block --collect --unit=pietato-back sh -c \
+  "systemctl stop display-manager; systemctl start getty@tty1; systemctl start pitato"
+BACKEOF
+  chmod 755 "$BACK"
+  install -d "$(dirname "$MENU")" "$(dirname "$POLKIT")"
+  cat > "$MENU" <<MENUEOF
+[Desktop Entry]
+Type=Application
+Name=Pietato
+Comment=Leave the desktop for Pietato (the desktop closes: save your work first)
+Exec=pkexec $BACK
+Icon=applications-multimedia
+Terminal=false
+Categories=AudioVideo;Game;
+MENUEOF
+  cat > "$POLKIT" <<POLKITEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="org.pietato.back">
+    <description>Leave the desktop for Pietato</description>
+    <message>Leave the desktop for Pietato</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">$BACK</annotate>
+  </action>
+</policyconfig>
+POLKITEOF
+else
+  rm -f "$BACK" "$MENU" "$POLKIT"              # (no desktop here, or not any more)
+fi
+
+# An RK3326 handheld on dArkOS: it starts in Pietato now, in EmulationStation's place (never both at once: they'd fight
+# over the screen and the buttons). System > EmulationStation starts it till the handheld restarts; stop.sh and
+# uninstall.sh put it back. And the console's on again (dArkOS turns it off for EmulationStation): the terminal's.
+# (Not on an update: as it was set up.)
+if [ "$HANDHELD" = yes ] && [ "$UPDATE" != yes ] && [ "$ES_ON" = yes ]; then
+  step "The $HANDHELD_NAME starts in Pietato now, not EmulationStation (System > EmulationStation starts it)"
+  systemctl disable emulationstation 2> /dev/null || true
+  install -d /var/lib/pitato
+  touch /var/lib/pitato/was-emulationstation   # (it started in EmulationStation: stop.sh and uninstall.sh put that back)
+  if [ "$(systemctl is-enabled getty@tty1 2> /dev/null)" != enabled ]; then
+    systemctl enable getty@tty1 2> /dev/null || true
+    touch /var/lib/pitato/was-no-console       # (dArkOS had it off: off again with EmulationStation)
+  fi
+fi
+
+# (An earlier Pietato's terminal UI, the pietato command: gone, with what started it on the console and what it
+# kept for itself in your home.)
+rm -f /usr/local/bin/pietato /usr/local/share/pitato/tui.py /etc/profile.d/pietato.sh
+for h in "$USER_HOME" /root; do
+  rm -f "$h/.config/pietato/terminal.json"
+  rmdir "$h/.config/pietato" 2> /dev/null || true
+done
+
+# --------------------------------------------------------------------------
+step "Installing the web page (port 5432, and 5443 for its secure page)"
+put_web_files
+
+cat > /etc/systemd/system/pitato-web.service <<WEBUI
+[Unit]
+Description=Pietato web page: the screen and your files (port 5432; 5443, its secure page)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USER_NAME
+WorkingDirectory=$USER_HOME
+Environment="PITATO_STATIC=$UNIT_STATIC"
+ExecStart=/usr/bin/python3 /usr/local/share/pitato/webui.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+WEBUI
+systemctl daemon-reload
+systemctl enable pitato-web
+
+if [ "$BRICK" = yes ]; then brick_install; fi
+
+# settings files an earlier version kept in your home folder go in the static folder now: with the
+# web page stopped meanwhile, as until it restarts it would look for its password in the old place
+systemctl stop pitato-web 2>/dev/null || true
+if [ -f /etc/systemd/system/gpi-webui.service ]; then  # (the web page by the name it had before Pietato's)
+  systemctl disable --now gpi-webui 2>/dev/null || true
+  rm -f /etc/systemd/system/gpi-webui.service
+  systemctl daemon-reload
+fi
+rm -rf "$USER_HOME/.cache/gpi-media"                  # (its small copies of your pictures: made again)
+settings_folder radio.txt streams.txt streams.m3u crypto.txt camera.txt bot.txt \
+  homeassistant.txt webui.txt plex.txt
+if [ ! -e "$STATIC/bot.txt" ]; then
+  settings_folder friend.txt                        # the bot's settings, by their earlier name
+fi
+
+# Sound here and Mic here (the web page): the Pi's sound on your phone or computer, and its microphone the bot's.
+# Both go through the Loopback sound card (snd-aloop), card 7 so it's never the Pi's own sound (a Pi's kernel has
+# room for cards 0 to 7 only); media mode plays into it mixed (pietato_web), and the web page (in the audio group)
+# hands out what comes out of it.
+if [ "$HANDHELD" = yes ] && ! modinfo snd-aloop > /dev/null 2>&1; then   # (an RK3326 handheld's kernel: none)
+  echo "(This handheld's kernel has no Loopback sound card: the web page's Sound here and Mic here won't work.)"
+  rm -f /etc/modprobe.d/pietato-loopback.conf /etc/modules-load.d/pietato-loopback.conf
+else
+cat > /etc/modprobe.d/pietato-loopback.conf <<'ALOOP'
+# Pietato's web page: Sound here and Mic here go through this card
+options snd-aloop index=7 id=Loopback pcm_substreams=2
+ALOOP
+echo snd-aloop > /etc/modules-load.d/pietato-loopback.conf
+if ! modprobe snd-aloop 2>/dev/null; then
+  if [ "$PC" = yes ] && [ "$OS_ID" = ubuntu ]; then   # (Ubuntu keeps it in its kernel's extra modules; Debian's has it)
+    apt-get install -y "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
+  fi
+  modprobe snd-aloop 2>/dev/null || echo "(The Loopback sound card didn't load yet: Sound here and Mic here work after a restart.)"
+fi
+fi
+if command -v wireplumber > /dev/null 2>&1; then   # (a desktop's PipeWire leaves the card alone: it's not a speaker)
+  install -d /etc/wireplumber/main.lua.d /etc/wireplumber/wireplumber.conf.d
+  cat > /etc/wireplumber/main.lua.d/51-pietato-loopback.lua <<'WPLUA'
+-- Pietato: the Loopback card is the web page's (Sound here, Mic here), not a speaker or a microphone of yours
+table.insert(alsa_monitor.rules, {
+  matches = { { { "device.name", "matches", "alsa_card.platform-snd_aloop.*" } } },
+  apply_properties = { ["device.disabled"] = true },
+})
+WPLUA
+  cat > /etc/wireplumber/wireplumber.conf.d/51-pietato-loopback.conf <<'WPCONF'
+# Pietato: the Loopback card is the web page's (Sound here, Mic here), not a speaker or a microphone of yours
+monitor.alsa.rules = [
+  {
+    matches = [ { device.name = "~alsa_card.platform-snd_aloop.*" } ]
+    actions = { update-props = { device.disabled = true } }
+  }
+]
+WPCONF
+fi
+install -d /etc/alsa/conf.d
+cat > /etc/alsa/conf.d/60-pietato-web.conf <<'WEBPCM'
+# Pietato: the Pi's sound for the web page's Sound here, mixed into the Loopback card (webui.py hands it out)
+pcm.pietato_web {
+    type plug
+    slave.pcm "pietato_web_mix"
+}
+pcm.pietato_web_mix {
+    type dmix
+    ipc_key 54320
+    ipc_key_add_uid false
+    ipc_perm 0666
+    slave {
+        pcm "hw:Loopback,0,0"
+        format S16_LE
+        rate 48000
+        channels 2
+        period_size 1024
+        buffer_size 4096
+    }
+}
+WEBPCM
+if [ "$USER_NAME" != root ]; then
+  usermod -aG audio "$USER_NAME" || true
+fi
+systemctl restart pitato-web || true
+
+# --------------------------------------------------------------------------
+# a version with YouTube installed yt-dlp (in /opt/gpi-media), a user for it and a daily update:
+# take them away (never a gpi-media folder cloned there)
+if [ -f /etc/systemd/system/gpi-ytdlp-update.timer ] || [ -d /opt/gpi-media/venv ]; then
+  step "Taking out what the YouTube version installed"
+  systemctl disable --now gpi-ytdlp-update.timer 2>/dev/null || true
+  rm -f /etc/systemd/system/gpi-ytdlp-update.timer /etc/systemd/system/gpi-ytdlp-update.service
+  systemctl daemon-reload
+  if [ ! -e /opt/gpi-media/.git ] && [ "$HERE" != /opt/gpi-media ]; then
+    rm -rf /opt/gpi-media/venv /opt/gpi-media/node
+    rmdir /opt/gpi-media 2>/dev/null || true
+  fi
+  rm -rf /var/cache/gpi-media /var/lib/pitato/youtube.json /var/lib/gpi-keys/youtube.json
+  if id gpi-media >/dev/null 2>&1; then userdel gpi-media || true; fi
+fi
+
+# --------------------------------------------------------------------------
+step "Making $USER_HOME/Videos, Music, Pictures, Documents and Games, and your settings in $STATIC"
+mkdir -p "$USER_HOME/Videos" "$USER_HOME/Music" "$USER_HOME/Pictures" "$USER_HOME/Documents" "$USER_HOME/Games" \
+  "$USER_HOME/Games/BIOS"
+chown "$USER_NAME:$USER_NAME" "$USER_HOME/Videos" "$USER_HOME/Music" "$USER_HOME/Pictures" \
+  "$USER_HOME/Documents" "$USER_HOME/Games" "$USER_HOME/Games/BIOS"
+GAME_FOLDERS="gb gbc gba nes snes genesis sms gg ngp ngpc neogeo ps1"
+case "$MODEL" in *"Pi 4"*|*"Pi 5"*|*"Compute Module 4"*|*"Compute Module 5"*) GAME_FOLDERS="$GAME_FOLDERS n64 psp nds dc" ;; esac
+if [ "$PC" = yes ]; then GAME_FOLDERS="$GAME_FOLDERS n64 psp nds dc ps2 gc wii"; fi
+if [ "${NEO_OLD:-no}" = yes ] && [ "$IMAGE" != yes ]; then   # (no Neo Geo emulator on this Pi: no folder for its games)
+  GAME_FOLDERS="${GAME_FOLDERS/ neogeo/}"
+fi
+for part in classic:"gb gbc gba nes snes genesis sms gg" ps1:ps1 neogeo:neogeo ngp:"ngp ngpc" n64:n64 psp:psp \
+            nds:nds dc:dc ps2:ps2 gc:"gc wii"; do  # (none for what's left out)
+  if ! wanted "${part%%:*}"; then
+    for sys in ${part#*:}; do GAME_FOLDERS=" $GAME_FOLDERS "; GAME_FOLDERS="${GAME_FOLDERS// $sys / }"; done
+  fi
+done
+for sys in $GAME_FOLDERS; do                       # a folder for each kind of game, so it's clear where they go
+  if [ ! -d "$USER_HOME/Games/$sys" ]; then
+    mkdir "$USER_HOME/Games/$sys" && chown "$USER_NAME:$USER_NAME" "$USER_HOME/Games/$sys"
+  fi
+done
+if [ ! -f "$STATIC/streams.txt" ]; then
+  cat > "$STATIC/streams.txt" <<'STREAMS'
+# Streams tab in media mode. One per line:   Name | URL
+# Works with direct video/audio links and HLS (.m3u8) streams.
+# You can also save an .m3u playlist as streams.m3u next to this file instead.
+#
+# Example:
+# My Channel | https://example.com/live/stream.m3u8
+STREAMS
+  chown "$USER_NAME:$USER_NAME" "$STATIC/streams.txt"
+fi
+
+# --------------------------------------------------------------------------
+if [ ! -f "$STATIC/radio.txt" ]; then
+  cat > "$STATIC/radio.txt" <<'RADIO'
+# Extra stations for the Radio tab. One per line:   Name | URL
+# The Radio tab already has stations by genre, search and Radio Paradise;
+# press Y on any station there to add it here.
+#
+# Example:
+# My Station | http://example.com/stream.mp3
+RADIO
+  chown "$USER_NAME:$USER_NAME" "$STATIC/radio.txt"
+fi
+
+# --------------------------------------------------------------------------
+# the Finance tab's stocks and coins to start with (Y on the tab adds more), quietly; an old crypto.txt (the Crypto
+# tab's, from before it was Finance) moved across. No cameras: they're added later, on the Camera tab.
+FIN_HEAD="# Finance: stocks by their tickers, as on finance.yahoo.com (AAPL, AMZN, TSLA), and coins by their
+# CoinGecko ids, as in coingecko.com/en/coins/bitcoin. Y on the Finance tab looks them up and adds
+# them, or removes them."
+if [ ! -f "$STATIC/finance.txt" ]; then
+  if [ -f "$STATIC/crypto.txt" ]; then
+    { echo "$FIN_HEAD"
+      grep -qiE '^[[:space:]]*stocks[[:space:]]*=' "$STATIC/crypto.txt" || echo "stocks = AAPL, AMZN, TSLA"
+      grep -vE '^[[:space:]]*#' "$STATIC/crypto.txt" || true
+    } > "$STATIC/finance.txt"
+    chown "$USER_NAME:$USER_NAME" "$STATIC/finance.txt"
+    rm -f "$STATIC/crypto.txt"
+  else
+    cat > "$STATIC/finance.txt" <<FINANCE
+$FIN_HEAD
+stocks = AAPL, AMZN, TSLA
+coins = bitcoin, ethereum, dogecoin
+FINANCE
+    chown "$USER_NAME:$USER_NAME" "$STATIC/finance.txt"
+  fi
+fi
+
+# --------------------------------------------------------------------------
+if [ "$BRICK" = yes ]; then
+  echo
+  if brick_spruce; then
+    echo "(Bluetooth and WiFi stay spruce's: set them up in its settings. USB controllers plug straight in.)"
+  else
+    echo "(WiFi stays as the Brick has it, and Pietato has no Bluetooth there. USB controllers plug straight in.)"
+  fi
+else
+step "Bluetooth"
+if ! command -v rfkill > /dev/null 2>&1; then    # (Ubuntu's or Debian's server may not have it: Pietato turns Bluetooth
+                                                 # back on with it)
+  apt-get install -y rfkill > /dev/null 2>&1 || true
+fi
+rfkill unblock bluetooth 2>/dev/null || true
+if [ -f /etc/bluetooth/main.conf ]; then
+  if grep -qE '^\s*#?\s*AutoEnable' /etc/bluetooth/main.conf; then
+    sed -i -E 's/^\s*#?\s*AutoEnable\s*=.*/AutoEnable=true/' /etc/bluetooth/main.conf
+  else
+    sed -i '/^\[Policy\]/a AutoEnable=true' /etc/bluetooth/main.conf
+  fi
+fi
+systemctl enable --now bluetooth || true
+# Bluetooth headphones and speakers: BlueALSA plays through them (sound goes to them while they're connected).
+# Only as the player (A2DP source): the Pi isn't a speaker for your phone. Left out where PipeWire or PulseAudio
+# looks after Bluetooth's sound (a desktop): the two would trip over each other.
+if command -v wireplumber >/dev/null 2>&1 || command -v pulseaudio >/dev/null 2>&1; then
+  echo "(PipeWire or PulseAudio has Bluetooth's sound on this $MACHINE: BlueALSA left out.)"
+elif apt-get install -y bluez-alsa-utils libasound2-plugin-bluez && command -v bluealsa >/dev/null 2>&1; then
+  # Its sound sent a step under BlueALSA's best (SBC's medium, about two thirds of the data), so it doesn't skip: a
+  # Pi's Bluetooth shares one radio with its WiFi. And the link kept up a few seconds after a song, so the next one
+  # starts at once. (Each only where this BlueALSA has it.)
+  BT_ARGS="-p a2dp-source"
+  BT_HELP=$(bluealsa --help 2>&1 || true)
+  case "$BT_HELP" in *--sbc-quality*) BT_ARGS="$BT_ARGS --sbc-quality=medium" ;; esac
+  case "$BT_HELP" in *--keep-alive*) BT_ARGS="$BT_ARGS --keep-alive=5" ;; esac
+  install -d /etc/systemd/system/bluealsa.service.d
+  cat > /etc/systemd/system/bluealsa.service.d/pitato.conf <<BLUEALSA
+# Pietato (setup.sh): sound to Bluetooth headphones and speakers, the Pi as the player
+[Service]
+ExecStart=
+ExecStart=$(command -v bluealsa) $BT_ARGS
+BLUEALSA
+  systemctl daemon-reload
+  systemctl enable bluealsa 2>/dev/null || true
+  systemctl restart bluealsa || echo "(BlueALSA didn't start: sound may not play through Bluetooth headphones.)"
+else
+  echo "(Couldn't install BlueALSA: sound won't play through Bluetooth headphones.)"
+fi
+echo "Pair Bluetooth controllers, keyboards, headphones and the rest in Settings > Bluetooth, or on the web page."
+fi
+
+# --------------------------------------------------------------------------
+if [ "$UI" != rich ]; then step "TV Remote through Home Assistant (optional)"; fi   # (rich: asked first)
+if grep -qE '^\s*token\s*=\s*\S' "$STATIC/homeassistant.txt" 2>/dev/null; then
+  echo "Keeping your existing $STATIC/homeassistant.txt"
+elif [ "$UPDATE" = yes ] || [ "$IMAGE" = yes ] || [ "$UI" = rich ]; then   # (rich: setup's questions asked)
+  echo "No Home Assistant yet: add it any time in its Settings, on the $MACHINE or the web page."
+else
+  echo "The Home tab's TV Remote and Lights work through Home Assistant. You can add it now,"
+  echo "or later in its Settings, on the $MACHINE or the web page (easier for pasting the token)."
+  echo "Make a token in Home Assistant: your profile > Security > Long-lived access tokens."
+  read -r -p "Home Assistant address, e.g. homeassistant.local:8123 (blank to skip): " ha_url
+  if [ -n "$ha_url" ]; then
+    read -r -s -p "Long-lived access token (hidden as you paste): " ha_token
+    echo
+    read -r -p "TV entity, e.g. media_player.living_room_tv (Enter to find it): " ha_tv
+    ( umask 077
+      cat > "$STATIC/homeassistant.txt" <<HA
+# TV Remote and Lights: your Home Assistant and a long-lived access token. Keep this file private.
+url = $ha_url
+token = $ha_token
+# Optional. Found by themselves when blank:
+tv = $ha_tv
+remote =
+# How the TV names its buttons: samsung, android, roku, apple or lg
+style =
+HA
+    )
+    chown "$USER_NAME:$USER_NAME" "$STATIC/homeassistant.txt"
+    chmod 600 "$STATIC/homeassistant.txt"
+  fi
+fi
+
+# --------------------------------------------------------------------------
+# a camera server from before Pietato had its name: under the new one
+if [ -f /etc/systemd/system/gpi-camera.service ] && [ -f "$HERE/pitato/camera.py" ]; then
+  install_camera
+fi
+
+# Pietato by the name it had before (gpi-media): its service stops (it answered the questions above),
+# its old files go, and what it kept (your settings, sign-ins, voices) moves across
+retire_old() {
+  if [ -f /etc/systemd/system/gpi-keys.service ]; then
+    systemctl disable --now gpi-keys 2>/dev/null || true
+    rm -f /etc/systemd/system/gpi-keys.service
+    systemctl daemon-reload
+  fi
+  rm -f /usr/local/bin/gpi_keys.py
+  local old new f
+  for old in /var/lib/gpi-keys /var/cache/gpi-keys; do
+    [ -d "$old" ] || continue
+    new="${old%/gpi-keys}/pitato"
+    install -d "$new"
+    for f in "$old"/* "$old"/.[!.]*; do
+      [ -e "$f" ] || continue
+      if [ -e "$new/$(basename "$f")" ]; then rm -rf "$f"; else mv "$f" "$new/" || true; fi
+    done
+    rmdir "$old" 2>/dev/null || true
+  done
+  if [ -d /usr/local/share/gpi-media ]; then
+    for f in piper voices; do                       # (the bot's voice: not fetched again)
+      if [ -d "/usr/local/share/gpi-media/$f" ] && [ ! -e "/usr/local/share/pitato/$f" ]; then
+        mv "/usr/local/share/gpi-media/$f" /usr/local/share/pitato/ || true
+      fi
+    done
+    rm -rf /usr/local/share/gpi-media
+  fi
+}
+
+FINISHED=yes
+let_go             # (done: the power button shuts it down again)
+if [ "$IMAGE" = yes ]; then
+  install -d /var/lib/pitato             # (what's put in, for Update software)
+  git -c safe.directory='*' -C "$HERE" rev-parse HEAD > /var/lib/pitato/installed-commit
+  retire_old
+  echo
+  echo "All set, for the image (nothing started: it starts on the Pi it's written for)."
+  exit 0
+fi
+echo
+if [ "$UI" = rich ]; then
+  echo "All set."                                  # (its own screen says what's next: restarting, or not)
+elif [ "$BRICK" = yes ]; then
+  echo "All set."
+elif [ "$GPI" = yes ]; then
+  echo "All set. Reboot to apply the screen and audio settings."
+elif [ -n "$SPI_BOOT" ]; then
+  echo "All set. Reboot to light the Whisplay HAT's screen."
+else
+  echo "All set. Reboot to start."
+fi
+if { [ "$PC" = yes ] || [ "$DESK_OFF" = yes ]; } && [ -e /etc/systemd/system/display-manager.service ]; then
+  echo "This $MACHINE starts in Pietato. System > Desktop starts the desktop, and restarting comes back to Pietato."
+fi
+if [ "$HANDHELD" = yes ] && [ -f /var/lib/pitato/was-emulationstation ]; then
+  echo "The $HANDHELD_NAME starts in Pietato. System > EmulationStation starts EmulationStation, and restarting comes"
+  echo "back to Pietato (sudo bash stop.sh puts EmulationStation back for good)."
+fi
+if [ "$BRICK" = yes ]; then brick_how; else
+echo "It starts on the home screen (Settings > At start-up can make it the terminal)."
+if [ -f "$AUTOLOGIN" ]; then
+  echo "It signs you in by itself at start-up: no password needed at the console."
+fi
+echo "On your phone or computer, open  http://$(hostname).local:5432"
+echo "to see the screen, work it with a remote, and add files."
+fi
+echo "Your settings files are in $STATIC"
+# what's put in now (git's id for it), for System > Update software: an update that got no further than git
+# is offered again, to finish
+install -d /var/lib/pitato
+if [ -d "$HERE/.git" ] && command -v git > /dev/null \
+   && git -c safe.directory='*' -C "$HERE" rev-parse HEAD > /var/lib/pitato/installed-commit.new 2> /dev/null; then
+  mv -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
+else
+  rm -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
+fi
+if [ "$UPDATE" = yes ] && [ "$BRICK" = yes ]; then   # (by hand, there: Update software can't. Pietato again, if on)
+  retire_old
+  if systemctl is-active --quiet pitato; then
+    systemctl restart pitato || true
+    echo "Pietato's started again, with what's new."
+  fi
+  exit 0
+fi
+if [ "$UPDATE" = yes ]; then
+  retire_old
+  exit 0           # (Update software restarts the Pi now)
+fi
+if [ "$BRICK" = yes ]; then                        # (nothing to restart: the Brick's own menu starts it, or spruce's)
+  retire_old
+  if [ -f "$BRICK_APP/launch.sh" ] || ! brick_spruce; then
+    read -r -p "Start Pietato now? [Y/n] " ans || ans=n
+    if [[ ! "$ans" =~ ^[Nn] ]]; then systemctl restart pitato || true; fi
+  fi
+  exit 0
+fi
+if [ "$UI" = rich ]; then                          # (asked first: restart when it's done, or not)
+  show_end
+  ans="$REBOOT_ANS"
+  retire_old >> "$SETUP_LOG" 2>&1
+else
+  read -r -p "Reboot now? [Y/n] " ans
+  retire_old
+fi
+if [[ ! "$ans" =~ ^[Nn] ]]; then
+  reboot
+else
+  if [ "$HANDHELD" = yes ] && [ -f /var/lib/pitato/was-emulationstation ] \
+     && systemctl is-active --quiet emulationstation; then
+    systemctl stop emulationstation || true      # (Pietato in its place now: never both at once)
+  fi
+  systemctl restart pitato || true
+fi
