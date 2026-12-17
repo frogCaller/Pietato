@@ -1,5 +1,6 @@
 """Apps' Fish Tank, between your Pietatos (pitato/fishtank.py has the tank itself): this one's fish lives on all the
-time; it tells your others where it is a few times a second (straight to each, on the beacons' port, while anyone's
+time, and swims where you swim it while its page is open (the d-pad for as long as it's held, or a controller's left
+stick); it tells your others where it is a few times a second (straight to each, on the beacons' port, while anyone's
 watching: a screen with its Fish Tank open, or a web page's; now and then, when nobody is), and hears theirs; and it
 answers the web page's Fish Tank: the whole grid as it is now, a fish's picture, food dropped in, the grid arranged."""
 import collections
@@ -26,6 +27,9 @@ FISH_WATCHED = 10.0          # the web page's Fish Tank asked this lately: someo
 FISH_HEARD = 64              # what's heard from your others, waiting for the main loop, at most
 FISH_PICS = 64               # fish pictures kept for the web page
 FISH_PIC_SIZES = (48, 160)   # ...px long, at least and at most
+FISH_WAYS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}   # the d-pad: your fish swims that way
+FISH_STICK = (0.25, 0.95)    # a stick: pushed less than this far it's at rest (one never sits quite in the middle),
+                             # and this far or further it's right over (as fast as the d-pad swims the fish)
 
 
 def num(v, lo, hi):
@@ -59,6 +63,7 @@ class FishScreen:
         self.fish_heard_q = collections.deque(maxlen=FISH_HEARD)   # (from the beacons' listener: the main loop's)
         self.fish_pics = {}          # (kind, tail, size) -> a PNG, for the web page
         self.fish_snap = None        # the whole grid now, for the web page (made on the main loop)
+        self.fish_held = set()       # the d-pad's ways held down on its page now: your fish swims that way
         grid = self.setting("fish_grid")
         if isinstance(grid, dict):
             cells = self.fish_cells(grid.get("cells"))
@@ -108,6 +113,49 @@ class FishScreen:
         return (self.on_fish_page() or now - self.fish_web_at < FISH_WATCHED
                 or any(o.get("w") for o in self.aquarium.others.values()))
 
+    # -- your fish, swum by you ---------------------------------------------------------------------------------------
+    def fish_hold(self, name, down):
+        """A way on the d-pad pressed on its page (down), or let go of (wherever that's noticed): your fish swims that
+        way for as long as it's held."""
+        if name in FISH_WAYS:
+            (self.fish_held.add if down else self.fish_held.discard)(name)
+
+    def fish_stick(self):
+        """A controller's left stick, where it has one besides its d-pad: how far it's pushed, (across, down) each -1
+        to 1, a little way counting as none (FISH_STICK). Of several controllers, the one pushed furthest. (0, 0): none
+        pushed, or no such stick here (a GPi Case's d-pad is its only one: fish_held has that)."""
+        best, far = (0.0, 0.0), FISH_STICK[0]
+        pads = getattr(self, "pads", None)
+        for pad in list(pads.by_path.values()) if pads else ():
+            try:
+                if not pad.dpad_apart():
+                    continue
+                at = dict(pad.sticks_now())
+            except (AttributeError, OSError, TypeError, ValueError):   # (another of yours controlling this one: its
+                continue                                               # buttons come, not its sticks; or one just gone)
+            x, y = at.get("lx", 0) / 127, at.get("ly", 0) / 127
+            n = math.hypot(x, y)
+            if n > far:
+                far = n
+                push = min(1.0, (n - FISH_STICK[0]) / (FISH_STICK[1] - FISH_STICK[0]))
+                best = (x / n * push, y / n * push)
+        return best
+
+    def fish_steer(self):
+        """The way you're swimming your fish just now, (across, down) each -1 to 1: a stick as far as it's pushed, or
+        the d-pad's ways held (two at once: between them, no faster). (0, 0): you aren't. Only on its page, with its
+        options shut and the screen awake: anywhere else what was held is forgotten, so it never swims on unseen."""
+        if not (self.on_fish_page() and getattr(self, "sim_opts", None) is None) or getattr(self, "resting", False):
+            self.fish_held.clear()
+            return 0.0, 0.0
+        x, y = self.fish_stick()
+        if x or y:
+            return x, y
+        x = sum(FISH_WAYS[n][0] for n in self.fish_held)
+        y = sum(FISH_WAYS[n][1] for n in self.fish_held)
+        n = math.hypot(x, y)
+        return (x / n, y / n) if n else (0.0, 0.0)
+
     # -- the main loop -----------------------------------------------------------------------------------------------
     def fish_tick(self, now):
         """(Media mode's main loop.) What's been heard, put in; this one's fish moved on; your others told."""
@@ -126,6 +174,7 @@ class FishScreen:
                 del aq.others[oid]
         self.fish_prefs()
         try:
+            aq.steering(*self.fish_steer())            # (the d-pad or a stick on its page: your fish swims that way)
             aq.tick(dt)
         except Exception as ex:                        # (never the main loop's end)
             print(f"fish tank: {ex!r}", flush=True)

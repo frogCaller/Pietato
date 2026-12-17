@@ -96,6 +96,7 @@ from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
 from .screens.group import GroupScreen
 from .screens.fishtank import FishScreen
+from .screens.timeset import TimeSetScreen
 from .screens.lobby import LobbyScreen
 from .screens.party import PartyScreen
 from .screens.soundboard import SoundboardScreen
@@ -125,7 +126,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             WebScreen,
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
-            KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen,
+            KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
             SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
@@ -509,6 +510,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.weather.on_change = self.weather_drawn
         self.group_setup()                             # (Apps > Group chat: your Pietatos talking: screens/group.py)
         self.fish_setup()                              # (Apps > Fish Tank: its fish lives on: screens/fishtank.py)
+        self.time_setup()                              # (Apps > Clock's Set the time: a time zone kept here)
         self.camera.on_fish = self.fish_heard          # (...and hears your others' where theirs are)
 
     # -- settings ------------------------------------------------------------
@@ -701,11 +703,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
     def web_holds(self):
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
         on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
-        while X or Y is, as with a controller), and Rhythm Survivor (its dancer walks while the d-pad's held, and
-        throws while A is). Anywhere else it's pressed once, and again and again while it's held, as the menus
-        want."""
+        while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
+        throws while A is), and Apps > Fish Tank (your fish swims the way the d-pad's held). Anywhere else it's
+        pressed once, and again and again while it's held, as the menus want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
-                                or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game()))
+                                or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
+                                or (self.on_fish_page() and self.sim_opts is None))
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""
@@ -1858,6 +1861,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.pilot_tick(now)                       # (Home > Control another Pietato)
         self.group_tick(now)                           # (Apps > Group chat: your Pietatos talking, and its pop-ups)
         self.fish_tick(now)                            # (Apps > Fish Tank: this one's fish swims on, with your others')
+        self.time_tick(now)                            # (Apps > Clock's Set the time: A, waiting on the internet's)
         if self.party is not None:
             self.party_tick(now)                       # (party mode: leading one, or in another's: screens/party.py)
         self.glow_tick(now)                            # (your LED backlights: this one's music on them)
@@ -2147,7 +2151,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
 
     def release(self, name):
         """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
-        dancer stops walking that way, or throwing (A)."""
+        dancer stops walking that way, or throwing (A); your fish stops swimming that way (Apps > Fish Tank)."""
+        self.fish_hold(name, False)                    # (wherever it's let go of: it never swims on, held by nothing)
         if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
             self.game_hold(name, False)
         elif getattr(self, "beat_game", None) is not None and name == "a":

@@ -184,6 +184,119 @@ check(f"...and comes ({near:.2f} from it, nearest)", near < 0.06)
 
 check(f"its look, as the others draw it: its light ({aq.decor()})", aq.decor() == {"light": "Day"})
 
+# ---- swum by you: the d-pad, or a stick ---------------------------------------------------------------------------
+STEER = [getattr(F, n, None) for n in ("STEER_SPEED", "STEER_KEEPS", "STEER_TURN", "STEER_REACH")]
+check(f"a fish can be swum by you (the d-pad or a stick: Aquarium.steering), quicker than it cruises by itself "
+      f"({STEER[0]} cells a second, {F.FISH_CRUISE} by itself)", callable(getattr(aq, "steering", None))
+      and None not in STEER and STEER[0] > F.FISH_CRUISE)
+if not callable(getattr(aq, "steering", None)):         # (the tank as it was: nothing to swim it with)
+    aq.steering = lambda x, y: None
+    F.STEER_SPEED, F.STEER_KEEPS, F.STEER_TURN, F.STEER_REACH = 0.44, 1.5, 0.5, 0.07
+    aq.steered, aq.steer = None, (0.0, 0.0)
+aq.food.clear()
+
+
+def swum(secs, x, y, dt=0.05):
+    """Swum that way for secs: [(x, y, vx, vy, face)] as it went."""
+    aq.steering(x, y)
+    went = []
+    for _ in range(int(round(secs / dt))):
+        aq.tick(dt)
+        f = aq.fish
+        went.append((f["x"], f["y"], f["vx"], f["vy"], f["face"]))
+    return went
+
+
+aq.fish.update(x=0.3, y=0.45, vx=0.0, vy=0.0, face=1, turn=0.0, goal=None, rest=5.0)
+went = swum(1.0, 1, 0)
+top = max(v[2] for v in went)
+check(f"held right for a second: it swims right, from 0.30 to {went[-1][0]:.2f}, as fast as {top:.2f} cells a second, "
+      f"and no higher or lower ({went[-1][1]:.3f})", went[-1][0] > 0.6 and abs(top - F.STEER_SPEED) < 0.02
+      and abs(went[-1][1] - 0.45) < 1e-6 and all(v[4] == 1 for v in went))
+went = swum(3.0, 1, 0)
+check(f"...held on into the glass: it stops at the side ({went[-1][0]:.3f}), not swimming on ({went[-1][2]:.3f} "
+      f"across: your others never draw it going through)", abs(went[-1][0] - (1 - F.EDGE_X)) < 1e-3
+      and went[-1][2] == 0.0 and all(inside(aq.grid, v[0], v[1]) for v in went))
+went = swum(F.STEER_TURN + 0.3, -1, 0)
+turned = next((i for i, v in enumerate(went) if v[4] == -1), None)
+check(f"the other way: it turns round soon ({None if turned is None else round((turned + 1) * 0.05, 2)} s), and swims "
+      f"left ({went[-1][2]:.2f})", turned is not None and (turned + 1) * 0.05 <= 0.4 and went[-1][2] < -0.3)
+went = swum(0.2, 1, 0) + swum(0.2, -1, 0) + swum(0.2, 1, 0) + swum(0.2, -1, 0)
+flips = sum(1 for a, b in zip(went, went[1:]) if a[4] != b[4])
+check(f"...this way and that, quickly: it doesn't spin ({flips} turns in 0.8 s: one at a time, each all the way round)",
+      flips <= 2)
+swum(1.5, -1, 0)
+went = swum(4.0, 0, 1)
+low = went[-1][1]
+check(f"down: to the bottom, where the food lies, and no further ({low:.3f}), slower than across "
+      f"({max(v[3] for v in went):.2f})", F.BOTTOM < low <= F.NIBBLE + 1e-6 and went[-1][3] == 0.0
+      and max(v[3] for v in went) < F.STEER_SPEED)
+went = swum(4.0, 0, -1)
+check(f"up: to the surface ({went[-1][1]:.3f})", abs(went[-1][1] - F.TOP) < 1e-3 and went[-1][3] == 0.0)
+aq.fish.update(x=0.2, y=0.5, vx=0.0, vy=0.0, face=1, turn=0.0)
+went = swum(1.0, 0.3, 0)
+check(f"a stick pushed a little way: slowly ({went[-1][2]:.2f} cells a second)", 0.05 < went[-1][2] < 0.2)
+aq.fish.update(x=0.3, y=0.3, vx=0.0, vy=0.0, face=1, turn=0.0)
+aq.steering(1, 1)
+check(f"two ways at once (right and down): between them, and no faster than one ({aq.steer})",
+      abs(math.hypot(*aq.steer) - 1) < 1e-9 and aq.steer[0] > 0.5 and aq.steer[1] > 0.5)
+went = swum(1.0, 1, 1)
+check(f"...it swims that way ({went[-1][0]:.2f}, {went[-1][1]:.2f}), no faster ({math.hypot(*went[-1][2:4]):.2f})",
+      went[-1][0] > 0.45 and went[-1][1] > 0.42 and math.hypot(*went[-1][2:4]) <= F.STEER_SPEED + 1e-6)
+junk = []
+for bad in ((float("nan"), 1), (float("inf"), 0), ("x", None), (None, None)):
+    aq.steering(*bad)
+    junk.append(aq.steer)
+check(f"something that's no way at all ({junk}): none", all(j == (0.0, 0.0) for j in junk))
+# food: what its mouth comes to, it eats; it doesn't leave you for it
+aq.food.clear()
+aq.fish.update(x=0.2, y=0.5, vx=0.0, vy=0.0, face=1, turn=0.0)
+aq.food.append({"id": 7, "x": 0.6, "y": 0.5, "down": aq.clock})          # (lying still, for this)
+fed = aq.fed
+went = swum(1.5, -1, 0)
+check(f"food to its right, and you swim it left: it goes left ({went[-1][0]:.2f}), not to the food by itself (eaten: "
+      f"{aq.fed - fed})", went[-1][0] <= F.EDGE_X + 1e-3 and aq.fed == fed and len(aq.food) == 1)
+aq.fish.update(x=0.2, y=0.5, vx=0.0, vy=0.0, face=1, turn=0.0)
+aq.steering(1, 0)
+at = None
+for i in range(100):
+    aq.tick(0.05)
+    if aq.fed > fed:
+        at = aq.fish["x"] + F.MOUTH
+        break
+check(f"...swum to it: eaten as its mouth comes to it (its mouth at {None if at is None else round(at, 3)}, the flake "
+      f"at 0.6)", at is not None and not aq.food and aq.fed == fed + 1 and 0.6 - F.STEER_REACH - 0.03 < at < 0.6)
+# let go: it stays where you left it a moment, then it's its own again
+aq.fish.update(x=0.5, y=0.5, vx=0.0, vy=0.0, face=1, turn=0.0)
+swum(0.5, 1, 0)
+went = swum(F.STEER_KEEPS - 0.1, 0, 0)
+check(f"let go: it stays about where you left it for a moment ({went[0][0]:.2f} to {went[-1][0]:.2f} across, "
+      f"{min(v[1] for v in went):.3f} to {max(v[1] for v in went):.3f} down), yours still",
+      aq.steered is not None and abs(went[-1][0] - went[0][0]) < 0.06
+      and max(v[1] for v in went) - min(v[1] for v in went) < 0.05)
+went = swum(8.0, 0, 0)
+check(f"...then swims on by itself ({went[0][0]:.2f}, {went[0][1]:.2f} to {went[-1][0]:.2f}, {went[-1][1]:.2f}; as "
+      f"fast as {max(math.hypot(v[2], v[3]) for v in went[20:]):.2f}: cruising)", aq.steered is None
+      and math.hypot(went[-1][0] - went[0][0], went[-1][1] - went[0][1]) > 0.05
+      and max(math.hypot(v[2], v[3]) for v in went[20:]) <= F.FISH_CRUISE + 0.01
+      and all(inside(aq.grid, v[0], v[1]) for v in went))
+aq.food.append({"id": 8, "x": 0.5, "y": F.FLOOR, "down": aq.clock})
+fed = aq.fed
+swum(0.3, 1, 0)
+went = swum(14.0, 0, 0)
+check(f"...and to food again, by itself, once it's its own (eaten: {aq.fed - fed})", aq.fed == fed + 1 and not aq.food)
+aq.fish.update(x=0.15, y=0.2, vx=0.0, vy=0.0, face=-1, turn=0.0)
+swum(0.3, -1, 0)
+aq.steering(0, 0)
+aq.call()
+near = 9.0
+for _ in range(120):
+    aq.tick(0.05)
+    near = min(near, math.hypot(aq.fish["x"] - cx, aq.fish["y"] - cy))
+check(f"A, just as you let go: it comes at once, not after its moment ({near:.2f} from the middle in six seconds)",
+      near < 0.08)
+aq.steering(0, 0)
+
 # ---- two of them: the Den's and the Kitchen's ---------------------------------------------------------------------
 kit = Peer("Kitchen", "kitchen00000", "Clownfish", "Gold", 2)
 clock = [0.0]
@@ -227,6 +340,31 @@ def where():
 
 run([den, kit], 240, each=where)
 check(f"...the Den's fish swims into the Kitchen's tank, and back (in {sorted(been)})", been == {(0, 0), (1, 0)})
+den.aquarium.call()
+run([den, kit], 12)
+f = den.aquarium.fish
+start = den.aquarium.grid.cell_of(f["x"], f["y"])
+den.aquarium.steering(1, 0)                            # (the Den's, swum right: through its side, into the Kitchen's)
+drawn = []
+
+
+def kitchen_draws():
+    kit.aquarium.follow(clock[0])
+    s = kit.aquarium.shown.get("den000000000")
+    if s is not None:
+        drawn.append((s[0], s[1]))
+
+
+run([den, kit], 8, dt=0.05, say=0.1, each=kitchen_draws)
+f = den.aquarium.fish
+far = max(x for x, _ in drawn) if drawn else 0.0
+check(f"the Den's fish, swum right by you from its own tank {start}: on through the side into the Kitchen's, to its "
+      f"far glass ({f['x']:.3f}), where it stops; the Kitchen draws it no further than that ({far:.3f})",
+      start == (0, 0) and den.aquarium.grid.cell_of(f["x"], f["y"]) == (1, 0) and abs(f["x"] - (2 - F.EDGE_X)) < 1e-3
+      and f["vx"] == 0.0 and far < 2 - F.EDGE_X + 0.03)
+den.aquarium.steering(0, 0)
+den.aquarium.call()
+run([den, kit], 15)
 steps = []
 
 
@@ -354,8 +492,8 @@ m.web_tab("Fish Tank")
 s = m.sim_game()
 check(f"Apps > Fish Tank: its page, the fish that lives on all the time ({type(s).__name__})",
       s.key == "fish" and s.aq is m.aquarium and m.on_fish_page())
-check(f"...its buttons: {m.sim_hints(s)}", m.sim_hints(s) == [("A", "Call your fish"), ("X", "Feed"),
-                                                               ("START", "Options")])
+check(f"...its buttons, the d-pad's first: {m.sim_hints(s)}", m.sim_hints(s) == [
+    ("✚", "Swim"), ("A", "Call your fish"), ("X", "Feed"), ("START", "Options")])
 tick(3)
 first = (m.aquarium.fish["x"], m.aquarium.fish["y"])
 tick(3)
@@ -369,6 +507,145 @@ seed, look = m.aquarium.seed, m.aquarium.decor()
 m.press("y")
 check("Y: nothing (it's all water: nothing to move)", m.aquarium.seed == seed and m.aquarium.decor() == look
       and m.setting("fish_seed") is None)
+
+# the d-pad swims your fish for as long as it's held, and a stick as far as it's pushed
+def held():
+    return set(getattr(m, "fish_held", ()))
+
+
+def steer():
+    return getattr(m, "fish_steer", lambda: (0.0, 0.0))()
+
+
+def swum_now():
+    return getattr(m.aquarium, "steer", None)
+
+
+def put(**how):
+    m.aquarium.food.clear()
+    m.aquarium.fish.update(dict(x=0.5, y=0.45, vx=0.0, vy=0.0, face=1, turn=0.0, goal=None, rest=30.0), **how)
+
+
+check(f"its page follows the d-pad held down itself (no key repeat there: {m.holds_buttons()}), and one held down on "
+      f"the web page's remote is held down here ({m.web_holds()})", m.holds_buttons() and m.web_holds())
+put()
+m.press("right")
+tick(1.0, 0.05)
+x1 = m.aquarium.fish["x"]
+check(f"▶ held for a second: your fish swims right (0.50 to {x1:.2f}), {sorted(held())} held",
+      held() == {"right"} and x1 > 0.8 and steer() == (1.0, 0.0))
+m.press("up")
+tick(0.6, 0.05)
+check(f"...▲ with it: up and along the glass ({m.aquarium.fish['y']:.2f}), the two between them ({steer()})",
+      held() == {"right", "up"} and m.aquarium.fish["y"] < 0.36 and abs(math.hypot(*steer()) - 1) < 1e-9)
+m.release("right"); m.release("up")
+tick(0.3, 0.05)
+check(f"let go of: nothing held ({sorted(held())}, {steer()})", held() == set() and steer() == (0.0, 0.0)
+      and swum_now() == (0.0, 0.0))
+put()
+m.press("left")
+tick(0.3, 0.05)
+m.press("start")
+tick(0.3, 0.05)
+x2 = m.aquarium.fish["x"]
+tick(1.0, 0.05)
+m.press("down")
+check(f"◀ held, and START's card opened over it: the d-pad's the card's (row {m.sim_opts}), and your fish isn't swum "
+      f"on ({x2:.2f} to {m.aquarium.fish['x']:.2f}; held {sorted(held())}); the remote's buttons repeat there, as in "
+      f"any menu ({not m.web_holds()})", m.sim_opts == 1 and held() == set() and swum_now() == (0.0, 0.0)
+      and abs(m.aquarium.fish["x"] - x2) < 0.05 and not m.web_holds())
+m.press("b")
+m.release("left")
+check("...closed, and let go of late: nothing held", m.sim_opts is None and held() == set())
+put()
+m.press("right")
+tick(0.3, 0.05)
+m.web_tab("Clock")
+tick(0.5, 0.05)
+x3, fastest = m.aquarium.fish["x"], 0.0
+for _ in range(20):                                    # (two seconds on: stopped where it was, then its own again)
+    tick(0.1, 0.05)
+    fastest = max(fastest, abs(m.aquarium.fish["vx"]))
+check(f"▶ held, and another app opened (the Clock): your fish isn't swum on unseen (from {x3:.2f}, {fastest:.2f} "
+      f"cells a second at the fastest in the next two seconds: no quicker than it cruises by itself; held "
+      f"{sorted(held())}); the Clock's own page takes repeats as ever ({not m.holds_buttons()}), and the remote's "
+      f"presses ({not m.web_holds()})", held() == set() and swum_now() == (0.0, 0.0)
+      and fastest <= F.FISH_CRUISE + 0.01 and not m.holds_buttons() and not m.web_holds())
+m.release("right")
+m.web_tab("Fish Tank")
+s = m.sim_game()
+put()
+m.press("left")
+tick(0.2, 0.05)
+m.resting = True
+tick(0.3, 0.05)
+check(f"◀ held, and the screen goes to rest: let go of ({sorted(held())})", held() == set()
+      and swum_now() == (0.0, 0.0))
+m.resting = False
+m.release("left")
+
+
+class Stick:
+    """A controller, for the fish: its left stick (-127 to 127 each way), and whether its d-pad's apart from it."""
+    def __init__(self, lx=0, ly=0, apart=True, gone=False):
+        self.lx, self.ly, self.apart, self.gone = lx, ly, apart, gone
+
+    def dpad_apart(self):
+        return self.apart
+
+    def sticks_now(self):
+        if self.gone:
+            raise OSError("unplugged")
+        return [("lx", self.lx), ("ly", self.ly), ("rx", 0), ("ry", 99)]
+
+
+stick, case, pilot = Stick(), Stick(127, 0, apart=False), types.SimpleNamespace(kind="pilot")
+m.pads = types.SimpleNamespace(by_path={"a": case, "b": pilot, "c": Stick(gone=True), "d": stick})
+ways = {}
+for name, (lx, ly) in (("at rest (never quite in the middle)", (14, -11)), ("right over", (127, 0)),
+                       ("half way right", (64, 0)), ("up and left, right over", (-127, -127))):
+    stick.lx, stick.ly = lx, ly
+    ways[name] = tuple(round(v, 2) for v in steer())
+check(f"a controller's left stick swims it, as far as it's pushed: {ways} (a d-pad that is the stick's own axes, a GPi "
+      f"Case's, is the d-pad; another of yours controlling this one sends buttons; one just unplugged: none of them)",
+      ways["at rest (never quite in the middle)"] == (0.0, 0.0) and ways["right over"] == (1.0, 0.0)
+      and 0.25 < ways["half way right"][0] < 0.55 and ways["half way right"][1] == 0.0
+      and ways["up and left, right over"] == (-0.71, -0.71))
+put()
+stick.lx, stick.ly = 127, 0
+tick(1.0, 0.05)
+x4 = m.aquarium.fish["x"]
+m.press("left")
+tick(0.5, 0.05)
+check(f"...pushed right for a second: your fish swims right (0.50 to {x4:.2f}); ◀ held as well: the stick's way still "
+      f"({steer()})", x4 > 0.8 and steer() == (1.0, 0.0))
+stick.lx = 9
+tick(0.1, 0.05)
+check(f"...and let go of, with ◀ still held: the d-pad's ({steer()})", steer() == (-1.0, 0.0))
+m.release("left")
+m.pads = None
+check(f"no controllers at all: nothing ({steer()})", steer() == (0.0, 0.0))
+put(rest=0.0)
+# its buttons, said along the bottom: on one line that fits, the d-pad's sign a real one
+gap = getattr(F, "HINTS_GAP", "     ")
+line = lambda t: getattr(t, "hints_tag", lambda fs: t.tag(gap.join(f"{k} {d}" for k, d in t.hints()),   # noqa: E731
+                                                              (200, 222, 236), fs))(1)
+wide, narrow = line(s), line(F.FishTank(480, 560, random.Random(5)))
+check(f"its buttons said along the bottom: one line that fits across the screen ({wide.width} px of 640, as far "
+      f"apart as ever; {narrow.width} of 480 on a narrow one, closer together)",
+      wide.width <= 640 - 12 and narrow.width <= 480 - 12
+      and wide.size == s.tag(gap.join(f"{k} {d}" for k, d in s.hints()), (200, 222, 236), 1).size)
+sign = s.tag("✚", (200, 222, 236), 1)
+ink = [[sign.getpixel((x, y))[:3] == (200, 222, 236) for x in range(sign.width)] for y in range(sign.height)]
+ys = [y for y, row in enumerate(ink) if any(row)]
+xs = [x for x in range(sign.width) if any(row[x] for row in ink)]
+box = (min(xs), min(ys), max(xs), max(ys)) if xs else (0, 0, 0, 0)
+mx, my = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+corners = [ink[y][x] for x in (box[0], box[2]) for y in (box[1], box[3])] if xs else [True]
+check(f"...the d-pad's sign is drawn as a cross (its ink {box}: right across its middle and right down it, none in its "
+      f"corners), not the empty box of a letter its typeface hasn't got", bool(xs) and box[2] - box[0] >= 6
+      and all(ink[my][x] for x in range(box[0] + 1, box[2])) and all(ink[y][mx] for y in range(box[1] + 1, box[3]))
+      and not any(corners))
 m.dirty = True; m.flush()
 shot = FB.last.convert("RGB")
 shot.save(S + "/fish_page.png")
@@ -601,7 +878,7 @@ hint = new_tank()
 words = GAP.join(f"{k} {v}" for k, v in hint.hints())
 there = said(hint)
 check(f"its buttons, said along the bottom as it opens ({words!r}: {there:.0f})",
-      there > 3000 and words.split(GAP) == ["A Call your fish", "X Feed", "START Options"])
+      there > 3000 and words.split(GAP) == ["✚ Swim", "A Call your fish", "X Feed", "START Options"])
 check("...a few seconds on, still", abs(said(hint, 1.5) - there) < 1 and abs(said(hint, 1.5) - there) < 1)
 fading = said(hint, F.SIDES_SECS - 3.0 - F.SIDES_FADE / 2)
 check(f"...then fading away ({fading / max(there, 1):.0%} of it)", 0.2 * there < fading < 0.8 * there)

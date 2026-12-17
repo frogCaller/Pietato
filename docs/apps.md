@@ -42,8 +42,8 @@ Pietato starts on a home screen of apps:
 - **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer), a [Band](#band), a
   Clock with the time and the date (A switches between a dial and big
   figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, and
-  START has its seconds) and a [Fish Tank](#fish-tank), which fills the whole screen. Press SELECT to watch the
-  Clock full screen too.
+  START has its seconds and [Set the time](#setting-the-time)) and a [Fish Tank](#fish-tank), which fills the
+  whole screen. Press SELECT to watch the Clock full screen too.
   It can also start cmatrix, hollywood, nyancat, cacafire and htop without a keyboard: in cmatrix, ◀▶ change
   its colour and ▲▼ its speed; in htop, ▲▼ move through what's running and X or Y sort it by CPU or memory;
   and B stops any of them. Konami code saves button codes of your own: hold Home and press Right, then put
@@ -540,11 +540,28 @@ fill or take a solo. Dice decide that. With a [Bot](bot.md) set up and a decisio
 model decides instead, and START's card has Who decides to pick the model or go back to dice. The model is asked
 four bars ahead, and the band never waits for it.
 
+## Setting the time
+
+If the time is wrong, open Apps > Clock, press START and choose Set the time. Change the time and the day to what
+they are where you are (◀▶ move from one part to the next, ▲▼ change it), then press A.
+
+A Pi takes its time from the internet, so what's wrong is nearly always where it thinks it is: a new SD card is on
+London's time, or on no place's at all. With the internet there, Pietato lists the cities that keep the time you
+set. Pick the one nearest you and it's done. The minutes stay the internet's, and the clock changes by itself for
+summer time.
+
+With no internet, the Pi's clock is put to the time you set. A Pi has no clock that keeps going while it's off, so
+it wants setting again after that, until it's back on the internet. A TrimUI Brick Pro has one.
+
 ## Fish Tank
 
 Each Pietato has a fish of its own in Apps > Fish Tank, and the tank fills the whole screen. With two or more on
 the same network, their tanks join up into one big tank, and the fish swim from one to the next. A calls your fish
 back, X feeds it, START picks the fish and the light, and B goes back to Apps.
+
+Hold the d-pad and your fish swims that way, two ways at once for between them. A controller's left stick swims
+it too, slowly when you push it a little. It eats any food its mouth comes to, and it can swim through a side
+onto the next Pietato's screen. Let go and it stays where you left it for a moment, then swims on by itself.
 
 When you open it, its buttons show along the bottom for a few seconds, then go. So do the names of the tanks next
 door, at the edges they're through.

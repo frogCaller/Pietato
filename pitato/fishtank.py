@@ -1,5 +1,6 @@
 """Apps' Fish Tank: a tank with your Pietato's own fish in it, and food to drop in (pitato/fishlook.py has how it all
-looks).
+looks). The fish swims about by itself, or where you swim it: the d-pad, or a controller's left stick, on its page
+(Aquarium.steering).
 
 Your Pietatos' tanks (each one on your network, with Settings > Share with other Pietatos on) join up into one big
 tank, a grid of them: side by side, and above and below each other, as the web page's Fish Tank arranges them (in a
@@ -39,6 +40,12 @@ FOOD_STAYS = 25.0            # seconds a flake on the bottom stays before it's g
 FOOD_REACH = 0.05            # a fish's mouth this near a flake eats it
 MOUTH = 0.055                # ...its mouth: this far in front of its middle (in cells)
 TURN_AGAIN = 1.2             # seconds before it turns round again, at least
+STEER_SPEED = 0.44           # a fish you swim yourself (the d-pad, or a stick pushed right over): cells a second across
+STEER_DOWN = 0.85            # ...and this much of that up and down
+STEER_EASE = 5.0             # ...coming round to the way you point this quickly (by itself: FISH_EASE)
+STEER_TURN = 0.5             # ...and turning round again this soon, at the soonest (a turn takes FISH_TURN)
+STEER_KEEPS = 1.5            # seconds after you let go that it stays where you left it, before it swims on by itself
+STEER_REACH = 0.07           # its mouth this near a flake eats it, swum by you (nearer by itself: FOOD_REACH)
 FOOD_MOST = 18               # flakes one Pietato has in the water, at most
 REMOTE_SETTLE = 0.15         # seconds another's fish, drawn where it is now (from where it said it was, as fast as it
                              # was swimming), takes to be put right as each new word comes
@@ -52,6 +59,9 @@ SIDES_FADE = 0.8             # ...the last of it fading away
 SIDES_AWAY = 2.0             # seconds off the screen (another page, its options): opened again, as far as they go
 HINTS_GAP = "     "          # its buttons, said with them along the bottom (the tank's the whole screen: nothing
                              # else says them): between one and the next
+HINTS_TIGHT = ("   ", "  ")   # ...on a screen too narrow for them so (a 1.69 inch LCD upright): closer, then fewer
+DPAD = "✚"                   # the d-pad's sign among them, as the menus' own hints have it (Snake's): not a letter of
+                             # the labels' own typeface, so it's drawn in the menus' (theme.py's FONT_BOLD)
 
 
 def fish_default(name):
@@ -242,6 +252,8 @@ class Aquarium:
         self.followed = 0.0          # ...when they were last moved on (monotonic)
         self.home_now = False        # (A: called home)
         self.ate_new = False         # (its fish ate another's food just now: to be told at once)
+        self.steer = (0.0, 0.0)      # the way you're swimming your fish: across and down, -1 to 1 (0, 0: you aren't)
+        self.steered = None          # ...when you last were (its clock: it's yours a little longer), or None: its own
 
     # -- who's there ---------------------------------------------------------------------------------------------
     def tanks(self):
@@ -288,13 +300,29 @@ class Aquarium:
                      "turn": 0.0, "wag": 0.0, "goal": None, "via": None, "rest": 1.0}
 
     def call(self):
-        """A: your fish swims back to this tank."""
+        """A: your fish swims back to this tank (at once, wherever you'd left it)."""
         if self.fish is None:
             self.come_home()
         c, r = self.mine()
         x0, x1, y0, y1 = self.grid.inside(c, r)
         self.fish["goal"] = ((x0 + x1) / 2, (y0 + y1) / 2)
         self.fish["via"], self.fish["rest"] = None, 0.0
+        self.steered = None
+
+    def steering(self, x, y):
+        """The d-pad or a stick on its page, as it's held now: your fish swims that way (x across, y down, each -1 to 1,
+        a stick pushed part of the way swimming it slower), and food's eaten as its mouth comes to it. (0, 0): let go
+        of. It stays where you left it a moment (STEER_KEEPS), then swims on by itself."""
+        try:
+            x, y = float(x), float(y)
+        except (TypeError, ValueError):
+            x = y = 0.0
+        if not (math.isfinite(x) and math.isfinite(y)):
+            x = y = 0.0
+        far = math.hypot(x, y)
+        if far > 1:
+            x, y = x / far, y / far
+        self.steer = (x, y)
 
     # -- time goes on ---------------------------------------------------------------------------------------------
     def tick(self, dt):
@@ -387,38 +415,57 @@ class Aquarium:
         x = min(max(f["x"], max(x0, bx0) + 0.04), min(x1, bx1) - 0.04)
         return (x, oy + 0.15 if nr > r else oy + 0.85)
 
+    def eat(self, whose, fid):
+        """Your fish eats a flake (whose: None for one of yours, or the name of the one that dropped it)."""
+        self.fed += 1
+        if whose is None:
+            self.food = [fl for fl in self.food if fl["id"] != fid]
+        else:
+            self.eaten[(whose, fid)] = self.clock
+            self.ate_new = True                       # (the one that dropped it told at once)
+
     def swim(self, dt):
-        """Your fish: to where it's going (food first), easing round, its tail going as fast as it swims."""
+        """Your fish: where you swim it (steering), or by itself to where it's going (food first); easing round, its
+        tail going as fast as it swims."""
         f, g = self.fish, self.grid
+        sx, sy = self.steer
+        if sx or sy:
+            self.steered = self.clock
+        elif self.steered is not None and self.clock - self.steered >= STEER_KEEPS:
+            self.steered = None                       # (let go of a while: its own again, from where it is)
+            f["goal"], f["via"], f["rest"] = None, None, 0.0
+        yours = self.steered is not None              # (swum by you now, or just let go of)
         food = self.flakes()
         target, hungry = None, False
         if food:
             mx = f["x"] + f["face"] * MOUTH           # (its mouth, in front of it)
             fx, fy, whose, fid = min(food, key=lambda p: (p[0] - mx) ** 2 + (p[1] - f["y"]) ** 2)
-            if (fx - mx) ** 2 + (fy - f["y"]) ** 2 < 2.2 ** 2 and g.path(g.cell_of(f["x"], f["y"]),
-                                                                          g.cell_of(fx, fy)):
+            near = (fx - mx) ** 2 + (fy - f["y"]) ** 2
+            if yours:                                 # (it goes where you swim it: what its mouth comes to, it eats)
+                if near < STEER_REACH ** 2:
+                    self.eat(whose, fid)
+            elif near < 2.2 ** 2 and g.path(g.cell_of(f["x"], f["y"]), g.cell_of(fx, fy)):
                 hungry = True
-                if (fx - mx) ** 2 + (fy - f["y"]) ** 2 < FOOD_REACH ** 2:
-                    self.fed += 1
-                    if whose is None:
-                        self.food = [fl for fl in self.food if fl["id"] != fid]
-                    else:
-                        self.eaten[(whose, fid)] = self.clock
-                        self.ate_new = True           # (the one that dropped it told at once)
+                if near < FOOD_REACH ** 2:
+                    self.eat(whose, fid)
                 else:                                 # (its mouth to it: from the side it's on, facing it)
                     side = 1 if fx >= f["x"] else -1
                     target = self.waypoint((fx - side * MOUTH, fy))
                     if (f["face"] != side and f["turn"] <= 0
                             and self.clock - f.get("turned", -TURN_AGAIN) >= TURN_AGAIN):
                         f["turn"], f["turned"] = FISH_TURN, self.clock
-        if not hungry:
+        if not hungry and not yours:
             if f["goal"] is None:
                 self.goal_new()
             target = self.waypoint(f["goal"])
             if target is None:
                 f["goal"] = None
         want_x = want_y = 0.0
-        if f["rest"] > 0 and not hungry:
+        if yours:
+            want_x, want_y = sx * STEER_SPEED, sy * STEER_SPEED * STEER_DOWN
+            if not (sx or sy):                        # (let go of: where you left it, as when it rests)
+                want_y = math.sin(self.clock * 1.3) * 0.02
+        elif f["rest"] > 0 and not hungry:
             f["rest"] -= dt
             want_y = math.sin(self.clock * 1.3) * 0.02
         elif target is not None:
@@ -430,11 +477,21 @@ class Aquarium:
             elif dist > 1e-6:
                 speed = (FISH_HUNGRY if hungry else FISH_CRUISE) * min(1.0, dist / 0.25 + 0.3)
                 want_x, want_y = dx / dist * speed, dy / dist * speed * 0.75
-        k = min(1.0, dt * FISH_EASE)
+        k = min(1.0, dt * (STEER_EASE if yours else FISH_EASE))
         f["vx"] += (want_x - f["vx"]) * k
         f["vy"] += (want_y - f["vy"]) * k
-        f["x"], f["y"] = g.move(f["x"], f["y"], f["vx"] * dt, f["vy"] * dt, hungry)
-        if (not hungry and abs(f["vx"]) > 0.05 and (f["vx"] > 0) != (f["face"] > 0) and f["turn"] <= 0
+        nx, ny = g.move(f["x"], f["y"], f["vx"] * dt, f["vy"] * dt, hungry or yours)   # (yours: down to the food too)
+        if yours:                                     # (swum against the glass: it stops there, so your others don't
+            if abs(nx - f["x"] - f["vx"] * dt) > 1e-7:    # draw it swimming on through it)
+                f["vx"] = 0.0
+            if abs(ny - f["y"] - f["vy"] * dt) > 1e-7:
+                f["vy"] = 0.0
+        f["x"], f["y"] = nx, ny
+        if yours:                                     # (round it turns as you point it the other way, soon)
+            if (sx and (sx > 0) != (f["face"] > 0) and f["turn"] <= 0
+                    and self.clock - f.get("turned", -STEER_TURN) >= STEER_TURN):
+                f["turn"], f["turned"] = FISH_TURN, self.clock
+        elif (not hungry and abs(f["vx"]) > 0.05 and (f["vx"] > 0) != (f["face"] > 0) and f["turn"] <= 0
                 and self.clock - f.get("turned", -TURN_AGAIN) >= TURN_AGAIN):
             f["turn"], f["turned"] = FISH_TURN, self.clock   # (round it turns: not back and forth)
         if f["turn"] > 0:
@@ -566,6 +623,7 @@ class FishTank(Sim):
     blurb = ("Your Pietato's own fish. Your other Pietatos' tanks join this one, so the fish swim from one to the "
              "next. The web page arranges them.")
     poke_label = "Feed"
+    holds = True                    # (it follows the d-pad itself, for as long as it's held: no key repeat)
     options = (("kind", "Fish", FISH_KINDS, FISH_KINDS[0]),
                ("light", "Light", ("Day", "Night"), "Day"))
     backdrop = (8, 38, 70)
@@ -679,11 +737,26 @@ class FishTank(Sim):
             except OSError:
                 font = ImageFont.load_default()
             probe = ImageDraw.Draw(Image.new("L", (1, 1)))
-            w, h = int(probe.textlength(text, font=font)) + 10 * fs, int(size * 1.5)
+            runs = [(text, font)]
+            if DPAD in text:                           # (the d-pad's sign: in the menus' typeface, the rest in its own)
+                from .theme import FONT_BOLD
+                try:
+                    sign = ImageFont.truetype(FONT_BOLD, size)
+                except OSError:
+                    sign = font
+                runs = [(part, sign if part == DPAD else font) for part in text.partition(DPAD) if part]
+            long = sum(probe.textlength(part, font=f) for part, f in runs)
+            w, h = int(long) + 10 * fs, int(size * 1.5)
             pic = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             dd = ImageDraw.Draw(pic)
             dd.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=(8, 22, 40, 150))
-            dd.text((w / 2, h / 2), text, font=font, fill=tuple(colour) + (255,), anchor="mm")
+            if DPAD not in text:
+                dd.text((w / 2, h / 2), text, font=font, fill=tuple(colour) + (255,), anchor="mm")
+            else:
+                x = (w - long) / 2
+                for part, f in runs:
+                    dd.text((x, h / 2), part, font=f, fill=tuple(colour) + (255,), anchor="lm")
+                    x += probe.textlength(part, font=f)
             got = self.pictures[key] = pic
         return got
 
@@ -738,6 +811,20 @@ class FishTank(Sim):
                 t = self.tag(who or "?", colour, fs)
                 tank.paste(t, (int(px - t.width / 2), int(py + length * 0.34)), t)
 
+    def hints_tag(self, fs):
+        """Its buttons, said in one line that fits across the screen: as far apart as ever where there's room, closer
+        together on a narrow screen, and the last of them left out on one narrower still."""
+        said = self.hints()
+        room = (self.w - 12) * fs
+        for gap in (HINTS_GAP,) + HINTS_TIGHT:
+            t = self.tag(gap.join(f"{key} {does}" for key, does in said), (200, 222, 236), fs)
+            if t.width <= room:
+                return t
+        while len(said) > 1 and t.width > room:
+            said = said[:-1]
+            t = self.tag(HINTS_TIGHT[-1].join(f"{key} {does}" for key, does in said), (200, 222, 236), fs)
+        return t
+
     def draw_hints(self, tank, fs):
         """Its buttons, along the bottom for a few seconds once it's opened, then gone: the tank's the whole screen,
         and nothing else on it says them. How much of the bottom they take meanwhile (the name of a tank below goes
@@ -749,7 +836,7 @@ class FishTank(Sim):
         left = SIDES_SECS - (self.shown - self.hints_at)
         if left <= 0:
             return 0
-        t = self.tag(HINTS_GAP.join(f"{key} {does}" for key, does in self.hints()), (200, 222, 236), fs)
+        t = self.hints_tag(fs)
         fade = min(1.0, left / SIDES_FADE)
         if fade < 1:
             t = t.copy()
@@ -792,7 +879,7 @@ class FishTank(Sim):
                 ("Fed", str(aq.fed))]
 
     def hints(self):
-        return [("A", "Call your fish"), ("X", "Feed"), ("START", "Options")]
+        return [(DPAD, "Swim"), ("A", "Call your fish"), ("X", "Feed"), ("START", "Options")]
 
     def chart(self):
         return None

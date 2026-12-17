@@ -241,8 +241,11 @@ check(f"each waits while you're elsewhere (its clock at {clock:.2f} s, now {s.cl
       s.clock - clock <= 0.11 and m.sim_game() is s and s.clock > 0)
 frames(0.5)
 check(f"...and goes on from there ({s.clock:.2f} s)", 0.3 <= s.clock - clock <= 0.61)
-check("a world follows held buttons itself only where it says so (Snake does; these, the usual repeat)",
-      not m.holds_buttons() and not m.takes_repeats("a") and not m.takes_repeats("left"))
+holders = sorted(k for k, kind in g.SIMS.items() if getattr(kind, "holds", False))
+check(f"a world follows held buttons itself only where it says so ({holders}: Snake, and the Fish Tank, whose d-pad "
+      f"swims its fish for as long as it's held; the rest, the usual repeat)", holders == ["fish", "snake"]
+      and m.sim_game().key == "fish" and m.holds_buttons() and not m.takes_repeats("a")
+      and not m.takes_repeats("left"))
 m.press("b")
 m.press("b")
 check("B from the list: home", m.view == "home")

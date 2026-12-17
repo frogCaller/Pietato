@@ -6,6 +6,7 @@ from ..theme import ACCENT, BG, BODY, co_mix, LINE, look, MUTED, PILL, PILL_TEXT
 from ..library import LIBRARY
 from ..sims import SIM_BOX, SIM_FLOOR, SIM_FULL, SIM_IN, SIM_PANEL
 from ..fishtank import FishTank, fish_default
+from .fishtank import FISH_WAYS
 from ..backlight import Backlight
 from ..clock import Clock
 from ..notes import Notes
@@ -29,12 +30,17 @@ class SimScreen:
 
     @staticmethod
     def sim_rows(kind):
-        """START's card: the sim's options, then Full screen (but for one that's always the whole screen)."""
-        return tuple(kind.options) + (() if getattr(kind, "whole", False) else (SIM_FULL,))
+        """START's card: the sim's options, then Full screen (but for one that's always the whole screen), then what
+        A does something on (the Clock's Set the time): rows with no choices (None)."""
+        return (tuple(kind.options) + (() if getattr(kind, "whole", False) else (SIM_FULL,))
+                + tuple((k, label, None, None) for k, label in getattr(kind, "actions", ())))
 
     def sim_value(self, kind, key):
-        """One of a sim's options as you left it (kept with your settings), or its usual one."""
+        """One of a sim's options as you left it (kept with your settings), or its usual one. (None: a row A does
+        something on has none.)"""
         for k, _, ways, default in self.sim_rows(kind):
+            if k == key and ways is None:
+                return None
             if k == key:
                 v = self.setting("sim_full" if k == "full" else f"sim_{kind.key}_{k}")
                 if kind is FishTank and k == "kind" and v not in ways:
@@ -165,7 +171,9 @@ class SimScreen:
         return True
 
     def sim_close(self):
-        """START's card closes: the sim starts again if an option it needs that for has changed."""
+        """START's card closes (and the Clock's Set the time, over it): the sim starts again if an option it needs
+        that for has changed."""
+        self.time_set = None
         if self.sim_opts is None:
             return
         self.sim_opts = None
@@ -202,6 +210,10 @@ class SimScreen:
         if s.key == "clock" and name in CLOCK_KEYS:
             if not repeat:
                 self.press_clock(s, name)
+            return None
+        if s.key == "fish" and name in FISH_WAYS:      # (the Fish Tank: the d-pad swims your fish, for as long as it's
+            if not repeat:                             #  held: screens/fishtank.py's fish_steer; let go: release)
+                self.fish_hold(name, True)
             return None
         if repeat:
             return None
@@ -256,7 +268,10 @@ class SimScreen:
         return self.chromium_shown() and name in ("up", "down", "left", "right", "l", "r")
 
     def press_sim_opts(self, s, name, repeat):
-        """START's card: up and down pick a row, left and right change it, A or B closes it."""
+        """START's card: up and down pick a row, left and right change it, A or B closes it (A on a row that does
+        something: that)."""
+        if self.time_set is not None:                      # (the Clock's Set the time, over it: screens/timeset.py)
+            return self.press_time(name, repeat)
         if s.key == "glow":                                # (the LED backlight's: screens/glow.py)
             return self.press_glow_opts(s, name, repeat)
         if s.key == "sound":                               # (the Soundboard's: screens/soundboard.py)
@@ -270,6 +285,8 @@ class SimScreen:
             self.sim_opts = (self.sim_opts + (1 if name == "down" else -1)) % len(rows)
         elif name in ("left", "right") and not repeat:
             key, _, ways, _ = rows[self.sim_opts]
+            if ways is None:                               # (a row A does something on: nothing to change)
+                return None
             ways = list(ways)
             new = ways[(ways.index(self.sim_value(type(s), key)) + (1 if name == "right" else -1)) % len(ways)]
             if key == "full":
@@ -278,6 +295,8 @@ class SimScreen:
             else:
                 self.set_setting(f"sim_{s.key}_{key}", new)
                 s.configure({key: new})
+        elif name == "a" and not repeat and rows[self.sim_opts][2] is None:
+            self.sim_act(s, rows[self.sim_opts][0])
         elif name in ("a", "b", "start") and not repeat:
             self.sim_close()
         else:
@@ -285,13 +304,24 @@ class SimScreen:
         self.dirty = True
         return None
 
+    def sim_act(self, s, key):
+        """A on a row of START's card that does something: the Clock's Set the time opens its card."""
+        if key == "time":
+            self.time_open()
+
     def sim_hints(self, s):
         if self.sim_opts is not None and s.key == "sound":
             return self.board_card_hints()
         if self.sim_opts is not None and s.key == "band":
             return self.band_card_hints()
+        if self.sim_opts is not None and self.time_set is not None:
+            return self.time_hints()
+        if self.sim_opts is not None and s.key != "glow":
+            rows = self.sim_rows(type(s))
+            does = rows[self.sim_opts % len(rows)][2] is None      # (a row A does something on)
+            return [("▲▼", "Choose"), ("A", "Open") if does else ("◀▶", "Change"), ("B", "Done")]
         if self.sim_opts is not None:
-            return self.glow_card_hints() if s.key == "glow" else [("▲▼", "Choose"), ("◀▶", "Change"), ("B", "Done")]
+            return self.glow_card_hints()
         own = s.hints()
         if own is not None:
             return own
@@ -389,7 +419,9 @@ class SimScreen:
         """The card over the box, if there's one, as (picture, where): START's options; why Snake's AI isn't
         playing (till it plays, or you do); Paused; a sim's note (Snake's start and its game over). Full screen:
         just START's options."""
-        if self.sim_opts is not None and s.key == "glow":   # (the LED backlight's card: screens/glow.py)
+        if self.sim_opts is not None and self.time_set is not None:   # (the Clock's Set the time: screens/timeset.py)
+            key = self.time_card_key()
+        elif self.sim_opts is not None and s.key == "glow":   # (the LED backlight's card: screens/glow.py)
             key = self.glow_card_key()
         elif self.sim_opts is not None and s.key == "sound":   # (the Soundboard's: screens/soundboard.py)
             key = self.board_card_key()
@@ -409,7 +441,8 @@ class SimScreen:
         else:
             return None
         if key != self.sim_card[0]:
-            self.sim_card = (key, self.glow_opts_card(s) if key[:2] == ("opts", "glow") else
+            self.sim_card = (key, self.time_card(s) if key[0] == "time" else
+                             self.glow_opts_card(s) if key[:2] == ("opts", "glow") else
                              self.board_opts_card(s) if key[:2] == ("opts", "sound") else
                              self.band_opts_card(s) if key[:2] == ("opts", "band") else
                              self.sim_opts_card(s) if key[0] == "opts" else self.sim_note(s, key))
@@ -461,7 +494,10 @@ class SimScreen:
         W = 404
         probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
         lede = self.wrap(probe, s.blurb, F["small"], W - 44, lines=3)
-        top = 56 + 20 * len(lede) + 6
+        (bx0, by0, bx1, by1), _ = self.sim_box()
+        if 56 + 20 * len(lede) + 6 + 40 * len(rows) + 10 > (self.fb.h if self.fb else 480) - by0 - 8:
+            lede = []                                  # (more rows than the screen has room for under what it is:
+        top = 56 + 20 * len(lede) + 6                  #  the rows, all of them, and not that)
         H = top + 40 * len(rows) + 10
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
@@ -479,6 +515,11 @@ class SimScreen:
                 d.rounded_rectangle((10, y, W - 11, y + 36), radius=8, fill=co_mix(ROW, TEXT, 0.07))
                 d.rectangle((10, y + 9, 13, y + 27), fill=ACCENT)
             d.text((26, mid), label, font=F["small"], fill=TEXT if on else BODY, anchor="lm")
+            if rows[i][2] is None:                     # (a row A does something on: said, while it's the one picked)
+                if on:
+                    d.text((W - 24, mid), "Press A", font=F["small_b"], fill=ACCENT, anchor="rm")
+                y += 40
+                continue
             value, font, x1 = str(self.sim_value(type(s), key)), F["small_b"] if on else F["small"], W - 24
             if value.endswith(":latest"):              # (a model's usual name: Ollama's own word for it)
                 value = value[:-7]
@@ -490,7 +531,6 @@ class SimScreen:
                 d.text((x1 - d.textlength(value, font=font) - 10, mid), "◀", font=F["small"], fill=ACCENT,
                        anchor="rm")
             y += 40
-        (bx0, by0, bx1, by1), _ = self.sim_box()
         if self.sim_full():
             by1 -= self.FOOTER                         # (the buttons show along the bottom meanwhile)
         return img, ((bx0 + bx1 - W) // 2, max(by0, (by0 + by1 - H) // 2))

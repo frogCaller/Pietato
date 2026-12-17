@@ -25,7 +25,7 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "screens.settings", "screens.bluetooth", "screens.controller", "screens.weather", "screens.web", "screens.computers", "screens.progs", "screens.pihole", "screens.sysdash",
           "screens.hasettings", "screens.websettings", "screens.www", "screens.chromium", "screens.handoff",
           "screens.attract", "screens.together", "screens.konami", "screens.notes", "screens.fortune", "screens.pilot",
-          "screens.group", "fishtank", "screens.fishtank", "screens.lobby",
+          "screens.group", "fishtank", "screens.fishtank", "timeset", "screens.timeset", "screens.lobby",
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
           "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.band",
@@ -56,6 +56,12 @@ for _m in _mods:                     # (what's asked of the bot, kept for this t
     if _m.__name__ == "pitato.circle":
         _m.GROUP_LOG = _os.path.join(_os.environ.get("PIETATO_TEST_WORK") or "/tmp", "tgroup_gk",
                                      f"group_{_os.getpid()}.json")
+    if _m.__name__ == "pitato.timeset":   # (Apps > Clock's Set the time: this machine's own clock and time zone are
+        def _not_a_tests(*a, **k):        # never a test's to change, and the internet's never asked the time. A test
+            raise PermissionError("a test doesn't change this machine's clock or its time zone")   # that sets the
+        _m.set_zone = _m.set_clock = _not_a_tests                        # time puts its own in place of these
+        _m.keep_clock = lambda: None                                     # (test_timeset: and tries the real ones
+        _m.internet_offset = lambda *a, **k: None                        # on files of its own)
 
 
 class _AllOfIt(types.ModuleType):

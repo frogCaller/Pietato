@@ -29,6 +29,7 @@ class Sim:
     blurb = ""
     poke_label = None               # X: what it does, or None
     options = ()
+    actions = ()                    # START's card, after its options: (key, label) rows that A does something on
     restart_for = ()                # options it starts again for
     pale_defaults = {}              # options it starts with on a light page (Settings > Appearance > App pages)
                                     # instead, till you pick any of them: {key: choice}

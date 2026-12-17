@@ -701,6 +701,124 @@ check(f"run from its own folder: the Pietato folder's the one above, and what it
 check("...what it says to run again is that, where it stops or leaves something out",
       'echo "(Left out: $2. $AGAIN --default puts everything in.)"' in setup
       and 'Run  $AGAIN  again to finish."' in setup and os.access(SETUP, os.X_OK))
+# ---- a video: the Brick's CPU at its fastest while one plays, and as it was after ------------------------------------
+# (the helper's own lines for it, run as they are over a pretend media mode and pretend CPUs: folders as the kernel
+# has them, a speed's files in one, each core's a link to it)
+import contextlib, glob, io  # noqa: E402
+tree = ast.parse(open(S + "/helper.py").read())
+named = [getattr(n.targets[0], "id", "") if isinstance(n, ast.Assign) else "" for n in tree.body]
+lines = [ast.unparse(n) for n in tree.body]
+a = named.index("CPU_SPEED") if "CPU_SPEED" in named else None
+b = next((k for k, ln in enumerate(lines) if ln.startswith("media.Media.tick = tick_speed")), None)
+check(f"the Brick's helper has a part that holds the CPU's speed for a video ({a} to {b} of its {len(tree.body)} "
+      f"parts), and lets it go as Pietato closes", a is not None and b is not None and a < b
+      and re.search(r"finally:\n(?:.*\n)*? +speed\.want\(False\)", helper) is not None)
+CPUS = S + "/cpus"
+
+
+def cpu(name, ways, way="ondemand", low="408000", top="2000000", now="816000"):
+    """A pretend machine's CPU speed: its folder (None: it has none)."""
+    d = f"{CPUS}/{name}/cpufreq/policy0"
+    os.makedirs(d)
+    for f, v in (("governor", way), ("min_freq", low), ("max_freq", top), ("cur_freq", now),
+                 ("available_governors", ways)):
+        open(f"{d}/scaling_{f}", "w").write(v + "\n")
+    for i in range(4):
+        os.makedirs(f"{CPUS}/{name}/cpu{i}")
+        os.symlink("../cpufreq/policy0", f"{CPUS}/{name}/cpu{i}/cpufreq")
+    return d
+
+
+class Player:
+    def __init__(self, *args):
+        self.args, self.rc = list(args), None
+
+    def poll(self):
+        return self.rc
+
+
+def a_video(name, d=None):
+    """Media mode on that machine, through a song, a video, its end, another stopped, and one on as Pietato closes:
+    ({when: (its way of choosing a speed, its slowest)}, what the helper said, how often media mode's own tick ran)."""
+    class Media:
+        proc, ticks = None, 0
+
+        def tick(self):
+            Media.ticks += 1
+
+    ns = {"os": os, "glob": glob, "media": type("media", (), {"Media": Media})}
+    out, seen = io.StringIO(), {}
+    if a is None or b is None:
+        return seen, "", 0
+    os.environ["PIETATO_BRICK_CPUFREQ"] = f"{CPUS}/{name}/cpu[0-9]*/cpufreq"   # (where the helper looks: its own word)
+
+    def look(when):
+        if d:
+            seen[when] = tuple(open(f"{d}/scaling_{f}").read().strip() for f in ("governor", "min_freq"))
+
+    with contextlib.redirect_stdout(out):
+        exec(compile(ast.Module(body=tree.body[a:b + 1], type_ignores=[]), "brick.py", "exec"), ns)
+        m = Media()
+        m.tick(); look("nothing on")
+        m.proc = Player("mplayer", "-novideo", "-ao", "alsa", "song.mp3")
+        m.tick(); look("a song")
+        m.proc = Player("nice", "mplayer", "-vo", "fbdev2", "-vf", "format=bgr32", "film.mp4")
+        m.tick(); m.tick(); look("a video")
+        m.proc.rc = 0
+        m.tick(); look("it ended")
+        m.proc = Player("mplayer", "-vo", "fbdev2", "tv")
+        m.tick(); look("a channel")
+        m.proc = None
+        m.tick(); look("stopped")
+        m.proc = Player("mplayer", "-vo", "fbdev2", "tv")
+        m.tick()
+        ns["speed"].want(False); look("Pietato closed with one on")
+        seen["says"] = ns["speed"].says()
+    os.environ.pop("PIETATO_BRICK_CPUFREQ", None)
+    return seen, out.getvalue(), Media.ticks
+
+
+shutil.rmtree(CPUS, ignore_errors=True)
+seen, said, ticks = a_video("brick", cpu("brick", "ondemand userspace performance"))
+slow, fast = ("ondemand", "408000"), ("performance", "408000")
+check(f"a Brick's CPU (its speed chosen by how busy it looks, from 408 MHz up): left so with nothing on and through a "
+      f"song; at its fastest for a video, a channel and one more; as it was after each, and as Pietato closes ({seen})",
+      [seen.get(k) for k in ("nothing on", "a song", "a video", "it ended", "a channel", "stopped",
+                             "Pietato closed with one on")] == [slow, slow, fast, slow, fast, slow, slow])
+check(f"...said in Pietato's log each time, with how it was going ({said.splitlines()[:2]}); media mode's own tick "
+      f"run as ever ({ticks} of 8)", ticks == 8 and said.count("speed: the CPU at its fastest while a video plays "
+                                                               "(it was: ondemand, at 816000 of 2000000)") == 3
+      and said.count("speed: the CPU as it was again (ondemand, at 816000 of 2000000)") == 3
+      and len(said.splitlines()) == 6)
+seen, said, _ = a_video("plain", cpu("plain", "ondemand userspace"))
+check(f"one whose CPU has no such way of choosing a speed: its slowest put up to its fastest for a video, and back "
+      f"({seen.get('a video')}, {seen.get('it ended')})", seen.get("a video") == ("ondemand", "2000000")
+      and seen.get("it ended") == slow and seen.get("Pietato closed with one on") == slow)
+seen, said, _ = a_video("fast", cpu("fast", "performance ondemand", way="performance"))
+check(f"one that's at its fastest anyway: left alone, and nothing to put back ({seen.get('a video')}, "
+      f"{seen.get('stopped')}; said once: {said.strip()!r})", {v for k, v in seen.items() if k != "says"} == {fast}
+      and said.strip() == "speed: the CPU's speed is left as it is for a video (performance, at 816000 of 2000000)")
+seen, said, ticks = a_video("none")
+check(f"one whose CPU's speed isn't to be seen: nothing done, and no harm ({seen.get('says')!r}; {ticks} ticks)",
+      seen.get("says") == "its speed isn't to be seen here" and ticks == 8 and said.count("\n") == 1)
+# ...and what mplayer says when it can't keep up: in Pietato's log, with how fast the CPU was going as it said so
+errs = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "player_errors"), None)
+ns = {"re": re, "speed": type("speed", (), {"says": staticmethod(lambda: "ondemand, at 816000 of 2000000")})}
+out = io.StringIO()
+if errs is not None:
+    exec(compile(ast.Module(body=[errs], type_ignores=[]), "brick.py", "exec"), ns)
+    its = type("p", (), {"said": [], "stderr": [
+        "           ************************************************\n",
+        "           **** Your system is too SLOW to play this!  ****\n",
+        "- Most common: broken/buggy _audio_ driver\n", "- Slow CPU\n", "LIRC support not available\n", "\n"]})()
+    with contextlib.redirect_stdout(out):
+        ns["player_errors"](its)
+logged = out.getvalue().splitlines()
+check(f"mplayer saying it can't keep up: in Pietato's log, with how the CPU was going as it said so ({logged}); what "
+      f"it said kept as ever ({len(getattr(its, 'said', []))} lines)", errs is not None and logged == [
+          "mplayer: Your system is too SLOW to play this! (the CPU: ondemand, at 816000 of 2000000)",
+          "mplayer: - Most common: broken/buggy _audio_ driver"] and len(its.said) == 4)
+
 # what's said of it, and where. Its README is its owner's to word, and to cut (what it says of spruceOS, say): only
 # what would send someone wrong is looked for in it
 readme = open(FOLDER + "/README.md").read()

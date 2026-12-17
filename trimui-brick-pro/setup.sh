@@ -751,12 +751,15 @@ def spawn_solid(self, args, target):
 
 
 def player_errors(p):
-    """What the player says went wrong, kept as ever; what it says of the sound, in Pietato's log too."""
+    """What the player says went wrong, kept as ever; what it says of the sound, in Pietato's log too, and that it
+    can't keep up (with how fast the CPU was going as it said so: speed, below)."""
     said = getattr(p, "said", None)
     for line in getattr(p, "stderr", None) or ():
         if said is not None and line.strip() and "LIRC" not in line:
             said.append(line.strip())
-        if re.search(r"alsa|audio|\bAO\b|fbdev", line, re.I):
+        if "too SLOW" in line:
+            print("mplayer: " + line.strip().strip("* ") + f" (the CPU: {speed.says()})", flush=True)
+        elif re.search(r"alsa|audio|\bAO\b|fbdev", line, re.I):
             print("mplayer: " + line.strip(), flush=True)
 
 
@@ -1798,6 +1801,94 @@ if lights.zones:
             media.Media.music_beat, media.Media.party_proc = beat_here, party_proc_here
             media.Media.lcd_led_on = led_on_here
 
+# a video: the Brick's CPU at its fastest while one plays. Left to itself (the card's own start-up has it go as slowly
+# as how busy it looks lets it, from 408 MHz up), it stays slow all through a video: the picture's worked out on four
+# threads that wait on one another, so no core ever looks busy enough to speed up for. The picture then falls further
+# and further behind the sound, with half the CPU idle (mplayer says the system's too slow). So it's held at its
+# fastest for as long as a player with a picture is going, and put back as it was after, and as Pietato closes.
+CPU_SPEED = os.environ.get("PIETATO_BRICK_CPUFREQ") or "/sys/devices/system/cpu/cpu[0-9]*/cpufreq"
+
+
+class Speed:
+    """The CPU's speed: held at its fastest (want(True): its "performance" way of choosing a speed, or its slowest
+    speed put up to its fastest where it has no such way), and put back as it was (want(False))."""
+
+    def __init__(self):
+        self.held = False
+        self.was = {}                                  # its speed's folder -> (the file changed, what it said before)
+        self.said = False                              # (that it's not Pietato's to change: said the once)
+
+    @staticmethod
+    def read(path):
+        try:
+            with open(path) as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    @staticmethod
+    def write(path, value):
+        try:
+            with open(path, "w") as f:
+                f.write(value)
+            return True
+        except OSError:
+            return False
+
+    def folders(self):
+        """Where its speed's set: one folder for the cores that go at one speed together (all four, on the Brick)."""
+        return sorted({os.path.realpath(p) for p in glob.glob(CPU_SPEED) if os.path.isdir(p)})
+
+    def says(self):
+        """How it's going now: its way of choosing a speed, and the speed it's at, of its fastest."""
+        return "; ".join("{}, at {} of {}".format(*(self.read(f"{p}/scaling_{n}") or "?" for n in
+                                                    ("governor", "cur_freq", "max_freq")))
+                         for p in self.folders()) or "its speed isn't to be seen here"
+
+    def want(self, on):
+        if on and not self.held:
+            self.hold()
+        elif self.held and not on:
+            self.free()
+
+    def hold(self):
+        self.held, before = True, self.says()
+        for p in self.folders():
+            way, low, top = (self.read(f"{p}/scaling_{n}") for n in ("governor", "min_freq", "max_freq"))
+            if "performance" in self.read(f"{p}/scaling_available_governors").split():
+                if way and way != "performance" and self.write(f"{p}/scaling_governor", "performance"):
+                    self.was[p] = ("scaling_governor", way)
+            elif low.isdigit() and top.isdigit() and low != top and self.write(f"{p}/scaling_min_freq", top):
+                self.was[p] = ("scaling_min_freq", low)
+        if self.was:
+            print(f"speed: the CPU at its fastest while a video plays (it was: {before})", flush=True)
+        elif not self.said:
+            self.said = True
+            print(f"speed: the CPU's speed is left as it is for a video ({before})", flush=True)
+
+    def free(self):
+        for p, (name, value) in self.was.items():
+            self.write(f"{p}/{name}", value)
+        if self.was:
+            print(f"speed: the CPU as it was again ({self.says()})", flush=True)
+        self.held, self.was = False, {}
+
+
+speed = Speed()
+tick_before_speed = media.Media.tick
+
+
+def tick_speed(self):
+    tick_before_speed(self)
+    try:
+        p = getattr(self, "proc", None)
+        speed.want(p is not None and p.poll() is None and "fbdev2" in (getattr(p, "args", None) or ()))
+    except Exception as ex:                            # (never the main loop's end)
+        print(f"speed: {ex!r}", flush=True)
+
+
+media.Media.tick = tick_speed
+
 # there's no terminal to go to (the kernel has none on the screen): going there closes Pietato, and what started it
 # is back (spruce; or the Brick's own terminal)
 media_init, media_leave, media_toast = media.Media.__init__, media.Media.leave, media.Media.toast
@@ -1842,6 +1933,7 @@ if __name__ == "__main__":
                 m.brick_term.close()
         lights.back()                                  # (the lights: as they were)
         follow.quiet()                                 # (...and nothing left listening to a song)
+        speed.want(False)                              # (...and the CPU's speed, if a video had it held)
 BRICK
   cat > "$BRICK_LIB/brick_emu.py" <<'BRICKEMU'
 #!/usr/bin/env python3
