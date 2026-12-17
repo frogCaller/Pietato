@@ -9,13 +9,25 @@ and nothing of spruce's asked for or said. Then one that spruceOS runs (Debian i
 menu, turned off spruce's way. Its sound chip's outputs (TrimUI's kernel starts with them all off, for TrimUI's own
 system to turn on): on a card of Debian's own, where nothing else does, the headphones' and the speaker's are turned
 on as Pietato starts, once, and said in its log; a kernel without those switches, ones that won't turn on, or no
-amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. And the file itself: in
-step with the Pietato folder's setup.sh, and run from its own folder with the Pietato folder the one above. The card
-image that starts a Brick in Debian, in the folder too: a whole card's, small enough for GitHub, nobody's WiFi in it;
-its README says how to use it, and Pietato's own README sends a Brick Pro there. Last, the whole of the setup.sh run
-from its folder on a Pi (the setup tests' own mount namespace, tests/fixtures/setupspin): line for line what the
-Pietato folder's own setup.sh does there."""
-import difflib, lzma, os, re, shutil, subprocess
+amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. Set up again while
+Pietato's on (an update does that): the runner put in takes over from the one that's on when Pietato's next started
+again, as the same process; none newer, and the one that's on carries on. System > Update software there, with no
+systemd: its update's run as a job of its own by a systemd-run setup.sh puts in, started as systemd would start it
+(nothing of Pietato's set for it: where its sound goes, say), its systemctl says whether it's still going, one at a
+time, and nothing else is run that way. Pietato's real updater (pitato/update.py, with the Brick's helper's own lines
+for it run over it) is tried through them on a pretend Brick, from a Pietato folder with a GitHub of its own: the
+newest version fetched, the Brick's own setup.sh run to put it in (never the folder's own), its steps on Pietato's
+screen, Pietato started again and the Brick not; nothing newer, nothing done; Pietato closed meanwhile, and where a Pi
+would restart to start in the new version the Brick's left on; with no systemd-run beside the helper, or a Pietato
+folder from before the Brick's own setup.sh, it says how by hand. That setup.sh's part: at an update's end it leaves
+starting Pietato again to Update software (by hand, it does it itself), and an update that changed the Brick's own
+setup.sh isn't a quick one there (the whole of it runs). And the file itself: in step with the Pietato folder's
+setup.sh, and run from its own folder with the Pietato folder the one above. The card image that starts a Brick in
+Debian, in the folder too: a whole card's, small enough for GitHub, nobody's WiFi in it; its README says how to use it,
+and Pietato's own README sends a Brick Pro there. Last, the whole of the setup.sh run from its folder on a Pi (the
+setup tests' own mount namespace, tests/fixtures/setupspin): line for line what the Pietato folder's own setup.sh does
+there."""
+import ast, difflib, lzma, os, re, shutil, subprocess
 from paths import SP, ROOT  # noqa: E402  (this test's folder of work; the Pietato folder)
 ROOT = os.environ.get("PITATO_ROOT", ROOT)
 FOLDER = ROOT + "/trimui-brick-pro"
@@ -38,6 +50,9 @@ a = next(i for i, ln in enumerate(lines) if ln.startswith("BRICK_LIB="))
 b = next(i for i, ln in enumerate(lines) if ln.startswith("brick_how() {"))
 b = next(i for i in range(b, len(lines)) if lines[i] == "}") + 1
 open(S + "/fn.sh", "w").write("\n".join(lines[a:b]) + "\n")
+qa = next(i for i, ln in enumerate(lines) if ln.startswith("quick_update() {"))    # (which updates are quick ones)
+qb = next(i for i in range(qa, len(lines)) if lines[i] == "}") + 1
+open(S + "/quickfn.sh", "w").write("\n".join(lines[qa:qb]) + "\n")
 # how setup.sh ends, on a Brick: from where an update's done to where a Pi would be asked about restarting
 kept = next(i for i, ln in enumerate(lines) if ln.startswith("  rm -f /var/lib/pitato/installed-commit.new"))
 fa = next(i for i in range(kept, len(lines)) if lines[i].startswith('if [ "$UPDATE" = yes ]'))
@@ -48,9 +63,11 @@ brick_spruce() {{ [ -f /proc/1/root/mnt/SDCARD/spruce/scripts/helperFunctions.sh
 UPDATE="$1" BRICK=yes
 PATH="{LIB}:$PATH"
 """ + "\n".join(lines[fa:fb]) + '\necho "FELL THROUGH"\n')
-open(S + "/pretend.py", "w").write(f"""import signal, sys, time
+open(S + "/pretend.py", "w").write(f"""import os, signal, sys, time
 signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
 open({S + '/ups'!r}, "a").write(sys.argv[0] + "\\n")
+open({S + '/names'!r}, "a").write(os.environ.get("PIETATO_BRICK_NAME", "?") + "|"
+                                  + os.environ.get("PIETATO_BRICK_UPDATE", "") + "\\n")
 print("pretend Pietato up", flush=True)
 time.sleep(60)
 """)
@@ -92,7 +109,8 @@ case " $* " in
 esac
 AMIXER
 chmod 755 /usr/local/bin/amixer
-: > {S}/power.calls; : > {S}/ups
+: > {S}/power.calls; : > {S}/ups; : > {S}/names
+runners() {{ grep -l 'pietato-brick/ru[n]' /proc/[0-9]*/cmdline 2> /dev/null | wc -l; }}   # (a runner; its web page's)
 step() {{ echo "== $*"; }}
 hash() {{ :; }}
 ups() {{ wc -l < {S}/ups; }}
@@ -148,6 +166,8 @@ upto 1
 "$CTL" is-active pitato; echo "ACTIVE started: $?"
 echo "SWITCHES started: $(switches)"
 echo "RUNNER: $(tr '\\0' ' ' < /proc/$(cat /run/pietato-brick/pid)/cmdline)"
+RPID="$(cat /run/pietato-brick/pid)"
+echo "RUNNERS before: $(runners)"
 "$BRICK_LIB/run"; echo "SECOND: $?"
 # set up again while it's on (the Brick called something longer: every line of the runner after its name moves)
 BRICK_NAME="TrimUI Brick Pro, set up once more while Pietato is on"
@@ -160,6 +180,8 @@ cp {S}/pretend.py "$BRICK_LIB/brick.py"
 upto 2
 "$CTL" is-active pitato; echo "ACTIVE restarted: $?"
 echo "UPS: $(ups)"
+echo "RUNNER PID: $RPID then $(cat /run/pietato-brick/pid), $(runners) of them"
+echo "NAMES: [$(tr '\\n' '/' < {S}/names)]"
 echo "SET: $(grep -c ' cset ' {S}/amixer.calls) [$(grep ' cset ' {S}/amixer.calls | tr '\\n' '|')]"
 "$CTL" stop pitato; echo "STOP: $?"
 "$CTL" is-active pitato; echo "ACTIVE stopped: $?"
@@ -172,6 +194,33 @@ echo "UPDATE, OFF: $? [$(tr '\\n' '|' < {S}/final1.out)] ups $(ups)"
 "$CTL" start pitato; upto 3
 bash {S}/final.sh yes < /dev/null > {S}/final2.out 2>&1; echo "UPDATE, ON: $? [$(tr '\\n' '|' < {S}/final2.out)]"
 upto 4; echo "UPS after update: $(ups)"
+echo "TOOK OVER then: $(grep -c "newer runner" /run/pietato-brick/log)"
+PIETATO_UPDATE_QUICK={S}/quick bash {S}/final.sh yes < /dev/null > {S}/final6.out 2>&1
+echo "UPDATE, BUTTON: $? [$(tr '\\n' '|' < {S}/final6.out)] quick: $([ -e {S}/quick ] && echo made) ups $(ups)"
+# a job of its own, as System > Update software hands its update to systemd-run (from Pietato, which has where its
+# sound goes set for it); and what an update ends with when it can't just start Pietato again: a restart asked for
+cat > {S}/update.sh <<'JOB'
+#!/bin/bash
+D="$(dirname "$0")"
+echo "args: $* session: $(cut -d' ' -f6 /proc/$$/stat) pid: $$ stdin: $(readlink /proc/$$/fd/0)" > "$D/job.out"
+echo "in $PWD, sound [${{ALSA_CONFIG_PATH:-}}], told [${{PIETATO_BRICK_UPDATE:-}}], first ${{PATH%%:*}}" > "$D/job.env"
+sleep 2
+systemctl reboot > "$D/job.reboot" 2>&1
+JOB
+JOB="$BRICK_LIB/systemd-run"
+"$CTL" is-active -q pitato-update; echo "JOB before: $?"
+ALSA_CONFIG_PATH=/pietato/own "$JOB" --quiet --collect --unit=pitato-update "--description=Pietato update" \\
+  /bin/bash {S}/update.sh /the/folder root
+echo "JOB: $?"
+echo "JOB going: $("$CTL" is-active pitato-update) $?"
+"$JOB" --quiet --collect --unit=pitato-update /bin/bash {S}/update.sh again 2> {S}/job2.err
+echo "JOB twice: $? [$(tail -n 1 {S}/job2.err)]"
+"$JOB" --unit=something-else /bin/true 2> /dev/null; echo "JOB other: $?"
+sleep 3
+echo "JOB over: $("$CTL" is-active pitato-update) $?"
+echo "JOB said: $(cat {S}/job.out)"
+echo "JOB had: $(cat {S}/job.env)"
+echo "JOB restart: [$(cat {S}/job.reboot)] asked of the Brick: [$(tr '\\n' '|' < {S}/power.calls)]"
 "$CTL" stop pitato
 echo n | bash {S}/final.sh no > {S}/final3.out 2>&1; echo "END, NO: $? [$(tr '\\n' '|' < {S}/final3.out)] ups $(ups)"
 "$CTL" is-active -q pitato; echo "ACTIVE after no: $?"
@@ -198,7 +247,7 @@ check(f"...nothing looked for or left on spruce's card (/mnt: {said(out, 'MNT')}
 modes = dict(x.split("=") for x in (said(out, "MODES") or "").split())
 check(f"...what it put in ({modes}): its systemctl the one that's found ({said(out, 'LINK')})",
       modes == {"brick.py": "644", "brick_band.py": "755", "brick_emu.py": "755", "brick_sound.py": "755",
-                "brick_term.py": "644", "run": "755", "sound.conf": "644", "systemctl": "755"}
+                "brick_term.py": "644", "run": "755", "sound.conf": "644", "systemctl": "755", "systemd-run": "755"}
       and said(out, "LINK") == LIB + "/systemctl")
 check(f"...its starter for Pietato's sound players, and its other name for the Band's ({said(out, 'BAND')}); "
       f"Python reads each of its files (exit {said(out, 'COMPILES')})",
@@ -222,10 +271,17 @@ check(f"set up again while it's on: its runner and systemctl are new files put i
       f"none half-written left ({said(out, 'NEW LEFT')})", said(out, "AGAIN") == "0" and len(i1.split()) == 2
       and len(i2.split()) == 2 and all(x != y for x, y in zip(i1.split(), i2.split()))
       and said(out, "NEW LEFT") == "[]")
-check(f"restart: Pietato again, the same runner (started {said(out, 'UPS')} times, still active: "
-      f"{said(out, 'ACTIVE restarted')})", said(out, "RESTART") == "0" and said(out, "UPS") == "2"
-      and said(out, "ACTIVE restarted") == "0")
+check(f"restart: Pietato again (started {said(out, 'UPS')} times, still active: {said(out, 'ACTIVE restarted')})",
+      said(out, "RESTART") == "0" and said(out, "UPS") == "2" and said(out, "ACTIVE restarted") == "0")
 log = part(out, "LOG")
+rpid = re.fullmatch(r"(\d+) then (\d+), (\d+) of them", said(out, "RUNNER PID") or "")
+names = (said(out, "NAMES") or "").strip("[]").split("/")
+check(f"...by the runner that set-up put in, which took over from the one that was on (what each Pietato was "
+      f"started as: {names[:2]}), as the same process ({said(out, 'RUNNER PID')}: it and its web page's, as "
+      f"before: {said(out, 'RUNNERS before')}), and said so in its log",
+      names[:2] == ["TrimUI Brick Pro|", "TrimUI Brick Pro, set up once more while Pietato is on|"]
+      and rpid is not None and rpid.group(1) == rpid.group(2) and rpid.group(3) == "2"
+      and said(out, "RUNNERS before") == "2" and log.count("A newer runner's been put in") == 1)
 turned = [ln for ln in log.split("\n") if ln.startswith("sound: ")]
 check(f"its sound chip's outputs, all off as TrimUI's kernel starts them ({said(out, 'SWITCHES before')}): the "
       f"headphones' and the speaker's turned on as Pietato starts, the line out left ({said(out, 'SWITCHES started')})",
@@ -248,6 +304,27 @@ check(f"setup.sh --update, Pietato on: started again with what's new, and said s
       f"started {said(out, 'UPS after update')} times)",
       said(out, "UPDATE, ON") == "0 [Pietato's started again, with what's new.|]"
       and said(out, "UPS after update") == "4")
+check(f"...by the runner that's on, when none newer was put in meanwhile (took over: {said(out, 'TOOK OVER then')})",
+      said(out, "TOOK OVER then") == "0")
+check(f"setup.sh --update from System > Update software (it's told Pietato starting again is all it takes, and "
+      f"leaves that to it): nothing started by it ({said(out, 'UPDATE, BUTTON')})",
+      said(out, "UPDATE, BUTTON") == "0 [] quick: made ups 4")
+job = re.fullmatch(r"args: /the/folder root session: (\d+) pid: (\d+) stdin: /dev/null", said(out, "JOB said") or "")
+check(f"its systemd-run: Pietato's update started as a job of its own (exit {said(out, 'JOB')}), in a session of "
+      f"its own with what it was given ({said(out, 'JOB said')})", said(out, "JOB") == "0" and job is not None
+      and job.group(1) == job.group(2))
+check(f"...started as systemd starts one, with nothing of Pietato's set for it ({said(out, 'JOB had')})",
+      said(out, "JOB had") == f"in /, sound [], told [1], first {LIB}")
+check(f"...its systemctl says whether it's still going, from the moment it's started (before: exit "
+      f"{said(out, 'JOB before')}; then: {said(out, 'JOB going')}; after: {said(out, 'JOB over')})",
+      said(out, "JOB before") == "3" and said(out, "JOB going") == "active 0"
+      and said(out, "JOB over") == "inactive 3")
+check(f"...a restart of the Brick asked for by it (an update's last step, on a Pi): the Brick's left on, and it "
+      f"says so ({said(out, 'JOB restart')})", said(out, "JOB restart") == "[The Brick's left on: Pietato has "
+      "what's new the next time it's opened.] asked of the Brick: []")
+check(f"...one at a time, said as systemd says it ({said(out, 'JOB twice')}); nothing else is run that way "
+      f"(exit {said(out, 'JOB other')})", (said(out, "JOB twice") or "").startswith("1 [")
+      and "already" in said(out, "JOB twice") and said(out, "JOB other") == "1")
 check(f"setup.sh's end there: Start Pietato now? asked; n: not started ({said(out, 'END, NO')}, is-active "
       f"{said(out, 'ACTIVE after no')}); y: started ({said(out, 'ACTIVE after yes')})",
       (said(out, "END, NO") or "").startswith("0 [") and (said(out, "END, NO") or "").endswith("ups 4")
@@ -289,6 +366,231 @@ check(f"...switches that won't turn on: said, and Pietato started ({said(out, 'S
 check(f"...no amixer there: said, and Pietato started ({said(out, 'NO AMIXER')})",
       said(out, "NO AMIXER") == "ups 3, [Headphone Switch=off HpSpeaker Switch=off LINEOUT Switch=off ] said "
       "[sound: no amixer here, so its sound chip's outputs are as they were|]")
+
+# ---- System > Update software there: Pietato's own updater, through the Brick's stand-ins ---------------------------
+# (pitato/update.py as it is, with the part of the Brick's helper that changes it run over it; a Pietato folder that's
+# a git clone, with a GitHub of its own beside it, a version newer there; the Brick's own setup.sh in it a pretend
+# one that ends as the real one does)
+mark = "<<'BRICK'\n"
+helper = setup[setup.index(mark) + len(mark):]
+open(S + "/helper.py", "w").write(helper[:helper.index("\nBRICK\n") + 1])
+UP = S + "/up"
+os.makedirs(UP + "/home")
+os.makedirs(UP + "/Old")                               # (a Pietato folder from before the Brick's own setup.sh)
+GIT_ENV = dict(os.environ, HOME=UP + "/home", GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Sam", GIT_COMMITTER_NAME="Sam",
+               GIT_AUTHOR_EMAIL="sam@example.com", GIT_COMMITTER_EMAIL="sam@example.com")
+for name in ("GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_WORK_TREE"):
+    GIT_ENV.pop(name, None)
+
+
+def git(*args, cwd=None):
+    r = subprocess.run(["git", "-c", "safe.directory=*"] + list(args), cwd=cwd, env=GIT_ENV, capture_output=True,
+                       text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)}: {r.stderr}")
+    return r.stdout.strip()
+
+
+def commit(tree, name, text, note):
+    os.makedirs(os.path.dirname(f"{tree}/{name}"), exist_ok=True)
+    open(f"{tree}/{name}", "w").write(text)
+    git("add", "-A", cwd=tree)
+    git("commit", "-q", "-m", note, cwd=tree)
+    return git("rev-parse", "HEAD", cwd=tree)
+
+
+git("init", "-q", "--bare", "-b", "main", UP + "/origin.git")
+git("init", "-q", "-b", "main", UP + "/work")
+git("remote", "add", "origin", UP + "/origin.git", cwd=UP + "/work")
+open(UP + "/work/setup.sh", "w").write(f"""#!/bin/bash
+# (the Pietato folder's own setup.sh: a Raspberry Pi's and a PC's. Never run on a Brick)
+echo "OWN $*" >> {UP}/setup.calls
+""")
+ONE = commit(UP + "/work", "trimui-brick-pro/setup.sh", f"""#!/bin/bash
+# A pretend Brick's own setup.sh: what it was run with, kept; a step, said (and stayed on while this test has it
+# held, so it's seen); what's put in, noted (as the real one does); then the real one's own end (as this test cut it
+# out of it)
+HERE="$(cd "$(dirname "${{BASH_SOURCE[0]}}")/.." && pwd)"
+echo "BRICK $* quick=${{PIETATO_UPDATE_QUICK:+told}} user=${{SUDO_USER:-}} sound=[${{ALSA_CONFIG_PATH:-}}]" \\
+  "in=$(readlink /proc/$$/fd/0)" >> {UP}/setup.calls
+echo "==> A pretend step"
+sleep 0.5
+i=0; while [ -e {UP}/hold ] && [ "$i" -lt 400 ]; do sleep 0.1; i=$((i + 1)); done
+git -c safe.directory='*' -C "$HERE" rev-parse HEAD > {UP}/installed-commit
+exec bash {S}/final.sh yes
+""", "one")
+git("push", "-q", "origin", "main", cwd=UP + "/work")
+git("clone", "-q", UP + "/origin.git", UP + "/Pietato")
+open(UP + "/installed-commit", "w").write(ONE + "\n")
+TWO = commit(UP + "/work", "pitato/newer.py", "# newer\n", "two")
+git("push", "-q", "origin", "main", cwd=UP + "/work")
+THREE = commit(UP + "/work", "pitato/newest.py", "# newest\n", "three")
+git("push", "-q", "origin", "main:next", cwd=UP + "/work")        # (kept aside: main's newest later on)
+open(S + "/updrive.py", "w").write(r"""import ast, os, shutil, subprocess, sys, time
+ROOT, S, UP, LIB, WHAT = sys.argv[1:6]
+sys.path.insert(0, ROOT)
+from pitato import update  # noqa: E402
+update.UPDATE_LOG, update.INSTALLED = UP + "/update.log", UP + "/installed-commit"
+# the Brick's helper's own lines for Update software (brick.py's, in setup.sh: from where it names what it says by
+# hand to where it's done with Pietato's updater), run here as they are, beside its systemd-run (or, bare: nothing)
+tree = ast.parse(open(S + "/helper.py").read())
+at = [k for k, n in enumerate(tree.body) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") ==
+      "UPDATE_BY_HAND"]
+ns = {"os": os, "HERE": UP + "/nowhere" if WHAT == "bare" else LIB}
+if at:
+    end = next((k for k in range(at[0], len(tree.body)) if isinstance(tree.body[k], ast.If)), at[0])
+    exec(compile(ast.Module(body=tree.body[at[0]:end + 1], type_ignores=[]), "brick.py", "exec"), ns)
+own = update.UPDATE_SH.count('bash "$DIR/setup.sh" --update')
+its = update.UPDATE_SH.count('bash "$DIR/trimui-brick-pro/setup.sh" --update')
+print(f"{WHAT} HELPER: updates {ns.get('UPDATES')}, the folder's own setup.sh in its script {own}, the Brick's {its}")
+found = shutil.which("systemd-run") or ""
+u = update.Updater(UP + "/Pietato")
+if WHAT == "bare":
+    print(f"bare BEGIN: {u.begin()}")
+    raise SystemExit(0)
+if os.path.dirname(found) != LIB:                      # (never this machine's own systemd)
+    print(f"{WHAT} BEGIN: not tried (systemd-run here is {found or 'nowhere'})")
+    raise SystemExit(0)
+if WHAT == "first":
+    print(f"first OLD FOLDER: {update.Updater(UP + '/Old').begin()}")
+HOLD = UP + "/hold"                                    # (the pretend setup.sh stays on its step while this is there)
+open(HOLD, "w").close()
+t0 = time.monotonic()
+began = u.begin()
+print(f"{WHAT} BEGIN: {began!r}, at once: {time.monotonic() - t0 < 5}")
+seen, end = [], time.monotonic() + 90
+if WHAT == "first":
+    print(f"first TWICE: {u.begin()}")
+while began is None and time.monotonic() < end:
+    now = u.progress()
+    if not seen or seen[-1] != now:
+        seen.append(now)
+    if now[0] != "going":
+        break
+    if now[1] == "A pretend step" and os.path.exists(HOLD):
+        if WHAT == "closed":                           # (Pietato closed, partway through)
+            subprocess.run([LIB + "/systemctl", "stop", "pitato"])
+        os.remove(HOLD)
+    time.sleep(0.1)
+if os.path.exists(HOLD):
+    os.remove(HOLD)
+print(f"{WHAT} SEEN: " + " / ".join(f"{a}: {b}" for a, b in seen))
+""")
+open(S + "/names", "w").close()
+out = run("update", f"""
+brick_systemctl; brick_install > /dev/null
+cp {S}/pretend.py "$BRICK_LIB/brick.py"
+"$CTL" start pitato; upto 1
+drive() {{            # (as Pietato runs it: the Brick's folder first where it looks, where its sound goes set for it)
+  PATH="$BRICK_LIB:$PATH" ALSA_CONFIG_PATH=/pietato/own python3 {S}/updrive.py {ROOT} {S} {UP} "$BRICK_LIB" "$1" 2>&1
+}}
+over() {{ local i; for i in $(seq 200); do "$CTL" is-active -q pitato-update || return 0; sleep 0.2; done; return 1; }}
+at() {{ git -c safe.directory='*' -C {UP}/Pietato rev-parse HEAD; }}
+status() {{ cat /run/pitato/update.status 2> /dev/null; }}
+calls() {{ tr '\\n' '|' < {UP}/setup.calls 2> /dev/null; }}
+drive bare
+drive first; over; echo "first OVER: $?"
+upto 2
+echo "first THEN: $(status), at $(at), started $(ups) times, Pietato $("$CTL" is-active pitato)"
+echo "first RAN: [$(calls)] asked of the Brick: [$(tr '\\n' '|' < {S}/power.calls)]"
+echo "LOG1<<"; cat {UP}/update.log 2> /dev/null; echo ">>LOG1"
+drive same; over
+echo "same THEN: $(status), started $(ups) times, set up $(grep -c . {UP}/setup.calls) times"
+git --git-dir={UP}/origin.git update-ref refs/heads/main refs/heads/next        # (a newer version on main)
+drive closed; over
+sleep 0.5
+echo "closed THEN: $(status), at $(at), started $(ups) times, Pietato $("$CTL" is-active pitato)"
+echo "closed RAN: $(grep -c . {UP}/setup.calls) times; asked of the Brick: [$(tr '\\n' '|' < {S}/power.calls)]"
+echo "LOG3<<"; cat {UP}/update.log 2> /dev/null; echo ">>LOG3"
+# Pietato opened by something Pietato's update started: not told it's the update's
+PIETATO_BRICK_UPDATE=1 "$CTL" start pitato; upto 3
+echo "TOLD: [$(tr '\\n' '/' < {S}/names)]"
+"$CTL" stop pitato
+""")
+BY_HAND = "Update by hand on the Brick: trimui-brick-pro/README.md says how"
+check(f"System > Update software on a Brick, by its helper's own lines over Pietato's updater: with its systemd-run "
+      f"beside it, the update's told to run the Brick's own setup.sh, not the folder's ({said(out, 'first HELPER')})",
+      said(out, "first HELPER") == "updates True, the folder's own setup.sh in its script 0, the Brick's 1")
+check(f"...with none beside it, or a Pietato folder from before the Brick's own setup.sh: pressed, it says how by hand "
+      f"({said(out, 'bare HELPER')}; {said(out, 'bare BEGIN')}; {said(out, 'first OLD FOLDER')})",
+      said(out, "bare HELPER") == "updates False, the folder's own setup.sh in its script 1, the Brick's 0"
+      and said(out, "bare BEGIN") == BY_HAND and said(out, "first OLD FOLDER") == BY_HAND)
+check(f"pressed: the update's started, as a job of its own ({said(out, 'first BEGIN')}); pressed again meanwhile: "
+      f"{said(out, 'first TWICE')}", said(out, "first BEGIN") == "None, at once: True"
+      and said(out, "first TWICE") == "It's updating already" and said(out, "first OVER") == "0")
+seen = (said(out, "first SEEN") or "").split(" / ")
+check(f"...how it's getting on, on Pietato's screen ({seen}): the Brick's setup.sh's own steps, then the new version "
+      f"starting", "going: A pretend step" in seen and all(x.startswith("going: ") for x in seen[:-1])
+      and seen[-1] == "restarting: The new version starts in a moment")
+check(f"...the newest version fetched, and put in by the Brick's own setup.sh: run once, with --update, told who "
+      f"it's for and that Pietato starting again is all it takes, with nothing of Pietato's set for it "
+      f"({said(out, 'first RAN')})", said(out, "first RAN") == "[BRICK --update quick=told user=root sound=[] "
+      "in=/dev/null|] asked of the Brick: []")
+log1 = part(out, "LOG1")
+check(f"...then Pietato's started again, and the Brick isn't ({said(out, 'first THEN')})",
+      said(out, "first THEN") == f"done, at {TWO}, started 2 times, Pietato active"
+      and "==> Starting Pietato again" in log1 and "Restarting the Pi" not in log1)
+check(f"nothing newer: it says it's up to date, and nothing's set up or started again ({said(out, 'same SEEN')}; "
+      f"{said(out, 'same THEN')})", (said(out, "same SEEN") or "").endswith("uptodate: Pietato is up to date")
+      and said(out, "same THEN") == "uptodate, started 2 times, set up 1 times")
+log3 = part(out, "LOG3")
+check(f"Pietato closed while a newer version's put in: it's put in all the same ({said(out, 'closed RAN')}), and where "
+      f"a Pi would restart to start in it, the Brick's left on ({said(out, 'closed THEN')})",
+      said(out, "closed RAN") == "2 times; asked of the Brick: []"
+      and said(out, "closed THEN") == f"restart, at {THREE}, started 2 times, Pietato inactive"
+      and log3.rstrip().endswith("The Brick's left on: Pietato has what's new the next time it's opened."))
+check(f"...and a Pietato opened by something the update started isn't told it's the update's ({said(out, 'TOLD')})",
+      said(out, "TOLD") == "[TrimUI Brick Pro|/TrimUI Brick Pro|/TrimUI Brick Pro|/]")
+
+# ---- which updates are quick ones, on a Brick: not one that changed the Brick's own setup.sh ------------------------
+Q = S + "/qrepo"
+git("init", "-q", "-b", "main", Q)
+commit(Q, "setup.sh", "# the Pietato folder's own\n", "one")
+commit(Q, "trimui-brick-pro/setup.sh", "# the Brick's own\n", "two")
+commit(Q, "trimui-brick-pro/README.md", "The Brick\n", "three")
+BASE = commit(Q, "pitato/app.py", "# Pietato\n", "four")
+out = run("quick", f"""
+for d in /etc/systemd/system /usr/local/share /var/lib; do mount -t tmpfs tmpfs "$d" || exit 9; done
+mkdir -p /usr/local/share/pitato/pitato /var/lib/pitato
+: > /etc/systemd/system/pitato.service; : > /etc/systemd/system/pitato-web.service; : > /usr/local/bin/pitato.py
+quick() {{            # quick BRICK: the real quick_update, there (0: Pietato's own files are all that go in)
+  ( HERE={Q} UPDATE=yes BRICK="$1" PIETATO_UPDATE_QUICK={S}/q; . {S}/quickfn.sh; quick_update; echo $? )
+}}
+change() {{ echo "$2" >> "{Q}/$1"; git -C {Q} add -A; git -C {Q} commit -q -m "$1"; }}
+export HOME={UP}/home GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Sam GIT_COMMITTER_NAME=Sam
+export GIT_AUTHOR_EMAIL=sam@example.com GIT_COMMITTER_EMAIL=sam@example.com
+echo {BASE} > /var/lib/pitato/installed-commit
+echo "SAME: brick $(quick yes), elsewhere $(quick no)"
+change pitato/app.py "# newer"; change trimui-brick-pro/README.md "More"
+echo "OWN FILES: brick $(quick yes), elsewhere $(quick no)"
+change trimui-brick-pro/setup.sh "# newer"
+echo "ITS SETUP: brick $(quick yes), elsewhere $(quick no)"
+git -C {Q} rev-parse HEAD > /var/lib/pitato/installed-commit
+echo "# by hand" >> {Q}/trimui-brick-pro/setup.sh                 # (changed here, by hand, and not a version yet)
+echo "ITS SETUP, BY HAND: brick $(quick yes), elsewhere $(quick no)"
+git -C {Q} checkout -q -- trimui-brick-pro/setup.sh
+change setup.sh "# newer"
+echo "OWN SETUP: brick $(quick yes), elsewhere $(quick no)"
+""")
+check(f"a quick update on a Brick (Pietato's own files put in, nothing else): when they're all that changed, and the "
+      f"Brick's README ({said(out, 'OWN FILES')}; nothing changed: {said(out, 'SAME')})",
+      said(out, "OWN FILES") == "brick 0, elsewhere 0" and said(out, "SAME") == "brick 0, elsewhere 0")
+check(f"...not when the Brick's own setup.sh changed (its helper, runner and stand-ins are in it: the whole of it "
+      f"runs), in a version ({said(out, 'ITS SETUP')}) or by hand ({said(out, 'ITS SETUP, BY HAND')}); anywhere else "
+      f"nothing of that folder's put in; nor when the folder's own setup.sh did ({said(out, 'OWN SETUP')})",
+      said(out, "ITS SETUP") == "brick 1, elsewhere 0" and said(out, "ITS SETUP, BY HAND") == "brick 1, elsewhere 0"
+      and said(out, "OWN SETUP") == "brick 1, elsewhere 1")
+# what the helper looks for in Pietato's update script is there, once (were it not, it would say to update by hand)
+consts = {}
+for node in ast.parse(open(S + "/helper.py").read()).body:
+    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+        consts[getattr(node.targets[0], "id", "")] = node.value.value
+script = next(n.value.value for n in ast.parse(open(ROOT + "/pitato/update.py").read()).body
+              if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "UPDATE_SH")
+check(f"the line of Pietato's update script that its helper changes ({consts.get('OWN_SETUP')!r}) is in it, once; "
+      f"what it's changed to runs the Brick's own setup.sh ({consts.get('BRICK_SETUP')!r})",
+      script.count(consts.get("OWN_SETUP") or "\0") == 1 and consts.get("UPDATE_BY_HAND") == BY_HAND
+      and consts.get("BRICK_SETUP") == 'bash "$DIR/trimui-brick-pro/setup.sh" --update')
 
 # ---- a Brick that spruce runs (Debian in a folder on it) -----------------------------------------------------------
 out = run("spruce", f"""
@@ -407,6 +709,13 @@ check("its own README: for the Brick Pro only (a Pi's or a PC's is Pietato's own
       and "Debian beside spruceOS" in readme
       and "    bash trimui-brick-pro/setup.sh --without office\n" in readme
       and "    git pull\n    bash trimui-brick-pro/setup.sh --update\n" in readme)
+updating = readme[readme.index("## Updating"):] if "## Updating" in readme else ""
+lacks = next((ln for ln in readme.split("\n") if ln.startswith("Not on the Brick:")), "")
+check("...updating: System > Update software first, as on any Pietato (it's not among what the Brick lacks); what a "
+      "Pietato put in before that says when it's pressed, and what to do then",
+      updating.startswith("## Updating\n\nSystem > Update software, as on any Pietato.")
+      and "The Brick stays on." in updating and "Update software" not in lacks and "Bluetooth" in lacks
+      and '"Update by hand"' in updating and "Update by hand on the Brick" in setup)
 # the card image that starts a Brick in Debian: in the folder, as it was made, with how to use it
 IMAGE = "brickpro-debian-v2.img.xz"
 size = os.path.getsize(f"{FOLDER}/{IMAGE}") if os.path.isfile(f"{FOLDER}/{IMAGE}") else 0
@@ -452,12 +761,14 @@ open(S + "/whole.out", "w").write(whole)
 
 
 def after(cmd):
-    """What a script run after the first setup said, its exit code, and what was left then."""
+    """What a script run after the first setup said (how long something took to fail left out: git says, to the
+    millisecond), its exit code, and what was left then."""
     try:
         said, rest = whole.split(f"=== {cmd}\n", 1)[1].split(f"=== EXIT {cmd}:", 1)
     except (IndexError, ValueError):
         return [], None, {}
     left = dict(re.findall(r"^([A-Z]+) AFTER: (.*)$", rest.split("=== ", 1)[0], re.M))
+    said = re.sub(r" after \d+ ms:", " after some ms:", said)
     return said.strip().splitlines(), rest.split("\n", 1)[0].strip(), left
 
 

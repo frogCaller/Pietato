@@ -325,13 +325,17 @@ brick_systemctl() {
   cat > "$BRICK_LIB/systemctl.new" <<'CTL'
 #!/bin/bash
 # systemctl, as far as Pietato needs one on a TrimUI Brick Pro (setup.sh put it here: there's no systemd). It starts,
-# stops and restarts Pietato, and turns the Brick off or restarts it, the Brick's own way (spruce's, where spruce
-# runs the Brick). Anything else: nothing to do.
+# stops and restarts Pietato, turns the Brick off or restarts it, the Brick's own way (spruce's, where spruce runs
+# the Brick), and says whether Pietato's update is still going (its systemd-run, beside this, started that).
+# Anything else: nothing to do.
+BY_UPDATE="${PIETATO_BRICK_UPDATE:-}"    # asked by Pietato's update (its systemd-run says so to what it starts)
+unset PIETATO_BRICK_UPDATE               # (...and nothing this starts is told so)
 RUN=/run/pietato-brick
 APP=/mnt/SDCARD/App/Pietato
 HOST=/proc/1/root
 mkdir -p "$RUN"
 running() { local p; p="$(cat "$RUN/pid" 2> /dev/null)" && [ -n "$p" ] && grep -qs pietato-brick "/proc/$p/cmdline"; }
+updating() { local p; p="$(cat "$RUN/update" 2> /dev/null)" && [ -n "$p" ] && grep -qs update.sh "/proc/$p/cmdline"; }
 # host COMMAND: on the Brick's own system (this Debian itself, when it's started from a card of its own). What a card
 # keeps in /usr/local/sbin is found first: its own poweroff and reboot (what its menu's Turn off and Restart run)
 OWN_PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -446,15 +450,26 @@ for a in "$@"; do
 done
 case "$verb" in
   poweroff|halt) power ;;
-  reboot) power --reboot ;;
+  reboot)
+    # Pietato's update ends by restarting a Pi, when it can't just start Pietato again (it's been closed meanwhile):
+    # a Pi starts in Pietato. A Brick starts in its own menu, so nothing's gained: it's left on, and Pietato has
+    # what's new the next time it's opened
+    if [ -n "$BY_UPDATE" ]; then
+      echo "The Brick's left on: Pietato has what's new the next time it's opened."
+    else
+      power --reboot
+    fi ;;
   get-default) echo multi-user.target ;;
   is-system-running) if [ -e "$RUN/stopping" ]; then echo stopping; else echo running; fi ;;
   is-active|is-enabled)
     for u in $units; do
       word=inactive
-      case "$u" in pitato|pitato-web)
-        if [ "$verb" = is-enabled ] && [ -f "/etc/systemd/system/$u.service" ]; then word=enabled
-        elif [ "$verb" = is-active ] && running; then word=active; fi ;;
+      case "$u" in
+        pitato|pitato-web)
+          if [ "$verb" = is-enabled ] && [ -f "/etc/systemd/system/$u.service" ]; then word=enabled
+          elif [ "$verb" = is-active ] && running; then word=active; fi ;;
+        pitato-update)                 # (System > Update software's job)
+          if [ "$verb" = is-active ] && updating; then word=active; fi ;;
       esac
       if [ "$verb" = is-enabled ] && [ "$word" = inactive ]; then word=disabled; fi
       [ "$quiet" = yes ] || echo "$word"
@@ -477,6 +492,54 @@ CTL
   chmod 755 "$BRICK_LIB/systemctl.new"
   mv -f "$BRICK_LIB/systemctl.new" "$BRICK_LIB/systemctl"    # (a new file in its place, never written over: one that's
   ln -sfn "$BRICK_LIB/systemctl" /usr/local/bin/systemctl    #  running reads on from its own)
+  cat > "$BRICK_LIB/systemd-run.new" <<'CTLRUN'
+#!/bin/bash
+# systemd-run, as far as Pietato needs one on a TrimUI Brick Pro (setup.sh put it here: there's no systemd). System >
+# Update software hands its update to it (--unit=pitato-update), to run as a job of its own: Pietato starting again
+# partway can't stop it. Its systemctl, beside this, says whether it's still going (is-active pitato-update). Found
+# by Pietato alone (this folder's first where it looks): nothing else on the Brick is run this way.
+RUN=/run/pietato-brick
+LIB="$(dirname "$(readlink -f "$0")")"
+unit=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --unit=*) unit="${1#--unit=}" ;;
+    --) shift; break ;;
+    -*) ;;
+    *) break ;;
+  esac
+  shift
+done
+unit="${unit%.service}"
+if [ "$unit" != pitato-update ] || [ $# -eq 0 ]; then
+  echo "systemd-run: there's no systemd on a TrimUI Brick Pro. Only Pietato's update is run this way." >&2
+  exit 1
+fi
+mkdir -p "$RUN"
+p="$(cat "$RUN/update" 2> /dev/null)"
+if [ -n "$p" ] && grep -qs update.sh "/proc/$p/cmdline"; then
+  echo "Failed to start transient service unit: Unit $unit.service already exists." >&2
+  exit 1
+fi
+rm -f "$RUN/update"
+# A session of its own, with nothing of Pietato's open in it or set for it (where its sound goes, say): started as
+# systemd starts a job, and as setup.sh is when it's run by hand. It's told it's Pietato's update (its systemctl,
+# beside this, leaves the Brick on when that asks for a restart). Which process it is, the job notes as it starts
+home="$(getent passwd "$(id -u)" 2> /dev/null | cut -d: -f6)"
+keep=("HOME=${home:-/root}" "PATH=$LIB:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+if [ -n "${LANG:-}" ]; then keep+=("LANG=$LANG"); fi
+if [ -n "${LC_ALL:-}" ]; then keep+=("LC_ALL=$LC_ALL"); fi
+cd /
+setsid env -i "${keep[@]}" PIETATO_BRICK_UPDATE=1 /bin/bash -c 'echo $$ > "$0"; exec "$@"' "$RUN/update" "$@" \
+  < /dev/null > /dev/null 2>&1 &
+for i in $(seq 50); do                   # (noted before this says it's started: asked at once, it's going)
+  if [ -s "$RUN/update" ]; then break; fi
+  sleep 0.1
+done
+exit 0
+CTLRUN
+  chmod 755 "$BRICK_LIB/systemd-run.new"
+  mv -f "$BRICK_LIB/systemd-run.new" "$BRICK_LIB/systemd-run"
   hash -r
 }
 brick_install() {
@@ -504,8 +567,9 @@ if [ -n "$other" ] && [ "$other" != "$$" ] && grep -qs pietato-brick "/proc/$oth
   exit 1
 fi
 echo $$ > "$RUN/pid"
-rm -f "$RUN/stop" "$RUN/restart" "$RUN/stopping"
-unset LD_LIBRARY_PATH LD_PRELOAD
+if [ -z "${PIETATO_BRICK_AGAIN:-}" ]; then rm -f "$RUN/stop" "$RUN/restart" "$RUN/stopping"; fi
+unset PIETATO_BRICK_AGAIN LD_LIBRARY_PATH LD_PRELOAD
+SELF="$(cksum < "$LIB/run" 2> /dev/null)"         # this file, as it was when this started
 ( while :; do                                    # its web page, started again if it goes
     HOME="$PWD" python3 /usr/local/share/pitato/webui.py & echo $! > "$RUN/web"
     wait $!; sleep 2
@@ -543,6 +607,19 @@ outputs() {
     fi
   done
 }
+# An update puts a new one of these in this one's place (setup.sh), while this one's on. When Pietato's started again
+# after that, it's by the new one: it takes over from here, as the same process (what started this still has it), and
+# starts a web page of its own. A new one bash can't read: this one stays.
+again() {
+  local now
+  now="$(cksum < "$LIB/run" 2> /dev/null)" || return 0
+  if [ -z "$SELF" ] || [ -z "$now" ] || [ "$now" = "$SELF" ]; then return 0; fi
+  if [ ! -x "$LIB/run" ] || ! bash -n "$LIB/run" 2> /dev/null; then return 0; fi
+  echo "A newer runner's been put in (an update): Pietato's started by that one from here on"
+  kill "$WEB" "$(cat "$RUN/web" 2> /dev/null)" 2> /dev/null
+  wait "$WEB" 2> /dev/null
+  PIETATO_BRICK_AGAIN=1 exec "$LIB/run"
+}
 bad=0
 while :; do
   t0=$SECONDS
@@ -552,7 +629,7 @@ while :; do
   wait "$APP"; rc=$?
   APP=""
   if [ -e "$RUN/stop" ] || [ -e "$RUN/stopping" ]; then break; fi   # (closed; or the Brick's being turned off)
-  if [ -e "$RUN/restart" ]; then rm -f "$RUN/restart"; bad=0; continue; fi
+  if [ -e "$RUN/restart" ]; then rm -f "$RUN/restart"; bad=0; again; continue; fi
   if [ "$rc" -eq 0 ]; then break; fi             # (closed)
   echo "Pietato stopped by itself (exit $rc, after $((SECONDS - t0)) seconds)"
   if [ $((SECONDS - t0)) -gt 60 ]; then bad=0; fi
@@ -717,15 +794,40 @@ for screen_name, file in (("soundboard", "brick_sound.py"), ("band", "brick_band
         its_screen.PLAYER = os.path.join(HERE, file)
         SOUND_PLAYERS.append(screen_name)
 
-# System > Update software can't on a Brick: there's no systemd to hand the update to, and what it would run is the
-# Pietato folder's own setup.sh, which isn't the Brick's. Said so when it's pressed, with where it says how by hand
+# System > Update software, on a Brick: as on a Pi, but for two things. There's no systemd to hand the update to:
+# setup.sh puts a systemd-run of its own beside this (found first, as its systemctl is), which runs the update as a job
+# of its own all the same, and its systemctl says whether that's still going. And what puts a version in is the
+# Brick's own setup.sh (trimui-brick-pro, in the Pietato folder), not the folder's own, which is a Raspberry Pi's and
+# a PC's: the update's told to run that one. Nothing there needs the Brick restarted, so Pietato starts again with
+# what's new, and that's all (that setup.sh says so, as the folder's own does when only Pietato's files changed).
+# Where that can't be (a Pietato whose update isn't this kind, no systemd-run beside this, a Pietato folder from
+# before the Brick's own setup.sh was in it), it says how by hand when it's pressed.
 UPDATE_BY_HAND = "Update by hand on the Brick: trimui-brick-pro/README.md says how"
+OWN_SETUP = 'bash "$DIR/setup.sh" --update'        # in the update's script (pitato/update.py's): the folder's own
+BRICK_SETUP = 'bash "$DIR/trimui-brick-pro/setup.sh" --update'
 try:
     from pitato import update as its_update  # noqa: E402
 except ImportError:                                # (a Pietato from before it)
     its_update = None
+UPDATES = False                                    # Update software works here (in Pietato's log, as it starts)
 if its_update is not None and hasattr(getattr(its_update, "Updater", None), "begin"):
-    its_update.Updater.begin = lambda self: UPDATE_BY_HAND
+    script = getattr(its_update, "UPDATE_SH", None)
+    if (isinstance(script, str) and script.count(OWN_SETUP) == 1
+            and os.access(os.path.join(HERE, "systemd-run"), os.X_OK)):
+        its_update.UPDATE_SH = script.replace(OWN_SETUP, BRICK_SETUP)
+        plain_begin = its_update.Updater.begin
+
+        def brick_begin(self):
+            """Update software, pressed: the update's started, with the Brick's own setup.sh to put it in; by hand,
+            if this Pietato folder has none."""
+            if self.folder and not os.path.isfile(os.path.join(self.folder, "trimui-brick-pro", "setup.sh")):
+                return UPDATE_BY_HAND
+            return plain_begin(self)
+
+        its_update.Updater.begin = brick_begin
+        UPDATES = True
+    else:
+        its_update.Updater.begin = lambda self: UPDATE_BY_HAND
 
 
 # the sound. Music and radio played (44,100 samples a second); a video's sound (48,000) and a game's (a Game Boy
@@ -1728,6 +1830,8 @@ if __name__ == "__main__":
     print(f"lights: {' '.join(lights.zones) or 'none'} in {LIGHTS}" + (": Settings > LED lights" if lights.zones
                                                                        else ""), flush=True)
     print(f"sound players started through brick_sound.py: {' '.join(SOUND_PLAYERS) or 'none'}", flush=True)
+    print("update: System > Update software puts a version in with the Brick's own setup.sh" if UPDATES else
+          "update: by hand here (trimui-brick-pro/README.md says how)", flush=True)
     try:
         app.main()
     except KeyboardInterrupt:
@@ -2538,6 +2642,7 @@ quick_update() {   # true when just Pietato's own files need putting in again
     case "$f" in
       "") ;;
       pitato.py|pitato/*|templates/*|static/fonts/*|housewalk/*) ;;           # (put in again, below)
+      trimui-brick-pro/setup.sh) if [ "$BRICK" = yes ]; then return 1; fi ;;      # (a Brick's own: the whole of it)
       docs/*|tests/*|licenses/*|image/*|esp32/*|trimui-brick-pro/*|.github/*) ;;   # (never put in)
       README.md|LICENSE|THIRD-PARTY-LICENSES.md|.gitignore) ;;
       start.sh|stop.sh|uninstall.sh) ;;                                       # (run from the Pietato folder)
@@ -4491,9 +4596,11 @@ if [ -d "$HERE/.git" ] && command -v git > /dev/null \
 else
   rm -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
 fi
-if [ "$UPDATE" = yes ] && [ "$BRICK" = yes ]; then   # (by hand, there: Update software can't. Pietato again, if on)
+if [ "$UPDATE" = yes ] && [ "$BRICK" = yes ]; then   # (nothing there needs the Brick restarted: Pietato again)
   retire_old
-  if systemctl is-active --quiet pitato; then
+  if [ -n "${PIETATO_UPDATE_QUICK:-}" ]; then        # (System > Update software's: told that Pietato starting again
+    : > "$PIETATO_UPDATE_QUICK"                      #  is all it takes, as after its own files alone. It does that)
+  elif systemctl is-active --quiet pitato; then      # (by hand: started again here, if it's on)
     systemctl restart pitato || true
     echo "Pietato's started again, with what's new."
   fi

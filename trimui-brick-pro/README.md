@@ -82,16 +82,20 @@ Raspberry Pi's and a PC's.
 - While Pietato is open, `http://ADDRESS:5432` on your phone or computer shows its screen, works it like a remote and
   takes files.
 
-Not on the Brick: Bluetooth, Pietato's own WiFi and hotspot settings, System > Update software, and N64, PSP, DS and
-Dreamcast games.
+Not on the Brick: Bluetooth, Pietato's own WiFi and hotspot settings, and N64, PSP, DS and Dreamcast games.
 
 ## Updating
 
-Update software can't run on the Brick, so update by hand, in Debian (beside spruceOS, get there first with
-`sh /mnt/SDCARD/Projects/debian/debian.sh`):
+System > Update software, as on any Pietato. It gets the newest version, puts it in with this folder's `setup.sh`,
+and Pietato starts again by itself. The Brick stays on.
+
+Or by hand, in Debian (beside spruceOS, get there first with `sh /mnt/SDCARD/Projects/debian/debian.sh`):
 
     cd ~/Pietato
     git pull
     bash trimui-brick-pro/setup.sh --update
 
 If Pietato was open, it starts again by itself with what's new.
+
+If Update software says "Update by hand", this Pietato was put in before it could update itself on the Brick. Update
+by hand once, and it can from then on.
