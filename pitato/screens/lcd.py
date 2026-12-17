@@ -46,7 +46,7 @@ from .oled import OLED_SETTLE, QUIET_TURN, RESTART
 
 LCD_OFF, LCD_BARS, LCD_TURN, LCD_MENUS = LCD_CHOICES[0], LCD_CHOICES[1], LCD_CHOICES[-2], LCD_CHOICES[-1]
 WHISPLAY = BOARD_NAMES[1]         # the HAT with a light and a button of its own
-LIGHT_BEAT = "On the beat"        # its Light row's (Off, or this)
+LIGHT_BEAT = "On beat"            # its Light row's (Off, or this)
 BUTTON_HOLD = 0.4                 # seconds its button's held for, at least, to be held while you talk (let go: sent)
 LIGHT_FOR = {"Blue": (0, 0, 1), "Teal": (0, 1, 1), "Green": (0, 1, 0), "Purple": (1, 0, 1), "Pink": (1, 0, 1),
              "Red": (1, 0, 0), "Gold": (1, 1, 0), "White": (1, 1, 1)}   # its light in each accent colour, as near as
@@ -106,12 +106,12 @@ class LcdScreen:
 
     # -- the Whisplay HAT's light and button --------------------------------------------------------------------------
     def lcd_led_on(self):
-        """Its light's to flash on the beat: Light, On the beat, on a Whisplay HAT that's lit."""
+        """Its light's to flash on the beat: Light, On beat, on a Whisplay HAT that's lit."""
         return (self.setting("lcd_led") == LIGHT_BEAT and self.lcd_board() == WHISPLAY
                 and self.lcd_blink is not None)
 
     def lcd_led_pick(self, value):
-        """Its Light row: Off, or On the beat. Music that's playing is moved to party mode's player, which finds its
+        """Its Light row: Off, or On beat. Music that's playing is moved to party mode's player, which finds its
         beats (as for the bars)."""
         wanted = self.lcd_wanted()
         self.set_setting("lcd_led", LIGHT_BEAT if value == LIGHT_BEAT else "Off")

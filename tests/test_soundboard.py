@@ -254,9 +254,10 @@ check("...their credits: made for Pietato, public domain (CC0 1.0, with its addr
       "CC0 1.0" in credits and "creativecommons.org/publicdomain/zero/1.0" in credits and "public domain" in credits
       and all(n[:-4] in credits for n in pack))
 third = open(ROOT + "/THIRD-PARTY-LICENSES.md").read()
-check("...in THIRD-PARTY-LICENSES.md, in the README (a line or two), in what setup.sh puts on the Pi, and with each "
-      "release's licences", "pitato/sounds" in third and "CC0" in third
-      and "pitato/sounds" in open(ROOT + "/README.md").read()
+check("...in THIRD-PARTY-LICENSES.md (where the README sends you for the sounds' licence; a line or two of it on the "
+      "Soundboard, no more), in what setup.sh puts on the Pi, and with each release's licences",
+      "pitato/sounds" in third and "CC0" in third
+      and any("sounds" in ln and "(THIRD-PARTY-LICENSES.md)" in ln for ln in open(ROOT + "/README.md"))
       and sum("oundboard" in ln for ln in open(ROOT + "/README.md").read().splitlines()) <= 2
       and 'install -m 644 "$f" "$share/pitato.new/sounds/"' in open(ROOT + "/setup.sh").read()
       and "pitato/sounds/CREDITS.txt" in open(ROOT + "/image/licenses.py").read())

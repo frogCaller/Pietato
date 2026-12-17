@@ -12,8 +12,8 @@ import time
 import uuid
 
 from .theme import CUSTOM, custom_rgb, MUTED, nearest_accent, rgb_of, set_accent, set_custom, set_look, TEXT
-from .config import (clean_name, home_dir, HOME_STYLE_WAS, SCREEN_MODES, SETTINGS_DEFAULT, SETTINGS_GONE, STATE_FILE,
-                     TURN_DEGREES, WEB_PORT, web_private)
+from .config import (clean_name, home_dir, HOME_STYLE_WAS, LIGHT_WAS, SCREEN_MODES, SETTINGS_DEFAULT, SETTINGS_GONE,
+                     STATE_FILE, TURN_DEGREES, WEB_PORT, web_private)
 from .util import classify, clock, FILE_KINDS, find_files, IMAGE_EXTS, item, looks_like_text, title_of
 from .system import SysHistory, has_desktop, is_pc, on_pc, system_info, system_numbers, system_stopping
 from .handheld import has_emulationstation
@@ -518,6 +518,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return "Full screen" if v == "Fill" else "Fit"          # "Fill" is its old name
         if key == "home_style" and v in HOME_STYLE_WAS:
             return HOME_STYLE_WAS[v]                                # (what the styles were called at first)
+        if key == "lcd_led" and v in LIGHT_WAS:
+            return LIGHT_WAS[v]                                     # (...and a Whisplay HAT's light's choice)
         if key == "start" and v == "Desktop" and not has_desktop():
             return SETTINGS_DEFAULT.get(key)                        # (its desktop's gone since: the home screen)
         if key == "start" and v == "Terminal UI":

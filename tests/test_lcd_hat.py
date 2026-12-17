@@ -3,8 +3,8 @@ colours on while its pin's low; nothing on Waveshare's module, which has none; o
 later, a beat heard too late passed over, on a thread of its own, and dark as it's put out. Its button: asked of the
 kernel as an input told of each rise and fall, steadied first, by Pietato; a press and a letting go each told once,
 however the kernel's news comes; another program's: said. In media mode: both there while a Whisplay's lit (its bars,
-or as the Pi's own screen), not on Waveshare's module; put out before its screen. Its Light row (Off, On the beat), on
-the Pi's Settings and the web page, for a Whisplay alone. On the beat: a kick drum's beat flashes it in the accent
+or as the Pi's own screen), not on Waveshare's module; put out before its screen. Its Light row (Off, On beat), on
+the Pi's Settings and the web page, for a Whisplay alone. On beat: a kick drum's beat flashes it in the accent
 colour, as near as it gets (each named one its own; your own, the named one nearest it), not the rest of the music's,
 nor with Light off; music on party mode's player for it, and a real song's kicks flash it as they're heard. The
 button: pressed, what you say next goes to your bot (as Talk to it); held while you talk, all of it, pauses and all,
@@ -595,7 +595,7 @@ check(f"the Whisplay lit (its bars): its light and its button with it, and its L
       and m.lcd is not None and isinstance(m.lcd_blink, L.Blinker) and m.lcd_blink.panel is glass
       and FakeButton.made and m.lcd_press is FakeButton.made[-1] and m.lcd_press.on_press == m.lcd_button_heard
       and "lcd_led" in pi_rows() and pi_rows().index("lcd_led") == pi_rows().index("lcd_turn") + 1
-      and row.get("value") == "Off" and row.get("choices") == ["Off", "On the beat"] and row.get("label") == "Light")
+      and row.get("value") == "Off" and row.get("choices") == ["Off", "On beat"] and row.get("label") == "Light")
 
 # its light on the beat
 m.set_setting("accent", "Blue")
@@ -603,10 +603,14 @@ m.music_beat(time.monotonic() + 0.1, 1.0)
 check(f"Light off: a beat doesn't flash it ({m.lcd_blink.due})", not m.lcd_blink.due and not m.lcd_led_on())
 m.lcd_pick("Time")
 off_wanted = m.lcd_wanted()
-said = m.web_settings_do({"key": "lcd_led", "value": "On the beat"})
-check(f"Light, On the beat (on the web page: {said}): kept, and music's on party mode's player for its beats, whatever "
+said = m.web_settings_do({"key": "lcd_led", "value": "On beat"})
+check(f"Light, On beat (on the web page: {said}): kept, and music's on party mode's player for its beats, whatever "
       f"it shows (the time: {off_wanted}, then {m.lcd_wanted()})", said == {"ok": True} and not off_wanted
-      and m.setting("lcd_led") == "On the beat" and m.lcd_led_on() and m.lcd_wanted())
+      and m.setting("lcd_led") == "On beat" and m.lcd_led_on() and m.lcd_wanted())
+m.set_setting("lcd_led", "On the beat")                # (as a Pietato from before kept it: the choice's name then)
+check(f"...kept by its first name, On the beat: read as On beat ({m.setting('lcd_led')!r}), its light on the beat "
+      f"still ({m.lcd_led_on()})", m.setting("lcd_led") == "On beat" and m.lcd_led_on())
+m.set_setting("lcd_led", "On beat")
 t = time.monotonic() + 0.1
 m.music_beat(t, 1.0)
 m.music_beat(t + 0.2, 1.0, "mid")
@@ -759,7 +763,7 @@ check(f"...back to Accent: the accent's again ({m.lcd_blink.due}), its sliders g
       and m.web_settings_do({"key": "lcd_led_r", "value": 10}) == {"error": "Pick Custom for Light colour first"})
 m.settings_pick("lcd_led", "Off")
 off_keys = keys()
-m.settings_pick("lcd_led", "On the beat")
+m.settings_pick("lcd_led", "On beat")
 check(f"...Light off: no Light colour row ({off_keys})", "lcd_led_colour" not in off_keys and "lcd_led" in off_keys)
 m.view = "home"
 del m.lcd_blink.due[:]
@@ -901,7 +905,7 @@ SB.have_vosk = have_was
 ears.want, ears.state, ears.button, ears.poked, ears.error = None, "off", False, False, ""
 
 # put out: its button and its light before its screen
-m.web_settings_do({"key": "lcd_led", "value": "On the beat"})
+m.web_settings_do({"key": "lcd_led", "value": "On beat"})
 blink, press_was = m.lcd_blink, m.lcd_press
 listening()
 press(True)                                            # (held, as it's put out)

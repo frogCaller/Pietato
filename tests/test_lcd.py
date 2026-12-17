@@ -1301,8 +1301,8 @@ async def browse():
         picked = await asyncio.to_thread(until, lambda: m.setting("lcd") == "Weather", 5)
         check(f"...Rotate's 90° pressed, and Weather picked from What it shows: each kept, the screen told ({turned}, "
               f"{picked})", turned and picked and len(made) == n + 1)
-        await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="On the beat").click()
-        beat = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "On the beat" and m.lcd_led_on(), 5)
+        await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="On beat").click()
+        beat = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "On beat" and m.lcd_led_on(), 5)
         await pg.wait_for_selector(".set-row[data-key='lcd_led'] .seg button[aria-pressed=true]:has-text('beat')",
                                    timeout=5000)      # (the page shows it so: Off's a choice to press again)
         swatch = ".set-row[data-key='lcd_led_colour'] .set-swatch"
@@ -1325,7 +1325,7 @@ async def browse():
         back = await asyncio.to_thread(until, lambda: m.setting("lcd_led_colour") == "Accent", 5)
         await pg.locator(".set-row[data-key='lcd_led'] .seg button", has_text="Off").click()
         off = await asyncio.to_thread(until, lambda: m.setting("lcd_led") == "Off" and not m.lcd_led_on(), 5)
-        check(f"...its Light row's On the beat pressed there; then its Light colour row's Custom, its red slider moved "
+        check(f"...its Light row's On beat pressed there; then its Light colour row's Custom, its red slider moved "
               f"to 200 ({m.setting('lcd_led_rgb')}), and Accent again; then Off: each kept ({beat}, {custom}, {red}, "
               f"{back}, {off})", beat and custom and red and back and off)
         check(f"...a dot by Light colour, the light's colour: the accent's as the light shows it ({as_accent}), your "

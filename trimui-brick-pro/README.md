@@ -1,7 +1,7 @@
 # Pietato on a TrimUI Brick Pro
 
-This folder is for the TrimUI Brick Pro only. On a Raspberry Pi, follow [Pietato's own README](../README.md) and its
-own `setup.sh`, not the one in here.
+This folder is for the TrimUI Brick Pro only. On a Raspberry Pi or a PC, follow [Pietato's own README](../README.md)
+and its own `setup.sh`, not the one in here.
 
 Pietato runs on Debian, so the Brick needs Debian first. There are two ways to have it. Pick one, then install
 Pietato with the `setup.sh` in this folder: the same file does both, and works out which one it's on.
@@ -12,17 +12,29 @@ Pietato with the `setup.sh` in this folder: the same file does both, and works o
 
 ### Either: Debian on an SD card of its own (no spruceOS)
 
-The Brick starts straight into Debian from a spare SD card. Take the card out and its usual system is back.
+[`brickpro-debian-v2.img.xz`](brickpro-debian-v2.img.xz), in this folder, is an SD card image that starts the Brick
+straight into Debian.
 
-1. Make the card as [brickpro-debian](https://github.com/frogCaller/brickpro-debian) says: build its image and flash
-   it to a spare SD card, 16 GB or bigger.
-2. Put the card in your computer, open the drive called `BRICK`, and put your WiFi name and password in `wifi.txt`.
-3. Put the card in the Brick and turn it on. Its screen shows its address.
-4. From your computer:
+1. Use a spare SD card (8 GB or bigger), because flashing erases it. Keep your spruce card as it is.
+2. Flash the image with Raspberry Pi Imager ("Use custom") or Etcher. Say no if Imager offers to apply custom
+   settings.
+3. Put the card back in your PC and open the drive called `BRICK`. Put your WiFi name and password in `wifi.txt`.
+4. With the Brick off, put the card in and turn it on. You should get a terminal on its screen, with its IP address
+   at the top.
+5. From your PC (the first line clears the old SSH key if the IP address is the same):
 
+       ssh-keygen -R ADDRESS
        ssh root@ADDRESS
 
-   The password is `brickpro` until you change it with `passwd`.
+   The password is `brickpro`. Anyone on your WiFi could guess it, so change it with `passwd`.
+
+On the Brick:
+
+- SELECT opens an on-screen keyboard.
+- L1 and R1 change the letter size.
+- Hold power for 2 seconds to turn it off.
+
+Going back: turn it off and take the card out. Nothing on the card writes to the Brick's internal storage.
 
 ### Or: Debian beside spruceOS
 
@@ -52,7 +64,7 @@ The same for both, in Debian on the Brick:
 its charger and the SSH window open.
 
 On the Brick, always run this folder's `setup.sh`, as above. The `setup.sh` in the Pietato folder itself is a
-Raspberry Pi's.
+Raspberry Pi's and a PC's.
 
 ## Using it
 
@@ -66,7 +78,7 @@ Raspberry Pi's.
 - On the Debian card, START in the terminal opens the menu.
 - The volume keys change Pietato's volume while it's open.
 - Settings > LED lights sets the Brick's lights: on or off, a colour, how bright, and an effect. The effect
-  On the beat follows the music.
+  On beat follows the music.
 - While Pietato is open, `http://ADDRESS:5432` on your phone or computer shows its screen, works it like a remote and
   takes files.
 

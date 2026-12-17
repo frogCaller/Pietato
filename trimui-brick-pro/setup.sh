@@ -1030,7 +1030,7 @@ else:                                                  # (a Pietato from before 
 # has a page for them here, and only here: LED lights (as they are, till it's set: on, in a colour, or off).
 # They're the kernel's led_anim files, written as spruce writes them; as they were is put back when Pietato closes
 # (and spruce, where it runs the Brick, sets them again itself when its menu's back).
-# Effect: On the beat has them follow the music: a flash with each beat, fading till the next. A song of yours is
+# Effect: On beat has them follow the music: a flash with each beat, fading till the next. A song of yours is
 # listened to by Pietato's own ear (ear.py: FFmpeg decodes it a second time, quietly, and its kick drums are found a
 # moment before they're heard; the song itself plays as it always has). A station can't be listened to twice, so
 # MPlayer shares its sound as it plays it (its export filter, as for Now playing's bars on a quicker machine), and a
@@ -1046,7 +1046,8 @@ LIGHT_ACCENT = "Accent"                            # Settings > Appearance > Acc
 LIGHT_COLOURS = {"White": "FFFFFF", "Red": "FF0000", "Orange": "FF1100", "Yellow": "FFFF00", "Green": "00FF00",
                  "Teal": "00FF22", "Cyan": "00FFFF", "Blue": "0000FF", "Purple": "FF00FF", "Pink": "FF3333"}   # (as
 #                 spruce has each: what looks that colour on these lights)
-LIGHT_BEAT = "On the beat"                         # Effect: following the music
+LIGHT_BEAT = "On beat"                             # Effect: following the music
+LIGHT_BEAT_WAS = "On the beat"                     # ...as it was called at first (a setting kept from then: it)
 LIGHT_EFFECTS = {"Steady": 4, "Breathe": 2, "Blink": 5, LIGHT_BEAT: 4}   # the kernel's numbers for them (on the beat:
 #                                                    steady, written brighter and dimmer as the music goes)
 LIGHT_BRIGHT = {"10%": 6, "25%": 15, "50%": 30, "75%": 45, "100%": 60}   # of 60: as bright as spruce lets them be
@@ -1058,7 +1059,7 @@ BEAT_NEEDS = ("pos_said", "sound_share_args", "bars_here", "play", "cmd", "tick"
 BEAT_CAN = Ear is not None and all(hasattr(media.Media, n) for n in BEAT_NEEDS)
 if not BEAT_CAN:                                   # (a Pietato from before its ear: no such choice)
     del LIGHT_EFFECTS[LIGHT_BEAT]
-    print("lights: no On the beat among their effects (this Pietato's older than this setup.sh's)", flush=True)
+    print("lights: no On beat among their effects (this Pietato's older than this setup.sh's)", flush=True)
 LIGHT_ROWS = [("brick_light", "Lights", [LIGHT_AS, LIGHT_ON, LIGHT_OFF]),
               ("brick_light_colour", "Colour", [LIGHT_ACCENT] + list(LIGHT_COLOURS)),
               ("brick_light_effect", "Effect", list(LIGHT_EFFECTS)),
@@ -1209,7 +1210,7 @@ class Lights:
 
 
 class Follow:
-    """The lights following the music (Effect: On the beat). A thread of its own looks at what's playing many times a
+    """The lights following the music (Effect: On beat). A thread of its own looks at what's playing many times a
     second, and writes how lit they are when that's changed: all of their colour on a beat, fading to a little of
     it; all of it, steady, while there's no beat to go by."""
 
@@ -1537,10 +1538,13 @@ def lights_set(self, key, value):
 
 
 def lights_setting(self, key):
-    """What a setting's at. The lights' first choice has gone by another name (As in spruce): that's it too."""
+    """What a setting's at. The lights' first choice has gone by another name (As in spruce): that's it too. So has
+    the effect that follows the music (On beat)."""
     value = plain_setting(self, key)
     if key == "brick_light" and value not in (LIGHT_AS, LIGHT_ON, LIGHT_OFF):
         return LIGHT_AS
+    if key == "brick_light_effect" and value == LIGHT_BEAT_WAS:
+        return LIGHT_BEAT
     return value
 
 

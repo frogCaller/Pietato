@@ -6,11 +6,12 @@ poweroff in /usr/local/sbin; the system's covered with another, so nothing here 
 Brick whose own system is Debian (an SD card of its own, no spruceOS): started with systemctl start pitato as the
 card's menu does, set up again while it's on, restarted, stopped, an update by hand, turned off the card's own way,
 and nothing of spruce's asked for or said. Then one that spruceOS runs (Debian in a folder on it): in spruce's Apps
-menu, turned off spruce's way. And the file itself: in step with the Pietato folder's setup.sh, run from its own
-folder with the Pietato folder the one above, and said nothing of in Pietato's own README, which is a Pi's. Last, the
-whole of it run from its folder on a Pi (the setup tests' own mount namespace, tests/fixtures/setupspin): line for
-line what the Pietato folder's own setup.sh does there."""
-import difflib, os, re, shutil, subprocess
+menu, turned off spruce's way. And the file itself: in step with the Pietato folder's setup.sh, and run from its own
+folder with the Pietato folder the one above. The card image that starts a Brick in Debian, in the folder too: a
+whole card's, small enough for GitHub, nobody's WiFi in it; its README says how to use it, and Pietato's own README
+sends a Brick Pro there. Last, the whole of the setup.sh run from its folder on a Pi (the setup tests' own mount
+namespace, tests/fixtures/setupspin): line for line what the Pietato folder's own setup.sh does there."""
+import difflib, lzma, os, re, shutil, subprocess
 from paths import SP, ROOT  # noqa: E402  (this test's folder of work; the Pietato folder)
 ROOT = os.environ.get("PITATO_ROOT", ROOT)
 FOLDER = ROOT + "/trimui-brick-pro"
@@ -322,15 +323,33 @@ check("...what it says to run again is that, where it stops or leaves something 
       and 'Run  $AGAIN  again to finish."' in setup and os.access(SETUP, os.X_OK))
 # what's said of it, and where
 readme = open(FOLDER + "/README.md").read()
-check("its own README: for the Brick Pro only (a Pi's is Pietato's own); Debian first, either way; then its setup.sh, "
-      "run from the Pietato folder; and how to update by hand", "for the TrimUI Brick Pro only" in readme
+check("its own README: for the Brick Pro only (a Pi's or a PC's is Pietato's own); Debian first, either way; then "
+      "its setup.sh, run from the Pietato folder; and how to update by hand", "for the TrimUI Brick Pro only" in readme
       and "(../README.md)" in readme and "## 1. Put Debian on the Brick" in readme
       and "Debian beside spruceOS" in readme
       and "    bash trimui-brick-pro/setup.sh --without office\n" in readme
       and "    git pull\n    bash trimui-brick-pro/setup.sh --update\n" in readme)
-check("...and nothing of it in Pietato's own README or on its web page, which are a Raspberry Pi's",
-      not any(w in open(f"{ROOT}/{f}").read().lower() for f in ("README.md", "docs/index.html")
-              for w in ("trimui", "brick pro", "spruce")))
+# the card image that starts a Brick in Debian: in the folder, as it was made, with how to use it
+IMAGE = "brickpro-debian-v2.img.xz"
+size = os.path.getsize(f"{FOLDER}/{IMAGE}") if os.path.isfile(f"{FOLDER}/{IMAGE}") else 0
+start = b""
+if size:
+    with lzma.open(f"{FOLDER}/{IMAGE}") as f:
+        start = f.read(200 << 20)                      # (the card's layout, and the whole of its drive called BRICK)
+blank = b"name=YOUR WIFI NAME\r\npassword=YOUR WIFI PASSWORD"
+check(f"the Debian card's image is in the folder ({IMAGE}: {size >> 20} MB, under the 100 MB GitHub takes): a whole "
+      f"card's, with its drive called BRICK, the wifi.txt on it the blank one (nobody's WiFi)",
+      1 << 20 < size < 100 << 20 and start[512:520] == b"EFI PART" and b"BRICK      " in start and blank in start)
+check("...its README says where the image is and how to use it: flashed to a card, your WiFi in wifi.txt on the "
+      "drive called BRICK, then in over SSH; and no address of anyone's own in it", f"[`{IMAGE}`]({IMAGE})" in readme
+      and "Raspberry Pi Imager" in readme and "Etcher" in readme and "`wifi.txt`" in readme and "`BRICK`" in readme
+      and "    ssh root@ADDRESS\n" in readme and not re.search(r"\b\d+\.\d+\.\d+\.\d+\b", readme))
+own_readme = open(ROOT + "/README.md").read()
+check("Pietato's own README sends a Brick Pro to this folder's README, and gives this folder's setup.sh to run",
+      "TrimUI Brick Pro" in own_readme and "(trimui-brick-pro/README.md)" in own_readme
+      and "bash trimui-brick-pro/setup.sh" in own_readme)
+check("...the project's web page, which is a Raspberry Pi's, says nothing of it",
+      not any(w in open(ROOT + "/docs/index.html").read().lower() for w in ("trimui", "brick pro", "spruce")))
 quick = open(ROOT + "/setup.sh").read()
 quick = quick[quick.index("quick_update() {"):quick.index("if quick_update; then")]
 check("on a Pi, nothing of the folder's put in: an update that changed only it is a quick one (test_update_quick "

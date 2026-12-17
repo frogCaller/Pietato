@@ -116,7 +116,7 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
                                                        # HAT's): the OLED's, in colour (screens/lcd.py)
         ("lcd_turn", "Rotate", ["Off", "90°", "180°", "270°"]),   # ...and which way up it is, for one that sits on
                                                                   # its side: its picture turned clockwise
-        ("lcd_led", "Light", ["Off", "On the beat"]),   # ...and the Whisplay HAT's light, flashed on the beat
+        ("lcd_led", "Light", ["Off", "On beat"]),      # ...and the Whisplay HAT's light, flashed on the beat
         ("lcd_led_colour", "Light colour", ["Accent", "Custom"]),   # ...in the accent colour, or your own (its sliders
                                                                     # under it: LED_PARTS)
         ("hat_flip", "OLED or e-ink upside down", ["Off", "On"]),   # ...whichever of the two is on, for a Pi that
@@ -155,6 +155,7 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
 TURN_DEGREES = {"Off": 0, "90°": 90, "180°": 180, "270°": 270}   # Settings > Screen > Rotate screen's choices
 HOME_STYLE_WAS = {"Original": "Bright", "Style 2": "Glass", "Style 3": "Glass", "Style 4": "Cards",   # (earlier names,
                   "Minimal": "Glass"}                                                               # and one gone)
+LIGHT_WAS = {"On the beat": "On beat"}   # the Whisplay HAT's Light row: what its choice was called at first
 SETTINGS_GONE = ("shrink", "widget")   # settings there were once (Big videos: they're made smaller whenever they
                                        # need it; On the home screen: the weather's there once there's a place)
 
