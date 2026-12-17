@@ -8,14 +8,23 @@ Pietato with the `setup.sh` in this folder: the same file does both, and works o
 
 `ADDRESS` below is the Brick's address on your WiFi.
 
+## The quick way
+
+Releases have an SD card image with Pietato already on it, `pietato-...-brick-pro.img.xz`: get it from the
+[latest release](https://github.com/frogCaller/Pietato/releases/latest). Flash it and put your WiFi in its
+`wifi.txt` as in step 1 below, and the Brick starts in Pietato every time it's turned on. Steps 1 and 2 are already
+done on it. Its password is the one step 1 gives: change it as that step says.
+
+A release from before this image was made doesn't have it: follow the steps below.
+
 ## 1. Put Debian on the Brick
 
-### Either: Debian on an SD card of its own (no spruceOS)
+### Either: Debian on an SD card of its own
 
 [`brickpro-debian-v2.img.xz`](brickpro-debian-v2.img.xz), in this folder, is an SD card image that starts the Brick
 straight into Debian.
 
-1. Use a spare SD card (8 GB or bigger), because flashing erases it. Keep your spruce card as it is.
+1. Use a spare SD card (8 GB or bigger), because flashing erases it.
 2. Flash the image with Raspberry Pi Imager ("Use custom") or Etcher. Say no if Imager offers to apply custom
    settings.
 3. Put the card back in your PC and open the drive called `BRICK`. Put your WiFi name and password in `wifi.txt`.
@@ -63,19 +72,20 @@ The same for both, in Debian on the Brick:
 `--without office` leaves LibreOffice out (about 400 MB). The first time can take an hour or more: keep the Brick on
 its charger and the SSH window open.
 
-On the Brick, always run this folder's `setup.sh`, as above. The `setup.sh` in the Pietato folder itself is a
-Raspberry Pi's and a PC's.
 
 ## Using it
 
-|       | Debian card                             | spruceOS                               |
-|-------|-----------------------------------------|----------------------------------------|
-| Open  | Pietato, in the Brick's menu            | Apps > Pietato                         |
-| Close | Hold MENU and press left                | Hold MENU and press left               |
-| WiFi  | `wifi.txt`, or the `wifi` command       | spruce's settings                      |
-| Log   | `/run/pietato-brick/log`                | `/mnt/SDCARD/App/Pietato/pietato.log`  |
+|       |                                         |
+|-------|-----------------------------------------|
+| Open  | Pietato, in the Brick's menu            |
+| Close | Hold MENU and press left                |
+| WiFi  | `wifi.txt`, or the `wifi` command       |
+| Log   | `/run/pietato-brick/log`                |
 
 - On the Debian card, START in the terminal opens the menu.
+- To have the Debian card open Pietato by itself when the Brick is turned on, run
+  `sed -i 's/^#systemctl start pitato/systemctl start pitato/' /etc/rc.local` once. The quick way's card comes
+  that way.
 - The volume keys change Pietato's volume while it's open.
 - Settings > LED lights sets the Brick's lights: on or off, a colour, how bright, and an effect. The effect
   On beat follows the music.

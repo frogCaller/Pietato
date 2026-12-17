@@ -15,6 +15,7 @@
 # HANDHELD_MODE: an RK3326 handheld on dArkOS (its device tree: PITATO_COMPATIBLE_FILE, PITATO_MODEL_FILE): no
 # config.txt or cmdline.txt, OS_RELEASE's os-release (Debian 13's); DARKOS_CORES_INIT: dArkOS's own emulators (in the
 # user's RetroArch cores folder), DARKOS_DEVICE: what dArkOS's image calls it (~/.config/.DEVICE).
+# SETUP_SCRIPT: the setup.sh that's run, in the Pietato folder (a TrimUI Brick Pro's own: trimui-brick-pro/setup.sh).
 # AFTER: then these, one by one ("stop.sh|start.sh @display-manager|
 # uninstall.sh --yes": each from the Pietato folder, with what's after @ running), with what's left after each.
 set -e
@@ -84,9 +85,9 @@ fi
 trap 'echo "(inner: Ctrl+C)"' INT
 rc=0
 if [ -n "$SETUP_STDIN" ]; then
-  bash /home/gpitest/pitato/setup.sh ${SETUP_ARGS:---no-gpi} < "$SETUP_STDIN" || rc=$?
+  bash "/home/gpitest/pitato/${SETUP_SCRIPT:-setup.sh}" ${SETUP_ARGS:---no-gpi} < "$SETUP_STDIN" || rc=$?
 else
-  bash /home/gpitest/pitato/setup.sh ${SETUP_ARGS:---no-gpi} || rc=$?
+  bash "/home/gpitest/pitato/${SETUP_SCRIPT:-setup.sh}" ${SETUP_ARGS:---no-gpi} || rc=$?
 fi
 echo "SETUP EXIT: $rc"
 echo "VARTMP: [$(ls -A /var/tmp | grep -vxF -- "$OWN" | tr '\n' ' ')]"

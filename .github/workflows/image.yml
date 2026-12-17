@@ -1,6 +1,7 @@
-# Pietato's SD card images (image/build.sh), made by GitHub for each release and attached to it: one for the GPi
-# Case 2W, one for the GPi Case 2, one for a TV or monitor on HDMI. Actions > Image > Run workflow makes them
-# without a release, to try (they're kept with that run for a few days).
+# Pietato's SD card images, made by GitHub for each release and attached to it: one for the GPi Case 2W, one for the
+# GPi Case 2, one for a TV or monitor on HDMI (image/build.sh), and one for a TrimUI Brick Pro
+# (trimui-brick-pro/image.sh: a job of its own, so the Pi's images don't wait on it). Actions > Image > Run workflow
+# makes them without a release, to try (they're kept with that run for a few days).
 name: Image
 
 on:
@@ -46,6 +47,39 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: pietato-images
+          path: ${{ runner.temp }}/images/
+          retention-days: 3
+          compression-level: 0
+
+  brick:
+    name: TrimUI Brick Pro
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Make the image
+        env:
+          NAME: ${{ github.event.release.tag_name || 'test' }}
+        run: |
+          df -h / /mnt 2> /dev/null || true
+          sudo env PITATO_REPO="$GITHUB_REPOSITORY" PITATO_COMMIT="$GITHUB_SHA" \
+            bash trimui-brick-pro/image.sh "$RUNNER_TEMP/images" "$NAME"
+
+      - name: Attach it to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/images/* --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Keep it with this run
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v6
+        with:
+          name: pietato-brick-image
           path: ${{ runner.temp }}/images/
           retention-days: 3
           compression-level: 0

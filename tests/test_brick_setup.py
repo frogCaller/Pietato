@@ -701,21 +701,18 @@ check(f"run from its own folder: the Pietato folder's the one above, and what it
 check("...what it says to run again is that, where it stops or leaves something out",
       'echo "(Left out: $2. $AGAIN --default puts everything in.)"' in setup
       and 'Run  $AGAIN  again to finish."' in setup and os.access(SETUP, os.X_OK))
-# what's said of it, and where
+# what's said of it, and where. Its README is its owner's to word, and to cut (what it says of spruceOS, say): only
+# what would send someone wrong is looked for in it
 readme = open(FOLDER + "/README.md").read()
-check("its own README: for the Brick Pro only (a Pi's or a PC's is Pietato's own); Debian first, either way; then "
-      "its setup.sh, run from the Pietato folder; and how to update by hand", "for the TrimUI Brick Pro only" in readme
-      and "(../README.md)" in readme and "## 1. Put Debian on the Brick" in readme
-      and "Debian beside spruceOS" in readme
-      and "    bash trimui-brick-pro/setup.sh --without office\n" in readme
-      and "    git pull\n    bash trimui-brick-pro/setup.sh --update\n" in readme)
-updating = readme[readme.index("## Updating"):] if "## Updating" in readme else ""
-lacks = next((ln for ln in readme.split("\n") if ln.startswith("Not on the Brick:")), "")
-check("...updating: System > Update software first, as on any Pietato (it's not among what the Brick lacks); what a "
-      "Pietato put in before that says when it's pressed, and what to do then",
-      updating.startswith("## Updating\n\nSystem > Update software, as on any Pietato.")
-      and "The Brick stays on." in updating and "Update software" not in lacks and "Bluetooth" in lacks
-      and '"Update by hand"' in updating and "Update by hand on the Brick" in setup)
+runs = re.findall(r"^\s*(?:sudo )?bash (\S*setup\.sh)\b", readme, re.M)
+check(f"its own README: the setup.sh it gives to run is this folder's, from the Pietato folder, to put Pietato in "
+      f"and to update it by hand; never the Pietato folder's own, a Raspberry Pi's and a PC's ({sorted(set(runs))})",
+      set(runs) == {"trimui-brick-pro/setup.sh"}
+      and re.search(r"^\s*bash trimui-brick-pro/setup\.sh --update\s*$", readme, re.M) is not None)
+lacks = [ln for ln in readme.split("\n") if ln.startswith("Not on the Brick")]
+check(f"...it doesn't count Update software among what the Brick lacks (it has it now: {lacks}); and what a Pietato "
+      f"put in before that says when it's pressed is its helper's own words",
+      not any("Update software" in ln for ln in lacks) and "Update by hand on the Brick" in setup)
 # the card image that starts a Brick in Debian: in the folder, as it was made, with how to use it
 IMAGE = "brickpro-debian-v2.img.xz"
 size = os.path.getsize(f"{FOLDER}/{IMAGE}") if os.path.isfile(f"{FOLDER}/{IMAGE}") else 0
@@ -727,10 +724,10 @@ blank = b"name=YOUR WIFI NAME\r\npassword=YOUR WIFI PASSWORD"
 check(f"the Debian card's image is in the folder ({IMAGE}: {size >> 20} MB, under the 100 MB GitHub takes): a whole "
       f"card's, with its drive called BRICK, the wifi.txt on it the blank one (nobody's WiFi)",
       1 << 20 < size < 100 << 20 and start[512:520] == b"EFI PART" and b"BRICK      " in start and blank in start)
-check("...its README says where the image is and how to use it: flashed to a card, your WiFi in wifi.txt on the "
-      "drive called BRICK, then in over SSH; and no address of anyone's own in it", f"[`{IMAGE}`]({IMAGE})" in readme
-      and "Raspberry Pi Imager" in readme and "Etcher" in readme and "`wifi.txt`" in readme and "`BRICK`" in readme
-      and "    ssh root@ADDRESS\n" in readme and not re.search(r"\b\d+\.\d+\.\d+\.\d+\b", readme))
+links = [ln for ln in re.findall(r"\]\(([^)\s]+\.img\.xz)\)", readme) if "://" not in ln]
+check(f"...the card images its README links to in this folder are in it ({links}), and no address of anyone's own "
+      f"is in the README", all(os.path.isfile(f"{FOLDER}/{ln}") for ln in links)
+      and not re.search(r"\b\d+\.\d+\.\d+\.\d+\b", readme))
 own_readme = open(ROOT + "/README.md").read()
 check("Pietato's own README sends a Brick Pro to this folder's README, and gives this folder's setup.sh to run",
       "TrimUI Brick Pro" in own_readme and "(trimui-brick-pro/README.md)" in own_readme
