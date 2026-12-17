@@ -97,6 +97,8 @@ class SettingsScreen:
                 choices = choices + ["Desktop"]
             elif key == "resolution" and not self.res_info():
                 continue
+            elif key == "group_talk" and self.setting("share") == "Off":   # (Bot chat: Group chat's, while they share)
+                continue
             elif key == "turn" and getattr(self, "case", None) and not self.res_info() \
                     and self.setting("turn") in (None, "Off"):
                 continue
@@ -222,6 +224,8 @@ class SettingsScreen:
             self.dual_set(key, value)                  # (...how they look: the web page's Library > Eyes)
         elif key == HAT_FLIP:
             self.hat_flip_pick(value)                  # (...whichever's on, which way up)
+        elif key == "group_talk":
+            self.group_talk_pick(value)                # (Bot chat: on or off on all of yours, screens/group.py)
         elif key == "accent" and value == CUSTOM and not self.setting("accent_rgb"):   # (your own, the first time:
             self.set_setting("accent_rgb", rgb_text(accent_for(self.setting("accent"), "Dark")))   # the one you had)
             self.set_setting(key, value)
@@ -1010,6 +1014,8 @@ class SettingsScreen:
                 hints = [("A", "Set up buttons"), ("X", "Reset"), ("L R", "Tabs"), ("B", "Home")]
             elif key == "pad_swap" and self.pad_in_hand() is not None:   # (which controller: on the right)
                 right = self.fit(d, self.pad_in_hand().dev.name.strip(), F["small"], 220)
+            elif key == "group_talk":                  # (Bot chat: whose it turns on or off)
+                right = "For all your Pietatos"
             elif key == "wallpaper":
                 hints.insert(1, ("A", "See them all"))
         self.footer(d, hints, right=right)

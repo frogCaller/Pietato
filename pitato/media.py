@@ -1746,6 +1746,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.guests_tell(ip)                       # (a game of its own, played on here: it takes it home)
         if msg.get("pietato") == 1 and "hotspot" in msg:
             self.hotspot_heard(ip, msg)                # (a newer hotspot than this one's: taken)
+        if msg.get("pietato") == 1 and "talk" in msg:
+            self.group_talk_heard(msg)                 # (Bot chat turned on or off since it was here: taken too)
 
     def share_tell(self, ip):
         """This Pietato's beacon, straight to one at ip."""
@@ -1784,6 +1786,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             tag = self.hotspot_tag()                   # (which hotspot it has: an older one's taken from it)
             if tag:
                 beacon["hotspot"] = tag
+            beacon["talk"] = [self.group_talk_at(), 1 if self.setting("group_talk") != "Off" else 0]   # (Bot chat,
+                                                       # on or off, and since when: the latest said is taken by all)
         return beacon
 
     def web_shared(self):

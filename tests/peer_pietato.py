@@ -21,7 +21,8 @@ peer URL NAME [too] (the other one; too: another, as well), deaf SECONDS (its we
 long: a message that never gets there), set KEY VALUE (a setting), pilots (the controllers another Pietato's working
 it with, as JSON), group say TEXT / log / quiet on|off / answer Yes|No (the group chat: what's said in it, as JSON,
 for log), hear BEACON (another's
-beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address),
+beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address;
+heard BEACON: all media mode does with one, Bot chat's word in it too),
 quit. Its emulator,
 asked to open its game (nethost, watchhost), says it has (at 5442 and 5444), and the ask goes in the log.
 PITATO_PILOT_GONE: seconds of nothing before one controlling it is taken to have gone.
@@ -327,9 +328,8 @@ try:
                     if what == "say":
                         m.you_noticed()
                         c.you_said(arg)
-                    elif what == "quiet":
-                        m.set_setting("group_talk", "Off" if arg == "on" else "On")
-                        c.set_quiet(arg == "on")
+                    elif what == "quiet":              # (Settings > Bot chat, or Y in Group chat)
+                        m.group_talk_pick("Off" if arg == "on" else "On")
                     elif what == "answer":
                         ask = c.open_ask()
                         got.append(json.dumps({"ok": bool(ask and c.answer(ask, arg))}))
@@ -347,6 +347,9 @@ try:
         elif words[0] == "hearfrom":                    # ...or from the address given (hearfrom ADDRESS BEACON)
             addr, said = words[1].split(None, 1)
             m.pie.hear(addr, json.loads(said))
+            print("ok", file=SAY, flush=True)
+        elif words[0] == "heard":                       # ...or all media mode does with one (its listener's part)
+            m.pie_heard("127.0.0.1", json.loads(words[1]))
             print("ok", file=SAY, flush=True)
         elif words[0] == "beacon":                      # what it tells your others (straight to each), its web page's
             got, done_it = [], threading.Event()        # port as it really is

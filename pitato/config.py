@@ -85,6 +85,9 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("start_song", "Random song at start-up", ["Off", "On"]),   # one of yours from ~/Music, as it starts
     ("share", "Share with other Pietatos", ["On", "Off"]),   # prices and the weather fetched once for them all, and
                                                             # a game carried on on another of them (savesync.py)
+    ("group_talk", "Bot chat", ["On", "Off"]),   # your Pietatos talking among themselves (Apps > Group chat) and
+                                                 # popping up where you are: on or off on all of them, while they
+                                                 # share (screens/group.py's group_talk_pick)
 ]
 SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on the first page: their rows, as above
     "appearance": [
@@ -136,6 +139,7 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
                     "group_talk": "On", "group_eyes": "On",   # (Apps > Group chat: they talk among themselves; a USB
                                                               # camera notices you: screens/group.py)
+                    "group_talk_at": 0,               # (...when that was last turned on or off, on any of yours)
                     "glow_on": "Off", "glow_colour": "Off", "glow_follow": "Any of yours", "glow_bright": "25%",
                     "glow_beat": "On", "glow_each": "The same beat", "glow_shape": "8x8 grid", "glow_turn": "0°",
                     "glow_mirror": "On",

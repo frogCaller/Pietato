@@ -98,7 +98,7 @@ class Pie:
         self.name, self.url, self.id = name, f"http://10.0.0.{n}:5432", f"{n:02d}" + "a" * 10
         self.hw = C.hardware(board, "pi", (640, 480))
         self.on, self.doing, self.you, self.talk = True, "on the home screen", None, True
-        self.seen, self.models = {}, False
+        self.seen, self.models, self.told = {}, False, []
         PIES.append(self)
         self.start()
 
@@ -115,7 +115,7 @@ class Pie:
         c.fetch = lambda url, since: self.peer(url).circle.since(since)
         c.spawn = lambda fn, name: fn()
         c.talk = lambda: self.talk
-        c.set_talk = lambda on: setattr(self, "talk", on)
+        c.set_talk = lambda on, said: (self.told.append((on, said)), setattr(self, "talk", on))
         c.extra = lambda: {"weather": "52°F and cloudy", "person": "Sam", "hey": "Ahoy!", "ok": ("Aye!",)}
 
     def peer(self, url):
@@ -227,9 +227,11 @@ check(f"you go from one to another: the one you've come to says hello ({[m['text
 
 # ---- quiet --------------------------------------------------------------------------------------------------------
 t0 = clock.t
-den.circle.set_quiet(True)
+hush = den.circle.set_quiet(True)
 run(4)
 check("Quiet, said on one: all of them quiet", [p.talk for p in PIES] == [False] * 3)
+check(f"...each told when it was said, too (for one that's heard a later word since: screens/group.py) "
+      f"({[p.told[-1:] for p in PIES]})", [p.told[-1:] for p in PIES] == [[(False, hush["t"])]] * 3)
 check(f"...the one you said it on says okay ({[m['text'] for m in den.lines(t0, by=den.id)]})",
       len(den.lines(t0, by=den.id, kind="chat")) == 1)
 run(3 * 3600)

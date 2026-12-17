@@ -152,8 +152,9 @@ class WebSettingsScreen:
              "placeholder": clean_name(socket.gethostname(), 40), "max": 40,
              "note": "What your other Pietatos call it, when you send them something. Living room, say."},
             choice("share")] + ([   # (Apps > Group chat's, while they share)
-            choice("group_talk", "They talk among themselves", ["On", "Off"],
-                   note="In Apps > Group chat, and popping up on the one you're at. Off: they still answer you."),
+            choice("group_talk", "Bot chat", ["On", "Off"],   # (Settings' own row, on the Pietato)
+                   note="Your Pietatos talking among themselves, in Apps > Group chat and popping up on the one "
+                        "you're at. Off, on all of them: nothing pops up, and they still answer you there."),
             choice("group_eyes", "Its camera notices you", ["On", "Off"],
                    note="A camera plugged into this Pi looks for someone moving, so your others know you're here.")]
             if self.setting("share") != "Off" else [])
