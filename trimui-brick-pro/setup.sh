@@ -520,9 +520,33 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 0' TERM INT HUP
+# Its sound chip's outputs. TrimUI's kernel starts with every one of them off (the speaker's, the headphones', the line
+# out), for TrimUI's own system to turn on as it starts. spruce runs on that system, so there they're on. Where this
+# Debian's the Brick's own system (a card of its own), nothing has turned them on: the chip takes what's played and
+# plays none of it (a song stays at its start, a video and a game have no sound). So they're turned on here, where
+# they're off: the headphones' (the speaker's fed from it) and the speaker's own. The kernel still keeps the speaker
+# quiet while headphones are plugged in.
+outputs() {
+  local o said
+  if [ -f /proc/1/root/mnt/SDCARD/spruce/scripts/helperFunctions.sh ]; then return 0; fi   # (TrimUI's system has)
+  if [ ! -x "$(command -v amixer 2> /dev/null)" ]; then
+    echo "sound: no amixer here, so its sound chip's outputs are as they were"
+    return 0
+  fi
+  for o in "Headphone Switch" "HpSpeaker Switch"; do
+    said="$(amixer -c audiocodec cget name="$o" 2> /dev/null)" || continue   # (a kernel with no such switch)
+    case "$said" in *": values=off"*) ;; *) continue ;; esac
+    if amixer -c audiocodec -q cset name="$o" on > /dev/null 2>&1; then
+      echo "sound: $o was off (nothing had turned it on): on now"
+    else
+      echo "sound: $o is off, and wouldn't turn on"
+    fi
+  done
+}
 bad=0
 while :; do
   t0=$SECONDS
+  outputs
   python3 "$LIB/brick.py" & APP=$!
   echo "$APP" > "$RUN/app"
   wait "$APP"; rc=$?

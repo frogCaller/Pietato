@@ -6,11 +6,15 @@ poweroff in /usr/local/sbin; the system's covered with another, so nothing here 
 Brick whose own system is Debian (an SD card of its own, no spruceOS): started with systemctl start pitato as the
 card's menu does, set up again while it's on, restarted, stopped, an update by hand, turned off the card's own way,
 and nothing of spruce's asked for or said. Then one that spruceOS runs (Debian in a folder on it): in spruce's Apps
-menu, turned off spruce's way. And the file itself: in step with the Pietato folder's setup.sh, and run from its own
-folder with the Pietato folder the one above. The card image that starts a Brick in Debian, in the folder too: a
-whole card's, small enough for GitHub, nobody's WiFi in it; its README says how to use it, and Pietato's own README
-sends a Brick Pro there. Last, the whole of the setup.sh run from its folder on a Pi (the setup tests' own mount
-namespace, tests/fixtures/setupspin): line for line what the Pietato folder's own setup.sh does there."""
+menu, turned off spruce's way. Its sound chip's outputs (TrimUI's kernel starts with them all off, for TrimUI's own
+system to turn on): on a card of Debian's own, where nothing else does, the headphones' and the speaker's are turned
+on as Pietato starts, once, and said in its log; a kernel without those switches, ones that won't turn on, or no
+amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. And the file itself: in
+step with the Pietato folder's setup.sh, and run from its own folder with the Pietato folder the one above. The card
+image that starts a Brick in Debian, in the folder too: a whole card's, small enough for GitHub, nobody's WiFi in it;
+its README says how to use it, and Pietato's own README sends a Brick Pro there. Last, the whole of the setup.sh run
+from its folder on a Pi (the setup tests' own mount namespace, tests/fixtures/setupspin): line for line what the
+Pietato folder's own setup.sh does there."""
 import difflib, lzma, os, re, shutil, subprocess
 from paths import SP, ROOT  # noqa: E402  (this test's folder of work; the Pietato folder)
 ROOT = os.environ.get("PITATO_ROOT", ROOT)
@@ -63,6 +67,31 @@ fi
 for n in poweroff reboot; do
   printf '#!/bin/sh\\necho "own %s $*" >> {S}/power.calls\\n' "$n" > /usr/local/sbin/$n; chmod 755 /usr/local/sbin/$n
 done
+# its sound chip's switches, as TrimUI's kernel starts them (all off), and a pretend amixer that looks at them and sets
+# them: what it's asked kept in amixer.calls
+rm -rf {S}/mix; mkdir -p {S}/mix; rm -f {S}/amixer.stuck; : > {S}/amixer.calls
+switches_off() {{
+  local n
+  for n in "Headphone Switch" "HpSpeaker Switch" "LINEOUT Switch"; do echo off > "{S}/mix/$n"; done
+}}
+switches() {{ local n; for n in {S}/mix/*; do [ -e "$n" ] && printf '%s=%s ' "$(basename "$n")" "$(cat "$n")"; done; }}
+switches_off
+cat > /usr/local/bin/amixer <<'AMIXER'
+#!/bin/sh
+echo "$*" >> {S}/amixer.calls
+name=""
+for a in "$@"; do case "$a" in name=*) name="${{a#name=}}" ;; esac; done
+f="{S}/mix/$name"
+if [ ! -f "$f" ]; then echo "amixer: Cannot find the given element from control hw:audiocodec" >&2; exit 1; fi
+case " $* " in
+  *" cget "*) printf "numid=11,iface=MIXER,name='%s'\\n  ; type=BOOLEAN,access=rw------,values=1\\n" "$name"
+              echo "  : values=$(cat "$f")" ;;
+  *" cset "*) if [ -e {S}/amixer.stuck ]; then echo "amixer: it won't" >&2; exit 1; fi
+              for a in "$@"; do v="$a"; done
+              echo "$v" > "$f" ;;
+esac
+AMIXER
+chmod 755 /usr/local/bin/amixer
 : > {S}/power.calls; : > {S}/ups
 step() {{ echo "== $*"; }}
 hash() {{ :; }}
@@ -113,9 +142,11 @@ mkdir -p /opt/brick
 echo "HOW2<<"; brick_how; echo ">>HOW2"
 cp {S}/pretend.py "$BRICK_LIB/brick.py"
 "$CTL" is-active pitato; echo "ACTIVE before: $?"
+echo "SWITCHES before: $(switches)"
 "$CTL" start pitato; echo "START: $?"
 upto 1
 "$CTL" is-active pitato; echo "ACTIVE started: $?"
+echo "SWITCHES started: $(switches)"
 echo "RUNNER: $(tr '\\0' ' ' < /proc/$(cat /run/pietato-brick/pid)/cmdline)"
 "$BRICK_LIB/run"; echo "SECOND: $?"
 # set up again while it's on (the Brick called something longer: every line of the runner after its name moves)
@@ -129,6 +160,7 @@ cp {S}/pretend.py "$BRICK_LIB/brick.py"
 upto 2
 "$CTL" is-active pitato; echo "ACTIVE restarted: $?"
 echo "UPS: $(ups)"
+echo "SET: $(grep -c ' cset ' {S}/amixer.calls) [$(grep ' cset ' {S}/amixer.calls | tr '\\n' '|')]"
 "$CTL" stop pitato; echo "STOP: $?"
 "$CTL" is-active pitato; echo "ACTIVE stopped: $?"
 sleep 0.5
@@ -194,6 +226,16 @@ check(f"restart: Pietato again, the same runner (started {said(out, 'UPS')} time
       f"{said(out, 'ACTIVE restarted')})", said(out, "RESTART") == "0" and said(out, "UPS") == "2"
       and said(out, "ACTIVE restarted") == "0")
 log = part(out, "LOG")
+turned = [ln for ln in log.split("\n") if ln.startswith("sound: ")]
+check(f"its sound chip's outputs, all off as TrimUI's kernel starts them ({said(out, 'SWITCHES before')}): the "
+      f"headphones' and the speaker's turned on as Pietato starts, the line out left ({said(out, 'SWITCHES started')})",
+      (said(out, "SWITCHES before") or "").strip() == "Headphone Switch=off HpSpeaker Switch=off LINEOUT Switch=off"
+      and (said(out, "SWITCHES started") or "").strip() == "Headphone Switch=on HpSpeaker Switch=on LINEOUT Switch=off")
+check(f"...said in its log ({turned}), and done once: on already when it's started again ({said(out, 'SET')})",
+      turned == ["sound: Headphone Switch was off (nothing had turned it on): on now",
+                 "sound: HpSpeaker Switch was off (nothing had turned it on): on now"]
+      and (said(out, "SET") or "").startswith("2 [-c audiocodec -q cset name=Headphone Switch on|"
+                                               "-c audiocodec -q cset name=HpSpeaker Switch on|]"))
 check(f"stop: it's closed, the runner with it (is-active: exit {said(out, 'ACTIVE stopped')}; left in /run: "
       f"{said(out, 'LEFT')})", said(out, "STOP") == "0" and said(out, "ACTIVE stopped") == "3"
       and said(out, "LEFT") == "[log ]")
@@ -223,6 +265,31 @@ ups = open(S + "/ups").read().split()
 check(f"...and what was started each time ({len(ups)}): brick.py, beside the runner",
       len(ups) == 5 and all(u == LIB + "/brick.py" for u in ups))
 
+# ---- a card whose outputs can't be turned on: Pietato starts all the same --------------------------------------------
+out = run("deaf", f"""
+brick_systemctl; brick_install > /dev/null
+cp {S}/pretend.py "$BRICK_LIB/brick.py"
+rm -f {S}/mix/*                                            # (a kernel with no such switches)
+"$CTL" start pitato; upto 1; "$CTL" stop pitato
+said() {{ grep '^sound:' /run/pietato-brick/log | tr '\\n' '|'; }}
+echo "NONE: ups $(ups), set $(grep -c ' cset ' {S}/amixer.calls), said [$(said)]"
+switches_off; : > {S}/amixer.stuck                         # (they're there, and won't turn on)
+"$CTL" start pitato; upto 2; "$CTL" stop pitato
+echo "STUCK: ups $(ups), [$(switches)] said [$(said)]"
+rm -f /usr/local/bin/amixer {S}/amixer.stuck               # (no amixer at all)
+if [ -e /usr/bin/amixer ]; then mount --bind /dev/null /usr/bin/amixer || exit 9; fi
+"$CTL" start pitato; upto 3; "$CTL" stop pitato
+echo "NO AMIXER: ups $(ups), [$(switches)] said [$(said)]"
+""")
+check(f"a kernel with no such switches: nothing set, nothing said, Pietato started ({said(out, 'NONE')})",
+      said(out, "NONE") == "ups 1, set 0, said []")
+check(f"...switches that won't turn on: said, and Pietato started ({said(out, 'STUCK')})",
+      said(out, "STUCK") == "ups 2, [Headphone Switch=off HpSpeaker Switch=off LINEOUT Switch=off ] said "
+      "[sound: Headphone Switch is off, and wouldn't turn on|sound: HpSpeaker Switch is off, and wouldn't turn on|]")
+check(f"...no amixer there: said, and Pietato started ({said(out, 'NO AMIXER')})",
+      said(out, "NO AMIXER") == "ups 3, [Headphone Switch=off HpSpeaker Switch=off LINEOUT Switch=off ] said "
+      "[sound: no amixer here, so its sound chip's outputs are as they were|]")
+
 # ---- a Brick that spruce runs (Debian in a folder on it) -----------------------------------------------------------
 out = run("spruce", f"""
 mkdir -p /mnt/SDCARD/spruce/scripts /mnt/SDCARD/App/Other /mnt/SDCARD/Projects/debian
@@ -238,6 +305,11 @@ echo "LAUNCH: $(tail -1 /mnt/SDCARD/App/Pietato/launch.sh)"
 echo "HOW<<"; brick_how; echo ">>HOW"
 cp {S}/pretend.py "$BRICK_LIB/brick.py"
 "$CTL" start pitato; echo "START: $?"
+( cd /mnt/SDCARD/App/Pietato && sh ./launch.sh ) < /dev/null > /dev/null 2>&1 &     # (as spruce's menu opens it)
+upto 1
+echo "OPENED: ups $(ups), asked of amixer [$(tr '\\n' '|' < {S}/amixer.calls)], [$(switches)]"
+echo "ITS LOG: [$(tr '\\n' '|' < /mnt/SDCARD/App/Pietato/pietato.log)]"
+"$CTL" stop pitato; echo "CLOSED: $?"
 "$CTL" poweroff; echo "POWEROFF: $?"
 sleep 1
 echo "CALLS: [$(tr '\\n' '|' < {S}/power.calls)]"
@@ -255,6 +327,12 @@ check("...how to open it: Apps > Pietato, and back to spruce",
       "Open it on the Brick: Apps > Pietato. Hold MENU and press left to go back to spruce." in part(out, "HOW"))
 check(f"...systemctl start with spruce's menu not up: told to open it from the menu (exit {said(out, 'START')})",
       said(out, "START") == "1" and "open Apps > Pietato in spruce's menu" in out)
+check(f"...opened from spruce's menu: its sound chip's outputs left to TrimUI's own system, which runs there "
+      f"({said(out, 'OPENED')}; its log: {said(out, 'ITS LOG')})",
+      said(out, "OPENED") == "ups 1, asked of amixer [], [Headphone Switch=off HpSpeaker Switch=off "
+      "LINEOUT Switch=off ]"
+      and "pretend Pietato up|" in (said(out, "ITS LOG") or "") and "sound:" not in said(out, "ITS LOG")
+      and said(out, "CLOSED") == "0")
 check(f"...turning off: spruce's own save_poweroff.sh ({said(out, 'CALLS')}), said in power.log beside the app",
       said(out, "POWEROFF") == "0" and said(out, "CALLS") == "[spruce save_poweroff |]"
       and "spruce's save_poweroff.sh" in part(out, "POWERLOG"))
