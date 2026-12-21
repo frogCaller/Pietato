@@ -655,11 +655,14 @@ class PlayerScreen:
             self.view = "list"
             self.dirty = True
 
-    def set_volume(self, d):
+    def set_volume(self, d, show=False):
+        """The volume, d louder (or quieter): what's playing is told. A game too (screens/games.py's game_volume;
+        show: and it says so over its own picture): True if one was."""
         self.volume = max(0, min(100, self.volume + d))
         if not self.muted:                             # (paused and silent: it gets this volume as it plays on)
             self.cmd(f"pausing_keep volume {self.volume} 1")
         self.dirty = True
+        return self.game_volume(show)
 
     # -- Now playing's Rhythm Survivor (SELECT there, after the lofi art) --------------------------------------
     def now_game(self):

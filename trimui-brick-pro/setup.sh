@@ -696,6 +696,7 @@ CARD_RUNS = os.environ.get("PIETATO_BRICK_CARD") or "/proc/asound/card*/pcm*p/su
 WIFI_EVERY = 10.0                                  # seconds between looks at how strong the WiFi is
 NO_WIFI = ("WiFi is spruce's here: set it up in spruce's settings" if SPRUCE
            else "WiFi is set up on the card: wifi.txt, or the wifi command")
+WIFI_KEPT = "brick_wifi"                           # Pietato's setting for it: WiFi's left on (till it's "Off")
 the_media = []
 
 # what it is: a handheld, with its battery and temperatures on the status bar and in System
@@ -717,7 +718,40 @@ def everywhere(old, new):
                     setattr(mod, key, new)
 
 
-everywhere(system.nm, lambda args, timeout=20: (False, "", NO_WIFI))
+# WiFi. Where this Debian's the Brick's own system (a card of its own), Settings > WiFi is the card's WiFi: its networks
+# looked for, joined (one that hides its name too), forgotten, and WiFi turned off and on. brick_wifi.py, beside this,
+# answers what Pietato asks of NetworkManager everywhere else: the card has TrimUI's wpa_supplicant instead, and keeps
+# the networks to join in wifi.txt on its BRICK drive, where what's joined here is kept too. Turned off there, it's
+# kept off: the card starts WiFi each time the Brick's turned on, and it's turned off again as Pietato starts.
+# Where spruce runs the Brick, WiFi is spruce's; and on a Debian that isn't such a card, it's set up as it was.
+def wifi_kept():
+    return not the_media or the_media[0].setting(WIFI_KEPT) != "Off"
+
+
+def wifi_keep(on):
+    if the_media:
+        the_media[0].set_setting(WIFI_KEPT, "On" if on else "Off")
+
+
+wifi = None
+if not SPRUCE:
+    try:
+        import brick_wifi  # noqa: E402
+        wifi = brick_wifi.Wifi(kept=[wifi_kept, wifi_keep])
+        if not wifi.card.here():                       # (not such a card)
+            wifi = None
+    except Exception as ex:
+        print(f"wifi: Settings > WiFi can't work it here ({ex!r})", flush=True)
+
+
+def nm_here(args, timeout=20):
+    """What Pietato asks of nmcli: answered by the card's own WiFi; or that it's set up elsewhere."""
+    if wifi is None:
+        return False, "", NO_WIFI
+    return wifi.nm(args, timeout)
+
+
+everywhere(system.nm, nm_here)
 everywhere(handheld.wifi_adapter, lambda net=None: "wlan0")    # (its own, not a dongle)
 
 # the screen: every pixel solid (its display can take a pixel's fourth byte for how see-through it is)
@@ -971,6 +1005,8 @@ def found():
               flush=True)
     except Exception as ex:
         print(f"wifi: {ex!r}", flush=True)
+    print("wifi: Settings > WiFi works the card's own (its wpa_supplicant; what's joined is kept in wifi.txt)"
+          if wifi is not None else f"wifi: {NO_WIFI}", flush=True)
 
 
 # the WiFi's strength, for its bars on the status bar: Pietato reads it from /proc/net/wireless, which this WiFi's
@@ -1025,7 +1061,8 @@ def wifi_quality_here():
 everywhere(plain_quality, wifi_quality_here)
 
 # its buttons go to Pietato alone while it's on (what else runs on the Brick acts on them too, else: spruce, or its own
-# terminal), so its volume keys are Pietato's volume
+# terminal), so its volume keys are Pietato's volume. In a game too: the game's told how loud, and says it over its own
+# picture (Pietato's volume_key: its own notices aren't on the screen while a game is)
 pad_init, pad_translate = inputs.Pad.__init__, inputs.Pad.translate
 
 
@@ -1038,12 +1075,22 @@ def pad_start(self, dev, kind, learned=None):
             print(f"its buttons: something else has them too ({ex})", flush=True)
 
 
+def volume_key(m, step):
+    key = getattr(m, "volume_key", None)
+    if key is not None:
+        key(step)
+    else:                                              # (a Pietato from before it: its volume, and said here)
+        m.set_volume(step)
+        m.toast(f"Volume {m.volume}", 1.5)
+
+
 def pad_events(self, ev):
     if ev.type == e.EV_KEY and ev.code in (e.KEY_VOLUMEUP, e.KEY_VOLUMEDOWN):
         if ev.value and the_media:
-            m = the_media[0]
-            m.set_volume(VOLUME_STEP if ev.code == e.KEY_VOLUMEUP else -VOLUME_STEP)
-            m.toast(f"Volume {m.volume}", 1.5)
+            try:
+                volume_key(the_media[0], VOLUME_STEP if ev.code == e.KEY_VOLUMEUP else -VOLUME_STEP)
+            except Exception as ex:                    # (never the main loop's end)
+                print(f"volume keys: {ex!r}", flush=True)
         return []
     return pad_translate(self, ev)
 
@@ -1898,6 +1945,8 @@ def media_start(self, *args, **kw):
     media_init(self, *args, **kw)
     self.boot_media = True
     the_media[:] = [self]
+    if wifi is not None:                               # (WiFi that was turned off in Settings: off again)
+        threading.Thread(target=wifi.begin, daemon=True, name="brick-wifi-off").start()
     if lights.zones:
         lights_show(self)                              # (Settings > LED lights, as it was left)
 
@@ -2548,6 +2597,819 @@ if __name__ == "__main__":
 BRICKPLAY
   chmod 755 "$BRICK_LIB/brick_sound.py"
   ln -sfn brick_sound.py "$BRICK_LIB/brick_band.py"   # (its name for the Band's player)
+  cat > "$BRICK_LIB/brick_wifi.py" <<'BRICKWIFI'
+"""A TrimUI Brick Pro's WiFi, for Pietato's own WiFi page (Settings > WiFi; the web page's), on a Brick whose own
+system is Debian from an SD card (setup.sh put this here, beside brick.py, which hands Pietato's questions on to it).
+
+Everywhere else Pietato asks NetworkManager (nmcli). This card has none: its own start-up runs TrimUI's wpa_supplicant
+(/opt/brick/net), with the networks to join read from wifi.txt on the card's BRICK drive, and BusyBox's udhcpc for an
+address. So here Pietato's questions are answered that way, and nm (below) takes them as nmcli would, in nmcli's own
+words, and answers in them:
+  - the networks around: asked of wpa_supplicant, through its control socket (a scan, then what it found)
+  - joining one, by picking it or by its name (one that hides its name too: every network's asked for by name, as the
+    card itself has them asked for): added to the running wpa_supplicant and tried. Joined, and given an address: it's
+    kept in wifi.txt, as the card reads it, so the Brick joins it by itself from then on. Not joined (a wrong
+    password, not in range): nothing's kept, and the network it was on is joined again
+  - forgetting one: out of wifi.txt, and out of the running wpa_supplicant
+  - WiFi off and on: wpa_supplicant and udhcpc stopped and the radio down; started again as the card starts them.
+    Which, is Pietato's to keep (the card starts WiFi each time it's turned on: brick.py turns it off again)
+  - a hotspot of its own: not here (this WiFi's set-up has nothing to hand out addresses with)
+wpa_supplicant not running (a card with nothing in its wifi.txt yet: the card starts none) is started, as the card
+would have. Passwords go to it as the keys made from them, never as typed, and are in nothing this says."""
+import errno
+import fcntl
+import hashlib
+import os
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import threading
+import time
+
+NAME_KEYS = ("name", "ssid", "network")            # wifi.txt's words for a network's name, and its password: as the
+PASS_KEYS = ("password", "pass", "psk", "key")     # card's own reader has them (/opt/brick/wifi.py)
+EXAMPLE = "YOUR WIFI NAME"                         # ...the name in the file as the card comes: not a network
+NAME_MOST = 32                                     # bytes: a WiFi's name, at most
+PASS_LEAST, PASS_MOST = 8, 63                      # a password's, at least and at most (or a key: 64 of 0-9, a-f)
+SCAN_SECS = 10.0                                   # a scan: waited for this long, at most
+JOIN_SECS = 28.0                                   # joining: this long for the network to take it...
+ADDRESS_SECS = 22.0                                # ...and this long for its address after
+START_SECS = 8.0                                   # wpa_supplicant, started: this long to answer
+ABSENT_SCANS = 2                                   # looks that didn't find the network before it's "not in range"
+SEEN_MOST = 250                                    # networks listed, at most
+TYPE = "802-11-wireless"                           # NetworkManager's word for a WiFi network it keeps
+WRONG = "Secrets were required, but not provided"  # ...and its words for what goes wrong, which Pietato knows
+ABSENT = "No network with SSID '{}' found"
+SLOW = "Timeout: it didn't join in time"
+OFF = "WiFi is off"
+NO_HOTSPOT = "the Brick can't make a hotspot"
+SIOCGIFADDR, SIOCGIFFLAGS, IFF_UP = 0x8915, 0x8913, 1
+
+
+class WifiError(Exception):
+    """Something that can't be done, in words for Pietato's screen."""
+
+
+# ---- wifi.txt, as the card reads it ----------------------------------------------------------------------------------
+def decoded(raw):
+    """wifi.txt's bytes as text: as the card's own reader takes them (a PC's Notepad may have saved it as UTF-16)."""
+    return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
+
+
+def entries(text):
+    """The networks in wifi.txt, as the card's reader finds them: [{"name", "password", "lines": the lines that are
+    its (the name's first)}], the file's example among them."""
+    out = []
+    for i, line in enumerate(text.splitlines()):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (x.strip() for x in line.split("=", 1))
+        key = key.lower()
+        if key in NAME_KEYS:
+            out.append({"name": value, "password": "", "lines": [i]})
+        elif key in PASS_KEYS and out:
+            out[-1]["password"] = value
+            out[-1]["lines"].append(i)
+    return out
+
+
+def password_ok(password):
+    """A password a WiFi takes, and the card's reader with it: none (an open network), 8 to 63 letters, or a key."""
+    n = len(password.encode())
+    return not password or PASS_LEAST <= n <= PASS_MOST or bool(re.fullmatch(r"[0-9A-Fa-f]{64}", password))
+
+
+def card_takes(entry):
+    """The card can start WiFi with this one in wifi.txt. (Its reader stops at a password that's too short or too
+    long, and wpa_supplicant at a name that's too long: either way no WiFi's started at all.)"""
+    return (len(entry["name"].encode()) <= NAME_MOST
+            and (not entry["password"] or PASS_LEAST <= len(entry["password"].encode()) <= 64))
+
+
+def why_not(name, password):
+    """Why a network can't be joined and kept ("": it can): wifi.txt holds a name and a password as a line each, with
+    no spaces at their ends."""
+    if not name:
+        return "A network needs a name"
+    if len(name.encode()) > NAME_MOST:
+        return "A WiFi's name is 32 letters at most"
+    if name != name.strip() or any(ord(ch) < 32 for ch in name) or name == EXAMPLE:
+        return "wifi.txt can't keep a name like that"
+    if not password_ok(password):
+        return "A WiFi password is 8 to 63 letters"
+    if password != password.strip() or any(ord(ch) < 32 for ch in password):
+        return "wifi.txt can't keep a password like that"
+    return ""
+
+
+def key_of(name, password):
+    """The key a network's password makes (WPA's: the password stirred with the name, 4,096 times), as 64 letters;
+    a key itself: as it is."""
+    if re.fullmatch(r"[0-9A-Fa-f]{64}", password):
+        return password.lower()
+    return hashlib.pbkdf2_hmac("sha1", password.encode(), name.encode(), 4096, 32).hex()
+
+
+def changed(text, name, password=None):
+    """wifi.txt's text with a network kept (its password: "" for an open one) or, password None, forgotten. Every
+    other line is left as it is, in its place: a kept network's lines are changed where they are (the file's example,
+    if it's still there, is the first one's place; else the end), and one the card's reader would stop at is turned
+    into a comment, so the card starts WiFi next time. (the new text, the network was in it before)"""
+    nl = "\r\n" if "\r\n" in text or not text.strip() else "\n"
+    lines = text.splitlines()
+    found = entries(text)
+    mine = [x for x in found if x["name"] == name]
+    drop, put = set(), None
+    for x in mine:                                 # (every place it's in: one's enough)
+        drop.update(x["lines"])
+    if password is not None:
+        pair = [f"name={name}"] + ([f"password={password}"] if password else [])
+        spot = mine[0] if mine else next((x for x in found if x["name"] == EXAMPLE), None)
+        if spot is not None:
+            drop.update(spot["lines"])
+            put = spot["lines"][0]
+    out = []
+    for i, line in enumerate(lines):
+        if i == put:
+            out += pair
+        if i in drop:
+            continue
+        bad = next((x for x in found if i in x["lines"] and x["name"] != name and not card_takes(x)), None)
+        out.append("# " + line if bad is not None else line)
+    if password is not None and put is None:
+        out += pair
+    return nl.join(out) + (nl if out else ""), bool(mine)
+
+
+# ---- wpa_supplicant's words ------------------------------------------------------------------------------------------
+def plain(text):
+    """A name as wpa_supplicant writes it (what isn't a plain letter as \\x.., \\" and the like): its bytes."""
+    out, i, n = bytearray(), 0, len(text)
+    short = {"n": 10, "r": 13, "t": 9, "e": 27, "\\": 92, '"': 34}
+    while i < n:
+        ch = text[i]
+        if ch != "\\" or i + 1 >= n:
+            out += ch.encode("utf-8", "surrogateescape")
+            i += 1
+            continue
+        nxt = text[i + 1]
+        m = re.match(r"x([0-9A-Fa-f]{1,2})", text[i + 1:i + 4])
+        if m:
+            out.append(int(m.group(1), 16))
+            i += 1 + len(m.group(0))
+        elif nxt in short:
+            out.append(short[nxt])
+            i += 2
+        else:
+            out += b"\\"
+            i += 1
+    return bytes(out)
+
+
+def shown(raw):
+    """A network's name for Pietato's list, or None: one wifi.txt couldn't keep (not text, or spaces at its ends)."""
+    try:
+        name = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return name if name and not why_not(name, "") else None
+
+
+def strength(level):
+    """How strong, 0 to 100 as NetworkManager has it, from wpa_supplicant's figure (dBm; some drivers: 0 to 100)."""
+    try:
+        level = int(level)
+    except ValueError:
+        return 0
+    return max(0, min(100, level)) if level >= 0 else max(1, min(100, 2 * (level + 100)))
+
+
+def locked(flags):
+    """What a network's protected with, in NetworkManager's words ("": it's open)."""
+    f = flags.upper()
+    words = [w for w, tag in (("WPA3", "SAE"), ("WPA2", "WPA2"), ("WPA2", "RSN"), ("WPA1", "[WPA-"), ("WEP", "WEP"))
+             if tag in f]
+    words = list(dict.fromkeys(words))
+    if "EAP" in f:
+        words.append("802.1X")
+    return " ".join(words)
+
+
+def cant(flags, password):
+    """Why a network that's been seen can't be joined with what's given ("": it can be tried): by what it says it's
+    protected with."""
+    f = flags.upper()
+    if "EAP" in f and "PSK" not in f and "SAE" not in f:
+        return "It asks for a sign-in name as well as a password: not on the Brick"
+    if "SAE" in f and "PSK" not in f:
+        return "It's WPA3 only, which the Brick's WiFi can't join"
+    if "WEP" in f and "WPA" not in f and "RSN" not in f:
+        return "It's WEP, an old kind of WiFi the Brick doesn't join"
+    if locked(flags) and not password:
+        return WRONG                                   # (it wants a password, and there's none)
+    return ""
+
+
+def terse(values):
+    """A line as nmcli -t writes it: its fields with ':' between, a ':' or a '\\' inside one after a '\\'."""
+    return ":".join(str(v).replace("\\", "\\\\").replace(":", "\\:") for v in values)
+
+
+class Ctrl:
+    """wpa_supplicant's control socket, as its own wpa_cli talks to it: a question a time, each answered."""
+    count = 0
+    counting = threading.Lock()
+
+    def __init__(self, path, tmp="/tmp", wait=3.0):
+        with Ctrl.counting:
+            Ctrl.count += 1
+            n = Ctrl.count
+        self.wait, self.mine = wait, os.path.join(tmp, f"pietato-wpa-{os.getpid()}-{n}")
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            try:
+                os.unlink(self.mine)
+            except OSError:
+                pass
+            self.s.bind(self.mine)
+            self.s.connect(path)
+        except OSError:
+            self.close()
+            raise
+
+    def ask(self, words, wait=None):
+        """A question's answer, without its last line's end. OSError: it didn't answer (not running; busy)."""
+        self.s.settimeout(0)
+        try:                                           # (an answer that came too late for its question: not this
+            while True:                                #  one's)
+                self.s.recv(65536)
+        except OSError:
+            pass
+        self.s.settimeout(self.wait if wait is None else wait)
+        self.s.send(words.encode())
+        while True:
+            got = self.s.recv(65536)
+            if not got.startswith(b"<"):               # (not news, which comes on its own to one that's attached)
+                return got.decode("utf-8", "surrogateescape").rstrip("\n")
+
+    def ok(self, words):
+        return self.ask(words) == "OK"
+
+    def news(self, wait):
+        """What it's said since, to one that's attached (ATTACH): each line without its <3>. Waits up to wait
+        seconds for the first."""
+        out, end = [], time.monotonic() + wait
+        while True:
+            left = end - time.monotonic()
+            ready = select.select([self.s], [], [], max(0.0, left) if not out else 0)[0]
+            if not ready:
+                return out
+            self.s.settimeout(0)
+            try:
+                got = self.s.recv(65536)
+            except OSError:
+                return out
+            out.append(re.sub(r"^<\d+>", "", got.decode("utf-8", "replace")).strip())
+
+    def close(self):
+        try:
+            self.s.close()
+        finally:
+            try:
+                os.unlink(self.mine)
+            except OSError:
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class Card:
+    """Where the card keeps what Pietato needs of it (each: as its own start-up, /opt/brick/net, has it)."""
+
+    def __init__(self, home="/opt/brick", txt="/boot/card/wifi.txt", run="/run", tmp="/tmp", net="/sys/class/net"):
+        self.home, self.txt, self.run, self.tmp, self.net = home, txt, run, tmp, net
+        self.wpa, self.libs = home + "/trimui/wpa_supplicant", home + "/trimui"    # (TrimUI's own, made with its
+        self.iw = home + "/trimui/iw"                                              #  driver, and what they load)
+        self.busybox, self.lease = home + "/bin/busybox", home + "/udhcpc.sh"
+        self.sockets, self.conf, self.log = run + "/wpa", run + "/wpa.conf", run + "/wpa.log"
+
+    def here(self):
+        """This is such a card: its wpa_supplicant, its BusyBox and what it does with an address are all there."""
+        return (os.access(self.wpa, os.X_OK) and os.access(self.busybox, os.X_OK) and os.path.isfile(self.lease))
+
+    def device(self):
+        """Its WiFi's name: the one the card's wpa_supplicant is running for; else wlan0, which is the one the
+        card's own start-up starts it for; else the first there is."""
+        try:
+            devs = sorted(d for d in os.listdir(self.net) if os.path.exists(f"{self.net}/{d}/phy80211"))
+        except OSError:
+            devs = []
+        for d in devs:
+            if os.path.exists(f"{self.sockets}/{d}"):
+                return d
+        return "wlan0" if "wlan0" in devs or not devs else devs[0]
+
+
+class Wifi:
+    def __init__(self, card=None, dev=None, kept=None, say=None):
+        self.card = card or Card()
+        self.dev = dev or self.card.device()
+        self.kept = kept or [lambda: True, lambda on: None]   # WiFi's to be on: asked, and told (brick.py's: a
+        self.say = say or (lambda words: print("wifi: " + words, flush=True))   # setting of Pietato's)
+        self.lock = threading.RLock()                  # (one thing at a time: Pietato asks from more than one thread)
+        self.started = []                              # what this started and hasn't seen end: looked at now and then
+
+    # -- wifi.txt -------------------------------------------------------------------------------------------------
+    def text(self):
+        try:
+            with open(self.card.txt, "rb") as f:
+                return decoded(f.read())
+        except OSError:
+            return ""
+
+    def nets(self):
+        """The networks kept: [(name, password)], as the card would join them (the first of a name twice)."""
+        out = {}
+        for x in entries(self.text()):
+            if x["name"] and x["name"] != EXAMPLE and card_takes(x):
+                out.setdefault(x["name"], x["password"])
+        return list(out.items())
+
+    def write(self, name, password=None):
+        """A network kept in wifi.txt, or (password None) forgotten. True: it was in it before."""
+        new, was = changed(self.text(), name, password)
+        tmp = self.card.txt + ".new"
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(new)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.card.txt)
+        try:                                           # (on the card's drive now, not when it's next turned off)
+            fd = os.open(os.path.dirname(self.card.txt) or ".", os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+        return was
+
+    # -- wpa_supplicant -------------------------------------------------------------------------------------------
+    def socket_path(self):
+        return f"{self.card.sockets}/{self.dev}"
+
+    def ctrl(self):
+        """Its control socket, if it's running and answers (else None)."""
+        try:
+            c = Ctrl(self.socket_path(), self.card.tmp)
+        except OSError:
+            return None
+        try:
+            if c.ask("PING", 1.5) == "PONG":
+                return c
+        except OSError:
+            pass
+        c.close()
+        return None
+
+    def run(self, args, wait=8.0, libs=False):
+        """One of the card's own programs, run and waited for: what it said, or None (it isn't there; it never
+        ended)."""
+        env = dict(os.environ, LD_LIBRARY_PATH=self.card.libs) if libs else None
+        try:
+            r = subprocess.run(args, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return r.stdout + r.stderr
+
+    def spawn(self, args, out=None, libs=False):
+        """One of them started, and left running after Pietato (the Brick's WiFi isn't Pietato's to end)."""
+        env = dict(os.environ, LD_LIBRARY_PATH=self.card.libs) if libs else None
+        p = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=out or subprocess.DEVNULL,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        self.started = [q for q in self.started if q.poll() is None] + [p]
+        return p
+
+    def conf(self):
+        """What wpa_supplicant's started with: where its control socket goes, and the networks kept (as the card's
+        own reader writes them: each by its name's bytes and its key, and asked for by name, for one that hides)."""
+        out = [f"ctrl_interface={self.card.sockets}", "update_config=0"]
+        for name, password in self.nets():
+            how = f"psk={key_of(name, password)}" if password else "key_mgmt=NONE"
+            out.append(f"network={{\n  ssid={name.encode().hex()}\n  scan_ssid=1\n  {how}\n}}")
+        return "\n".join(out) + "\n"
+
+    def start(self):
+        """wpa_supplicant running and answering (started as the card starts it, if it isn't): its control socket."""
+        c = self.ctrl()
+        if c is not None:
+            return c
+        card, dev = self.card, self.dev
+        if not os.path.isdir(f"{card.net}/{dev}"):
+            raise WifiError("The Brick's WiFi isn't there")
+        self.run([card.busybox, "ifconfig", dev, "up"])
+        os.makedirs(card.sockets, exist_ok=True)
+        fd = os.open(card.conf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(self.conf())
+        os.chmod(card.conf, 0o600)
+        try:
+            with open(card.log, "wb") as log:
+                self.spawn([card.wpa, "-D", "nl80211", "-i", dev, "-c", card.conf], out=log, libs=True)
+        except OSError as ex:
+            raise WifiError(f"The Brick's WiFi didn't start ({ex.strerror or ex})")
+        self.say(f"wpa_supplicant started for {dev}, as the card starts it (none was running), with "
+                 f"{len(self.nets())} network(s) from wifi.txt")
+        end = time.monotonic() + START_SECS
+        while time.monotonic() < end:
+            c = self.ctrl()
+            if c is not None:
+                self.run([card.iw, "dev", dev, "set", "power_save", "off"], 4, libs=True)   # (as the card: it drags)
+                self.lease(wait=False)
+                return c
+            time.sleep(0.2)
+        raise WifiError(f"The Brick's WiFi didn't start ({card.log} says why)")
+
+    def stop(self):
+        """WiFi off: no address asked for, wpa_supplicant ended, the radio down."""
+        self.lease_stop()
+        c = self.ctrl()
+        if c is not None:
+            try:
+                c.ask("TERMINATE", 2.0)
+            except OSError:
+                pass
+            c.close()
+            end = time.monotonic() + 3.0
+            while os.path.exists(self.socket_path()) and time.monotonic() < end:
+                time.sleep(0.1)
+        self.run([self.card.busybox, "ifconfig", self.dev, "0.0.0.0"])
+        self.run([self.card.busybox, "ifconfig", self.dev, "down"])
+
+    def status(self, c):
+        try:
+            return dict(ln.split("=", 1) for ln in c.ask("STATUS").splitlines() if "=" in ln)
+        except OSError:
+            return {}
+
+    def known(self, c):
+        """The networks wpa_supplicant has now: [(its number, the name's bytes, its flags)]."""
+        out = []
+        for line in c.ask("LIST_NETWORKS").splitlines()[1:]:
+            f = line.split("\t")
+            if len(f) >= 2 and f[0].isdigit():
+                out.append((f[0], plain(f[1]), f[3] if len(f) > 3 else ""))
+        return out
+
+    # -- an address (BusyBox's udhcpc, as the card runs it) -------------------------------------------------------
+    def lease_pid(self):
+        return f"{self.card.run}/udhcpc.{self.dev}.pid"
+
+    def lease_stop(self):
+        """The udhcpc that's asking for this WiFi's address (the card's, or one started here): ended."""
+        try:
+            with open(self.lease_pid()) as f:
+                pid = int(f.read().split()[0])
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                its = f.read().split(b"\0")
+        except (OSError, ValueError, IndexError):
+            return
+        if b"udhcpc" not in its and not any(a.endswith(b"/udhcpc") for a in its):
+            return                                     # (that number's something else's by now)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            return
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    if f.read().rsplit(")", 1)[-1].split()[:1] == ["Z"]:
+                        return                         # (ended: only its name's left, till it's counted)
+            except OSError:
+                return
+            time.sleep(0.05)
+
+    def address(self):
+        """This WiFi's address now ("": it has none)."""
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            got = fcntl.ioctl(s.fileno(), SIOCGIFADDR, struct.pack("256s", self.dev.encode()[:15]))
+            addr = socket.inet_ntoa(got[20:24])
+            return "" if addr == "0.0.0.0" else addr
+        except OSError as ex:
+            if ex.errno in (errno.EADDRNOTAVAIL, errno.ENODEV):
+                return ""
+            said = self.run([self.card.busybox, "ifconfig", self.dev], 4) or ""   # (asked the card's way, then)
+            m = re.search(r"inet addr:\s*(\d+\.\d+\.\d+\.\d+)", said)
+            return m.group(1) if m else ""
+        finally:
+            s.close()
+
+    def lease(self, wait=True):
+        """An address asked for afresh, for the network it's on now: the old one's let go of first, so one that's
+        there after is the new network's. wait: for it, up to ADDRESS_SECS; the address ("": none came, and it's
+        still being asked for)."""
+        card, dev = self.card, self.dev
+        self.lease_stop()
+        self.run([card.busybox, "ifconfig", dev, "0.0.0.0"])
+        try:
+            self.spawn([card.busybox, "udhcpc", "-i", dev, "-b", "-S", "-t", "5", "-T", "3", "-A", "10",
+                        "-p", self.lease_pid(), "-x", "hostname:" + socket.gethostname(), "-s", card.lease])
+        except OSError as ex:
+            self.say(f"udhcpc didn't start ({ex})")
+            return ""
+        end = time.monotonic() + (ADDRESS_SECS if wait else 0)
+        while True:
+            addr = self.address()
+            if addr or time.monotonic() >= end:
+                return addr
+            time.sleep(0.25)
+
+    # -- the networks around --------------------------------------------------------------------------------------
+    def seen(self, c):
+        """What wpa_supplicant's found: [{"ssid", "signal", "security", "active"}], one of a name (the one it's on;
+        else the strongest)."""
+        rows = []
+        for line in c.ask("SCAN_RESULTS").splitlines()[1:]:
+            f = line.split("\t", 4)
+            if len(f) == 5:
+                rows.append((f[0], f[2], f[3], f[4]))
+        n = len(rows)                                  # (its answer holds only so many: the rest, one at a time)
+        while n < SEEN_MOST:
+            got = dict(ln.split("=", 1) for ln in c.ask(f"BSS {n}").splitlines() if "=" in ln)
+            if "bssid" not in got:
+                break
+            rows.append((got["bssid"], got.get("level", ""), got.get("flags", ""), got.get("ssid", "")))
+            n += 1
+        st = self.status(c)
+        on = st.get("bssid", "").lower() if st.get("wpa_state") == "COMPLETED" else ""
+        nets = {}
+        for bssid, level, flags, ssid in rows:
+            name = shown(plain(ssid))
+            if name is None:
+                continue                               # (one that hides its name; one wifi.txt couldn't keep)
+            net = {"ssid": name, "signal": strength(level), "security": locked(flags),
+                   "active": bool(on) and bssid.lower() == on, "flags": flags}
+            old = nets.get(name)
+            if old is None or net["active"] or (net["signal"] > old["signal"] and not old["active"]):
+                nets[name] = net
+        return list(nets.values())
+
+    def scan(self, fresh=True):
+        """The networks around, after a new look for them (fresh), or as it last found them."""
+        if not self.kept[0]():
+            raise WifiError(OFF)
+        with self.start() as c:
+            if fresh:
+                with Ctrl(self.socket_path(), self.card.tmp) as news:
+                    news.ask("ATTACH")
+                    said = c.ask("SCAN", 5.0)          # (FAIL-BUSY: it's looking already; that look's will do)
+                    end = time.monotonic() + SCAN_SECS
+                    done = said not in ("OK", "FAIL-BUSY")
+                    while not done and time.monotonic() < end:
+                        done = any("CTRL-EVENT-SCAN-RESULTS" in ln or "CTRL-EVENT-SCAN-FAILED" in ln
+                                   for ln in news.news(0.5))
+                    try:
+                        news.ask("DETACH", 1.0)
+                    except OSError:
+                        pass
+            return self.seen(c)
+
+    # -- joining one ----------------------------------------------------------------------------------------------
+    def settle(self, c, news, mine, name):
+        """Waits for wpa_supplicant to join the network it's been told to (its number: mine). "": joined; else why
+        not, in NetworkManager's words."""
+        end = time.monotonic() + JOIN_SECS
+        tried = wrong = False
+        absent = turned = 0
+        while time.monotonic() < end:
+            for line in news.news(0.4):
+                if "WRONG_KEY" in line or "pre-shared key may be incorrect" in line:
+                    wrong = True
+                elif "CTRL-EVENT-NETWORK-NOT-FOUND" in line:
+                    absent += 1
+                elif "CTRL-EVENT-ASSOC-REJECT" in line or "CTRL-EVENT-AUTH-REJECT" in line:
+                    turned += 1
+                elif "Trying to " in line or "Associated with" in line:
+                    tried = True
+            st = self.status(c)
+            if st.get("wpa_state") == "COMPLETED" and st.get("id") == mine:
+                return ""
+            if wrong:
+                return WRONG
+            if absent >= ABSENT_SCANS and not tried:
+                return ABSENT.format(name)
+            if turned >= 3:
+                return "The network turned it away"
+        return SLOW if tried else ABSENT.format(name)
+
+    def join(self, name, password):
+        """A network joined (password: "" for an open one; None: as it's kept), and kept in wifi.txt. WifiError: it
+        wasn't, and why. It's tried as a network of its own beside any of that name wpa_supplicant has already (an
+        old password's): joined and given an address, those go; not, it goes, they're as they were, and the network
+        it was on is the one gone back to."""
+        if not self.kept[0]():
+            raise WifiError(OFF)
+        kept = dict(self.nets())
+        if password is None:
+            if name not in kept:
+                raise WifiError(f"unknown connection '{name}'")
+            password = kept[name]
+        why = why_not(name, password)
+        if why:
+            raise WifiError(why)
+        raw, addr, picked, leased = name.encode(), "", False, False
+        with self.start() as c:
+            why = next((cant(n["flags"], password) for n in self.seen(c) if n["ssid"] == name), "")
+            if why:
+                raise WifiError(why)
+            st = self.status(c)
+            was = st.get("id") if st.get("wpa_state") == "COMPLETED" else None
+            before = [n for n, ssid, _ in self.known(c) if ssid == raw]
+            mine = c.ask("ADD_NETWORK")
+            if not mine.isdigit():
+                raise WifiError("The Brick's WiFi wouldn't take another network")
+            try:
+                sets = [f"ssid {raw.hex()}", "scan_ssid 1",
+                        f"psk {key_of(name, password)}" if password else "key_mgmt NONE"]
+                if not all(c.ok(f"SET_NETWORK {mine} {x}") for x in sets):
+                    raise WifiError("The Brick's WiFi wouldn't take that network")
+                with Ctrl(self.socket_path(), self.card.tmp) as news:
+                    news.ask("ATTACH")
+                    picked = True                      # (this one alone, for now: the rest are let back in below)
+                    if not c.ok(f"SELECT_NETWORK {mine}"):
+                        raise WifiError("The Brick's WiFi wouldn't try that network")
+                    why = self.settle(c, news, mine, name)
+                    try:
+                        news.ask("DETACH", 1.0)
+                    except OSError:
+                        pass
+                if why:
+                    raise WifiError(why)
+                leased = True
+                addr = self.lease()
+                if not addr:
+                    raise WifiError("It joined, but the network gave it no address")
+            except BaseException as ex:                # (not joined: it's gone, and the rest are as they were)
+                try:
+                    c.ask(f"REMOVE_NETWORK {mine}")
+                    if picked and was is not None:     # (the one it was on, first)
+                        c.ask(f"SELECT_NETWORK {was}")
+                    c.ask("ENABLE_NETWORK all")
+                    if picked and was is None:
+                        c.ask("REASSOCIATE")
+                    if leased:
+                        self.lease(wait=False)
+                except OSError:
+                    pass
+                self.say(f"{name}: not joined ({ex})")
+                raise
+            for n in before:
+                c.ask(f"REMOVE_NETWORK {n}")
+            c.ask("ENABLE_NETWORK all")
+        try:
+            self.write(name, password)
+            self.say(f"joined {name} ({addr}): it's in wifi.txt")
+        except OSError as ex:                          # (joined all the same: till the Brick's turned off)
+            self.say(f"joined {name} ({addr}), but it couldn't be kept in wifi.txt ({ex})")
+
+    def forget(self, name):
+        """A kept network forgotten: out of wifi.txt, and out of the running wpa_supplicant (off it, if it's on it:
+        another that's kept is joined, if one's around)."""
+        if name not in dict(self.nets()):
+            raise WifiError(f"unknown connection '{name}'")
+        self.write(name, None)
+        self.say(f"forgot {name}")
+        c = self.ctrl()
+        if c is None:
+            return
+        with c:
+            st = self.status(c)
+            on = st.get("id") if st.get("wpa_state") == "COMPLETED" else None
+            mine = [n for n, ssid, _ in self.known(c) if ssid == name.encode()]
+            for n in mine:
+                c.ask(f"REMOVE_NETWORK {n}")
+            if on in mine:
+                c.ask("REASSOCIATE")
+                self.lease(wait=False)
+
+    # -- off and on -----------------------------------------------------------------------------------------------
+    def radio(self, on=None):
+        """WiFi's on (asked: on None), or turned on or off, and kept so."""
+        if on is None:
+            return bool(self.kept[0]())
+        self.kept[1](bool(on))
+        if on:
+            self.start().close()
+            self.say("on")
+        else:
+            self.stop()
+            self.say("off")
+        return bool(on)
+
+    def begin(self):
+        """As Pietato starts: WiFi that's kept off is turned off (the card's own start-up has just turned it on).
+        Left on: every network wpa_supplicant has may be joined (a Pietato closed halfway through joining one had
+        left it trying that one alone)."""
+        with self.lock:
+            try:
+                if not self.kept[0]():
+                    if self.ctrl_there() or self.up():
+                        self.stop()
+                        self.say("off, as it was left (Settings > WiFi)")
+                    return
+                c = self.ctrl()
+                if c is not None:
+                    with c:
+                        c.ask("ENABLE_NETWORK all")
+            except Exception as ex:                    # (never Pietato's start's end)
+                self.say(f"{ex!r}")
+
+    def ctrl_there(self):
+        c = self.ctrl()
+        if c is None:
+            return False
+        c.close()
+        return True
+
+    def up(self):
+        """The radio's up, as the kernel has it."""
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            got = fcntl.ioctl(s.fileno(), SIOCGIFFLAGS, struct.pack("256s", self.dev.encode()[:15]))
+            return bool(struct.unpack("H", got[16:18])[0] & IFF_UP)
+        except OSError:
+            return False
+        finally:
+            s.close()
+
+    # -- nmcli's stand-in -----------------------------------------------------------------------------------------
+    def nm(self, args, timeout=20):
+        """What Pietato asks of nmcli, answered here: (ok, what it said, what went wrong)."""
+        with self.lock:
+            try:
+                return True, self.asked(list(args)), ""
+            except WifiError as ex:
+                return False, "", str(ex)
+            except Exception as ex:                    # (whatever went wrong: said, never raised into Pietato)
+                self.say(f"{' '.join(a for a in args[:4] if not a.startswith('-'))}: {ex!r}")
+                return False, "", f"The Brick's WiFi: {ex}"[:70]
+
+    def asked(self, args):
+        fields, words, i = [], [], 0
+        while i < len(args):
+            if args[i] in ("-f", "-g") and i + 1 < len(args):
+                fields, i = args[i + 1].split(","), i + 1
+            elif args[i] != "-t":
+                words.append(args[i])
+            i += 1
+        if words[:2] == ["radio", "wifi"]:
+            if len(words) == 2:
+                return "enabled\n" if self.radio() else "disabled\n"
+            self.radio(words[2] == "on")
+            return ""
+        if words[:2] == ["connection", "show"]:
+            if len(words) == 2:
+                values = {"NAME": lambda n: n, "TYPE": lambda n: TYPE}
+                return "".join(terse(values.get(f, lambda n: "")(name) for f in fields or ["NAME", "TYPE"]) + "\n"
+                               for name, _ in self.nets())
+            if words[2] in dict(self.nets()):
+                return words[2] + "\n"                 # (its name's what it's kept by: 802-11-wireless.ssid)
+            raise WifiError(f"{words[2]} - no such connection profile")
+        if words[:3] == ["device", "wifi", "list"]:
+            fresh = words[3:5] == ["--rescan", "yes"]
+            nets = sorted(self.scan(fresh), key=lambda n: (not n["active"], -n["signal"]))
+            values = {"IN-USE": lambda n: "*" if n["active"] else " ", "SSID": lambda n: n["ssid"],
+                      "SIGNAL": lambda n: n["signal"], "SECURITY": lambda n: n["security"]}
+            return "".join(terse(values.get(f, lambda n: "")(n) for f in fields or list(values)) + "\n" for n in nets)
+        if words[:3] == ["device", "wifi", "connect"] and len(words) > 3:
+            more = dict(zip(words[4::2], words[5::2]))
+            self.join(words[3], more.get("password", ""))
+            return ""
+        if words[:3] == ["connection", "up", "id"] and len(words) > 3:
+            self.join(words[3], None)
+            return ""
+        if words[:3] == ["connection", "delete", "id"] and len(words) > 3:
+            self.forget(words[3])
+            return ""
+        if words[:3] == ["connection", "down", "id"] and len(words) > 3:
+            raise WifiError(f"unknown connection '{words[3]}'")
+        if words[:2] == ["device", "show"] and fields == ["WIFI-PROPERTIES.AP"]:
+            return "WIFI-PROPERTIES.AP:no\n"           # (a hotspot of its own: not here)
+        if words[:2] in (["connection", "add"], ["connection", "modify"]):
+            raise WifiError(NO_HOTSPOT if "ap" in words else "A Brick joins your hotspot from Settings > WiFi, "
+                            "as any network")
+        raise WifiError("Not something the Brick's WiFi does")
+BRICKWIFI
   cat > "$BRICK_LIB/sound.conf" <<'BRICKSOUND'
 # Pietato's sound on a TrimUI Brick Pro (setup.sh put this here; brick.py, beside it, has ALSA read it after its own).
 # ALSA's usual way to the card (default: its plug, straight to the card), with the card always run as music runs it:

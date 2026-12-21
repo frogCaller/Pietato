@@ -12,8 +12,9 @@ Pietato with the `setup.sh` in this folder: the same file does both, and works o
 
 Releases have an SD card image with Pietato already on it, `pietato-...-brick-pro.img.xz`: get it from the
 [latest release](https://github.com/frogCaller/Pietato/releases/latest). Flash it and put your WiFi in its
-`wifi.txt` as in step 1 below, and the Brick starts in Pietato every time it's turned on. Steps 1 and 2 are already
-done on it. Its password is the one step 1 gives: change it as that step says.
+`wifi.txt` as in step 1 below (or join it on the Brick afterwards, in Settings > WiFi), and the Brick starts in
+Pietato every time it's turned on. Steps 1 and 2 are already done on it. Its password is the one step 1 gives:
+change it as that step says.
 
 A release from before this image was made doesn't have it: follow the steps below.
 
@@ -79,20 +80,23 @@ its charger and the SSH window open.
 |-------|-----------------------------------------|
 | Open  | Pietato, in the Brick's menu            |
 | Close | Hold MENU and press left                |
-| WiFi  | `wifi.txt`, or the `wifi` command       |
+| WiFi  | Settings > WiFi, `wifi.txt`, or the `wifi` command |
 | Log   | `/run/pietato-brick/log`                |
 
 - On the Debian card, START in the terminal opens the menu.
 - To have the Debian card open Pietato by itself when the Brick is turned on, run
   `sed -i 's/^#systemctl start pitato/systemctl start pitato/' /etc/rc.local` once. The quick way's card comes
   that way.
-- The volume keys change Pietato's volume while it's open.
+- The volume keys change Pietato's volume while it's open, in a game too.
+- On the Debian card, Settings > WiFi looks for networks and joins them (for one that hides its name, pick
+  Other network… and type its name). What it joins is kept in `wifi.txt`, so the Brick joins it by itself from
+  then on.
 - Settings > LED lights sets the Brick's lights: on or off, a colour, how bright, and an effect. The effect
   On beat follows the music.
 - While Pietato is open, `http://ADDRESS:5432` on your phone or computer shows its screen, works it like a remote and
   takes files.
 
-Not on the Brick: Bluetooth, Pietato's own WiFi and hotspot settings, and N64, PSP, DS and Dreamcast games.
+Not on the Brick: Bluetooth, a hotspot of its own, and N64, PSP, DS and Dreamcast games.
 
 ## Updating
 

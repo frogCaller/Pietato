@@ -1,0 +1,30 @@
+#!/bin/bash
+# A pretend BusyBox, for tests/test_brick_wifi.py: what a TrimUI Brick Pro's Debian card does its WiFi's chores with.
+# What it's asked is kept in $PRETEND_BRICK/busybox.calls.
+#   ifconfig DEV up | down       the radio: which, in $PRETEND_BRICK/radio
+#   ifconfig DEV 0.0.0.0         its address let go of ($PRETEND_BRICK/address)
+#   udhcpc ... -p PIDFILE ...    asks for an address, and goes on asking: it takes the one the pretend wpa_supplicant
+#                                says the network hands out ($PRETEND_BRICK/on), whenever there's one
+H="$PRETEND_BRICK"
+echo "$*" >> "$H/busybox.calls"
+case "$1" in
+  ifconfig)
+    case "${3:-}" in
+      up|down) echo "$3" > "$H/radio" ;;
+      0.0.0.0) rm -f "$H/address" ;;
+      "") if [ -s "$H/address" ]; then echo "          inet addr:$(cat "$H/address")  Mask:255.255.255.0"; fi ;;
+    esac ;;
+  udhcpc)
+    pidfile=""; args=("$@")
+    for ((i = 0; i < ${#args[@]}; i++)); do
+      if [ "${args[i]}" = "-p" ]; then pidfile="${args[i + 1]}"; fi
+    done
+    ( exec -a udhcpc bash -c 'echo $$ > "$1"; echo $$ >> "$2/udhcpc.pids"
+        for i in $(seq 3000); do
+          [ -d "$2" ] || exit 0
+          if [ -s "$2/on" ]; then cp "$2/on" "$2/address.new" && mv "$2/address.new" "$2/address"; fi
+          sleep 0.1
+        done' udhcpc "$pidfile" "$H" ) < /dev/null > /dev/null 2>&1 &
+    ;;
+esac
+exit 0

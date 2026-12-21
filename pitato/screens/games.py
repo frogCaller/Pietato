@@ -1380,6 +1380,23 @@ class GameScreen:
             return target[1] if target else ""
         return ""
 
+    def game_volume(self, show=False):
+        """The volume's been changed with a game here, by other than its menu's Volume row (a handheld's volume keys,
+        the web page's Volume, the Bot told to turn it up: set_volume): the game's told, as that row tells it. show:
+        and the game says it over its own picture for a moment, while it's the game that's on the screen (Pietato's
+        own notices aren't, then; its menu, when that's up, has the volume on its row). Not a game playing by itself
+        (attract mode's: it has no sound). True: there's a game, and it's been told."""
+        run = self.game
+        if run is None or getattr(run, "attract", False):
+            return False
+        return run.send(f"volume {self.volume}" + (" show" if show and self.view == "game" else ""))
+
+    def volume_key(self, d):
+        """A volume key of the machine's own (a handheld's), pressed: the volume changed by d, and said: by the game,
+        while one plays; here, else."""
+        if not self.set_volume(d, show=True):
+            self.toast(f"Volume {self.volume}", 1.5)
+
     def game_change(self, job, d):
         """◀▶ on Disc, Volume or Picture."""
         if job == "disc":

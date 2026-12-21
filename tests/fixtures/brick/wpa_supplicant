@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""A pretend wpa_supplicant, for tests/test_brick_wifi.py: started as a TrimUI Brick Pro's Debian card starts TrimUI's
+own (wpa_supplicant -D nl80211 -i wlan0 -c /run/wpa.conf), it answers on a control socket as the real one does (its
+answers' words and layout are a real wpa_supplicant's, as wpa_cli gets them), and "joins" the networks of a pretend
+neighbourhood: $PRETEND_BRICK/air.json, read afresh each time it looks.
+    {"scan": 0.2, "bss": [{"bssid", "freq", "level", "flags", "ssid", "password" ("": open), "hides": false,
+                           "address": "10.0.0.7" ("": it hands none out)}]}
+What it's asked is kept in $PRETEND_BRICK/asked, how it was started in $PRETEND_BRICK/started, and while it's on a
+network that hands out addresses, the one it'd get is in $PRETEND_BRICK/on (the pretend udhcpc's to take)."""
+import hashlib
+import json
+import os
+import re
+import select
+import socket
+import sys
+import time
+
+HOME = os.environ["PRETEND_BRICK"]
+ROOM = 4096                                            # an answer's bytes, at most: as the real one's
+
+
+def written(raw):
+    """A name as wpa_supplicant writes it."""
+    out = ""
+    for b in raw:
+        if b == 34:
+            out += '\\"'
+        elif b == 92:
+            out += "\\\\"
+        elif b == 27:
+            out += "\\e"
+        elif b == 10:
+            out += "\\n"
+        elif b == 13:
+            out += "\\r"
+        elif b == 9:
+            out += "\\t"
+        elif 32 <= b <= 126:
+            out += chr(b)
+        else:
+            out += f"\\x{b:02x}"
+    return out
+
+
+def key(ssid, password):
+    return hashlib.pbkdf2_hmac("sha1", password.encode(), ssid, 4096, 32).hex()
+
+
+class Daemon:
+    def __init__(self, dev, conf):
+        self.dev = dev
+        text = open(conf).read()
+        with open(HOME + "/started", "a") as f:
+            f.write(json.dumps({"args": sys.argv[1:], "libs": os.environ.get("LD_LIBRARY_PATH", ""), "conf": text,
+                                "mode": oct(os.stat(conf).st_mode & 0o777)}) + "\n")
+        self.folder = re.search(r"^ctrl_interface=(.+)$", text, re.M).group(1).strip()
+        self.nets, self.next = {}, 0
+        for block in re.findall(r"network=\{(.*?)\}", text, re.S):
+            n = self.add()
+            for name, value in re.findall(r"^\s*(\w+)=(.*)$", block, re.M):
+                if not self.set(n, name, value.strip()):
+                    sys.exit(f"Line: failed to parse {name}")       # (as the real one: it won't start)
+            self.nets[n]["disabled"] = False
+        self.bss, self.on, self.state = [], None, "DISCONNECTED" if self.nets else "INACTIVE"
+        self.aim = None                                # the network picked (SELECT_NETWORK): tried before the rest,
+                                                       # once (the real one's quick way, with what it's just found)
+        self.watchers, self.due, self.scanning = set(), [], False
+        os.makedirs(self.folder, exist_ok=True)
+        path = f"{self.folder}/{dev}"
+        if os.path.exists(path):
+            os.unlink(path)
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.s.bind(path)
+        self.path = path
+        self.gone()
+        if self.nets:
+            self.later(0.1, self.look)
+
+    # -- its networks ---------------------------------------------------------------------------------------------
+    def add(self):
+        n = max(self.nets, default=-1) + 1
+        self.nets[n] = {"ssid": b"", "psk": None, "key_mgmt": "WPA-PSK", "scan_ssid": 0, "disabled": True,
+                        "failed": False}
+        return n
+
+    def set(self, n, name, value):
+        net = self.nets[n]
+        if name == "ssid":
+            if value.startswith('"') and value.endswith('"') and len(value) > 1:
+                raw = value[1:-1].encode()
+            elif re.fullmatch(r"([0-9a-fA-F]{2})+", value):
+                raw = bytes.fromhex(value)
+            else:
+                return False
+            if len(raw) > 32:
+                return False
+            net["ssid"] = raw
+        elif name == "psk":
+            if re.fullmatch(r"[0-9a-fA-F]{64}", value):
+                net["psk"] = value.lower()
+            elif value.startswith('"') and value.endswith('"') and 8 <= len(value) - 2 <= 63:
+                net["psk"] = key(net["ssid"], value[1:-1])
+            else:
+                return False
+        elif name == "key_mgmt":
+            net["key_mgmt"] = value
+        elif name == "scan_ssid":
+            net["scan_ssid"] = int(value)
+        return True
+
+    # -- the neighbourhood ----------------------------------------------------------------------------------------
+    def air(self):
+        try:
+            with open(HOME + "/air.json") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"bss": []}
+
+    def later(self, secs, what, *args):
+        self.due.append((time.monotonic() + secs, what, args))
+
+    def tell(self, words, level=3):
+        for who in list(self.watchers):
+            try:
+                self.s.sendto(f"<{level}>{words}".encode(), who)
+            except OSError:
+                self.watchers.discard(who)
+
+    def gone(self):
+        try:
+            os.unlink(HOME + "/on")
+        except OSError:
+            pass
+
+    def leave(self, why=3):
+        if self.on is not None:
+            n, b = self.on
+            self.on = None
+            self.gone()
+            self.tell(f"CTRL-EVENT-DISCONNECTED bssid={b['bssid']} reason={why} locally_generated=1")
+        self.state = "DISCONNECTED"
+
+    def look(self):
+        """A try at joining one of the networks it may: the strongest there is."""
+        if self.on is not None:
+            return
+        want = {n: net for n, net in self.nets.items() if not net["disabled"] and not net["failed"]}
+        if not want:
+            self.state = "INACTIVE" if not self.nets else "DISCONNECTED"
+            return
+        self.state = "SCANNING"
+        found = []
+        for b in self.air().get("bss", []):
+            for n, net in want.items():
+                opens = not b.get("password")
+                if b["ssid"].encode() != net["ssid"] or (b.get("hides") and not net["scan_ssid"]):
+                    continue
+                if opens != (net["key_mgmt"] == "NONE"):
+                    continue                           # (its protection isn't this network's: not a match)
+                found.append((b["level"], n, b))
+        aimed = [x for x in found if x[1] == self.aim]
+        self.aim = None
+        if not found:
+            self.tell("CTRL-EVENT-NETWORK-NOT-FOUND ")
+            self.later(0.3, self.look)
+            return
+        _, n, b = max(aimed or found, key=lambda x: x[0])
+        self.state = "ASSOCIATING"
+        self.tell(f"Trying to associate with {b['bssid']} (SSID='{written(b['ssid'].encode())}' freq={b['freq']} MHz)")
+        self.later(0.15, self.joined, n, b)
+
+    def joined(self, n, b):
+        net = self.nets.get(n)
+        if net is None or net["disabled"] or self.on is not None:
+            return self.later(0.05, self.look)
+        self.tell(f"Associated with {b['bssid']}")
+        if b.get("password") and net["psk"] != key(net["ssid"], b["password"]):
+            self.state = "4WAY_HANDSHAKE"
+            self.later(0.2, self.refused, n, b)
+            return
+        self.on, self.state = (n, b), "COMPLETED"
+        if b.get("password"):
+            self.tell(f"WPA: Key negotiation completed with {b['bssid']} [PTK=CCMP GTK=CCMP]")
+        self.tell(f"CTRL-EVENT-CONNECTED - Connection to {b['bssid']} completed [id={n} id_str=]")
+        if b.get("address"):
+            with open(HOME + "/on.new", "w") as f:
+                f.write(b["address"])
+            os.replace(HOME + "/on.new", HOME + "/on")
+
+    def refused(self, n, b):
+        net = self.nets.get(n)
+        self.state = "DISCONNECTED"
+        self.tell("WPA: 4-Way Handshake failed - pre-shared key may be incorrect", 4)
+        if net is not None:
+            net["failed"] = True
+            self.tell(f'CTRL-EVENT-SSID-TEMP-DISABLED id={n} ssid="{written(net["ssid"])}" auth_failures=1 '
+                      f"duration=10 reason=WRONG_KEY")
+        self.tell(f"CTRL-EVENT-DISCONNECTED bssid={b['bssid']} reason=15")
+        self.later(0.3, self.look)
+
+    def scanned(self):
+        self.scanning = False
+        self.bss = [dict(b) for b in self.air().get("bss", [])]
+        self.tell("CTRL-EVENT-SCAN-RESULTS ")
+
+    # -- what it's asked ------------------------------------------------------------------------------------------
+    def flags(self, n):
+        net = self.nets[n]
+        if self.on is not None and self.on[0] == n:
+            return "[CURRENT]"
+        return "[DISABLED]" if net["disabled"] else "[TEMP-DISABLED]" if net["failed"] else ""
+
+    def bss_line(self, b):
+        ssid = "" if b.get("hides") else written(b["ssid"].encode())
+        return f"{b['bssid']}\t{b['freq']}\t{b['level']}\t{b['flags']}\t{ssid}\n"
+
+    def answer(self, words, who):
+        cmd, _, rest = words.partition(" ")
+        if cmd == "PING":
+            return "PONG\n"
+        if cmd == "ATTACH":
+            self.watchers.add(who)
+            return "OK\n"
+        if cmd == "DETACH":
+            self.watchers.discard(who)
+            return "OK\n"
+        if cmd == "STATUS":
+            out = ""
+            if self.on is not None:
+                n, b = self.on
+                how = "WPA2-PSK" if b.get("password") else "NONE"
+                cipher = "CCMP" if b.get("password") else "NONE"
+                out = (f"bssid={b['bssid']}\nfreq={b['freq']}\nssid={written(self.nets[n]['ssid'])}\nid={n}\n"
+                       f"mode=station\npairwise_cipher={cipher}\ngroup_cipher={cipher}\nkey_mgmt={how}\n")
+            return out + f"wpa_state={self.state}\naddress=02:00:00:00:00:01\nuuid=0-0\n"
+        if cmd == "LIST_NETWORKS":
+            return "network id / ssid / bssid / flags\n" + "".join(
+                f"{n}\t{written(net['ssid'])}\tany\t{self.flags(n)}\n" for n, net in sorted(self.nets.items()))
+        if cmd == "ADD_NETWORK":
+            n = self.add()
+            self.tell(f"CTRL-EVENT-NETWORK-ADDED {n}")
+            return f"{n}\n"
+        if cmd == "SET_NETWORK":
+            n, name, value = (rest.split(" ", 2) + ["", ""])[:3]
+            if not n.isdigit() or int(n) not in self.nets:
+                return "FAIL\n"
+            return "OK\n" if self.set(int(n), name, value) else "FAIL\n"
+        if cmd in ("SELECT_NETWORK", "ENABLE_NETWORK", "REMOVE_NETWORK"):
+            if rest != "all" and not (rest.isdigit() and int(rest) in self.nets):
+                return "FAIL\n"
+            which = sorted(self.nets) if rest == "all" else [int(rest)]
+            if cmd == "SELECT_NETWORK":
+                if rest == "all":
+                    return "FAIL\n"
+                for n, net in self.nets.items():
+                    net["disabled"] = n != which[0]
+                self.nets[which[0]]["failed"], self.aim = False, which[0]
+                if self.on is not None and self.on[0] != which[0]:
+                    self.leave()
+                if self.on is None:
+                    self.later(0.15, self.look)
+            elif cmd == "ENABLE_NETWORK":
+                for n in which:
+                    if self.nets[n]["disabled"]:
+                        self.nets[n]["disabled"] = self.nets[n]["failed"] = False
+                if self.on is None:
+                    self.later(0.15, self.look)
+            else:
+                for n in which:
+                    if self.on is not None and self.on[0] == n:
+                        self.leave()
+                    del self.nets[n]
+                    self.tell(f"CTRL-EVENT-NETWORK-REMOVED {n}")
+                if not self.nets:
+                    self.state = "INACTIVE"
+            return "OK\n"
+        if cmd == "REASSOCIATE":
+            self.leave()
+            for net in self.nets.values():
+                net["failed"] = False
+            self.later(0.15, self.look)
+            return "OK\n"
+        if cmd == "SCAN":
+            if self.scanning:
+                return "FAIL-BUSY\n"
+            self.scanning = True
+            self.tell("CTRL-EVENT-SCAN-STARTED ")
+            self.later(float(self.air().get("scan", 0.2)), self.scanned)
+            return "OK\n"
+        if cmd == "SCAN_RESULTS":
+            out = "bssid / frequency / signal level / flags / ssid\n"
+            for b in self.bss:                         # (whole lines, as many as there's room for)
+                line = self.bss_line(b)
+                if len(out.encode()) + len(line.encode()) >= ROOM:
+                    break
+                out += line
+            return out
+        if cmd == "BSS":
+            if not rest.isdigit() or int(rest) >= len(self.bss):
+                return ""
+            b = self.bss[int(rest)]
+            ssid = "" if b.get("hides") else written(b["ssid"].encode())
+            return (f"id={int(rest)}\nbssid={b['bssid']}\nfreq={b['freq']}\nbeacon_int=100\ncapabilities=0x0431\n"
+                    f"qual=0\nnoise=-92\nlevel={b['level']}\ntsf=0000000000000000\nage=1\nie={'00' * 40}\n"
+                    f"flags={b['flags']}\nssid={ssid}\nsnr=30\nest_throughput=65000\n")
+        if cmd == "TERMINATE":
+            return None
+        return "UNKNOWN COMMAND\n"
+
+    def run(self):
+        asked = open(HOME + "/asked", "a")
+        with open(HOME + "/wpa.pids", "a") as f:
+            f.write(f"{os.getpid()}\n")
+        end = time.monotonic() + 600                   # (a test that never ended it: it ends itself)
+        while time.monotonic() < end and os.path.isdir(HOME):
+            now = time.monotonic()
+            due = [d for d in self.due if d[0] <= now]
+            self.due = [d for d in self.due if d[0] > now]
+            for _, what, args in sorted(due, key=lambda d: d[0]):
+                what(*args)
+            wait = max(0.0, min((d[0] for d in self.due), default=now + 0.5) - time.monotonic())
+            if not select.select([self.s], [], [], min(wait, 0.5))[0]:
+                continue
+            data, who = self.s.recvfrom(4096)
+            words = data.decode(errors="replace")
+            asked.write(words + "\n")
+            asked.flush()
+            out = self.answer(words, who)
+            try:
+                self.s.sendto((out if out is not None else "OK\n").encode(), who)
+            except OSError:
+                pass
+            if out is None:
+                break
+        self.gone()
+        self.s.close()
+        os.unlink(self.path)
+
+
+def main():
+    args = sys.argv[1:]
+    need = {a: args[args.index(a) + 1] for a in ("-D", "-i", "-c") if a in args and args.index(a) + 1 < len(args)}
+    if need.get("-D") != "nl80211" or "-i" not in need or "-c" not in need:
+        sys.exit("usage: wpa_supplicant -D nl80211 -i <its WiFi> -c <its settings>")
+    print("Successfully initialized wpa_supplicant", flush=True)
+    Daemon(need["-i"], need["-c"]).run()
+
+
+if __name__ == "__main__":
+    main()

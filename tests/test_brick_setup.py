@@ -151,7 +151,7 @@ echo "MNT: [$(ls -A /mnt | tr '\\n' ' ')]"
 echo "LINK: $(readlink /usr/local/bin/systemctl)"
 echo "BAND: $(readlink "$BRICK_LIB/brick_band.py")"
 python3 -m py_compile "$BRICK_LIB"/brick.py "$BRICK_LIB"/brick_emu.py "$BRICK_LIB"/brick_term.py \
-  "$BRICK_LIB"/brick_sound.py; echo "COMPILES: $?"
+  "$BRICK_LIB"/brick_sound.py "$BRICK_LIB"/brick_wifi.py; echo "COMPILES: $?"
 rm -rf "$BRICK_LIB/__pycache__"
 echo "MODES: $(stat -L -c '%n=%a' "$BRICK_LIB"/* | sed 's|.*/||' | tr '\\n' ' ')"
 I1="$(stat -c %i "$BRICK_LIB/run") $(stat -c %i "$BRICK_LIB/systemctl")"
@@ -247,10 +247,11 @@ check(f"...nothing looked for or left on spruce's card (/mnt: {said(out, 'MNT')}
 modes = dict(x.split("=") for x in (said(out, "MODES") or "").split())
 check(f"...what it put in ({modes}): its systemctl the one that's found ({said(out, 'LINK')})",
       modes == {"brick.py": "644", "brick_band.py": "755", "brick_emu.py": "755", "brick_sound.py": "755",
-                "brick_term.py": "644", "run": "755", "sound.conf": "644", "systemctl": "755", "systemd-run": "755"}
+                "brick_term.py": "644", "brick_wifi.py": "644", "run": "755", "sound.conf": "644", "systemctl": "755",
+                "systemd-run": "755"}
       and said(out, "LINK") == LIB + "/systemctl")
-check(f"...its starter for Pietato's sound players, and its other name for the Band's ({said(out, 'BAND')}); "
-      f"Python reads each of its files (exit {said(out, 'COMPILES')})",
+check(f"...its starter for Pietato's sound players, and its other name for the Band's ({said(out, 'BAND')}); its "
+      f"WiFi's part (test_brick_wifi tries it); Python reads each of its files (exit {said(out, 'COMPILES')})",
       said(out, "BAND") == "brick_sound.py" and said(out, "COMPILES") == "0")
 how1, how2 = part(out, "HOW1"), part(out, "HOW2")
 check("how to open it, at the end: by typing systemctl start pitato, on any Debian; from the menu, on a card made for "

@@ -1,0 +1,5 @@
+#!/bin/bash
+# A pretend iw (TrimUI's own, on a Brick's Debian card), for tests/test_brick_wifi.py: what it's asked, and with which
+# libraries, is kept in $PRETEND_BRICK/iw.calls.
+echo "$* [${LD_LIBRARY_PATH:-}]" >> "$PRETEND_BRICK/iw.calls"
+exit 0

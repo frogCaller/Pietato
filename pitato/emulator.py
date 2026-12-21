@@ -18,7 +18,8 @@ Media mode starts it (pitato/games.py) and tells it what to do, a line at a time
                          (pitato/netplay.py); netstop: not any more (or not together any more)
     watchhost 5444 KEY   open for your other Pietatos to watch (with that key: any number of them); watchstop: not any
                          more (each told)
-    volume 80            how loud (0 to 100)
+    volume 80            how loud (0 to 100). volume 80 show: and said over the picture for a moment (a handheld's
+                         volume keys, pressed as the game plays)
     picture Fit          as big as fits (Fit), whole pixels only (Sharp), or the whole screen (Fill: stretched to it)
     disc 2               another disc in (a game on more than one): the tray opens, then shuts a moment later
     peek 7 2037590:24    the game's memory, for an AI player (pitato/gameai.py): bytes at those addresses (hex,
@@ -449,6 +450,7 @@ RCHEEVOS_LIB = "/usr/local/lib/pitato/librcheevos.so"   # achievements: rcheevos
 RA_NAME, RA_VERSION = "Pietato", "1.1"                    # ...how it introduces itself to RetroAchievements
 CHEEVOS_EXT = ".cheevos"                                  # ...how far along they are, beside a saved state
 NOTE_SECS = 5.0          # a notice over the picture (an achievement unlocked): this long
+NOTE_QUICK = 1.5         # ...one that doesn't wait its turn (the volume, as a handheld's keys change it): this long
 NOTE_GOLD = (240, 196, 72)   # ...its first line's colour, and its edge's
 NOTE_BG = (18, 21, 27)
 
@@ -514,6 +516,7 @@ class Screen:
         self.plan = None                              # what the last picture's layout was for
         self.mode = "Fit"
         self.notes = []                               # notices waiting their turn over the picture: lines of text
+        self.quick = None                             # ...and one that doesn't wait (the volume): its lines, how long
         self.note = None                              # the one up: its lines, until, and as drawn (pixels, mask,
                                                       # where in the band's view, what was under it)
         self.badge = None                             # a picture over the picture's bottom right corner, for as
@@ -614,9 +617,16 @@ class Screen:
         os.pwrite(self.f.fileno(), p["band"], p["at"])
 
     # -- a notice over the picture --------------------------------------------------------------------------------
-    def notice(self, lines):
-        """A notice over the picture for a few seconds (after any before it): lines of text."""
-        self.notes.append([str(t) for t in lines if t])
+    def notice(self, lines, secs=None):
+        """A notice over the picture for a few seconds (after any before it): lines of text. secs: one that doesn't
+        wait its turn, up for that long from the next frame, in place of the one that's up (the volume, as a
+        handheld's keys change it: each press's in place of the last; any other it's put in place of has its turn
+        again after)."""
+        lines = [str(t) for t in lines if t]
+        if secs is None:
+            self.notes.append(lines)
+        else:
+            self.quick = (lines, secs)
 
     def set_badge(self, path):
         """A small picture (a PNG, its own see-through corners) over the picture's bottom right corner, every frame
@@ -659,6 +669,11 @@ class Screen:
             if part.shape == pix.shape:
                 part[mask] = pix[mask]
         note = self.note
+        if self.quick is not None:                    # (one that doesn't wait: in place of the one that's up, on a
+            if note is not None and not note.get("quick"):   # picture that's just been drawn afresh)
+                self.notes.insert(0, note["lines"])
+            (lines, secs), self.quick = self.quick, None
+            note = self.note = {"lines": lines, "until": time.monotonic() + secs, "drawn": None, "quick": True}
         if note is None:
             if not self.notes:
                 return
@@ -2234,7 +2249,9 @@ class Session:
             try:
                 self.sound.volume = max(0, min(100, int(arg)))
             except ValueError:
-                pass
+                return
+            if words[2:3] == ["show"]:                 # (a volume key, as the game plays: said, for a moment)
+                self.screen.notice([f"Volume {self.sound.volume}"], NOTE_QUICK)
         elif what == "sound":                          # the sound, elsewhere (Bluetooth headphones came, or went)
             self.args.sound = "" if arg in ("", "-") else arg
             self.sound.stop()
