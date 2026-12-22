@@ -570,6 +570,8 @@ class DrawScreen:
         if kind in ("radio", "radiodir", "radiosearch", "plexsearch", "jfsearch", "chdir", "chsearch", "chplex",
                     "chretry", "chwait"):
             return it.get("sub", ""), MUTED, None
+        if it.get("locked"):                           # (one of Plex's free films that only its own player can play)
+            return "in Plex's own apps only", MUTED, None
         if kind in ("plexvideo", "jfvideo"):
             length, off = it.get("dur") or 0, it.get("off") or 0
             year = f"{it['sub']}  " if it.get("ptype") == "movie" and it.get("sub") else ""
@@ -698,6 +700,10 @@ class DrawScreen:
             hints = [first, ("SELECT", "Dashboard"), ("L R", "Tabs"), ("B", "Home")]
         elif ttype in ("plex", "jellyfin"):
             stack = self.plex_stack if ttype == "plex" else self.jf_stack
+            if it.get("locked"):                       # (one of Plex's free films, only for its own player, which is a
+                hints = hints[1:]                      # web page too)
+                if self.chromium_here():
+                    hints.insert(0, ("A", "Open in Chromium"))
             hints += [("B", "Back" if len(stack) > 1 else "Home")]
         else:
             hints += [("X", "Controls"), ("B", "Home")]
@@ -744,8 +750,8 @@ class DrawScreen:
     def empty_state(self, d, big, small):
         F, W, H = self.fonts, self.fb.w, self.fb.h
         mid = (self.HEADER + H - self.FOOTER) / 2
-        d.text((W / 2, mid - 16), big, font=F["big"], fill=TEXT, anchor="mm")
-        d.text((W / 2, mid + 18), small, font=F["small"], fill=MUTED, anchor="mm")
+        d.text((W / 2, mid - 16), self.fit(d, big, F["big"], W - 24), font=F["big"], fill=TEXT, anchor="mm")
+        d.text((W / 2, mid + 18), self.fit(d, small, F["small"], W - 24), font=F["small"], fill=MUTED, anchor="mm")
 
     def render_list(self):
         if self.ha_menu is not None:                   # Home Assistant's settings, over the page

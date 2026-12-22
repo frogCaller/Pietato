@@ -34,6 +34,8 @@ SOUND_LOOK = 2.0      # seconds between looks at where the sound should go, whil
 PLAYER_SETTLE_ASK = 0.4   # a player started paused and silent: seconds between telling it to pause, till it has
 PLAYER_SETTLE_MAX = 60.0  # ...and how long that goes on (a stream that never starts)
 PLAYER_SAID = 12          # lines of what the player said last, for the log when it stops soon after it starts
+SIGNED_IN = re.compile(r"((?:X-Plex-Token|ApiKey|api_key)=)[^&\s\"']+", re.I)   # (your sign-in, in a link of Plex's or
+                          # Jellyfin's)
 GAME_KEYS = ("a", "b", "x", "l", "r", "up", "down", "left", "right")   # Rhythm Survivor's own, on Now playing
 LIVE_AGAIN = 3            # a live channel that stops by itself after it's been playing is tuned in again, up to this
 LIVE_AGAIN_SECS = 120.0   # ...many times in this long (one that keeps stopping is let go)
@@ -62,12 +64,13 @@ class PlayerScreen:
     ahead_tried = None        # (where from, what) that's being played as before, because it wouldn't that way
 
     # -- a stream in pieces (a live channel, a Plex video), played with some of it in hand ------------------------
-    def ahead_for(self, link):
+    def ahead_for(self, link, first=None, begin=0.0):
         """The address the player's given for a stream that comes in pieces (HLS), in place of its own: this
         machine's, where the pieces to come are fetched before they're asked for (ahead.py), so a moment's trouble on
         the network isn't seen. Its own, as before, if that didn't work for its like lately (or PITATO_AHEAD=0 says
         not to: the tests look at what a player's given). Nothing's waited for here: the stream's opened as the
-        player starts, and one that can't be has its player stop at once (ahead_gave_up, then)."""
+        player starts, and one that can't be has its player stop at once (ahead_gave_up, then). first: its first list,
+        had already; begin: how far into it to begin (one of Plex's free films: plexfree.py)."""
         self.ahead_stop()
         try:
             host = urllib.parse.urlsplit(link).netloc
@@ -77,7 +80,7 @@ class PlayerScreen:
                 or (self.ahead_not or {}).get(host, 0) > time.monotonic()):
             return link
         try:
-            ahead = Ahead(link)
+            ahead = Ahead(link, first=first, begin=begin)
             local = ahead.start()
         except Exception as ex:                        # (never in the way of its playing)
             print(f"player: a stream not played from ahead ({ex!r})", flush=True)
@@ -406,9 +409,10 @@ class PlayerScreen:
         rc = getattr(p, "returncode", None)
         how = (f"killed by signal {-rc}" + (" (out of memory?)" if rc == -9 else "")) if rc is not None and rc < 0 \
             else f"exit code {rc}"
-        said = list(getattr(p, "said", ()))[-6:]
+        said = " | ".join(list(getattr(p, "said", ()))[-6:])
+        said = SIGNED_IN.sub(r"\1...", said)           # (the log's for showing people: the links in it aren't)
         print(f"player: {what} stopped {time.monotonic() - self.started:.1f} s in ({how})"
-              + (": " + " | ".join(said) if said else ""), flush=True)
+              + (": " + said if said else ""), flush=True)
 
     def lenient_again(self, p):
         """A stream FFmpeg turned down at once for its pieces' links (it only says so when it can be told not to mind):
@@ -596,9 +600,11 @@ class PlayerScreen:
                 p.kill()
         if self.kind == "plex" and self.cur:
             pos, length = self.plex_now(), self.cur.get("dur") or 0
-            self.plex_finish(self.cur, pos, self.plex_session, bool(length) and pos > length * 0.9)
+            if not self.free_finding():                # (a free film that hasn't been found yet: nothing to tell)
+                self.plex_finish(self.cur, pos, self.plex_session, bool(length) and pos > length * 0.9)
             self.cur = None
             self.plex_pending = None
+        self.free_over()
         self.remember()
         self.kind = None
         self.retry = None

@@ -11,13 +11,16 @@ it; cookies given back; what the player's past let go of, and no more held than 
 couldn't be fetched because the network was away a moment: tried again by itself; a stream that says no to every
 piece: left to the player; a stream gone for good let go; what isn't a list, or can't be reached: its player told so at once; a stream in several versions:
 only the one the player goes on with fetched ahead; a stream from elsewhere that points at this machine itself (a
-piece's link, a piece that sends on, a name): nothing of this machine's fetched for it. Then media mode: a live channel's player given this machine's
-address, and a Plex video's; a radio station's not; stopped, it's closed; one that won't play that way played as
-before, and its like for a while (unless it won't play as before either: then it wasn't that). And, where mplayer
-and FFmpeg are, the real thing: a made-up channel whose network dies for four seconds, watched as it plays: no
-freeze; a stream that can't be opened from here: mplayer stops at once; and media mode starting mplayer its own
-way: a channel plays from here, and one that's down is tried from here, then as before, then let go."""
-import http.client, http.server, io, os, shutil, socket, socketserver, subprocess, sys, threading, time
+piece's link, a piece that sends on, a name): nothing of this machine's fetched for it. A whole film begun part of the
+way through: its lists again from there, with the key, the header piece and the part of a file they go by; its picture
+and its sound where a piece of each begins, though theirs aren't as long. Then media mode: a live channel's player
+given this machine's address, and a Plex video's; a radio station's not; stopped, it's closed; one that won't play that
+way played as before, and its like for a while (unless it won't play as before either: then it wasn't that). And, where
+mplayer and FFmpeg are, the real thing: a made-up channel whose network dies for four seconds, watched as it plays: no
+freeze; a stream that can't be opened from here: mplayer stops at once; a film begun part of the way through, its sound
+and its picture together all along; and media mode starting mplayer its own way: a channel plays from here, and one
+that's down is tried from here, then as before, then let go."""
+import http.client, http.server, io, os, re, shutil, socket, socketserver, subprocess, sys, threading, time
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
 os.environ["PITATO_AHEAD"] = "1"                       # (the other tests look at what a player's given: off for them)
@@ -621,6 +624,77 @@ else:
     z.close()
 A.HOLD_SECS = 12.0
 
+# ---- a whole film, begun part of the way through ---------------------------------------------------------------------
+FILM = ('#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:40\n#EXT-X-START:TIME-OFFSET=5\n'
+        '#EXT-X-MAP:URI="init1.mp4"\n#EXT-X-KEY:METHOD=AES-128,URI="k1"\n'
+        '#EXTINF:10.0,\n#EXT-X-BYTERANGE:100@0\nall.mp4\n#EXTINF:10.0,\n#EXT-X-BYTERANGE:50\nall.mp4\n'
+        '#EXTINF:6.5,\n#EXT-X-BYTERANGE:70\nall.mp4\n'
+        '#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI="init2.mp4"\n#EXTINF:10.0,\nd.m4s\n#EXTINF:10.0,\ne.m4s\n'
+        "#EXT-X-ENDLIST\n")
+whole = A.film_pieces(FILM)
+check(f"a whole film's list, taken apart: when each piece of it comes ({[at for at, _ in whole[1]]})",
+      [at for at, _ in whole[1]] == [0.0, 10.0, 20.0, 26.5, 36.5])
+check("...a list that's still growing, a list of lists, and one with a length there's no making out: not one",
+      [A.film_pieces(x) for x in (LIVE, MASTER, "#EXTM3U\n#EXTINF:x,\na.ts\n#EXT-X-ENDLIST\n")] == [None] * 3)
+cut = A.film_from(whole, 2).splitlines()
+check(f"...again from its third piece on: counted from there, with the header piece and the key it goes by, and which "
+      f"part "
+      f"of the file it is said outright ({cut[1]}, {cut[6:10]})", cut == [
+          "#EXTM3U", "#EXT-X-MEDIA-SEQUENCE:42", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:10",
+          '#EXT-X-KEY:METHOD=AES-128,URI="k1"', '#EXT-X-MAP:URI="init1.mp4"', "#EXTINF:6.5,", "#EXT-X-BYTERANGE:70@150",
+          "all.mp4", '#EXT-X-KEY:METHOD=AES-128,URI="k1"', '#EXT-X-MAP:URI="init2.mp4"', "#EXT-X-DISCONTINUITY",
+          "#EXTINF:10.0,", "d.m4s", "#EXTINF:10.0,", "e.m4s", "#EXT-X-ENDLIST"])
+check("...from its first, or its last", [len(A.film_pieces(A.film_from(whole, n))[1]) for n in (0, 4)] == [5, 1])
+
+
+def even(secs, count, first=0.0):
+    """A film's list of pieces all as long, taken apart."""
+    return [], [(first + k * secs, []) for k in range(count)]
+
+
+pics = even(4.004, 100)
+check(f"where its picture and its sound begin, for a place in it: the piece of each that has that in it "
+      f"({A.begin_together([pics, even(4.0, 100)], 61.0)})", A.begin_together([pics, even(4.0, 100)], 61.0) == [15, 15]
+      and A.begin_together([pics], 61.0) == [15])
+check(f"...theirs not as long: the last place before it where one of each begins "
+      f"({A.begin_together([even(4, 99), even(10, 40)], 75)})",
+      A.begin_together([even(4, 99), even(10, 40)], 75) == [15, 6]
+      and A.begin_together([even(10, 40), even(4, 99)], 75) == [6, 15])
+check("...none that's exactly so within a minute: the nearest", A.begin_together([even(7, 99), even(10, 99, 0.4)], 128)
+      in ([10, 7], [20, 14], [17, 12], [13, 9], [14, 10]))
+check("...a piece that's all but over by then: the next (an ad break comes where one ends)",
+      A.begin_together([even(6, 99)], 59.7) == [10] and A.begin_together([even(6, 99)], 59.0) == [9])
+check("...at its beginning, and past its end", A.begin_together([pics, pics], 0) == [0, 0]
+      and A.begin_together([pics], 9999) == [99])
+
+st6 = Stream()
+st6.edge, st6.ended = 59, True
+x = A.Ahead(st6.at + "/master.m3u8", begin=33.3)
+code, _, body = ask(x.start())[:3]
+lists_now = [ask(x.address.rsplit("/", 1)[0] + "/" + n)[2].decode() for n in names(body)]
+check(f"a film played from here, begun 33 seconds in: each list of it from there on, had once ({st6.asks})", code == 200
+      and [t.count("#EXTINF") for t in lists_now] == [27, 27] and x.begun_at == 33.0
+      and all("#EXT-X-MEDIA-SEQUENCE:33\n" in t for t in lists_now) and st6.asks.count("a.m3u8") == 1
+      and x.pieces[0].link.startswith(st6.at + "/seg33.ts"))
+x.close()
+x = A.Ahead(st6.at + "/master.m3u8", first=f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n{st6.at}/b.m3u8\n", begin=33.3)
+st6.asks.clear()
+code, _, body = ask(x.start())[:3]
+check(f"...its first list had already: not asked for again ({st6.asks})", code == 200 and st6.asks == ["b.m3u8"]
+      and body.decode().count("m3u8") == 1)
+x.close()
+x = A.Ahead(st6.at + "/master.m3u8", first="#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttp://127.0.0.1:9/b.m3u8\n",
+            begin=33.3)
+code = ask(x.start())[0]
+check(f"...one of its lists that can't be had: its player's told so at once ({code})", code == 504)
+x.close()
+st6.ended = False
+x = A.Ahead(st6.at + "/live.m3u8", begin=33.3)
+code, _, body = ask(x.start())[:3]
+check("...a channel, that has no such place: as ever", code == 200 and b"#EXT-X-MEDIA-SEQUENCE:0\n" in body
+      and x.begun_at == 0.0)
+x.close()
+
 # ---- media mode: a live channel's player is given this machine's address ---------------------------------------------
 HOME = S + "/home/u"
 os.makedirs(HOME + "/Music")
@@ -843,6 +917,55 @@ else:
         plain, played = watched(False)
         print(f"(as it was before, on the same: its picture still for {plain if plain is None else round(plain, 2)} s "
               f"in all; {played:.1f} s played)")
+
+        # a film whose sound's in a list apart, begun part of the way through
+        def ffmpeg(*args):
+            return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], cwd=V,
+                                  capture_output=True,
+                                  text=True).returncode
+
+        fmp4 = ["-f", "hls", "-hls_playlist_type", "vod", "-hls_segment_type", "fmp4"]
+        bad = ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=90", "-c:v", "libx264", "-preset",
+                     "ultrafast",
+                     "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", *fmp4, "-hls_time",
+                     "4",
+                     "-hls_fmp4_init_filename", "p.mp4", "-hls_segment_filename", "p%d.m4s", "p.m3u8")
+        bad += ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=90", "-c:a", "aac", *fmp4,
+                      "-hls_time",
+                      "10", "-hls_fmp4_init_filename", "s.mp4", "-hls_segment_filename", "s%d.m4s", "s.m3u8")
+        with open(V + "/film.m3u8", "w") as f:
+            f.write('#EXTM3U\n#EXT-X-VERSION:7\n'
+                    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="s",NAME="s",DEFAULT=YES,URI="s.m3u8"\n'
+                    '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=320x180,CODECS="avc1.42c00d,mp4a.40.2",AUDIO="s"\n'
+                    "p.m3u8\n")
+
+        class Files(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a):
+                super().__init__(*a, directory=V)
+
+            def log_message(self, *a):
+                pass
+
+        there = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Files)
+        there.daemon_threads, there.handle_error = True, lambda *a: None
+        threading.Thread(target=there.serve_forever, daemon=True).start()
+        ahead = A.Ahead(f"http://127.0.0.1:{there.server_address[1]}/film.m3u8", begin=53.0)
+        with open(S + "/marks", "wb") as out:
+            p = subprocess.Popen(["mplayer", "-nolirc", "-vo", "null", "-ao", "null", "-framedrop", "-autosync", "30",
+                                  "-cache",
+                                  "4096", "-cache-min", "5", "ffmpeg://" + ahead.start()], stdin=subprocess.DEVNULL,
+                                 stdout=out, stderr=subprocess.DEVNULL)
+            time.sleep(9)
+            p.kill()
+        marks = [tuple(float(x) for x in w) for w in re.findall(rb"A:\s*([\d.]+) V:\s*([\d.]+) A-V:\s*([-\d.]+)",
+                                                                open(S + "/marks", "rb").read())]
+        ahead.close()
+        there.shutdown()
+        check(f"a film begun 53 seconds in, its sound's pieces longer than its picture's: from {ahead.begun_at:.0f}, "
+              f"where one of "
+              f"each begins, and together all along ({marks[:1]} to {marks[-1:]})", bad == 0 and marks
+              and abs(ahead.begun_at - 40) < 0.1 and abs(marks[0][1] - 40) < 1 and marks[-1][1] > 44
+              and max(abs(x[2]) for x in marks) < 0.2)
 
         # media mode, starting mplayer its own way (with no screen or sound to play to, here)
         launched = []

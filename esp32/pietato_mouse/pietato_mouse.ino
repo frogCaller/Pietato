@@ -1,6 +1,7 @@
-// pietato_mouse.ino - plug an ESP32-S3 (or S2) into the computer or TV you want to control from a Pietato.
+// pietato_mouse.ino, version 2
 //
-// It shows up as a normal USB mouse + keyboard, so the computer or TV needs no software.
+// Plug an ESP32-S3 (or S2) into the computer or TV you want to control from a Pietato. It shows up as a normal
+// USB mouse + keyboard, so the computer or TV needs no software.
 //
 // A Pietato on the same network lists the board under Home > Control another Pietato. Pick it there, and
 // that Pietato's sticks and buttons work the computer or TV until you hold HOME for two seconds. The
@@ -580,7 +581,7 @@ void setup() {
   }
   udp.begin(PORT);
   lastTick = millis();
-  Serial.printf("Pietato Mouse: UDP port %u, %s mode\n", PORT, mode ? "TV" : "PC");
+  Serial.printf("Pietato Mouse, version 2: UDP port %u, %s mode\n", PORT, mode ? "TV" : "PC");
 }
 
 void loop() {

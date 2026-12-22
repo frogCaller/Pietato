@@ -31,8 +31,8 @@ COLUMN_RIGHT = ("r2", "r", "x", "y", "a", "b", "r3", "start")
 TILES_DOWN = 4               # rows of shortcuts on a page (more on a tall, narrow one)
 NARROW = 600                 # a page that's less wide than this (a 1.69 inch LCD's) is laid out for it
 ROW_MOST = 56                # a row of the buttons' page, at most (a tall screen's: together, in its middle)
-OLD_BOARD = "The board has an older sketch: flash the new one for the keyboard and shortcuts"
-FLASH_IT = "Flash the new sketch to the board for that"
+OLD_BOARD = 'The board still has the older sketch. The new one says "version 2" on line 1'
+FLASH_IT = 'That needs the new sketch: it says "version 2" on its first line'
 AGAIN_TYPE, AGAIN_SHORT = {"a", "b", "x", "l", "r"}, {"a"}   # (held, they go again: on the keyboard, the shortcuts)
 
 

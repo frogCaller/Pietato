@@ -233,6 +233,8 @@ ATTIC = {"id": "attic", "name": "Attic Plex", "owned": True, "at": "http://10.0.
 SHARED = {"id": "pal", "name": "Sam's Plex", "owned": False, "at": "http://203.0.113.4:32400", "token": "PAL",
           "hub": [film(31, "Up", 1)], "deck": [], "on": True}
 net = {"account": [SHARED, ATTIC, BASEMENT], "plex.tv": True, "slow": set(), "asked": []}
+# (Plex's own free films, which are on none of them: test_plex_free has those. There are none in progress here)
+FREE = "https://vod.provider.plex.tv/hubs/continueWatching"
 
 
 def many_call(self, url, method="GET", token=None, timeout=10, raw=False):
@@ -243,6 +245,10 @@ def many_call(self, url, method="GET", token=None, timeout=10, raw=False):
             raise OSErr
         return [{"name": v["name"], "provides": "server", "owned": v["owned"], "accessToken": v["token"],
                  "clientIdentifier": v["id"], "connections": [{"uri": v["at"], "local": True}]} for v in net["account"]]
+    if url == FREE and token == "ACCOUNT":
+        if not net["plex.tv"]:
+            raise OSErr
+        return {"MediaContainer": {"Hub": []}}
     srv = next((v for v in (BASEMENT, ATTIC, SHARED) if url.startswith(v["at"])), None)
     if srv is None:
         raise OSError("unexpected " + url)
@@ -328,6 +334,16 @@ time.sleep(0.2)
 expect("...and it's that one that's told where you stopped, never the other with its film of the same number",
        {(u.split("/", 3)[2], t) for u, t in net["asked"] if "/:/" in u and "/photo" not in u},
        {(ATTIC["at"].split("//")[1], "ATTIC")})
+m.sels[pi] = 1
+m.press("a")
+n = len(spawned)
+m.pos = 2950.0
+m.tick()
+m.started -= 100
+m.proc.dead = True
+m.tick()
+expect("an episode played to its end from there: the film below it, that you're partway through, isn't begun after it",
+       (len(spawned) - n, m.kind, m.tab_items()[2]["title"], m.tab_items()[2]["off"]), (0, None, "Heat", 900.0))
 m.plex_back()
 
 net["account"] = [BASEMENT]
@@ -344,18 +360,18 @@ expect("...an older server, with only On Deck", opened(), [("Heat", "1999")])
 BASEMENT["hub"], BASEMENT["deck"] = [], []
 row = fresh()
 expect("nothing in progress: said, and where it looked", (row["sub"], opened(), m.plex_deck_words()),
-       ("Nothing in progress", [], ("Nothing in progress", "On Basement Plex")))
+       ("Nothing in progress", [], ("Nothing in progress", "On Basement Plex, or in Plex's free movies")))
 BASEMENT["hub"] = BASEMENT["deck"] = OSErr
 row = fresh()
-expect("a server that can't be asked: said, not that there's nothing", (row["sub"], opened(), m.plex_deck_words()),
-       ("Couldn't ask Basement Plex", [], ("Couldn't ask Basement Plex", "Is Plex running on it?")))
+expect("a server that can't be reached: said, not that there's nothing", (row["sub"], opened(), m.plex_deck_words()),
+       ("Couldn't reach Basement Plex", [], ("Couldn't reach Basement Plex", "Is Plex running on it?")))
 net["account"] = [BASEMENT, ATTIC]
 ATTIC["hub"] = []
 row = fresh()
 assert wait_for(lambda: row["sub"] == "Nothing in progress", 8), row["sub"]
 opened()
 expect("...with another that answers, and has none", m.plex_deck_words(),
-       ("Nothing in progress", "On Attic Plex. Couldn't ask Basement Plex"))
+       ("Nothing in progress", "On Attic Plex, or in Plex's free movies. Couldn't reach Basement Plex"))
 BASEMENT["hub"], ATTIC["hub"] = [film(1, "Heat", 5)], [film(1, "Alien", 9)]
 net["slow"] = {"attic"}
 row = fresh()

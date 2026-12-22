@@ -66,7 +66,8 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
                   clicks, B back, L R scroll, Y right-clicks, SELECT the next tab, L2 R2 zoom; X
                   types and START goes to an address, with Pietato's keyboard), and HOME its menu
   TV          - one menu for:
-    Plex        - your Plex movies and shows, Continue watching, your Watchlist,
+    Plex        - your Plex movies and shows, Continue watching (every server's on your account, and
+                  Plex's own free movies', which play with Plex's ads), your Watchlist,
                   and Plex's free Live TV, with search; sign in once with a code at plex.tv/link
     Jellyfin    - your Jellyfin movies and shows and Continue watching, with search; the server
                   is found on your network, and you sign in once with a Quick Connect code

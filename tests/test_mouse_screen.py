@@ -1106,6 +1106,11 @@ check("...the menu: paused there; the keyboard and the shortcuts not to be had",
       and until(lambda: old.held()[1] == 1, 2))
 tap("a", sticks)
 check(f"...picked: said ({bottom()!r})", bottom() == SM.FLASH_IT and page() == "menu")
+with open(os.path.join(ROOT, "esp32", "pietato_mouse", "pietato_mouse.ino"), encoding="utf-8") as sketch:
+    sketch = sketch.read()
+check("...both say how the new one's told from it, and it is: on its first line, and as the board starts",
+      '"version 2"' in SM.OLD_BOARD and '"version 2"' in SM.FLASH_IT
+      and sketch.splitlines()[0].endswith("version 2") and 'printf("Pietato Mouse, version 2: ' in sketch)
 tap("b", sticks)
 time.sleep(0.5)
 tap("home", sticks, times=2)

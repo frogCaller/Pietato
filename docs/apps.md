@@ -11,7 +11,9 @@ Pietato starts on a home screen of apps:
   hot key turns the TV on
 - **TV**: Plex (Continue watching, Watchlist, Live TV with news and sports), Jellyfin, about 250 old
   cartoons and 150 old films from the Internet Archive, and your own streams. Plex's Continue watching has what
-  you're partway through on every server on your account. Live channels and Plex videos are
+  you're partway through on every server on your account, and in Plex's own free movies and shows. Those play here
+  too, from where you left off, with Plex's ads in their breaks. Some of them play only in Plex's own apps, and the
+  list says which. Live channels and Plex videos are
   fetched up to half a minute ahead, so a short drop in the WiFi doesn't have to freeze the picture
 - **Music** and **Radio**. Music is a grid of your songs' covers; going right from the last song takes you back
   to the first. Now playing shows the cover big, with a soft glow in its colour. On a Pi 4 or 5 or a PC, bars

@@ -120,6 +120,8 @@ If it doesn't work:
 - Red and nothing more: it can't get on your WiFi. Check the name and password, and that it's a 2.4 GHz one.
 - Not on the Pietato's list: the Pietato has to be on the same WiFi as the board. Give the board half a minute after
   you plug it in.
+- The Pietato says the board still has the older sketch: upload `pietato_mouse.ino` again. The new one says
+  `version 2` on its first line.
 - On the list as "Update this Pietato first": the Pietato is older than the board's sketch. Update it in System >
   Update software.
 - The screen says the board isn't getting through to a computer: it's in the wrong USB port of the board (use the

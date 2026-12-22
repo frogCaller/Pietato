@@ -20,12 +20,17 @@ PLEX_PRODUCT = "Pietato"
 PLEX_CACHE = ["-cache", "4096", "-cache-min", "5"]
 PLEX_TIMELINE_SECS = 10                        # how often progress goes back to Plex
 PLEX_EPG = "https://epg.provider.plex.tv"      # Plex's free live TV channels
+FREE_ID = "tv.plex.provider.vod"               # its own free films (plexfree.py), where a server has its id
 PLEX_BESIDE_FOR = 900                          # seconds the account's other servers are known for, before they're
                                                # looked for again
 
 
 class Plex:
     """Your Plex account: sign in with a code, find your server, browse and stream."""
+
+    DECK = ("/hubs/continueWatching/items", "/library/onDeck")   # where a server says what's in progress on it (an
+                                               # older one has only the second; and with the first empty, it may have
+                                               # something in that)
 
     def __init__(self):
         self.cfg = {}
@@ -198,8 +203,11 @@ class Plex:
             self.beside = [i for i in self.beside if i != ident] + ([ident] if got else [])
 
     def at(self, ident):
-        """The server a video's on, to ask and to play from as this is: one of the account's others, by its id, or
-        this one (None)."""
+        """The server a video's on, to ask and to play from as this is: one of the account's others, by its id, Plex's
+        own free films (FREE_ID), or this one (None)."""
+        if ident == FREE_ID:
+            from .plexfree import FreeFilms            # (which is made from this)
+            return FreeFilms(self.cfg)
         other = self.reached.get(ident) if ident else None
         if other is None:
             return self

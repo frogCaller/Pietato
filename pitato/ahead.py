@@ -12,7 +12,12 @@ what it holds isn't seen at all. What it doesn't follow (a piece that's part of 
 it leaves as it is, for FFmpeg to fetch itself; a piece it can't fetch, FFmpeg's sent for; and a stream it can't
 open at all (it's opened as the player starts, in no one's way), the player's told so at once: it stops, and the
 stream's played as before (screens/player.py's ahead_gave_up). A stream that's gone quiet for good is let go, so the
-player stops as it would have."""
+player stops as it would have.
+
+A whole film's list (one of Plex's own free films: plexfree.py) can be begun part-way, too: the player's given it from
+the piece that has your place on, and never has to look for that itself. It couldn't: FFmpeg 6.1, for one, finds
+nothing at all when it's sent to a place in a film whose pieces are MP4's."""
+import bisect
 import http.client
 import http.server
 import re
@@ -54,6 +59,13 @@ EXTS = ("ts", "m4s", "mp4", "m4v", "m4a", "mov", "aac", "mp3", "ac3", "eac3", "v
                              # what a piece's address here may end in: the kinds FFmpeg takes a piece to be, by
                              # its name (it turns down the rest, since its 2025 fixes: tv.py)
 URI = re.compile(r'URI="([^"]*)"')
+LIST_TOP = {"#EXTM3U", "#EXT-X-VERSION", "#EXT-X-TARGETDURATION", "#EXT-X-MEDIA-SEQUENCE", "#EXT-X-PLAYLIST-TYPE",
+            "#EXT-X-DISCONTINUITY-SEQUENCE", "#EXT-X-INDEPENDENT-SEGMENTS", "#EXT-X-ALLOW-CACHE", "#EXT-X-START"}
+                             # what a list says of itself as a whole (anything else is a piece's own)
+BEGIN_SLACK = 0.5            # a film begun part-way: a piece with no more than this left of it when you'd come in is
+                             # over (an ad break comes where one ends)
+BEGIN_NEAR = 0.1             # ...where a piece of its picture and a piece of its sound begin within this
+BEGIN_BACK = 60.0            # ...of each other, looked for this far back
 HOPS = (301, 302, 303, 307, 308)
 BOM = b"\xef\xbb\xbf"
 
@@ -201,7 +213,7 @@ class List:
 
     def __init__(self, link, number=0):
         self.link, self.number = link, number    # the stream's own address for it; which of ours it is
-        self.raw = None                  # as it came, last
+        self.raw, self.base = None, link    # as it came, last; and where it really came from
         self.body = b""                  # as the player's given it
         self.pieces = []                 # [(piece's number, its seconds)], in order
         self.at = {}                     # piece's number -> where it is in that
@@ -316,6 +328,85 @@ class List:
         return body[:ends[last]]
 
 
+def film_pieces(text):
+    """A whole film's list, taken apart: (what it says of itself, [(when a piece comes, in seconds; its own lines, with
+    the key and the header piece it goes by before them)]). None: it isn't one (it's still growing, or it's a list of
+    lists)."""
+    if "#EXT-X-ENDLIST" not in text or "#EXT-X-STREAM-INF" in text:
+        return None
+    top, pieces, own, at, secs = [], [], [], 0.0, 0.0
+    keys, header, ends = [], None, {}                  # (in force: from the piece that said so on)
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#EXT-X-ENDLIST"):
+            continue
+        name = line.split(":", 1)[0]
+        if line.startswith("#"):
+            if name == "#EXTINF":
+                try:
+                    secs = float(line[8:].split(",")[0])
+                except ValueError:
+                    return None
+            if name in LIST_TOP:
+                top.append(line)
+            else:
+                own.append(line)
+            continue
+        said = [x for x in own if x.startswith("#EXT-X-KEY")]
+        keys = said or keys
+        header = next((x for x in own if x.startswith("#EXT-X-MAP")), header)
+        rest = [x for x in own if not x.startswith(("#EXT-X-KEY", "#EXT-X-MAP"))]
+        for k, x in enumerate(rest):                   # (a part of a bigger file, that follows the one before it:
+            m = re.fullmatch(r"#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?", x)       # where it begins said outright)
+            if m:
+                begins = int(m.group(2)) if m.group(2) else ends.get(line, 0)
+                ends[line] = begins + int(m.group(1))
+                rest[k] = f"#EXT-X-BYTERANGE:{m.group(1)}@{begins}"
+        pieces.append((at, keys + ([header] if header else []) + rest + [line]))
+        at, secs, own = at + secs, 0.0, []
+    return (top, pieces) if pieces else None
+
+
+def film_from(film, n):
+    """A film's list (film_pieces) from its piece number n on, as a list again."""
+    top, pieces = film
+    first = next((int(x.split(":", 1)[1]) for x in top if re.fullmatch(r"#EXT-X-MEDIA-SEQUENCE:\d+", x)), 0)
+    out = [x for x in top if not x.startswith(("#EXT-X-MEDIA-SEQUENCE", "#EXT-X-START"))]
+    out.insert(1, f"#EXT-X-MEDIA-SEQUENCE:{first + n}")
+    was = []                                           # (the key and the header piece: said again only as they change)
+    for _, lines in pieces[n:]:
+        by = [x for x in lines if x.startswith(("#EXT-X-KEY", "#EXT-X-MAP"))]
+        out += [x for x in lines if x not in by or by != was]
+        was = by
+    return "\n".join(out + ["#EXT-X-ENDLIST"]) + "\n"
+
+
+def begin_together(films, when):
+    """Where a film's picture and its sound, each a list of its own, begin for a player that comes in at when
+    (seconds): the number of the first piece of each. That's the piece with that moment in it, or the last before it
+    where a piece of every one of them begins at once: mplayer plays them as they come, and never brings together two
+    that began apart."""
+    starts = [[at for at, _ in pieces] for _, pieces in films]
+    if when <= 0:
+        return [0] * len(starts)
+    lead, best = starts[0], None
+    n = bisect.bisect_right(lead, when + BEGIN_SLACK) - 1
+    for i in range(max(n, 0), -1, -1):
+        if best is not None and lead[i] < when - BEGIN_BACK:
+            break
+        here, far = [i], 0.0
+        for other in starts[1:]:
+            k = bisect.bisect_left(other, lead[i])
+            k = min((j for j in (k - 1, k) if 0 <= j < len(other)), key=lambda j: abs(other[j] - lead[i]))
+            here.append(k)
+            far = max(far, abs(other[k] - lead[i]))
+        if best is None or far < best[0]:
+            best = (far, here)
+        if far <= BEGIN_NEAR:
+            break
+    return best[1]
+
+
 class Piece:
     """A piece of the stream: fetched (or being fetched) and handed to the player, as far as it's come."""
 
@@ -336,10 +427,13 @@ class Piece:
 
 class Ahead:
     """One stream, played from here. start(): the address the player's given in place of its own (None: there's none
-    to give, and it's played as before). close(): the player's stopped."""
+    to give, and it's played as before). close(): the player's stopped. first: its first list, if it's been fetched
+    already (its links whole). begin: a whole film's, the seconds into it the player comes in at (begun_at: where that
+    piece of it begins, once it's opened)."""
 
-    def __init__(self, link, agent=None, clock=time.monotonic):
+    def __init__(self, link, agent=None, clock=time.monotonic, first=None, begin=0.0):
         self.link, self.agent, self.clock = link, agent, clock
+        self.first, self.begin, self.begun_at = first, begin, 0.0
         self.home = names_here(link)                   # (a stream on this machine itself: a Plex server here)
         self.token = secrets.token_urlsafe(9)
         self.lock = threading.RLock()
@@ -396,7 +490,7 @@ class Ahead:
         piece on its way already. It couldn't be (or it's no list): the player's told so when it asks, and stops."""
         wire = Wire(self.agent, self.jar, self.home)
         try:
-            self.ok = self.look(self.lists[0], wire, FIRST_WAIT)
+            self.ok = self.look(self.lists[0], wire, FIRST_WAIT, self.first) and self.begin_film(wire)
             if self.ok and not self.closed:
                 threading.Thread(target=self.keep_lists, daemon=True).start()
                 threading.Thread(target=self.keep_pieces, daemon=True).start()
@@ -419,28 +513,61 @@ class Ahead:
                 p.cond.notify_all()
 
     # -- the lists -------------------------------------------------------------------------------------------------
-    def look(self, lst, wire, wait=None):
-        """A list fetched from the stream, and read. False: it couldn't be had, or isn't one (a stream that's not in
-        pieces is known by its first few bytes, and no more of it's taken)."""
+    @staticmethod
+    def list_text(link, wire, wait):
+        """(Where a list really came from, its words). An OSError: it couldn't be had, or isn't one (a stream that's
+        not in pieces is known by its first few bytes, and no more of it's taken)."""
+        base, resp = wire.get(link, wait)
+        try:
+            data = resp.read(16) if resp.status == 200 else b""
+            if data.lstrip(BOM + b" \r\n")[:7] == b"#EXTM3U":
+                data += resp.read(LIST_BYTES + 1)
+            else:
+                data = b""
+        finally:
+            if not resp.isclosed():                    # (not read to its end: that connection's no use again)
+                wire.drop(base)
+        text = data.decode("utf-8", "replace").lstrip("\ufeff")
+        if not text.lstrip().startswith("#EXTM3U") or len(data) > LIST_BYTES:
+            raise OSError("not a list")
+        return base, text
+
+    def begin_film(self, wire):
+        """A whole film come in on part-way (begin): each of its lists fetched, its picture's and its sound's, and
+        read from the piece they're to begin with on. (One that can't be begun so, a live one say, is as it was.)
+        False: they couldn't be had."""
+        if self.begin <= 0:
+            return True
+        with self.lock:
+            lists = [lst for lst in self.lists if not lst.master]
+        try:
+            got = [self.list_text(lst.link, wire, FIRST_WAIT) if lst.raw is None else (lst.base, lst.raw)
+                   for lst in lists]
+        except (http.client.HTTPException, OSError, ValueError):
+            return False
+        films = [film_pieces(text) for _, text in got]
+        if not films or not all(films):
+            return True
+        at = begin_together(films, self.begin)
+        self.begun_at = films[0][1][at[0]][0]
+        for lst, (base, _), film, n in zip(lists, got, films, at):
+            with lst.lock:
+                lst.raw = None                         # (read afresh, from there)
+                lst.take(film_from(film, n), base, self.list_at, self.piece_at)
+                lst.got_at, lst.failing = self.clock(), None
+        return True
+
+    def look(self, lst, wire, wait=None, text=None):
+        """A list fetched from the stream, and read (text: it's been fetched already). False: it couldn't be had, or
+        isn't one."""
         now = self.clock()
         lst.tried_at = now
         try:
-            base, resp = wire.get(lst.link, LIST_WAIT if wait is None else wait)
-            try:
-                data = resp.read(16) if resp.status == 200 else b""
-                if data.lstrip(BOM + b" \r\n")[:7] == b"#EXTM3U":
-                    data += resp.read(LIST_BYTES + 1)
-                else:
-                    data = b""
-            finally:
-                if not resp.isclosed():                # (not read to its end: that connection's no use again)
-                    wire.drop(base)
-            text = data.decode("utf-8", "replace").lstrip("\ufeff")
-            if not text.lstrip().startswith("#EXTM3U") or len(data) > LIST_BYTES:
-                raise OSError("not a list")
+            base, text = (lst.link, text) if text else self.list_text(lst.link, wire, LIST_WAIT if wait is None else
+                                                                      wait)
             with lst.lock:
                 lst.take(text, base, self.list_at, self.piece_at)
-                lst.got_at, lst.failing = self.clock(), None
+                lst.base, lst.got_at, lst.failing = base, self.clock(), None
         except Exception as ex:
             if not isinstance(ex, (http.client.HTTPException, OSError, ValueError)):
                 print(f"ahead: a list that couldn't be read ({ex!r})", flush=True)

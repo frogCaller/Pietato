@@ -56,6 +56,7 @@ from .screens.home import HomeScreen
 from .screens.keyboard import KeyboardScreen
 from .screens.player import GAME_KEYS, PlayerScreen
 from .screens.plex import PlexScreen
+from .screens.plexfree import FreeFilmScreen
 from .screens.jellyfin import JellyfinScreen
 from .screens.photos import PhotoScreen
 from .screens.reading import ReadingScreen
@@ -120,7 +121,7 @@ SETUP_SEED = "setup-settings.json"   # setup.sh's settings for it, beside STATE_
 BOOT_ID = "/proc/sys/kernel/random/boot_id"   # (this start of the Pi's: the one setup.sh turned SPI on in, or not)
 
 
-class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, JellyfinScreen,
+class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, FreeFilmScreen, JellyfinScreen,
             PhotoScreen, ReadingScreen, ChannelScreen, RadioScreen, FinanceScreen, CharacterScreen,
             RemoteScreen, LightsScreen, CameraScreen, BotScreen, AssistScreen, SimScreen,
             SnakeScreen, GameScreen, SettingsScreen, HotspotScreen, BluetoothScreen, ControllerScreen, WeatherScreen,
@@ -2062,6 +2063,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.open_pdf(v["result"], v["title"])
         if not self.proc:
             return
+        if self.showing is not None and self.free_tick(now):
+            return                                     # (one of Plex's free films: its ads are on, or it's being found)
         if self.kind == "plex" and self.proc.poll() is None:
             if self.plex_mode is None and self.pos >= 0:
                 base = self.plex_base
@@ -2092,6 +2095,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.ahead_stop()
             self.proc = None
             self.plex_finish(it, pos, self.plex_session, done)
+            self.free_over()
             self.kind, self.cur = None, None
             if quick:
                 self.toast(f"{self.vod_name(it)} couldn't play this one", 5)
@@ -2099,7 +2103,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.toast("Playback stopped. Press A to pick up where you left off", 5)
             nxt = self.qi + 1
             if (done and it and it.get("ptype") == "episode" and nxt < len(self.queue)
-                    and self.queue[nxt].get("series") == it.get("series")):
+                    and all(self.queue[nxt].get(k) == it.get(k) for k in ("ptype", "series", "at"))):
                 self.play_plex(self.queue, nxt, start=0)       # on to the next episode
             else:
                 self.view = "list"
@@ -2210,6 +2214,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return self.press_sketch(name, repeat)
         if self.view == "mediamenu":                   # HOME on a video or Now playing: Play on another Pietato
             return self.press_media_menu(name, repeat)
+        if self.proc and self.kind == "plex" and self.free_busy():
+            self.free_press(name)                      # (one of Plex's free films: its ads are on, or it's being found)
+            return None
         if self.proc and self.kind == "plex":
             length = (self.cur or {}).get("dur") or 0
             if name == "a":
