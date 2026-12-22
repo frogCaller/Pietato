@@ -2238,7 +2238,8 @@ function wheel() {                                        // a row a notch (100:
 }
 
 // what the Pi's box (a search, an address, a password) has in it: typed here, on this keyboard
-const TY = { title: null, timer: 0, sent: null };
+// (typing on a computer it's controlling: Enter's a key there, and what's typed next goes on from it)
+const TY = { title: null, timer: 0, sent: null, computer: false };
 function drawTyper(kb) {
   const f = $("#typer"), inp = $("#typeIn");
   if (!kb) {
@@ -2247,6 +2248,9 @@ function drawTyper(kb) {
   }
   const fresh = f.hidden || TY.title !== kb.title;
   f.hidden = false;
+  TY.computer = !!kb.computer;
+  $("#typer .ty-go").textContent = TY.computer ? "Enter" : "Done";
+  $("#typeNo").textContent = TY.computer ? "Close" : "Cancel";
   $("#typeLabel").textContent = kb.title || "Type here";
   inp.maxLength = kb.limit || 60;
   if (fresh) {
@@ -2264,9 +2268,13 @@ function sendTyped(enter) {
   return touch("type", { text, enter });
 }
 $("#typeIn").addEventListener("input", () => { clearTimeout(TY.timer); TY.timer = setTimeout(() => sendTyped(false), 280); });
-$("#typer").addEventListener("submit", (e) => { e.preventDefault(); sendTyped(true); $("#typeIn").blur(); });
+$("#typer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendTyped(true);
+  if (TY.computer) $("#typeIn").value = TY.sent = ""; else $("#typeIn").blur();
+});
 $("#typeIn").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); $("#typeNo").click(); } });
-$("#typeNo").onclick = () => { clearTimeout(TY.timer); $("#typeIn").blur(); press("b"); };
+$("#typeNo").onclick = () => { clearTimeout(TY.timer); $("#typeIn").blur(); press(TY.computer ? "select" : "b"); };
 
 // ---- the Pi's terminal, here, where its screen's picture is: once you've typed your Pi password (the one you sign in
 // with), the Pi gives this page a key for it. Its letters and colours as the console has them, drawn here (sharp at any

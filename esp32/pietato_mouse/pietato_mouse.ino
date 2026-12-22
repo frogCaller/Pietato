@@ -1,17 +1,11 @@
 // pietato_mouse.ino - plug an ESP32-S3 (or S2) into the computer or TV you want to control from a Pietato.
 //
 // It shows up as a normal USB mouse + keyboard, so the computer or TV needs no software.
-// Two modes:
-//   PC mode - sticks move the mouse and scroll (works on any computer)
-//   TV mode - sticks and buttons send the keys a TV menu expects (arrows, Enter,
-//             Back, Home, volume...). Samsung TVs only use a mouse in their browser.
-// Switch modes with X on its row in the Pietato's list, or by pressing BOOT on the board.
-// The board remembers the mode.
 //
-// A Pietato on the same network lists the board under Home > Control another Pietato, by NAME below.
-// Pick it there, and that Pietato's sticks and buttons work the computer or TV until you hold HOME
-// for two seconds. The Pietato's web page works it the same way, with its remote, and has a slider
-// for the cursor's speed while it's a computer's.
+// A Pietato on the same network lists the board under Home > Control another Pietato. Pick it there, and
+// that Pietato's sticks and buttons work the computer or TV until you hold HOME for two seconds. The
+// Pietato's web page works it the same way. What the buttons do, the cursor's speed, the keyboard, the
+// shortcuts, and whether it's a computer or a TV: all of that is the Pietato's, so this is only flashed once.
 //
 // Before you upload, fill in HOME_SSID and HOME_PASS: the WiFi your Pietatos are on. For somewhere with no
 // WiFi, give AP_PASS a password instead: the board then makes a network of its own for the Pietato to join.
@@ -22,15 +16,16 @@
 // No extra libraries needed. If an upload later doesn't start, hold BOOT while you plug the board in.
 //
 // The status LED: red, looking for your WiFi. Blue (PC) or purple (TV), waiting for a Pietato.
-// Green (PC) or magenta (TV), a Pietato has it. Yellow, paused (HOME tapped on the Pietato).
+// Green (PC) or magenta (TV), a Pietato has it. Yellow, paused (its menu is open).
 
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <Preferences.h>
 #include "USB.h"
 #include "USBHIDMouse.h"
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
-#include <Preferences.h>
+#include "tusb.h"
 
 #if defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE == 1
 #error "Set Tools > USB Mode to \"USB-OTG (TinyUSB)\" - the board can't be a mouse in the other mode."
@@ -42,58 +37,13 @@ const char HOME_PASS[] = "";
 const char AP_SSID[]   = "Pietato Mouse";   // a WiFi network of its own: made only when AP_PASS is given
 const char AP_PASS[]   = "";            // (8+ characters), and only while it isn't on your WiFi
 const bool AP_ALWAYS   = false;         // true: its own network stays up beside your WiFi
-const char NAME[]      = "";            // what a Pietato's list calls it ("" = Computer, or TV in TV mode)
+const char NAME[]      = "";            // what a Pietato's list calls it, till you name it there
+                                        // ("" = Computer, or TV in TV mode)
 const int STATUS_LED   = 14;            // WS2812 status pixel (14 = Waveshare ESP32-S3-Matrix,
                                         // 48 on most ESP32-S3 dev boards), -1 = none
 const int BOOT_BUTTON  = 0;             // press to switch PC/TV mode, -1 = none
 const uint16_t PORT    = 5566;
-
-const float SPEED = 1400;               // cursor speed (pixels/second) with the stick all the way
-const float SPEED_LEAST = 0.1;          // the Pietato's web page makes it slower or faster (Pointer speed):
-const float SPEED_MOST = 4.0;           // no slower than this share of SPEED, and no faster than this
-const float CURVE = 2.0;                // higher = finer control near the middle
-const float DEADZONE = 0.12;
-const float SLOW = 0.3;                 // speed multiplier while "slow" is held
-const float FAST = 2.5;                 // speed multiplier while "fast" is held
-const float SCROLL_SPEED = 10;          // wheel notches/second with the right stick all the way
-const float SCROLL_DEADZONE = 0.2;
 const uint32_t TIMEOUT_MS = 1000;       // let go of everything if the Pietato goes quiet
-
-// Button -> action:
-//   left_click / right_click / middle_click   (held = drag)
-//   slow / fast                               (hold to change cursor speed)
-//   a key or combo: enter, esc, win, alt+tab, ctrl+c, f5, a..z, 0..9 ...
-//   volumeup / volumedown / mute / playpause / nexttrack / prevtrack / back / forward
-//   ""                                        do nothing
-// TV column: keyboard keys a Samsung TV understands (other TVs use arrows/Enter/Esc too), and
-// beside each, what it's for on the TV: the Pietato's screen says that next to the button.
-// A Pietato's L and R are L1 and R1 here. HOME stays on the Pietato (tap = pause, hold = let go).
-// PC mode, a controller with no stick: its d-pad is sent as the left stick (the cursor) and its L and R
-// as the right one (the wheel), so UP DOWN LEFT RIGHT, L1 and R1 in the PC column are for controllers
-// that have sticks.
-const char *MAPPING[][4] = {
-  // button    PC mode          TV mode        on the TV
-  {"A",        "left_click",    "enter",       "Select"},
-  {"B",        "right_click",   "esc",         "Back"},
-  {"X",        "middle_click",  "win",         "Settings"},
-  {"Y",        "enter",         "playpause",   "Play or pause"},
-  {"UP",       "up",            "up",          ""},
-  {"DOWN",     "down",          "down",        ""},
-  {"LEFT",     "left",          "left",        ""},
-  {"RIGHT",    "right",         "right",       ""},
-  {"L1",       "alt+left",      "f9",          "Volume down"},
-  {"R1",       "alt+right",     "f10",         "Volume up"},
-  {"L2",       "slow",          "f11",         "Channel down"},
-  {"R2",       "fast",          "f12",         "Channel up"},
-  {"SELECT",   "esc",           "f6",          "Source"},
-  {"START",    "win",           "f5",          "Home"},
-  {"L3",       "",              "f8",          "Mute"},
-  {"R3",       "",              "f7",          "Channel list"},
-};
-// TV mode sticks (held = repeats):  up, down, left, right
-const char *TV_LEFT_STICK[4]  = {"up", "down", "left", "right"};
-const char *TV_RIGHT_STICK[4] = {"f10", "f9", "", ""};   // volume up / down
-const char *TV_STICKS_SAY[2]  = {"Move", "Volume"};      // what the left and the right stick are for
 // --------------------------------------------------------------------------
 
 // Anyone on the board's network can work the computer or TV through it, so it joins no network you
@@ -112,6 +62,7 @@ USBHIDMouse Mouse;
 USBHIDKeyboard Keyboard;
 USBHIDConsumerControl Media;
 WiFiUDP udp;
+Preferences prefs;
 
 struct KeyName { const char *name; uint16_t code; bool media; };
 const KeyName KEYS[] = {
@@ -126,6 +77,7 @@ const KeyName KEYS[] = {
   {"printscreen", KEY_PRINT_SCREEN, false},
   {"win", KEY_LEFT_GUI, false},      {"ctrl", KEY_LEFT_CTRL, false},
   {"shift", KEY_LEFT_SHIFT, false},  {"alt", KEY_LEFT_ALT, false},
+  {"minus", '-', false}, {"equals", '=', false}, {"comma", ',', false}, {"period", '.', false}, {"slash", '/', false},
   {"f1", KEY_F1, false},  {"f2", KEY_F2, false},  {"f3", KEY_F3, false},  {"f4", KEY_F4, false},
   {"f5", KEY_F5, false},  {"f6", KEY_F6, false},  {"f7", KEY_F7, false},  {"f8", KEY_F8, false},
   {"f9", KEY_F9, false},  {"f10", KEY_F10, false}, {"f11", KEY_F11, false}, {"f12", KEY_F12, false},
@@ -134,134 +86,133 @@ const KeyName KEYS[] = {
   {"back", 0x0224, true},      {"forward", 0x0225, true},
 };
 
-enum Kind : uint8_t { NONE, CLICK, MODE, KEYS_DOWN, MEDIA_KEY };
-struct Action { Kind kind; uint8_t n; uint16_t code[4]; };
+struct Key { uint16_t code; bool media; };
+struct Keys { uint8_t n; Key key[6]; };  // keys held together
 
-const int NB = sizeof(MAPPING) / sizeof(MAPPING[0]);
-Action actions[2][NB];        // [PC, TV][button]
-Action stickActions[2][4];    // TV mode: [left, right stick][up, down, left, right]
-uint8_t mode = 0;             // 0 = PC, 1 = TV
-Preferences prefs;
-const char *AXES[4] = {"LX", "LY", "RX", "RY"};
+// what's waiting to be done, one after the other: keys tapped, a letter typed, a wait
+enum Kind : uint8_t { TAP, LETTER, WAIT };
+struct Step { Kind kind; uint16_t value; Keys keys; };
+const int QUEUE = 200;
+Step queue[QUEUE];
+int queueAt = 0, queued = 0;
+bool tapping = false;                    // queue[queueAt] is down now
+uint32_t stepAt = 0;                     // when to let it go, or to go on
 
-uint32_t held = 0;            // bit per MAPPING row
-float ax[4] = {0, 0, 0, 0};
-bool slowMode = false, fastMode = false;
-float speedK = 1.0;           // the Pietato's Pointer speed: a share of SPEED (1 = as it is)
-float accX = 0, accY = 0, accW = 0, accP = 0;
+// what's held and moving, as the Pietato last said
+Keys held = {0, {}};
+uint8_t buttons = 0;
+float motion[4] = {0, 0, 0, 0};          // cursor x, y (pixels/second), wheel up, right (notches/second)
+float rest[4] = {0, 0, 0, 0};            // what's too small to send yet
 
 bool haveHand = false, paused = false, seqValid = false;   // the Pietato that has it
 IPAddress handIP;
 uint16_t handPort = 0;
-uint32_t sid = 0, lastSeq = 0, lastRx = 0;
+char handName[33] = "";
+uint32_t sid = 0, lastSeq = 0, lastRx = 0, lastDone = 0;
 
-// ------------------------------------------------------------------ actions
+uint8_t mode = 0;                        // 0 = PC, 1 = TV: the Pietato's, kept here for next time
+char boardName[33] = "";                 // the name it's been given from a Pietato
+char boardId[16] = "";
+uint32_t bootPresses = 0;
+volatile uint8_t leds = 0;               // the keyboard's lights, as the computer sets them (2 = Caps Lock)
+uint32_t wakeAt = 0;
 
-bool lookupKey(const char *tok, uint16_t &code, bool &media) {
-  if (strlen(tok) == 1 && isalnum((unsigned char)tok[0])) {
-    code = tolower(tok[0]);
+// --------------------------------------------------------------------- keys
+
+bool lookupKey(const char *name, size_t len, uint16_t &code, bool &media) {
+  if (len == 1 && isalnum((unsigned char)name[0])) {
+    code = tolower((unsigned char)name[0]);
     media = false;
     return true;
   }
   for (const KeyName &k : KEYS) {
-    if (!strcmp(k.name, tok)) { code = k.code; media = k.media; return true; }
+    if (strlen(k.name) == len && !strncmp(k.name, name, len)) {
+      code = k.code;
+      media = k.media;
+      return true;
+    }
   }
   return false;
 }
 
-Action parseAction(const char *text) {
-  Action a = {NONE, 0, {0, 0, 0, 0}};
-  char s[48];
-  size_t i = 0;
-  for (; text[i] && i < sizeof(s) - 1; i++) s[i] = tolower((unsigned char)text[i]);
-  s[i] = 0;
-  if (!s[0]) return a;
-  if (!strcmp(s, "left_click"))   return {CLICK, 1, {MOUSE_LEFT, 0, 0, 0}};
-  if (!strcmp(s, "right_click"))  return {CLICK, 1, {MOUSE_RIGHT, 0, 0, 0}};
-  if (!strcmp(s, "middle_click")) return {CLICK, 1, {MOUSE_MIDDLE, 0, 0, 0}};
-  if (!strcmp(s, "slow"))         return {MODE, 1, {0, 0, 0, 0}};
-  if (!strcmp(s, "fast"))         return {MODE, 1, {1, 0, 0, 0}};
-  Action k = {KEYS_DOWN, 0, {0, 0, 0, 0}};
-  for (char *tok = strtok(s, "+"); tok && k.n < 4; tok = strtok(nullptr, "+")) {
-    uint16_t code;
-    bool media;
-    if (!lookupKey(tok, code, media)) {
-      Serial.printf("MAPPING: unknown key '%s' in '%s' - ignored\n", tok, text);
-      return a;
+void addKey(Keys &keys, const char *name, size_t len) {
+  if (keys.n < 6 && lookupKey(name, len, keys.key[keys.n].code, keys.key[keys.n].media)) keys.n++;
+}
+
+void keyDown(const Key &k) { if (k.media) Media.press(k.code); else Keyboard.press(k.code); }
+void keyUp(const Key &k) { if (k.media) Media.release(); else Keyboard.release(k.code); }
+
+bool has(const Keys &keys, const Key &k) {
+  for (int i = 0; i < keys.n; i++) {
+    if (keys.key[i].code == k.code && keys.key[i].media == k.media) return true;
+  }
+  return false;
+}
+
+void hold(uint8_t nowButtons, const Keys &nowKeys) {
+  const uint8_t bits[3] = {MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE};
+  for (int i = 0; i < 3; i++) {
+    if ((nowButtons ^ buttons) & bits[i]) {
+      if (nowButtons & bits[i]) Mouse.press(bits[i]); else Mouse.release(bits[i]);
     }
-    if (media) return {MEDIA_KEY, 1, {code, 0, 0, 0}};
-    k.code[k.n++] = code;
   }
-  return k.n ? k : a;
+  buttons = nowButtons;
+  for (int i = held.n - 1; i >= 0; i--) if (!has(nowKeys, held.key[i])) keyUp(held.key[i]);
+  for (int i = 0; i < nowKeys.n; i++) if (!has(held, nowKeys.key[i])) keyDown(nowKeys.key[i]);
+  held = nowKeys;
 }
 
-void pressAction(const Action &a) {
-  switch (a.kind) {
-    case CLICK: Mouse.press(a.code[0]); break;
-    case MODE: (a.code[0] ? fastMode : slowMode) = true; break;
-    case KEYS_DOWN: for (int k = 0; k < a.n; k++) Keyboard.press(a.code[k]); break;
-    case MEDIA_KEY: Media.press(a.code[0]); break;
-    default: break;
-  }
+// ------------------------------------------------------- what's done just once
+
+bool room(int n) { return queued + n <= QUEUE; }
+
+void addStep(Kind kind, uint16_t value, const Keys &keys) {
+  queue[(queueAt + queued) % QUEUE] = {kind, value, keys};
+  queued++;
 }
 
-void releaseAction(const Action &a) {
-  switch (a.kind) {
-    case CLICK: Mouse.release(a.code[0]); break;
-    case MODE: (a.code[0] ? fastMode : slowMode) = false; break;
-    case KEYS_DOWN: for (int k = a.n - 1; k >= 0; k--) Keyboard.release(a.code[k]); break;
-    case MEDIA_KEY: Media.release(); break;
-    default: break;
-  }
+void nextStep() {
+  queueAt = (queueAt + 1) % QUEUE;
+  queued--;
 }
-
-void press(int i) { pressAction(actions[mode][i]); }
-void release(int i) { releaseAction(actions[mode][i]); }
-
-// TV mode: a stick push "taps" a key, and repeats it while held
-const Action *tapping = nullptr;
-uint32_t tapUpAt = 0;
-struct StickState { int8_t dir; uint32_t nextAt; } stickState[2] = {{-1, 0}, {-1, 0}};
 
 void endTap() {
-  if (tapping) releaseAction(*tapping);
-  tapping = nullptr;
+  if (!tapping) return;
+  Step &s = queue[queueAt];
+  if (s.kind == LETTER) Keyboard.release(s.value);
+  else for (int i = s.keys.n - 1; i >= 0; i--) if (!has(held, s.keys.key[i])) keyUp(s.keys.key[i]);
+  tapping = false;
+  nextStep();
 }
 
-void tap(const Action &a, uint32_t now) {
-  endTap();
-  if (a.kind == NONE) return;
-  pressAction(a);
-  tapping = &a;
-  tapUpAt = now + 40;
-}
-
-void setButtons(uint32_t mask) {
-  for (int i = 0; i < NB; i++) {
-    uint32_t bit = 1UL << i;
-    if ((held & bit) && !(mask & bit)) release(i);
+void typeOn(uint32_t now) {
+  if (!queued || (int32_t)(now - stepAt) < 0) return;
+  if (tapping) {
+    endTap();
+    stepAt = now + (mode ? 25 : 10);     // a TV wants its keys slower
+    return;
   }
-  for (int i = 0; i < NB; i++) {
-    uint32_t bit = 1UL << i;
-    if (!(held & bit) && (mask & bit)) press(i);
+  Step &s = queue[queueAt];
+  if (s.kind == WAIT) {
+    stepAt = now + s.value;
+    nextStep();
+    return;
   }
-  held = mask;
+  if (s.kind == LETTER) Keyboard.press(s.value);
+  else for (int i = 0; i < s.keys.n; i++) keyDown(s.keys.key[i]);
+  tapping = true;
+  stepAt = now + (s.kind == TAP || mode ? 40 : 12);
 }
 
-void releaseAll() {
-  setButtons(0);
+void letGo() {
+  const Keys none = {0, {}};
+  hold(0, none);
   endTap();
-  stickState[0].dir = stickState[1].dir = -1;
-  for (float &v : ax) v = 0;
+  queued = 0;
+  for (int i = 0; i < 4; i++) motion[i] = 0;
 }
 
 // ------------------------------------------------------------------- motion
-
-float scrollCurve(float v) {
-  if (fabsf(v) < SCROLL_DEADZONE) return 0;
-  float m = (fabsf(v) - SCROLL_DEADZONE) / (1 - SCROLL_DEADZONE);
-  return v < 0 ? -m * m : m * m;
-}
 
 int8_t takeInt(float &acc) {
   int v = (int)acc;                      // toward zero; the rest stays for next time
@@ -271,64 +222,24 @@ int8_t takeInt(float &acc) {
   return (int8_t)v;
 }
 
-int stickDir(float x, float y, int current) {
-  float m = fmaxf(fabsf(x), fabsf(y));
-  if (m < (current >= 0 ? 0.35f : 0.5f)) return -1;
-  if (fabsf(y) >= fabsf(x)) return y < 0 ? 0 : 1;    // up, down
-  return x < 0 ? 2 : 3;                               // left, right
-}
-
-void tickTV(uint32_t now) {
-  if (tapping && (int32_t)(now - tapUpAt) >= 0) endTap();
-  for (int s = 0; s < 2; s++) {
-    float x = ax[s * 2], y = ax[s * 2 + 1];
-    StickState &st = stickState[s];
-    int d = stickDir(x, y, st.dir);
-    if (d != st.dir) {
-      st.dir = d;
-      if (d >= 0) {
-        tap(stickActions[s][d], now);
-        st.nextAt = now + 400;                       // first repeat
-      }
-    } else if (d >= 0 && (int32_t)(now - st.nextAt) >= 0) {
-      tap(stickActions[s][d], now);
-      st.nextAt = now + (fmaxf(fabsf(x), fabsf(y)) > 0.9f ? 90 : 160);
-    }
+void move(float dt) {
+  int8_t out[4];
+  bool any = false;
+  for (int i = 0; i < 4; i++) {
+    if (motion[i] == 0) rest[i] = 0; else rest[i] += motion[i] * dt;
+    out[i] = takeInt(rest[i]);
+    any = any || out[i];
   }
-}
-
-void tick(float dt) {
-  if (mode == 1) {
-    tickTV(millis());
-    return;
-  }
-  int8_t dx = 0, dy = 0, wheel = 0, pan = 0;
-  float lx = ax[0], ly = ax[1];
-  float mag = sqrtf(lx * lx + ly * ly);
-  if (mag > DEADZONE) {
-    float m = fminf(1.0f, (mag - DEADZONE) / (1 - DEADZONE));
-    float mult = slowMode ? SLOW : (fastMode ? FAST : 1.0f);
-    float speed = SPEED * speedK * powf(m, CURVE) * mult;
-    accX += lx / mag * speed * dt;
-    accY += ly / mag * speed * dt;
-    dx = takeInt(accX);
-    dy = takeInt(accY);
-  } else {
-    accX = accY = 0;
-  }
-  float vy = -scrollCurve(ax[3]);        // stick up = scroll up
-  float vx = scrollCurve(ax[2]);         // stick right = scroll right
-  if (vy == 0) accW = 0; else { accW += vy * SCROLL_SPEED * dt; wheel = takeInt(accW); }
-  if (vx == 0) accP = 0; else { accP += vx * SCROLL_SPEED * dt; pan = takeInt(accP); }
-  if (dx || dy || wheel || pan) Mouse.move(dx, dy, wheel, pan);
+  if (any) Mouse.move(out[0], out[1], out[2], out[3]);
 }
 
 // --------------------------------------------------------- tiny JSON reading
 // The Pietato sends compact JSON like
-//   {"t":"s","sid":12,"seq":5,"b":["A","L2"],"ax":{"LX":0.5,"LY":0},"p":0,"speed":150}
+//   {"t":"h","v":2,"sid":12,"seq":5,"n":"Den","m":"pc","p":0,"s":[120.5,0,0,0],"b":1,"k":["alt","left"],
+//    "e":[[7,"k","ctrl+c"],[8,"x","68656c6c6f"],[9,"w",400]]}
 
 const char *after(const char *s, const char *key) {
-  char pat[16];
+  char pat[12];
   snprintf(pat, sizeof(pat), "\"%s\":", key);
   const char *p = strstr(s, pat);
   return p ? p + strlen(pat) : nullptr;
@@ -339,7 +250,14 @@ bool getStr(const char *s, const char *key, char *out, size_t n) {
   if (!p || *p != '"') return false;
   p++;
   size_t i = 0;
-  while (*p && *p != '"' && i < n - 1) out[i++] = *p++;
+  while (*p && *p != '"' && i < n - 1) {
+    const char c = *p++;
+    out[i++] = c == '\\' || (unsigned char)c < ' ' ? '_' : c;
+  }
+  if ((*p & 0xC0) == 0x80) {             // cut in the middle of a letter: that letter goes too
+    while (i && (out[i - 1] & 0xC0) == 0x80) i--;
+    if (i) i--;
+  }
   out[i] = 0;
   return true;
 }
@@ -349,57 +267,59 @@ uint32_t getUint(const char *s, const char *key) {
   return p ? strtoul(p, nullptr, 10) : 0;
 }
 
-uint32_t getButtons(const char *s) {
-  uint32_t mask = 0;
-  const char *p = after(s, "b");
-  if (!p || *p != '[') return 0;
-  p++;
-  while (*p && *p != ']') {
-    if (*p == '"') {
-      const char *start = ++p;
-      while (*p && *p != '"') p++;
-      size_t len = p - start;
-      for (int i = 0; i < NB; i++) {
-        if (strlen(MAPPING[i][0]) == len && !strncmp(MAPPING[i][0], start, len)) mask |= 1UL << i;
-      }
-    }
-    if (*p) p++;
-  }
-  return mask;
+int hexValue(char c) {
+  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-void getAxes(const char *s, float out[4]) {
-  for (int i = 0; i < 4; i++) out[i] = 0;
-  const char *p = after(s, "ax");
-  if (!p || *p != '{') return;
+// The numbered things to do that are new. What there's no room for yet isn't taken: it's sent again.
+void doEvents(const char *s) {
+  const char *p = after(s, "e");
+  if (!p || *p != '[') return;
   p++;
-  while (*p && *p != '}') {
-    if (*p == '"') {
-      const char *start = ++p;
-      while (*p && *p != '"') p++;
-      size_t len = p - start;
-      if (*p) p++;                       // closing quote
-      if (*p == ':') p++;
-      char *end;
-      float v = strtof(p, &end);
-      for (int i = 0; i < 4; i++) {
-        if (strlen(AXES[i]) == len && !strncmp(AXES[i], start, len)) out[i] = constrain(v, -1.0f, 1.0f);
-      }
-      p = end;
+  while (*p == '[') {
+    char *q;
+    const uint32_t n = strtoul(p + 1, &q, 10);
+    if (q[0] != ',' || q[1] != '"' || !q[2] || q[3] != '"' || q[4] != ',') return;
+    const char kind = q[2];
+    const char *value = q + 5, *end;
+    if (*value == '"') {
+      value++;
+      end = strchr(value, '"');
+      if (!end) return;
+      p = end + 1;
     } else {
-      p++;
+      end = value;
+      while (*end && *end != ']') end++;
+      p = end;
     }
+    if (n > lastDone) {
+      Keys keys = {0, {}};
+      if (kind == 'x') {                 // letters, as their bytes in hex
+        if (!room((end - value) / 2)) return;
+        for (const char *h = value; h + 1 < end; h += 2) {
+          const int c = hexValue(h[0]) * 16 + hexValue(h[1]);
+          if (c == '\n' || c == '\t' || (c >= ' ' && c < 127)) addStep(LETTER, c, keys);
+        }
+      } else {
+        if (!room(1)) return;
+        if (kind == 'k') {               // keys together: "ctrl+c"
+          for (const char *a = value; a < end;) {
+            const char *b = a;
+            while (b < end && *b != '+') b++;
+            addKey(keys, a, b - a);
+            a = b + 1;
+          }
+          if (keys.n) addStep(TAP, 0, keys);
+        } else if (kind == 'w') {
+          addStep(WAIT, constrain((int)strtol(value, nullptr, 10), 0, 10000), keys);
+        }
+      }
+      lastDone = n;
+    }
+    if (*p != ']') return;
+    p++;
+    if (*p == ',') p++;
   }
-}
-
-// The Pietato's Pointer speed: "speed":150 is one and a half times SPEED. None, or no number: SPEED as it is.
-float getSpeed(const char *s) {
-  const char *p = after(s, "speed");
-  if (!p) return 1.0f;
-  char *end;
-  float v = strtof(p, &end);
-  if (end == p || !(v > 0)) return 1.0f;
-  return constrain(v / 100.0f, SPEED_LEAST, SPEED_MOST);
 }
 
 // ----------------------------------------------------------- the Pietato's
@@ -416,106 +336,120 @@ void setStatus(uint8_t r, uint8_t g, uint8_t b) {
 #endif
 }
 
-// A message put together a piece at a time, never past its end (n: how long it is so far).
-int add(char *msg, int n, int size, const char *s) {
-  for (; *s && n < size - 1; s++) msg[n++] = *s;
-  return n;
-}
+// how it's getting on with what it's plugged into
+const char *usbState() { return !tud_mounted() ? "off" : tud_suspended() ? "asleep" : "ok"; }
 
-int addText(char *msg, int n, int size, const char *s) {      // a name or a label, as JSON takes it
-  for (; *s && n < size - 1; s++) {
-    if ((unsigned char)*s >= ' ' && *s != '"' && *s != '\\') msg[n++] = *s;
-  }
-  return n;
-}
-
-int addPair(char *msg, int n, int size, const char *key, const char *value, bool &first) {
-  if (n + (int)strlen(key) + (int)strlen(value) + 24 > size) return n;   // no room for it: left out
-  n = add(msg, n, size, first ? "\"" : ",\"");
-  n = add(msg, n, size, key);
-  n = add(msg, n, size, "\":\"");
-  n = addText(msg, n, size, value);
-  first = false;
-  return add(msg, n, size, "\"");
-}
-
-void sendHere(IPAddress ip, uint16_t port) {
-  static char msg[1200];
-  const int size = sizeof(msg);
-  int n = add(msg, 0, size, "{\"t\":\"here\",\"name\":\"");
-  n = addText(msg, n, n + 41, NAME[0] ? NAME : (mode ? "TV" : "Computer"));   // (40 characters of it, at most)
-  n = add(msg, n, size, mode ? "\",\"mode\":\"tv\"" : "\",\"mode\":\"pc\"");
-  n = add(msg, n, size, ",\"speed\":1,\"map\":{");   // (speed: a Pietato's packets may say the cursor's)
-  bool first = true;
-  for (int i = 0; i < NB; i++) {
-    if (MAPPING[i][1 + mode][0]) n = addPair(msg, n, size, MAPPING[i][0], MAPPING[i][1 + mode], first);
-  }
-  if (mode) {                            // what each TV key is for, where the settings say
-    n = add(msg, n, size, "},\"says\":{");
-    first = true;
-    for (int i = 0; i < NB; i++) {
-      if (MAPPING[i][2][0] && MAPPING[i][3][0]) n = addPair(msg, n, size, MAPPING[i][0], MAPPING[i][3], first);
-    }
-    if (TV_STICKS_SAY[0][0]) n = addPair(msg, n, size, "LS", TV_STICKS_SAY[0], first);
-    if (TV_STICKS_SAY[1][0]) n = addPair(msg, n, size, "RS", TV_STICKS_SAY[1], first);
-  }
-  n = add(msg, n, size, "}}");
+void sendMsg(const char *msg, int n, IPAddress ip, uint16_t port) {
   udp.beginPacket(ip, port);
   udp.write((const uint8_t *)msg, n);
   udp.endPacket();
 }
 
-void setMode(uint8_t m) {
-  releaseAll();
-  held = 0;
-  mode = m ? 1 : 0;
-  prefs.putUChar("mode", mode);
-  Serial.printf("%s mode\n", mode ? "TV" : "PC");
-  if (haveHand) sendHere(handIP, handPort);
+void sendHere(IPAddress ip, uint16_t port, uint32_t ts) {
+  char msg[360];
+  const char *name = boardName[0] ? boardName : NAME[0] ? NAME : mode ? "TV" : "Computer";
+  const int n = snprintf(msg, sizeof(msg),
+      "{\"t\":\"here\",\"v\":2,\"id\":\"%s\",\"kind\":\"esp32\",\"name\":\"%.32s\",\"mode\":\"%s\",\"usb\":\"%s\","
+      "\"caps\":%d,\"btn\":%lu,\"busy\":\"%s\",\"ts\":%lu}",
+      boardId, name, mode ? "tv" : "pc", usbState(), leds & 2 ? 1 : 0, (unsigned long)bootPresses,
+      haveHand && ip != handIP ? handName : "", (unsigned long)ts);
+  if (n < (int)sizeof(msg)) sendMsg(msg, n, ip, port);
 }
 
 void drop(const char *why) {
-  releaseAll();
+  letGo();
   haveHand = false;
   paused = false;
   Serial.println(why);
 }
 
+void keepMode(uint8_t m) {
+  if (m == mode) return;
+  mode = m;
+  prefs.putUChar("mode", mode);
+  Serial.printf("%s mode\n", mode ? "TV" : "PC");
+}
+
+void wakeComputer(uint32_t now) {        // asleep: a key or a click wakes it, as any keyboard's would
+  if (tud_suspended() && now - wakeAt > 1000) {
+    wakeAt = now;
+    tud_remote_wakeup();
+  }
+}
+
 void handle(const char *msg, IPAddress ip, uint16_t port) {
   char t[8];
   if (!getStr(msg, "t", t, sizeof(t))) return;
-  bool busy = haveHand && ip != handIP;
+  const uint32_t now = millis();
   if (!strcmp(t, "hello")) {
-    if (!busy) sendHere(ip, port);
-  } else if (!strcmp(t, "s") && !busy) {
-    uint32_t s = getUint(msg, "sid"), q = getUint(msg, "seq");
-    if (!haveHand || port != handPort || s != sid) {
-      if (!haveHand) Serial.printf("Pietato connected (%s)\n", ip.toString().c_str());
-      releaseAll();
+    if (getUint(msg, "v") >= 2) {
+      sendHere(ip, port, getUint(msg, "ts"));
+    } else {                             // an older Pietato: its own list says what to do
+      const char *old = "{\"t\":\"here\",\"name\":\"Update this Pietato first\",\"mode\":\"pc\",\"map\":{}}";
+      sendMsg(old, strlen(old), ip, port);
+    }
+  } else if (!strcmp(t, "h")) {
+    const bool other = haveHand && ip != handIP;
+    if (other && !getUint(msg, "take")) return;
+    const uint32_t s = getUint(msg, "sid"), q = getUint(msg, "seq");
+    if (!haveHand || other || port != handPort || s != sid) {
+      if (!getStr(msg, "n", handName, sizeof(handName))) handName[0] = 0;
+      if (!haveHand || other) Serial.printf("%s connected (%s)\n", handName, ip.toString().c_str());
+      letGo();
+      if (s != sid) lastDone = 0;
       haveHand = true;
       handIP = ip;
       handPort = port;
       sid = s;
       seqValid = false;
     }
+    if (after(msg, "e")) {
+      doEvents(msg);
+      if (queued) wakeComputer(now);
+      char ok[40];
+      sendMsg(ok, snprintf(ok, sizeof(ok), "{\"t\":\"ok\",\"e\":%lu}", (unsigned long)lastDone), ip, port);
+    }
     if (seqValid && q <= lastSeq) return;   // old or repeated packet
     lastSeq = q;
     seqValid = true;
-    lastRx = millis();
+    lastRx = now;
     paused = getUint(msg, "p") != 0;
-    speedK = getSpeed(msg);
-    float a[4] = {0, 0, 0, 0};
-    uint32_t mask = 0;
-    if (!paused) {
-      mask = getButtons(msg);
-      getAxes(msg, a);
+    char m[4] = "";
+    getStr(msg, "m", m, sizeof(m));
+    keepMode(!strcmp(m, "tv"));
+    const char *p = after(msg, "s");
+    for (int i = 0; i < 4; i++) {
+      motion[i] = 0;
+      if (p && (*p == '[' || *p == ',')) {
+        char *end;
+        const float v = strtof(p + 1, &end);
+        if (v > -20000 && v < 20000) motion[i] = v;   // (and nothing that isn't a number)
+        p = end;
+      }
     }
-    setButtons(mask);
-    for (int i = 0; i < 4; i++) ax[i] = a[i];
-  } else if (!strcmp(t, "mode") && !busy) {
-    if (!haveHand || ip != handIP) sendHere(ip, port);
-    else setMode(!mode);
-  } else if (!strcmp(t, "bye") && haveHand && ip == handIP) {
+    Keys keys = {0, {}};
+    p = after(msg, "k");
+    if (p && *p == '[') {
+      p++;
+      while (*p == '"') {
+        const char *end = strchr(p + 1, '"');
+        if (!end) break;
+        addKey(keys, p + 1, end - p - 1);
+        p = end + 1;
+        if (*p == ',') p++;
+      }
+    }
+    const uint8_t b = getUint(msg, "b") & (MOUSE_LEFT | MOUSE_RIGHT | MOUSE_MIDDLE);
+    if ((b & ~buttons) || keys.n > held.n) wakeComputer(now);
+    hold(b, keys);
+  } else if (!strcmp(t, "name")) {
+    char name[33];
+    if (!getStr(msg, "n", name, sizeof(name))) return;
+    strcpy(boardName, name);             // ("": back to Computer, or TV)
+    prefs.putString("name", boardName);
+    Serial.printf("Called \"%s\" now\n", boardName);
+    sendHere(ip, port, 0);
+  } else if (!strcmp(t, "bye") && haveHand && ip == handIP && getUint(msg, "sid") == sid) {
     drop("Pietato disconnected");
   }
 }
@@ -608,26 +542,32 @@ void showStatus() {
 
 uint32_t lastTick = 0, lastNet = 0;
 
+void onKeyboard(void *, esp_event_base_t base, int32_t id, void *data) {
+  if (base == ARDUINO_USB_HID_KEYBOARD_EVENTS && id == ARDUINO_USB_HID_KEYBOARD_LED_EVENT) {
+    leds = ((arduino_usb_hid_keyboard_event_data_t *)data)->leds;
+  }
+}
+
 void setup() {
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT
   Serial.setTxTimeoutMs(0);              // never stall the mouse waiting on the serial monitor
 #endif
   USB.productName("Pietato Mouse");
+  USB.usbAttributes(TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP);   // may wake it
   Mouse.begin();
+  Keyboard.onEvent(onKeyboard);
   Keyboard.begin();
   Media.begin();
   USB.begin();
   setStatus(20, 0, 0);                   // red: no network yet
 
+  const uint64_t mac = ESP.getEfuseMac();
+  snprintf(boardId, sizeof(boardId), "esp-%02x%02x%02x", (int)(mac >> 24 & 255), (int)(mac >> 32 & 255),
+           (int)(mac >> 40 & 255));
   prefs.begin("pietatomouse", false);
   mode = prefs.getUChar("mode", 0) ? 1 : 0;
-  for (int m = 0; m < 2; m++)
-    for (int i = 0; i < NB; i++) actions[m][i] = parseAction(MAPPING[i][1 + m]);
-  for (int d = 0; d < 4; d++) {
-    stickActions[0][d] = parseAction(TV_LEFT_STICK[d]);
-    stickActions[1][d] = parseAction(TV_RIGHT_STICK[d]);
-  }
+  snprintf(boardName, sizeof(boardName), "%s", prefs.getString("name", "").c_str());
   if (BOOT_BUTTON >= 0) pinMode(BOOT_BUTTON, INPUT_PULLUP);
 
   if (HAVE_HOME) {
@@ -644,9 +584,8 @@ void setup() {
 }
 
 void loop() {
-  int len;
-  static char buf[600];
-  while ((len = udp.parsePacket()) > 0) {
+  static char buf[1500];
+  while (udp.parsePacket() > 0) {
     int n = udp.read((uint8_t *)buf, sizeof(buf) - 1);
     if (n <= 0) continue;
     buf[n] = 0;
@@ -661,6 +600,7 @@ void loop() {
     network();
   }
 
+  bool tellNow = false;                  // something the Pietato's screen shows has changed
   if (BOOT_BUTTON >= 0) {                // BOOT button: switch PC/TV mode
     static bool wasDown = false;
     static uint32_t changedAt = 0;
@@ -668,15 +608,29 @@ void loop() {
     if (down != wasDown && now - changedAt > 50) {
       wasDown = down;
       changedAt = now;
-      if (down) setMode(!mode);
+      if (down && haveHand) {            // (the Pietato that has it switches, and says so back)
+        bootPresses++;
+        tellNow = true;
+      } else if (down) {
+        keepMode(!mode);
+      }
     }
   }
+  static uint8_t toldLeds = 0;
+  static const char *toldUsb = "";
+  if (leds != toldLeds || strcmp(usbState(), toldUsb)) {
+    toldLeds = leds;
+    toldUsb = usbState();
+    tellNow = true;
+  }
+  if (tellNow && haveHand) sendHere(handIP, handPort, 0);
   showStatus();
 
+  if (!tud_suspended()) typeOn(now);
   if (now - lastTick >= 8) {             // ~125 mouse reports a second
     float dt = fminf(0.05f, (now - lastTick) / 1000.0f);
     lastTick = now;
-    tick(dt);
+    move(dt);
   }
   delay(1);
 }

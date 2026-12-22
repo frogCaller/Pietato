@@ -231,10 +231,17 @@ def run(ui, media, control=None, stop=None):
             if moved:
                 media.game_stick(*moved, pad=pad)      # (this controller's player's)
                 return
-        elif media.pilot_sticks() and pad.dpad_apart():   # controlling a computer: its pointer and its wheel, as
-            moved = pad.stick(ev)                      # they're pushed (never one from another of yours controlling
-            if moved:                                  # this one: its controller here has no sticks)
-                media.pilot_stick(*moved)
+        elif media.pilot_sticks():                     # controlling a computer: its pointer and its wheel, as they're
+            moved = pad.stick(ev) if pad.dpad_apart() else None   # pushed (never one from another of yours controlling
+            if moved:                                  # this one: its controller here has no sticks); and a stick
+                media.pilot_stick(*moved)              # pressed in
+                return
+            pressed = pad.thumb(ev)
+            if pressed:
+                if pressed[1]:
+                    media.pad_used = pad
+                    media.you_noticed()
+                media.pilot_press(*pressed, pad)
                 return
         elif media.chromium_sticks() and pad.dpad_apart():   # Chromium: its pointer and its wheel, as they're pushed
             moved = pad.stick(ev)                      # (a d-pad that's a stick's axes is its d-pad, as the GPi Case's)
@@ -254,8 +261,10 @@ def run(ui, media, control=None, stop=None):
             pad_button(pad, name, down)
 
     def typing():
-        """A text box is up, or the TV remote's number pad, or Notes: a keyboard types into it (KeyReader has it)."""
-        return media.view == "keys" or getattr(media, "remote_pad", None) is not None or media.notes_typing()
+        """A text box is up, or the TV remote's number pad, or Notes, or the keyboard that types on a computer (Home >
+        Control another Pietato): a keyboard types into it (KeyReader has it)."""
+        return (media.view == "keys" or getattr(media, "remote_pad", None) is not None or media.notes_typing()
+                or media.mouse_typing())
 
     def keyboard_event(kb, ev):
         """A keyboard's key: in media mode, a button (W A S D the d-pad...). In the terminal, and while cmatrix or

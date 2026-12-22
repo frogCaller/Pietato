@@ -137,8 +137,8 @@ class WebScreen:
         """The box to type in that's on the screen (its title, and what's in it so far), for the web page to type
         in too; None when there isn't one."""
         kb = self.kb if self.active and self.view == "keys" else None
-        if not kb:
-            return None
+        if not kb:                                     # (typing on a computer it's controlling: screens/mouse.py's)
+            return self.mouse_web_kb() if self.active else None
         return {"title": kb.get("title", ""), "text": kb.get("text", ""), "limit": kb.get("limit", 60)}
 
     def web_screen(self, after=None, wait=0.0, want=None):
@@ -363,6 +363,9 @@ class WebScreen:
             return []
         if kind == "seq" and self.board_shown() and self.sim_opts is None:   # a cell of the Soundboard's Sequencer
             return self.seq_tap(*args)
+        if kind == "mouse":                            # a computer's or a TV's pages (Home > Control another Pietato)
+            self.mouse_tap(*args)
+            return []
         if kind == "kb" and self.view == "keys" and self.kb:   # a key on the keyboard on the screen
             self.kb["r"], self.kb["c"] = args
             return ["a"]
@@ -451,6 +454,8 @@ class WebScreen:
         picture, page, or a screenful on comes in from the right)."""
         if self.proc_owns_screen() and not self.media_on():
             return []                                  # (a game: its buttons are the remote's)
+        if self.pilot_sticks():                        # (a computer or a TV it's controlling)
+            return self.mouse_swiped(dx, dy)
         if abs(dx) > abs(dy):
             if self.media_on():
                 return ["right" if dx > 0 else "left"]
@@ -472,6 +477,8 @@ class WebScreen:
         n = max(-SWIPE_MOST, min(SWIPE_MOST, int(n)))
         if not n or (self.proc_owns_screen() and not self.media_on()):
             return []
+        if self.pilot_sticks():
+            return self.mouse_scrolled(n)
         if self.view == "list" and self.tab_type() == "www" and self.www_on_page():
             self.www_scroll(n * self.ROW_H)
             return []
@@ -520,6 +527,8 @@ class WebScreen:
         """Typed on the web page, into the box on the screen: what's in it now (and Done, with enter). It's the web
         page's typing, as the remote's would be."""
         kb = self.kb
+        if self.active and self.mouse_typing():        # (on a computer it's controlling)
+            return self.mouse_web_type(text, enter)
         if not (self.active and self.view == "keys" and kb):
             return {"error": "There's no box to type in on the screen"}
         if not isinstance(text, str):

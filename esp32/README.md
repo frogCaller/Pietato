@@ -89,38 +89,41 @@ installed.
    not UART or COM.
 
 On a Pietato, open Home > Control another Pietato. The board is on that list, after your other Pietatos, as
-Computer. Pick it with A, and the screen shows what each button does. Tap Home to pause, and hold it for two
-seconds to have your buttons back. [A computer or a TV](../docs/controllers.md#a-computer-or-a-tv) in the docs
-has the rest.
+Computer. Pick it with A, and the screen shows what each button does. Tap Home for a keyboard, shortcuts and the
+pointer's speed, and hold it for two seconds to have your buttons back.
+[A computer or a TV](../docs/controllers.md#a-computer-or-a-tv) in the docs has the rest.
 
 For a TV, press X on the board's row in that list, or the BOOT button on the board. The row then says TV remote,
-and the buttons send the keys a TV's menus use: the arrows, Enter, Back, Home, volume and channel. They're set
-for a Samsung TV. For another make, change the TV column of `MAPPING` in the sketch. The board remembers which of
-the two it is.
+and the buttons send the keys a TV's menus use: the arrows, Enter, Back, Home, volume and channel. They're set for a
+Samsung TV. For another make, change them on the Pietato, in
+[`shortcuts.txt`](../docs/controllers.md#your-own-shortcuts-and-buttons). The board remembers which of the two it is.
 
-More settings at the top of the sketch:
+Press Y on its row to give it a name, like Desk PC. The board keeps that too, and all your Pietatos show it.
 
-- `NAME`: what the Pietato's list calls the board, in place of Computer or TV.
+What the buttons do and how fast the pointer goes are set on the Pietato, so the sketch only has to go on the board
+once. More settings at the top of it:
+
+- `NAME`: what the Pietato's list calls the board until you give it a name there.
 - `STATUS_LED`: the pin of the board's RGB LED (48 on most ESP32-S3 dev boards, 14 on a Waveshare
   ESP32-S3-Matrix).
-- `MAPPING`: what each button does, on a computer and on a TV.
-- `SPEED`: how fast the pointer goes with a stick pushed all the way, in pixels a second. While a Pietato
-  controls the computer, its web page has a Pointer speed slider under the remote: from a fifth of `SPEED` to
-  three times, kept on the Pietato.
 - `AP_PASS`: for somewhere with no WiFi. Give it a password of 8 or more characters, and the board makes a
   network of its own, called Pietato Mouse, while it isn't on your WiFi. Join that from the Pietato, in
   Settings > WiFi.
 
 The LED is red while the board looks for your WiFi, blue while it waits for a Pietato (purple for a TV), green
-while one controls it (magenta for a TV), and yellow while it's paused.
+while one controls it (magenta for a TV), and yellow while that Pietato's menu is open.
 
 Anyone on your WiFi can work the computer or TV through the board, so keep it to a network you trust.
 
 If it doesn't work:
 
 - Red and nothing more: it can't get on your WiFi. Check the name and password, and that it's a 2.4 GHz one.
-- Not on the Pietato's list: the Pietato has to be on the same WiFi as the board. A board that one Pietato is
-  controlling isn't on another's list.
+- Not on the Pietato's list: the Pietato has to be on the same WiFi as the board. Give the board half a minute after
+  you plug it in.
+- On the list as "Update this Pietato first": the Pietato is older than the board's sketch. Update it in System >
+  Update software.
+- The screen says the board isn't getting through to a computer: it's in the wrong USB port of the board (use the
+  one marked USB), or the cable only charges.
 - An upload doesn't start: hold the BOOT button while you plug the board in, then upload again.
 - Tools > Serial Monitor, at 115200, says what the board is doing.
 

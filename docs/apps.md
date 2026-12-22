@@ -10,7 +10,8 @@ Pietato starts on a home screen of apps:
   Home Assistant changes them later), or you can put them in on the web page's Settings. On the TV Remote, the
   hot key turns the TV on
 - **TV**: Plex (Continue watching, Watchlist, Live TV with news and sports), Jellyfin, about 250 old
-  cartoons and 150 old films from the Internet Archive, and your own streams. Live channels and Plex videos are
+  cartoons and 150 old films from the Internet Archive, and your own streams. Plex's Continue watching has what
+  you're partway through on every server on your account. Live channels and Plex videos are
   fetched up to half a minute ahead, so a short drop in the WiFi doesn't have to freeze the picture
 - **Music** and **Radio**. Music is a grid of your songs' covers; going right from the last song takes you back
   to the first. Now playing shows the cover big, with a soft glow in its colour. On a Pi 4 or 5 or a PC, bars

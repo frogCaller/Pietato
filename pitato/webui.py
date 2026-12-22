@@ -90,7 +90,7 @@ KINDS = {   # what goes where when the page picks for you
 }
 SETTINGS_FILES = ["radio.txt", "streams.txt", "streams.m3u", "finance.txt", "crypto.txt", "camera.txt", "bot.txt",
                   "homeassistant.txt", "plex.txt", "jellyfin.txt", "pihole.txt",   # media mode's settings: in static/
-                  "soundboard.txt"]
+                  "soundboard.txt", "shortcuts.txt"]
 PRIVATE = {"webui.txt", "homeassistant.txt", "plex.txt", "jellyfin.txt", "pihole.txt",   # passwords and keys:
            "retroachievements.txt", "hotspot.txt"}                                             # never shown
 INLINE = set(KINDS["music"] + KINDS["videos"] + KINDS["pictures"] + [".pdf", ".txt", ".md"])

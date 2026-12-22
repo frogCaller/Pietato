@@ -860,6 +860,8 @@ class DrawScreen:
                 "noplex": ("Sign in to Plex first", "These channels come from Plex's free Live TV. "
                            "Press A to sign in"),
             }.get(status, ("Nothing here yet", LIBRARY[self.tab]["empty"]))
+            if ttype == "plex" and not status and self.plex_stack and self.plex_stack[-1]["path"] == "continue":
+                big, small = self.plex_deck_words()
             self.empty_state(d, big, small)
             self.footer(d, self.list_hints())
             self.fb.show(img)

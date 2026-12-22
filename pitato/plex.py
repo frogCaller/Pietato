@@ -3,6 +3,7 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -19,6 +20,8 @@ PLEX_PRODUCT = "Pietato"
 PLEX_CACHE = ["-cache", "4096", "-cache-min", "5"]
 PLEX_TIMELINE_SECS = 10                        # how often progress goes back to Plex
 PLEX_EPG = "https://epg.provider.plex.tv"      # Plex's free live TV channels
+PLEX_BESIDE_FOR = 900                          # seconds the account's other servers are known for, before they're
+                                               # looked for again
 
 
 class Plex:
@@ -27,6 +30,9 @@ class Plex:
     def __init__(self):
         self.cfg = {}
         self.pin = None
+        self.lock = threading.Lock()
+        self.beside, self.reached = [], {}     # the account's other servers that answer now, by id; and how each that
+        self.looked, self.looked_at = None, 0.0    # has is reached. The last look for them (set once it's done), when
         self.load()
 
     def load(self):
@@ -101,32 +107,105 @@ class Plex:
             return True
         return False
 
-    def find_server(self):
-        """Pick your own server first, and the first connection that answers."""
+    def account_servers(self):
+        """The servers on your account: your own first, then those shared with you."""
         res = self.call("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1",
                         token=self.cfg["token"])
         servers = [r for r in res if "server" in (r.get("provides") or "")]
-        servers.sort(key=lambda r: not r.get("owned"))
-        for srv in servers:
-            token = srv.get("accessToken") or self.cfg["token"]
-            conns = sorted(srv.get("connections") or [],
-                           key=lambda c: (bool(c.get("relay")), not c.get("local")))
-            uris = []
-            for c in conns:
-                if c.get("uri"):
-                    uris.append(c["uri"])
-                if c.get("local") and c.get("address") and c.get("port"):
-                    uris.append(f"http://{c['address']}:{c['port']}")
-            for uri in uris:
-                try:
-                    self.call(uri.rstrip("/") + "/identity", token=token, timeout=4)
-                except Exception:
-                    continue
-                self.cfg.update(server=uri.rstrip("/"), server_token=token,
-                                server_name=srv.get("name") or "Plex")
+        return sorted(servers, key=lambda r: not r.get("owned"))
+
+    @staticmethod
+    def server_uris(srv):
+        """The ways to reach a server, the likeliest first: on your network, then over the internet, then through
+        Plex's own relay."""
+        uris = []
+        for c in sorted(srv.get("connections") or [], key=lambda c: (bool(c.get("relay")), not c.get("local"))):
+            if c.get("uri"):
+                uris.append(c["uri"].rstrip("/"))
+            if c.get("local") and c.get("address") and c.get("port"):
+                uris.append(f"http://{c['address']}:{c['port']}")
+        return uris
+
+    def reach(self, srv):
+        """How a server's reached: {"server", "server_token", "server_name"}, by the first way that answers (None:
+        it's off, or not to be had from here)."""
+        token = srv.get("accessToken") or self.cfg["token"]
+        for uri in self.server_uris(srv):
+            try:
+                self.call(uri + "/identity", token=token, timeout=4)
+            except Exception:
+                continue
+            return {"server": uri, "server_token": token, "server_name": srv.get("name") or "Plex"}
+        return None
+
+    def find_server(self):
+        """Pick your own server first, and the first connection that answers."""
+        for srv in self.account_servers():
+            got = self.reach(srv)
+            if got:
+                self.cfg.update(got)
+                self.forget_beside()
                 self.save()
                 return True
         return False
+
+    def forget_beside(self):
+        """The account's other servers looked for afresh, next time."""
+        with self.lock:
+            self.beside, self.reached, self.looked = [], {}, None
+
+    def others(self, wait):
+        """The ids of the account's other servers that answer: looked for all at once, and again once they've been known
+        a while. What's known of them by wait seconds from now (one that answers later is there next time)."""
+        with self.lock:
+            if self.looked is None or (self.looked.is_set() and time.monotonic() - self.looked_at > PLEX_BESIDE_FOR):
+                self.looked, self.looked_at = threading.Event(), time.monotonic()
+                threading.Thread(target=self.look_beside, args=(self.looked,), daemon=True).start()
+            looked = self.looked
+        looked.wait(wait)
+        return list(self.beside)
+
+    def look_beside(self, done):
+        """(Its own thread.) Each of the account's other servers asked whether it's there."""
+        try:
+            mine = self.get("/identity").get("machineIdentifier")
+        except Exception:
+            mine = None                                # (it isn't answering: told by its address, or its name)
+        try:
+            asks = []
+            for srv in self.account_servers():
+                ident = srv.get("clientIdentifier")
+                if not ident or ident == mine or self.cfg.get("server") in self.server_uris(srv) \
+                        or (mine is None and srv.get("name") == self.cfg.get("server_name")):
+                    continue                           # (this one)
+                asks.append(threading.Thread(target=self.look_at, args=(done, ident, srv), daemon=True))
+                asks[-1].start()
+            for t in asks:
+                t.join()
+        except Exception:                              # (no internet now: asked again next time)
+            with self.lock:
+                if self.looked is done:
+                    self.looked = None
+        done.set()
+
+    def look_at(self, done, ident, srv):
+        got = self.reach(srv)
+        with self.lock:
+            if self.looked is not done:                # (signed out meanwhile)
+                return
+            if got:
+                self.reached[ident] = got
+            self.beside = [i for i in self.beside if i != ident] + ([ident] if got else [])
+
+    def at(self, ident):
+        """The server a video's on, to ask and to play from as this is: one of the account's others, by its id, or
+        this one (None)."""
+        other = self.reached.get(ident) if ident else None
+        if other is None:
+            return self
+        srv = object.__new__(type(self))
+        srv.cfg, srv.pin = {"client": self.cfg["client"], "token": self.cfg.get("token"), **other}, None
+        return srv
 
     def watchlist(self):
         q = urllib.parse.urlencode({"includeCollections": 1, "includeExternalMedia": 1,
@@ -143,6 +222,7 @@ class Plex:
     def sign_out(self):
         self.cfg = {"client": self.cfg.get("client") or uuid.uuid4().hex}
         self.pin = None
+        self.forget_beside()
         self.save()
 
     # the server

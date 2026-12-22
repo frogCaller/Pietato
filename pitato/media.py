@@ -94,6 +94,7 @@ from .screens.fortune import FortuneScreen
 from .screens.together import TogetherScreen
 from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
+from .screens.mouse import MouseScreen
 from .screens.group import GroupScreen
 from .screens.fishtank import FishScreen
 from .screens.timeset import TimeSetScreen
@@ -126,7 +127,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             WebScreen,
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
-            KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen, TimeSetScreen,
+            KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, MouseScreen, GroupScreen, FishScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
             SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
@@ -482,7 +483,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                                     # your Pietatos controlling this one, the same)
         self.lock = threading.Lock()
         self.state = {"pos": {}, "dur": {}, "settings": {}, "radio": {}, "cam_turn": {}, "cam_flip": {},
-                      "cam_flip_v": {}, "www": {}, "pilot": {},   # (pilot: another's web page password, by its address)
+                      "cam_flip_v": {}, "www": {}, "pilot": {},   # (pilot: another's web page password, by its address;
+                      "mice": {},                                 #  mice: the ESP32 boards there have been, by theirs)
                       "glow": {}}                                 # (glow: lights on your network that had this one's
                                                                   #  beats, the last time it ran: screens/glow.py)
         self.fonts = None
