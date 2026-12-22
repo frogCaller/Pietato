@@ -2,23 +2,26 @@
 (pitato/plexfree.py, pitato/plexads.py, pitato/screens/plexfree.py). They're on no server of yours, so Pietato, which
 asked only those, said there was nothing.
 
-First what's read: a film's first list cut to the version that suits the screen (never bigger than it, H.264 and stereo
-AAC where there's a choice, its sound's list with it, Plex's key only in Plex's own links); which subtitles are shown
-(English ones where what's said isn't); its list of ad breaks, and the ads in an answer: one after another, or one
-that's sent on to somebody else, the video that suits, who's told of what; what isn't an answer; links to this machine
-or to your network turned down, and the account's key given to Plex alone, wherever it sends us on to.
+First what's read: a film's first list cut to the version that suits the screen (never bigger than it can show, H.264
+and stereo AAC where there's a choice, its sound's list with it, Plex's key only in Plex's own links); which subtitles
+are shown (English ones where what's said isn't); its list of ad breaks, and the ads in an answer: one after another, or
+one that's sent on to somebody else, the video that suits, who's told of what; what isn't an answer; links to this
+machine or to your network turned down, and the account's key given to Plex alone, wherever it sends us on to.
 
 Then a pretend Plex on this machine (its catalogue, its pictures, its ad servers, the film's own pieces), and a pretend
 player. Continue watching has the free films beside your server's, says which can't be played here, and where it looked
 when there's nothing. A on one: the ads before it, and the film from where you left it, or from where you've got to
-since on another screen. A break comes: its ads, and the film from there; sought past two of them: the last one's; no
-seeking through an ad, but it pauses; a new picture size: the same ad again; one that won't play, or stands still,
-passed over; ads that are late, or that never come: the film plays on. Plex is told how far you've got, and that you've
-finished. One that's locked, gone, not for a VPN, or can't be reached: why, in words; and in Chromium, where there is
-one, if only Plex's own player can play it. Your own server's films play as they did.
+since on another screen: threaded through here (test_reel.py), fetched while its ads are on. A break comes: its ads, and
+the film from there; sought past two of them: the last one's; no seeking through an ad, but it pauses; a new picture
+size: the same ad again; one that won't play, or stands still, passed over; ads that are late, or that never come: the
+film plays on. Gone on in it, several presses at once: it's got ready for as soon as you stop, and nothing that's here
+already is fetched again. Plex is told how far you've got, and that you've finished. One that's locked, gone, not for a
+VPN, or can't be reached: why, in words; and in Chromium, where there is one, if only Plex's own player can play it.
+Your own server's films play as they did.
 
 And, where mplayer and FFmpeg are, the real thing: a made-up film with its sound apart, begun part of the way through,
-an ad before it and a break in it: picture and sound together all along, and on from where the break came."""
+an ad before it and a break in it, and gone on in it: picture and sound together all along, and on from where the break
+came."""
 import http.server, io, json, os, re, shutil, socketserver, subprocess, sys, threading, time, urllib.parse
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -105,6 +108,19 @@ check("...only bigger ones, or none that's H.264: the smallest there is, whateve
     FREE.one_version(x, BASE, 480)[0].splitlines()[-1].split("/")[-1] for x in (
         f"#EXTM3U\n{H264}2,RESOLUTION=1920x1080\nb\n{H264}1,RESOLUTION=1280x720\na\n",
         '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360,CODECS="hvc1"\nh\n')] == ["a", "h"])
+LADDER = "#EXTM3U\n" + "".join(f"{H264}{w * 2000},RESOLUTION={w}x{h}\nv{w}\n" for w, h in (
+    (426, 240), (640, 360), (854, 480), (1280, 720), (1920, 1080)))
+WIDE = "#EXTM3U\n" + "".join(f"{H264}{w * 2000},RESOLUTION={w}x{h}\nv{w}\n" for w, h in (
+    (426, 178), (640, 268), (854, 358), (1024, 428), (1280, 536)))
+suits = {what: FREE.one_version(text, BASE, lines, screen=screen)[0].splitlines()[-1].rsplit("/", 1)[-1]
+         for what, (text, lines, screen) in {
+             "a small screen, all of the picture": (LADDER, 480, (640, 480, True)),
+             "...filled with it": (LADDER, 480, (640, 480, False)), "a wide film there": (WIDE, 480, (640, 480, True)),
+             "...filled": (WIDE, 480, (640, 480, False)), "a small Pi on a TV": (LADDER, 480, (1920, 1080, True)),
+             "a quicker one": (LADDER, 720, (1920, 1080, True)), "a PC": (LADDER, 1080, (1920, 1080, True)),
+             "a handheld's": (LADDER, 480, (1024, 768, True))}.items()}
+check(f"...and of those, the smallest that has all the pixels it's shown with ({suits})", list(suits.values())
+      == ["v640", "v854", "v640", "v1024", "v854", "v1280", "v1920", "v854"])
 check("a list of pieces, not of versions: there's only the one",
       FREE.one_version("#EXTM3U\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n", BASE, 480) is None)
 
@@ -154,7 +170,8 @@ class Pretend:
                 got = pretend.answers.get((which, u.path))
                 if got is None and which == "6":
                     path = os.path.join(S, "film", os.path.basename(u.path))
-                    got = open(path, "rb").read() if os.path.isfile(path) else None
+                    got = open(path, "rb").read() if os.path.isfile(path) else (
+                        b"a piece" if u.path.endswith((".m4s", "-init.mp4")) else None)
                 if which == "5":
                     got = b"GIF89a"
                 code, kind = 200, "application/octet-stream"
@@ -202,7 +219,7 @@ class Pretend:
 
 
 P = Pretend()
-g.FREE_AT, g.FREE_DISCOVER, g.FREE_PICTURES = P.at(1), P.at(2), P.at(4) + "/photo"
+g.FREE_AT, g.PLEX_DISCOVER, g.FREE_PICTURES = P.at(1), P.at(2), P.at(4) + "/photo"
 real_outside, real_plexs = ADS.outside, ADS.plexs
 g.outside = lambda link: re.match(r"http://127\.0\.0\.\d:\d+/", link) is not None
 g.plexs = lambda link: link.startswith((P.at(1) + "/", P.at(2) + "/"))
@@ -358,10 +375,12 @@ def pieces_list(name, secs, length=6360):
 
 
 P.put(6, "/v360.m3u8", pieces_list("v360", 6))
+P.put(6, "/v480.m3u8", pieces_list("v480", 6))
 P.put(6, "/v1080.m3u8", pieces_list("v1080", 6))
 P.put(6, "/en.m3u8", pieces_list("en", 6))
 STREAM = (f'#EXTM3U\n{SOUND}"aac",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="{P.at(6)}/en.m3u8"\n'
           f'{H264}9000000,RESOLUTION=1920x1080,CODECS="avc1.640028,{AAC}\n{P.at(6)}/v1080.m3u8\n'
+          f'{H264}1900000,RESOLUTION=854x480,CODECS="avc1.4d401e,{AAC}\n{P.at(6)}/v480.m3u8\n'
           f'{H264}900000,RESOLUTION=640x360,CODECS="avc1.4d401e,{AAC}\n{P.at(6)}/v360.m3u8\n')
 IPMAN, OTHER = film("ip1", "Ip Man", 2472), film("dr1", "Locked One", 600, Media=media("dr1", True),
                                                  lastViewedAt=1600000000)
@@ -408,6 +427,7 @@ class Player:
 
     def __init__(self, args, target):
         self.args, self.target, self.code, self.lines, self.stdin = list(args), target, None, [], self
+        self.began = time.monotonic()
 
     def write(self, words):
         self.lines.append(words.strip())
@@ -562,7 +582,7 @@ def found_by_now(n):
 
 def given(player):
     """The lists a film's player is given, its sound's and its picture's: [(when their first piece comes, in seconds;
-    how many there are; whose)]."""
+    how many there are; whose)], through its reel or not."""
     import urllib.request
 
     def read(link):
@@ -570,12 +590,14 @@ def given(player):
             return r.read().decode()
     top = player.target[len("ffmpeg://"):]
     words = read(top)
-    names = re.findall(r'URI="(l\d+\.m3u8)"', words) + [x for x in words.splitlines() if x and not x.startswith("#")]
+    names, reel = re.findall(r'URI="(l\d+\.m3u8)"', words), m.showing.reel
+    names += [x for x in words.splitlines() if x and not x.startswith("#")]
     out = []
     for name in names:
         body = read(top.rsplit("/", 1)[0] + "/" + name)
         first = int(re.search(r"SEQUENCE:(\d+)", body)[1])
-        link = m.ahead.pieces[int(re.search(r"\np(\d+)\.", body)[1])].link
+        one = [int(x) for x in re.search(r"\np(\d+)(?:-(\d+))?\.", body).groups() if x]
+        link = reel.lists[one[0]].of[one[1]][0] if reel else m.ahead.pieces[one[0]].link
         out.append((first * 6, body.count("#EXTINF"), link.rsplit("/", 1)[-1].split("-")[0]))
     return out
 
@@ -605,6 +627,8 @@ m.press("y")
 check("...a new size of picture, in an ad: that ad again", len(played) == 3 and played[-1].target.endswith("/pre2.mp4")
       and played[1].code == -9)
 m.press("y")
+check("...the film's on its way meanwhile, the picture and the sound of where you left it", until(
+    lambda: {"/v360-412.m4s", "/en-412.m4s"} <= set(P.paths(6))) and m.showing.part == "ads")
 ad_over(30)
 until(lambda: len(P.paths(5)) >= 14)
 time.sleep(0.2)
@@ -617,8 +641,15 @@ filled = [a[4] for a in P.asked if a[3] in ("/pre1/impression", "/pre1/midpoint"
 check(f"...what they leave a place for in their links filled in ({filled})", re.fullmatch(r"\d{8}", filled[0]["cb"])
       and re.fullmatch(r"00:00:\d\d\.\d{3}", filled[1]["t"]))
 player = played[-1]
-check(f"then the film, through ahead.py ({player.target[:26]}..., {curtain[-1]!r})", m.ahead is not None
-      and player.target == "ffmpeg://" + m.ahead.address and curtain[-1] == "Here's your movie")
+reel = m.showing.reel
+check(f"then the film, threaded through here ({player.target[:26]}..., {curtain[-1]!r})", reel is not None
+      and m.ahead is None
+      and player.target.startswith(f"ffmpeg://http://127.0.0.1:{reel.server.server_address[1]}/{reel.token}/")
+      and curtain[-1] == "Here's your movie")
+check("...what came while its ads were on isn't fetched again", P.paths(6).count("/v360-412.m4s") == 1
+      and P.paths(6).count("/v360.m3u8") == 1)
+check(f"...the player steadied as it starts, each time ({player.args[-8:]})",
+      player.args[len(player.args) - player.args[::-1].index("-autosync")] == "3")
 lists = given(player)
 check(f"...its lists begin where you left it, picture and sound as one, in the version that suits the screen ({lists})",
       lists == [(2472, 648, "en"), (2472, 648, "v360")])
@@ -645,11 +676,43 @@ check(f"it comes: the film's player stops, and its ad's on ({played[-1].target[-
       == 3000)
 until(lambda: any(a[3] == "/timeline" and a[4]["state"] == "paused" for a in P.asked))
 ad_over(20)
-check(f"...then the film again, from the break ({given(played[-1])[1][0]})", m.ahead is not None
+check(f"...then the film again, from the break ({given(played[-1])[1][0]})", m.showing.reel is reel
       and given(played[-1])[1][0] == 3000 and played[-1].target.startswith("ffmpeg://http://127.0.0.1:"))
 is_at(3001.0)
 is_at(3003.0)
 check("...and that break's been", m.proc is played[-1] and m.plex_now() == 3003)
+
+# -- on in it, a little
+until(lambda: sum(b.done for (k, n), b in list(reel.bits.items()) if n in (504, 505)) == 4)
+P.asked.clear()
+film_player, t0 = m.proc, time.monotonic()
+for _ in range(2):
+    m.press("right")
+said = film_player.osd()
+ticks(lambda: reel.next is not None, 2)
+ready, still = time.monotonic() - t0, m.proc is film_player and film_player.code is None
+ticks(lambda: m.proc is not film_player, 3)
+check(f"▶ twice: 20 s on ({said!r}): got ready for while the film's still on (after {ready:.1f} s), then there "
+      f"(after {time.monotonic() - t0:.1f} s)", said == "Go to 50:23 of 1:46:00" and still and ready < 0.45
+      and film_player.code == -9 and given(m.proc)[1][0] == 3024 and time.monotonic() - t0 < 1.5)
+check(f"...from what's here already: its lists aren't asked for again, nor those pieces ({P.paths(6)[:3]})",
+      not [x for x in P.paths(6) if "m3u8" in x or "init" in x or x.endswith(("-504.m4s", "-505.m4s"))])
+is_at(3024.5)
+m.press("left")
+ticks(lambda: m.proc.target != played[-2].target and len(played) > 1 and m.plex_pending is None, 3)
+check(f"◀: 10 s back, or as near as a piece begins ({given(m.proc)[1][0]})", given(m.proc)[1][0] == 3012)
+is_at(3013.0)
+
+# -- filling the screen
+m.press("y")
+bigger = m.showing.reel
+check(f"Y, the picture filling the screen: on from there, in a version with the pixels for that ({given(m.proc)})",
+      bigger is not reel and reel.closed and given(m.proc) == [(3012, 558, "en"), (3012, 558, "v480")])
+is_at(3013.5)
+m.press("y")
+check(f"...and all of it again: as before ({given(m.proc)[1]})", bigger.closed and given(m.proc)[1] == (3012, 558,
+        "v360"))
+is_at(3013.0)
 
 # -- sought past some
 for _ in range(3):
@@ -658,15 +721,15 @@ m.plex_pending = 4600
 m.plex_pending_t = 0
 m.tick()
 film_player = played[-1]
-check(f"sought: the film from there ({given(film_player)[1][0]})", given(film_player)[1][0] == 4596)
-is_at(4600.0)
+check(f"sought: the film from there ({given(film_player)[1][0]})", given(film_player)[1][0] == 4602)
+is_at(4602.0)
 ticks(lambda: m.proc is not film_player)
 check(f"...past two breaks: the last one's ads, not both ({played[-1].target[-7:]})",
       played[-1].target.endswith("/b4.mp4")
       and "/b3" not in P.paths(3))
 ad_over(20)
-check(f"...and on from where you'd gone to ({given(played[-1])[1][0]})", given(played[-1])[1][0] == 4596)
-is_at(4601.0)
+check(f"...and on from where you'd gone to ({given(played[-1])[1][0]})", given(played[-1])[1][0] == 4602)
+is_at(4603.0)
 m.plex_pending, m.plex_pending_t = 1200, 0
 m.tick()
 is_at(1200.0)
@@ -723,6 +786,24 @@ check("to its end: Plex is told you've finished it", until(lambda: "/actions/scr
       and m.showing is None
       and m.kind is None and [(a[2], a[4]["ratingKey"], a[5]) for a in P.asked if a[3] == "/actions/scrobble"]
       == [("PUT", "ip1", "KEY")])
+
+begin()
+ad_over(15), ad_over(30)
+is_at(2473.0)
+m.plex_pending, m.plex_pending_t = 6357, 0
+m.tick()
+last, m.msg = played[-1], None
+is_at(6356.0)
+if played[-1].target.endswith("/b4.mp4"):
+    ad_over(20)
+    last = played[-1]
+    is_at(6356.0)
+P.asked.clear()
+last.code = 0
+m.tick()
+check(f"...gone on to its last few seconds, so it's over at once: finished, too ({m.msg!r}, {len(played)} played)",
+      until(
+    lambda: "/actions/scrobble" in P.paths(1)) and m.kind is None and played[-1] is last and not m.msg)
 
 # -- where you've got to since, on another screen
 P.put(2, "/library/metadata/ip1/userState", {"MediaContainer": {"UserState": [{"viewOffset": 2700000}]}})
@@ -803,13 +884,19 @@ check("in another language, with English subtitles: they're shown", at and open(
 m.press("b")
 check("...in English: none", "-sub" not in begin().args)
 
-# -- the player's own way, where ahead.py's isn't to be had
-player = m.proc
+# -- other ways, where the reel isn't to be had
+wound = m.proc
 m.ahead_not = {}
+wound.code = 1
+m.tick()
+player = m.proc
+check(f"a film that won't play from its reel: again as other streams are, from there ({player.target[:26]}...)",
+      player is not wound and m.ahead is not None and m.showing.reel is None
+      and player.target == "ffmpeg://" + m.ahead.address and [x[0] for x in given(player)] == [2472, 2472])
 player.code = 1
 m.tick()
 again = played[-1]
-check(f"a film that won't play through ahead.py: again as it is, its player to find the place ({again.args[-2:]})",
+check(f"...nor so: again as it is, its player to find the place ({again.args[-2:]})",
       again is not player and again.target.startswith("ffmpeg://" + P.at(1)
                                                       + "/library/parts/ip1-hls.m3u8?X-Plex-Token=KEY")
       and again.args[-2:] == ["-ss", "2472"])
@@ -865,6 +952,8 @@ g.FREE_AT = P.at(1)
 player = begin("Heat")
 check(f"a film from your own server: as it was ({curtain})", m.showing is None and curtain == ["Resuming at 16:40"]
       and until(lambda: "/video/:/transcode/universal/start.m3u8" in P.paths(7)))
+check("...but steadied as it starts too: going on or back in it is its player started again", player.args[
+    len(player.args) - player.args[::-1].index("-autosync")] == "3")
 m.press("b")
 m.view = "list"
 
@@ -898,11 +987,11 @@ else:
         P.put(3, "/r1", vast(inline("ad1", 3, [("video/mp4", 180, 300, P.at(6) + "/ad1.mp4")])))
         P.put(3, "/r2", vast(inline("ad2", 3, [("video/mp4", 180, 300, P.at(6) + "/ad2.mp4")])))
         catalogue(film("re1", "A Real One", 42, duration=100000))
-        real, watched, begun = [], [], {}
+        real, watched, begun, gone_on = [], [], {}, []
 
         def spy(self, args, target):
             real_spawn(self, args, target)
-            real.append((self.showing.part, target, self.proc))
+            real.append((self.showing.part, target, self.proc, time.monotonic()))
 
         g.Media.spawn = spy
         g.sound_device = lambda *a, **k: "null"        # (nowhere to play it to, here)
@@ -916,25 +1005,36 @@ else:
             m.tick()
             if m.showing and m.showing.part == "film" and m.plex_mode and m.pos >= 0:
                 watched.append((len(real), round(m.plex_now(), 1)))
-                begun[len(real)] = round(m.ahead.begun_at)
-            return m.kind is None or (len(real) >= 4 and watched and watched[-1][0] == 4 and watched[-1][1] > 56)
+                begun[len(real)] = round(m.showing.reel.begun_at)
+                if len(real) == 4 and watched[-1][1] > 56 and not gone_on:
+                    m.press("right")
+                    gone_on.append((time.monotonic(), watched[-1][1]))
+            return m.kind is None or (len(real) >= 5 and watched and watched[-1][0] == 5 and watched[-1][1]
+                                      > gone_on[0][1] + 12)
         t0 = time.monotonic()
         done = until(looked, 120)
         secs = time.monotonic() - t0
-        before, after = [[w for n, w in watched if n == k] for k in (2, 4)]
+        before, after, on = [[w for n, w in watched if n == k] for k in (2, 4, 5)]
         check(f"the real thing: an ad, the film, the break's ad, and the film again ({[x[0] for x in real]}, "
               f"{secs:.0f} s)",
-              done and [x[0] for x in real] == ["ads", "film", "ads", "film"] and m.kind == "plex"
+              done and [x[0] for x in real] == ["ads", "film", "ads", "film", "film"] and m.kind == "plex"
               and real[0][1].endswith("/ad1.mp4") and real[2][1].endswith("/ad2.mp4"))
-        check(f"...the film from where you left it, 42 seconds in (or a moment before: 36, where its sound and its "
-              f"picture both begin), to its break at 52 (from {begun.get(2)}: {before[:1]} to {before[-1:]})",
-              begun.get(2) == 36 and before and 36 <= before[0] and 51 <= before[-1] <= 54 and before == sorted(before))
-        check(f"...and then on from there, or a moment before (from {begun.get(4)}: {after[:1]} to {after[-1:]})",
-              begun.get(4) == 48 and after and 48 <= after[0] and after == sorted(after))
+        check(f"...the film from where you left it, 42 seconds in (or a moment before: 40, where a piece of its "
+              f"picture "
+              f"begins), to its break at 52 (from {begun.get(2)}: {before[:1]} to {before[-1:]})",
+              begun.get(2) == 40 and before and 40 <= before[0] and 51 <= before[-1] <= 54 and before == sorted(before))
+        check(f"...and then on from there (from {begun.get(4)}: {after[:1]} to {after[-1:]})",
+              begun.get(4) == 52 and after and 52 <= after[0] and after == sorted(after))
+        check(f"...▶: 10 s on, as near as a piece begins (from {gone_on[0][1]} to {begun.get(5)}: {on[:1]} to "
+              f"{on[-1:]}), begun again {real[4][3] - gone_on[0][0]:.1f} s after the press", on == sorted(on)
+              and abs(begun[5] - gone_on[0][1] - 10) <= 2.6 and real[4][3] - gone_on[0][0] < 1.5
+              and on[0] >= begun[5])
         said = [" ".join(getattr(x[2], "said", ())) for x in real if x[0] == "film"]
         check("...with its sound", all("AUDIO: 48000 Hz" in x or "AO: [null] 48000Hz" in x for x in said))
         names = [int(x.rsplit("-", 1)[-1].split(".")[0]) for x in P.paths(6) if "/pic-" in x and x.endswith(".m4s")]
-        check(f"...with nothing fetched of what came before (pieces {min(names)} to {max(names)})", min(names) == 9)
+        check(f"...with nothing fetched of what came before, nor anything twice (pieces {min(names)} to {max(names)}; "
+              f"{sorted(n for n in set(names) if names.count(n) > 1)})",
+              min(names) == 10 and len(names) == len(set(names)))
         time.sleep(0.3)
         check("...its ads seen to their end, each told once", sorted(x for x in P.paths(5)
                                                                      if x.endswith(("complete", "impression")))

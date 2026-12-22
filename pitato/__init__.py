@@ -38,6 +38,9 @@
   plex.py           Plex
   plexfree.py       ...its own free films, which are on no server of yours (screens/plexfree.py plays them)
   plexads.py        ...and the ads that come with those: when, and which
+  reel.py           ...and one of them threaded through here while you watch it, so going on or back is quick
+  mp4cut.py         ...its sound cut to begin with its picture
+  watchlist.py      ...your Watchlist: where each title on it can be watched
   jellyfin.py       Jellyfin
   computers.py      your other computers' files (shared folders, SSH), opened read-only
   shrink.py         big videos made smaller for this Pi, in the background

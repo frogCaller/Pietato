@@ -16,7 +16,8 @@ player stops as it would have.
 
 A whole film's list (one of Plex's own free films: plexfree.py) can be begun part-way, too: the player's given it from
 the piece that has your place on, and never has to look for that itself. It couldn't: FFmpeg 6.1, for one, finds
-nothing at all when it's sent to a place in a film whose pieces are MP4's."""
+nothing at all when it's sent to a place in a film whose pieces are MP4's. (That's how one of those films is played if
+reel.py, which keeps it by for as long as you're watching, can make nothing of it.)"""
 import bisect
 import http.client
 import http.server
@@ -27,7 +28,7 @@ import threading
 import time
 import urllib.parse
 
-from .net import cam_check_peer, cam_names_pi
+from .net import cam_check_peer, cam_names_pi, trusted
 from .util import UA
 
 AHEAD_SECS = 30.0            # seconds of the stream beyond where the player is, kept in hand (as far as there is)
@@ -91,6 +92,9 @@ class Plain(http.client.HTTPConnection):
 
 
 class Secure(http.client.HTTPSConnection):
+    def __init__(self, host, **how):
+        super().__init__(host, context=trusted(), **how)
+
     def connect(self):
         super().connect()
         cam_check_peer(self.sock, self.host)
@@ -108,8 +112,9 @@ class Wire:
         self.jar = {} if jar is None else jar          # site -> {a cookie's name: what it is}: some streams hand one
                                                        # out with the list, and want it back with each piece
 
-    def get(self, link, wait):
-        """(where it really came from, its answer). The answer's to be read to its end (or the wire closed)."""
+    def get(self, link, wait, part=None):
+        """(where it really came from, its answer). The answer's to be read to its end (or the wire closed). part: only
+        that much of it (where it begins, how long it is)."""
         for _ in range(6):
             u = urllib.parse.urlsplit(link)
             if u.scheme not in ("http", "https") or not u.netloc:
@@ -128,6 +133,8 @@ class Wire:
                     if conn.sock is not None:
                         conn.sock.settimeout(wait)
                     heads = {"User-Agent": self.agent, "Accept": "*/*"}
+                    if part:
+                        heads["Range"] = f"bytes={part[0]}-{part[0] + part[1] - 1}"
                     mine = self.cookies(u.hostname)
                     if mine:
                         heads["Cookie"] = mine

@@ -7,11 +7,12 @@ FreeFilms is asked, and told, as one of your servers is (plex.py's Plex):
   /hubs/continueWatching           those you've begun, and how far you've got in each
   /library/metadata/N              a film: its streams, its subtitles, and who to ask for its ad breaks (plexads.py)
   /timeline, /actions/scrobble     how far you've got; that you've finished it
+  /library/metadata/N/children     a show's seasons, a season's episodes
   (from Plex's discover)           /library/metadata/N/userState: how far you've got as of now, on another screen say
 
 A film's stream comes in pieces (HLS), the whole film from its beginning, in several sizes and with its sound in a
 list apart. Nothing's made to fit this screen, as your own server would: so the version that suits it is picked here
-(one_version), and ahead.py begins it where you left off. screens/plexfree.py plays it, ads and all.
+(one_version), and reel.py begins it where you left off. screens/plexfree.py plays it, ads and all.
 
 About half of them are locked (DRM): only Plex's own player has the key, in its apps and in a web browser."""
 import re
@@ -20,16 +21,17 @@ import time
 import urllib.error
 import urllib.parse
 
-from .plex import FREE_ID, Plex
+from .plex import FREE_ID, PLEX_DISCOVER, Plex
 from .plexads import ask_outside, breaks_in, open_outside, plexs
 
 FREE_AT = "https://vod.provider.plex.tv"
-FREE_DISCOVER = "https://discover.provider.plex.tv"
 FREE_PICTURES = "https://images.plex.tv/photo"       # a poster, made the size that's asked for
 FREE_NAME = "Plex's free movies"
 FREE_WAIT = 15.0            # seconds its stream's first list may take
 FREE_ASIDE = 6.0            # ...and what can be done without: its breaks, its subtitles, how far you've got
 FREE_LIST = 1 << 20         # bytes: that first list, at most
+FREE_STATES = 50            # titles asked about at once: how far you've got in each
+SHARP = 0.95                # a version with this much of the pixels across that it's shown at: as sharp as can be seen
 LOCKED = "Only Plex's own player can play this one"
 GONE = "Plex doesn't have that one for free any more"
 SAYS_NO = {401: "Plex wants you to sign in again", 404: GONE, 410: GONE,
@@ -47,12 +49,14 @@ class FreeNo(Exception):
 
 class FreeFilm:
     """A free film, found: link, its stream's; first, that one's first list, cut to the version that suits (None: it's
-    played as it is); secs, its length; breaks, its ads' (plexads.py); words, its subtitles as an .srt has them (bytes;
-    None: there are none to show); at, how far you've got in it now (seconds; None: Plex didn't say)."""
+    played as it is), and all, all there is in it (its words, and where they came from); secs, its length; breaks, its
+    ads' (plexads.py); words, its subtitles as an .srt has them (bytes; None: there are none to show); at, how far
+    you've got in it now (seconds; None: Plex didn't say)."""
 
     def __init__(self, link, secs):
         self.link, self.secs = link, secs
         self.first, self.breaks, self.words, self.at = None, [], None, None
+        self.all = ("", link)
 
 
 # ---- the version of it that suits ------------------------------------------------------------------------------------
@@ -61,17 +65,26 @@ def said_of(line):
     return {k: v.strip('"') for k, v in SAID.findall(line.split(":", 1)[-1])}
 
 
-def high(version):
-    """How many lines high a version is (0: it doesn't say)."""
-    m = re.fullmatch(r"\d+x(\d+)", version.get("RESOLUTION", ""))
-    return int(m[1]) if m else 0
+def pixels_of(version):
+    """How many pixels wide a version is, and how many lines high (0, 0: it doesn't say)."""
+    m = re.fullmatch(r"(\d+)x(\d+)", version.get("RESOLUTION", ""))
+    return (int(m[1]), int(m[2])) if m else (0, 0)
 
 
-def one_version(text, base, lines, whole=lambda link: link):
+def sharp(version, screen):
+    """Whether a version has the pixels it's shown with on a screen: (how wide that is, how high, whether all of the
+    picture's shown; if not, it covers the screen)."""
+    (w, h), (across, down, fit) = pixels_of(version), screen
+    as_wide = down * w / h
+    return w >= SHARP * (min(across, as_wide) if fit else max(across, as_wide))
+
+
+def one_version(text, base, lines, whole=lambda link: link, screen=None):
     """A film's first list cut down to one version of it, a list itself still: (its words, the language its sound's in).
-    The biggest that's no bigger than a screen this many lines high (or the smallest there is); in H.264, if any is
-    (the rest are more than a small Pi can do), and with stereo sound in AAC, if there's a choice. None: it's no list
-    of versions, so there's only the one. whole: what makes a link ready to be asked for."""
+    The biggest that's no more than this many lines high (or the smallest there is); in H.264, if any is (the rest are
+    more than a small Pi can do), and with stereo sound in AAC, if there's a choice. screen (sharp): of those, the
+    smallest that's as sharp there: more than it can show is only more to fetch, and more for a small Pi to do. None:
+    it's no list of versions, so there's only the one. whole: what makes a link ready to be asked for."""
     sounds, versions, info, number = {}, [], None, "#EXT-X-VERSION:6"
     for line in text.splitlines():
         line = line.strip()
@@ -101,8 +114,11 @@ def one_version(text, base, lines, whole=lambda link: link):
     def much(version):
         of = version[0]
         rate = of.get("BANDWIDTH", "0")
-        return high(of), sound(of).get("CHANNELS", "2") == "2", int(rate) if rate.isdigit() else 0
-    small = [v for v in versions if 0 < high(v[0]) <= lines]
+        return pixels_of(of)[1], sound(of).get("CHANNELS", "2") == "2", int(rate) if rate.isdigit() else 0
+    small = [v for v in versions if 0 < pixels_of(v[0])[1] <= lines]
+    enough = [pixels_of(v[0]) for v in small if sharp(v[0], screen)] if screen else []
+    if enough:
+        small = [v for v in small if pixels_of(v[0]) == min(enough)]
     info, link = max(small, key=much) if small else min(versions, key=much)
     heard = sound(info)
     of = [f"{k}={info[k]}" for k in ("BANDWIDTH", "AVERAGE-BANDWIDTH", "RESOLUTION", "FRAME-RATE") if info.get(k)]
@@ -172,6 +188,55 @@ class FreeFilms(Plex):
     def stop_transcode(self, session):
         """(Nothing's converted: there's nothing to stop.)"""
 
+    # -- what there is ---------------------------------------------------------------------------------------------
+    def find(self, rating_key):
+        """A title, by the name it goes by in all Plex's catalogues: what this one says of it, or None: it isn't here.
+        (A show: with how many seasons there are, as "childCount".) One that's only here to be paid for: just that
+        ("paid")."""
+        meta = self.told(f"/library/metadata/{rating_key}")
+        if not meta:
+            return None
+        if any(meta[0].get(k) for k in ("rentalPrice", "purchasePrice", "currency")):
+            return {"paid": True}
+        if meta[0].get("type") == "show":
+            seasons = self.told(self.inside(meta[0]))
+            return dict(meta[0], childCount=len(seasons)) if any(map(self.showing, seasons[:1] + seasons[1:][-1:])) \
+                else None
+        return meta[0] if meta[0].get("Media") else None
+
+    def showing(self, season):
+        """Whether there's anything to watch of a season: it may be told of, and no more than that. (Its first episode,
+        or its last. The list of them may not say, but what's said of one by itself does.)"""
+        episodes = self.told(self.inside(season))
+        return any(e.get("Media") for e in episodes) or any(
+            m.get("Media") for e in episodes[:1] + episodes[1:][-1:]
+            for m in self.told(f"/library/metadata/{e.get('ratingKey')}"))
+
+    def told(self, path):
+        """What it says is there (nothing: it doesn't know of any such thing)."""
+        try:
+            return self.get(path).get("Metadata") or []
+        except urllib.error.HTTPError as ex:
+            if ex.code in (400, 404, 410):
+                return []
+            raise
+
+    @staticmethod
+    def inside(meta):
+        """Where a show's seasons are, or a season's episodes: all of them at once."""
+        return f"/library/metadata/{meta['ratingKey']}/children?X-Plex-Container-Start=0&X-Plex-Container-Size=300"
+
+    def states(self, rating_keys):
+        """How far you've got in some of them, and what you've seen, as Plex has it now: [{"ratingKey", "viewOffset",
+        "viewCount"}], of those there's anything to say of."""
+        out, keys = [], [str(k) for k in rating_keys]
+        for k in range(0, len(keys), FREE_STATES):
+            said = self.call(f"{PLEX_DISCOVER}/library/metadata/{','.join(keys[k:k + FREE_STATES])}/userState",
+                             token=self.cfg["token"], timeout=5).get("MediaContainer") or {}
+            got = said.get("UserState") or []
+            out += [got] if isinstance(got, dict) else got
+        return out
+
     # -- one of them, to play --------------------------------------------------------------------------------------
     @staticmethod
     def playable(meta):
@@ -200,8 +265,9 @@ class FreeFilms(Plex):
             return link
         return link + ("&" if "?" in link else "?") + urllib.parse.urlencode({"X-Plex-Token": self.cfg["token"]})
 
-    def film(self, rating_key, lines):
-        """One of them, found: a FreeFilm, for a screen this many lines high. A FreeNo: it can't be played here."""
+    def film(self, rating_key, lines, screen=None):
+        """One of them, found: a FreeFilm, in no more than this many lines, for a screen (one_version). A FreeNo: it
+        can't be played here."""
         try:
             meta = next(iter(self.get(f"/library/metadata/{rating_key}").get("Metadata") or []), None)
             if meta is None:
@@ -212,7 +278,7 @@ class FreeFilms(Plex):
             film = FreeFilm(self.keyed(urllib.parse.urljoin(FREE_AT, part["key"])),
                             (meta.get("duration") or 0) / 1000)
             aside = [self.aside("ads", self.find_breaks, film, meta), self.aside("place", self.find_place, film, meta)]
-            language = self.find_version(film, lines)
+            language = self.find_version(film, lines, screen)
             aside.append(self.aside("subtitles", self.find_words, film, part, language))
         except urllib.error.HTTPError as ex:
             raise FreeNo(SAYS_NO.get(ex.code, f"Plex said no to that one ({ex.code})")) from ex
@@ -235,11 +301,15 @@ class FreeFilms(Plex):
         t.start()
         return t
 
-    def find_version(self, film, lines):
+    def find_version(self, film, lines, screen=None):
         """Its first list, and the version in it that suits: the language its sound's in."""
         with open_outside(film.link, self.headers(self.cfg["token"]), FREE_WAIT) as r:
-            base, text = r.geturl(), r.read(FREE_LIST).decode("utf-8", "replace")
-        film.first, language = one_version(text, base, lines, self.keyed) or (None, "")
+            film.all = r.read(FREE_LIST).decode("utf-8", "replace"), r.geturl()
+        return self.suit(film, lines, screen)
+
+    def suit(self, film, lines, screen=None):
+        """The version of a film that suits a screen as it is now (you may have made the picture bigger since)."""
+        film.first, language = one_version(*film.all, lines, self.keyed, screen) or (None, "")
         return language
 
     def find_breaks(self, film, meta):
@@ -251,11 +321,7 @@ class FreeFilms(Plex):
 
     def find_place(self, film, meta):
         """How far you've got in it, as Plex has it now."""
-        said = self.call(f"{FREE_DISCOVER}/library/metadata/{meta['ratingKey']}/userState", token=self.cfg["token"],
-                         timeout=5).get("MediaContainer") or {}
-        states = said.get("UserState") or []
-        at = next((s.get("viewOffset") for s in ([states] if isinstance(states, dict) else states)
-                   if s.get("viewOffset")), None)
+        at = next((s["viewOffset"] for s in self.states([meta["ratingKey"]]) if s.get("viewOffset")), None)
         film.at = at / 1000 if at else None
 
     def find_words(self, film, part, language):

@@ -1,15 +1,18 @@
 """Plex: your server's films and shows, and its live TV."""
+import http.client
 import json
 import os
 import re
 import socket
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 
 from .config import read_config, settings_glob
+from .net import trusted
 from .screen import video_target
 
 
@@ -18,16 +21,66 @@ PLEX_PRODUCT = "Pietato"
 
 
 PLEX_CACHE = ["-cache", "4096", "-cache-min", "5"]
+PLEX_SYNC = ["-autosync", "3"]     # (each place you go to in one is the player started again. With -autosync 30, as
+                                   # the other videos have, it counted all the time it took to start as time it was
+                                   # behind: the picture ran up to a second ahead of the sound, and then crawled till
+                                   # the sound had caught up)
 PLEX_TIMELINE_SECS = 10                        # how often progress goes back to Plex
 PLEX_EPG = "https://epg.provider.plex.tv"      # Plex's free live TV channels
+PLEX_DISCOVER = "https://discover.provider.plex.tv"    # what Plex keeps for your account: your Watchlist, how far
+                                               # you've got in its own films
 FREE_ID = "tv.plex.provider.vod"               # its own free films (plexfree.py), where a server has its id
 PLEX_BESIDE_FOR = 900                          # seconds the account's other servers are known for, before they're
                                                # looked for again
 
 
+class Line:
+    """Connections kept open, to ask a server one thing after another: beginning each afresh is most of the work of it
+    on a small Pi, and of the wait. (One thread's.)"""
+
+    def __init__(self):
+        self.conns = {}
+
+    def ask(self, url, method, headers, timeout):
+        """What it answers (bytes). A urllib HTTPError: it said no."""
+        u = urllib.parse.urlsplit(url)
+        key = (u.scheme, u.netloc)
+        while True:
+            conn = self.conns.pop(key, None)
+            kept = conn is not None
+            if kept:
+                conn.sock.settimeout(timeout)
+            elif u.scheme == "https":
+                conn = http.client.HTTPSConnection(u.netloc, timeout=timeout, context=trusted())
+            else:
+                conn = http.client.HTTPConnection(u.netloc, timeout=timeout)
+            try:
+                conn.request(method, (u.path or "/") + ("?" + u.query if u.query else ""), headers=headers)
+                resp = conn.getresponse()
+                body = resp.read()
+            except (http.client.HTTPException, OSError):
+                conn.close()
+                if kept:                               # (shut at the other end since: once more, afresh)
+                    continue
+                raise
+            if conn.sock is not None and not resp.will_close:
+                self.conns[key] = conn
+            else:
+                conn.close()
+            if resp.status >= 300:
+                raise urllib.error.HTTPError(url.split("?")[0], resp.status, resp.reason, resp.headers, None)
+            return body
+
+    def close(self):
+        for conn in self.conns.values():
+            conn.close()
+        self.conns = {}
+
+
 class Plex:
     """Your Plex account: sign in with a code, find your server, browse and stream."""
 
+    line = None                                # connections kept open, for one that's asked many things (on_line)
     DECK = ("/hubs/continueWatching/items", "/library/onDeck")   # where a server says what's in progress on it (an
                                                # older one has only the second; and with the first empty, it may have
                                                # something in that)
@@ -88,9 +141,12 @@ class Plex:
         return h
 
     def call(self, url, method="GET", token=None, timeout=10, raw=False):
-        req = urllib.request.Request(url, method=method, headers=self.headers(token))
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            body = r.read()
+        if self.line is not None:
+            body = self.line.ask(url, method, self.headers(token), timeout)
+        else:
+            req = urllib.request.Request(url, method=method, headers=self.headers(token))
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                body = r.read()
         if raw:
             return body
         return json.loads(body) if body.strip() else {}
@@ -215,17 +271,34 @@ class Plex:
         srv.cfg, srv.pin = {"client": self.cfg["client"], "token": self.cfg.get("token"), **other}, None
         return srv
 
+    def on_line(self, ident=None):
+        """A server (at), to be asked many things one after another. (One thread's; its line's to be closed.)"""
+        srv = self.at(ident)
+        if srv is self:
+            srv = object.__new__(type(self))
+            srv.cfg, srv.pin = dict(self.cfg), None
+        srv.line = Line()
+        return srv
+
     def watchlist(self):
-        q = urllib.parse.urlencode({"includeCollections": 1, "includeExternalMedia": 1,
-                                    "X-Plex-Container-Start": 0, "X-Plex-Container-Size": 300})
-        data = self.call("https://discover.provider.plex.tv/library/sections/watchlist/all?" + q,
-                         token=self.cfg["token"], timeout=20)
-        return (data.get("MediaContainer") or {}).get("Metadata") or []
+        """Your Watchlist, as Plex keeps it for your account: the title you added last first, as in its own apps."""
+        q = {"includeCollections": 1, "includeExternalMedia": 1, "sort": "watchlistedAt:desc",
+             "X-Plex-Container-Start": 0, "X-Plex-Container-Size": 300}
+        for again in (False, True):
+            try:
+                data = self.call(f"{PLEX_DISCOVER}/library/sections/watchlist/all?" + urllib.parse.urlencode(q),
+                                 token=self.cfg["token"], timeout=20)
+                return (data.get("MediaContainer") or {}).get("Metadata") or []
+            except urllib.error.HTTPError as ex:
+                if again or ex.code != 400:
+                    raise
+                del q["sort"]                          # (in that order isn't to be had: in whichever it comes)
 
     def find_on_server(self, guid):
+        """A title this server has, by its name in Plex's catalogues (None: it hasn't)."""
         mc = self.get("/library/all?" + urllib.parse.urlencode({"guid": guid}))
         return next((m for m in mc.get("Metadata") or []
-                     if m.get("type") in ("movie", "show")), None)
+                     if m.get("type") in ("movie", "show") and m.get("guid", guid) == guid), None)
 
     def sign_out(self):
         self.cfg = {"client": self.cfg.get("client") or uuid.uuid4().hex}

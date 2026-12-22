@@ -582,8 +582,8 @@ class DrawScreen:
             return year + (clock(length) if length else ""), MUTED, None
         if kind in ("child", "game", "gamedir", "wwwgo", "wwwsearch", "wwwtype", "wwwchromium", "wwwpage", "pilot"):
             return it.get("sub", ""), MUTED, None
-        if kind == "plexwant":
-            return "not on your server", MUTED, None
+        if kind == "plexwant":                         # (on your Watchlist, and not to be watched here: why)
+            return it.get("why", ""), MUTED, None
         if kind in ("plexdir", "jfdir"):
             if it.get("unwatched"):
                 return f"{it['unwatched']} unwatched", ACCENT, None
@@ -700,6 +700,8 @@ class DrawScreen:
             hints = [first, ("SELECT", "Dashboard"), ("L R", "Tabs"), ("B", "Home")]
         elif ttype in ("plex", "jellyfin"):
             stack = self.plex_stack if ttype == "plex" else self.jf_stack
+            if it.get("kind") == "plexwant":           # (on your Watchlist, and not to be watched here)
+                hints = hints[1:]
             if it.get("locked"):                       # (one of Plex's free films, only for its own player, which is a
                 hints = hints[1:]                      # web page too)
                 if self.chromium_here():
@@ -866,8 +868,11 @@ class DrawScreen:
                 "noplex": ("Sign in to Plex first", "These channels come from Plex's free Live TV. "
                            "Press A to sign in"),
             }.get(status, ("Nothing here yet", LIBRARY[self.tab]["empty"]))
-            if ttype == "plex" and not status and self.plex_stack and self.plex_stack[-1]["path"] == "continue":
+            page = self.plex_stack[-1]["path"] if ttype == "plex" and not status and self.plex_stack else ""
+            if page == "continue":
                 big, small = self.plex_deck_words()
+            elif page == "watchlist":
+                big, small = "Nothing on your Watchlist", "Add to it in Plex's own apps, or at watch.plex.tv"
             self.empty_state(d, big, small)
             self.footer(d, self.list_hints())
             self.fb.show(img)

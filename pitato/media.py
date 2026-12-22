@@ -725,6 +725,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             return REST_TICK                           # (resting: a look around once a second)
         if self.pilot_on():                            # (controlling another of yours: HOME's ring, as it's held)
             return self.pilot_tick_limit()
+        if self.plex_pending is not None and self.proc:    # (on or back in a Plex video, once you've stopped pressing)
+            return max(0.02, min(0.1, self.plex_pending_t - time.monotonic()))
         if self.view == "update":
             return max(0.0, min(0.25, self.update_next - time.monotonic()))   # (its dots' next step)
         if self.now_art():
@@ -1432,9 +1434,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         elif kind == "radiosearch":
             self.open_keyboard("Station name", "", lambda text: self.radio_open("search:" + text, f"“{text}”"))
         elif kind == "plexwant":
-            self.toast("That one isn't on your Plex server")
+            self.toast(self.plex_want_say(it), 4)
         elif kind == "plexdir":
-            self.plex_open(it["src"], it["title"], context=it.get("ptype", ""))
+            self.plex_open(it["src"], it["title"], context=it.get("ptype", ""), at=it.get("at"))
         elif kind == "jfsearch":
             self.open_keyboard("Search Jellyfin", "", lambda q: self.jf_open("search:" + q, f"“{q}”"))
         elif kind == "jfdir":
@@ -2087,8 +2089,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             done = bool(length) and pos > length * 0.9
             if quick:
                 self.player_report(self.proc, f"a {self.vod_name(it)} video")
-            if quick and it and self.ahead_gave_up():  # (played with some in hand, and it wouldn't: as before, then)
-                self.plex_restart(self.plex_base)
+            if quick and it and (self.reel_gave_up() or self.ahead_gave_up()):   # (played with some in hand, and it
+                                                       # wouldn't: as before, then)
+                self.plex_restart(self.showing.back if self.showing is not None else self.plex_base)
                 return
             if quick:
                 self.ahead_not_it()                    # (nor as before: so it wasn't how it was played)
@@ -2097,7 +2100,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             self.plex_finish(it, pos, self.plex_session, done)
             self.free_over()
             self.kind, self.cur = None, None
-            if quick:
+            if quick and not done:                     # (gone on in it to just before its end: that's not it)
                 self.toast(f"{self.vod_name(it)} couldn't play this one", 5)
             elif not done:
                 self.toast("Playback stopped. Press A to pick up where you left off", 5)

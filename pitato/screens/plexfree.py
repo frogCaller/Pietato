@@ -2,25 +2,30 @@
 
 A on one: the curtain's up while the film's found, and the ads that come before it. They play, one after another, and
 then the film, from where you left it (here, or in one of Plex's own apps). It's played as any Plex video is
-(screens/plex.py, and media.py's tick), but that its stream's Plex's own, begun at the right place by ahead.py. As a
-break comes, the film's player stops, the break's ads play, and the film goes on from there. Seek past some breaks,
-and the last of them plays, as in Plex's apps; an ad itself can't be sought through. Ads that can't be had, or don't
-come in time, are passed over: the film's what you're here for."""
+(screens/plex.py, and media.py's tick), but that its stream's Plex's own, threaded through here (reel.py) for as long
+as you're watching: so on or back in it, and after a break, it's begun again at once. As a break comes, the film's
+player stops, the break's ads play, and the film goes on from there. Seek past some breaks, and the last of them plays,
+as in Plex's apps; an ad itself can't be sought through. Ads that can't be had, or don't come in time, are passed over:
+the film's what you're here for."""
 import os
+import subprocess
 import threading
 import time
 
 from ..config import CACHE_DIR
 from ..library import VOLUME_STEP
-from ..plex import PLEX_CACHE
+from ..plex import PLEX_CACHE, PLEX_SYNC
 from ..plexads import AD_LONGEST, QUARTERS
 from ..plexfree import FreeNo
+from ..reel import Reel
 from ..screen import video_target
 from ..tv import hls_lenient, is_hls
 from ..util import clock
 
 FREE_FOUND = 60.0         # seconds a film may take to be found, with its first ads
 FREE_FIRST = 30.0         # a film begun this near its beginning (seconds): from its beginning
+FREE_PRESS = 0.5          # ◀ ▶: another press this soon after the last (seconds) is added to it, and then the film goes
+FREE_LOOK = 0.3           # ...there. It's got ready for this long before that, as soon as you seem to have stopped
 AD_CACHE = ["-cache", "4096", "-cache-min", "10"]
 AD_AHEAD = 25.0           # a break's ads are asked for this long before it comes
 AD_LATE = 8.0             # ...and waited for this long after it has (the film plays on), and then there are none
@@ -60,6 +65,7 @@ class Showing:
         self.part = "finding"                          # then "ads", and "film", and "ads" again as a break comes
         self.back, self.fresh = start, fresh           # where the film goes on from, while it isn't what's playing (and
         self.film, self.why, self.page = None, None, None  # whether that's where you'd got to, not a place you chose)
+        self.reel, self.unwound = None, False          # it, threaded through here (reel.py); it wouldn't play that way
         self.found, self.over = threading.Event(), False   # it's been found (or why it can't be); it's been stopped
         self.words = []                                # what the player's told of its subtitles
         self.shape = None                              # the film's own shape, while ads are on
@@ -97,10 +103,13 @@ class FreeFilmScreen:
         """(A thread.) The film, and the ads before it."""
         lines = video_target()[2]
         try:
-            film = show.films.film(show.it["src"], lines)
+            film = show.films.film(show.it["src"], lines, self.free_screen())
             if show.fresh and film.at is not None:     # (watched since, on another screen)
                 over = film.secs and film.at > film.secs - 30
                 show.back = film.at if film.at > 10 and not over else 0
+            reel = self.free_reel(show, film)          # (on its way already, while its ads are found, and as they play)
+            if reel is not None:
+                reel.wind(self.free_from(show.back))
             if film.words and not show.over:
                 path = os.path.join(CACHE_DIR, WORDS_FILE)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -143,6 +152,8 @@ class FreeFilmScreen:
         show, self.showing = self.showing, None
         if show is not None:
             show.over = True
+            if show.reel is not None:
+                show.reel.close()
 
     def free_finding(self):
         """It's still being found: there's nothing to tell Plex of it yet."""
@@ -185,9 +196,14 @@ class FreeFilmScreen:
     def free_watch(self, show, now):
         """The film's on: is there a break coming? True: it's come, and its ads are on."""
         if self.plex_mode is None and self.pos >= 0:   # (where its stream says it is, or how far that is from where
-            if self.ahead is not None and self.ahead.begun_at:   # it began, for one that counts from there)
-                self.plex_base = self.ahead.begun_at
-            self.plex_mode = "abs" if self.plex_base > FREE_FIRST and self.pos > FREE_FIRST / 2 else "rel"
+            if self.ahead is None and show.reel is not None:   # it began, for one that counts from there)
+                self.plex_base, self.plex_mode = show.reel.base(self.pos), "rel"
+            else:
+                if self.ahead is not None and self.ahead.begun_at:
+                    self.plex_base = self.ahead.begun_at
+                self.plex_mode = "abs" if self.plex_base > FREE_FIRST and self.pos > FREE_FIRST / 2 else "rel"
+        if self.plex_pending is not None and show.reel is not None and now >= self.plex_pending_t - FREE_LOOK:
+            show.reel.wind(self.free_from(self.plex_pending), self.plex_now())
         if self.plex_mode is None or self.paused or self.plex_pending is not None or self.proc.poll() is not None:
             return False
         at = self.plex_now()
@@ -215,19 +231,51 @@ class FreeFilmScreen:
         return True
 
     # -- the film ----------------------------------------------------------------------------------------------------
-    def free_film(self, show, at):
-        """The film, from at on (seconds)."""
-        at = at if at > FREE_FIRST else 0
+    @staticmethod
+    def free_from(at):
+        """Where the film's begun for a place in it: near the beginning, that."""
+        return at if at > FREE_FIRST else 0
+
+    def free_screen(self):
+        """The screen, for the version of a film that suits it (plexfree.py's one_version)."""
+        return (*self.screen_dims(), self.setting("screen") == "Fit")
+
+    def free_reel(self, show, film):
+        """The film threaded through here, in the version that suits the screen as it is now: the one there is, or
+        another. None: it isn't to be (it wouldn't play that way; or PITATO_AHEAD=0 says not to: the tests look at
+        what a player's given)."""
+        if show.unwound or os.environ.get("PITATO_AHEAD") == "0":
+            return None
+        show.films.suit(film, video_target()[2], self.free_screen())
+        old = show.reel
+        if old is None or old.first != film.first or old.broken:
+            reel = Reel(film.link, film.first)
+            show.reel = reel if reel.start() else None
+            if old is not None:
+                old.close()
+            if show.over and show.reel is not None:    # (stopped, meanwhile)
+                show.reel.close()
+        return show.reel
+
+    def free_film(self, show, at, past=None):
+        """The film, from at on (seconds). past: where it was, if you've gone on or back in it."""
+        at = self.free_from(at)
         film, show.part, show.back = show.film, "film", at
-        link = self.ahead_for(film.link, film.first, at)
-        args = self.video_args() + PLEX_CACHE + hls_lenient() + show.words + ["-volume", str(self.volume)]
-        if at and link == film.link:                   # (not through ahead.py: its player's to find the place)
+        reel = self.free_reel(show, film)
+        if reel is not None:
+            self.ahead_stop()
+            link = reel.play(at, past)
+        else:
+            link = self.ahead_for(film.link, film.first, at)
+        args = self.video_args() + PLEX_CACHE + PLEX_SYNC + hls_lenient() + show.words
+        args += ["-volume", str(self.volume)]
+        if at and link == film.link:                   # (not through here at all: its player's to find the place)
             args += ["-ss", str(int(at))]
         self.kind, self.cur, self.meta, self.paused = "plex", show.it, {}, False
         self.plex_base, self.plex_mode, self.next_vsize = at, None, True
         self.plex_last, self.pos, self.retry = at, -1.0, None
         now = time.monotonic()
-        self.next_query, self.next_timeline = now + 2, now + 5
+        self.next_query, self.next_timeline = now + 1, now + 5
         self.spawn(args, "ffmpeg://" + link)
 
     def free_restart(self, target):
@@ -235,17 +283,33 @@ class FreeFilmScreen:
         show = self.showing
         if show.part == "finding":
             return
+        was = self.plex_now()
         self.free_drop()
         if show.part == "film":
-            return self.free_film(show, target)
+            return self.free_film(show, target, was if target != was else None)
         show.ads.insert(0, show.ad)
         self.free_ad(show)
 
+    def reel_gave_up(self):
+        """The film's player stopped as soon as it started, before it had shown a thing: True if it's to be played again
+        another way, as a stream that isn't threaded through here (ahead_for), from now on."""
+        show = self.showing
+        if show is None or show.part != "film" or show.reel is None or show.unwound or self.pos >= 0:
+            return False
+        reel, show.reel, show.unwound = show.reel, None, True
+        reel.close()
+        print("plex: a free film that wouldn't play from its reel: played as other streams are", flush=True)
+        return True
+
     def free_drop(self):
-        """Its player stopped, for the next to begin."""
+        """Its player stopped, for the next to begin: and gone, so the sound's the next one's to have."""
         p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
             p.kill()
+            try:
+                p.wait(0.5)
+            except subprocess.TimeoutExpired:
+                pass
 
     # -- its ads -----------------------------------------------------------------------------------------------------
     def free_break(self, show, brk, back):
@@ -253,6 +317,9 @@ class FreeFilmScreen:
         before = show.part == "finding"
         self.free_drop()
         self.ahead_stop()
+        if show.reel is not None:                      # (ready to go on, by the time they're over)
+            show.reel.wind(self.free_from(back))
+            show.reel.rest()
         if not before:                                 # (the place kept, should you stop here)
             show.shape = self.vsize
             threading.Thread(target=show.films.timeline, daemon=True,
@@ -272,7 +339,7 @@ class FreeFilmScreen:
         self.vsize, self.next_vsize = None, True       # (its shape's its own)
         self.kind, self.cur, self.meta, self.paused = "plex", show.it, {}, False
         self.pos, self.retry, self.next_query = -1.0, None, now + 1
-        args = self.video_args() + AD_CACHE + (hls_lenient() if is_hls(ad.link) else [])
+        args = self.video_args() + AD_CACHE + PLEX_SYNC + (hls_lenient() if is_hls(ad.link) else [])
         self.spawn(args + ["-volume", str(self.volume)], "ffmpeg://" + ad.link)
 
     def free_ad_tick(self, show, now):
