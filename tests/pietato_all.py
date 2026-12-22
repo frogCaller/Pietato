@@ -17,7 +17,7 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "stocks",
           "homeassistant", "pihole", "plex", "jellyfin", "computers", "sims", "clock", "notes", "fortune", "snake", "shrink", "update", "emulator", "discs", "games", "handoff",
           "www", "chromium",
-          "inputs", "pilot", "control",
+          "inputs", "pilot", "mouse", "control",
           "screens.draw",
           "screens.home", "screens.keyboard", "screens.player", "screens.plex", "screens.jellyfin", "screens.photos",
           "screens.reading", "screens.channels", "screens.radio", "screens.finance", "screens.remote", "screens.lights",
@@ -56,6 +56,8 @@ for _m in _mods:                     # (what's asked of the bot, kept for this t
     if _m.__name__ == "pitato.circle":
         _m.GROUP_LOG = _os.path.join(_os.environ.get("PIETATO_TEST_WORK") or "/tmp", "tgroup_gk",
                                      f"group_{_os.getpid()}.json")
+    if _m.__name__ == "pitato.mouse":     # (Home > Control another Pietato asks everyone on the network for ESP32
+        _m.MOUSE_ASK = []                 # boards: a test asks nobody but the pretend ones it names itself)
     if _m.__name__ == "pitato.timeset":   # (Apps > Clock's Set the time: this machine's own clock and time zone are
         def _not_a_tests(*a, **k):        # never a test's to change, and the internet's never asked the time. A test
             raise PermissionError("a test doesn't change this machine's clock or its time zone")   # that sets the

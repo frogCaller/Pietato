@@ -704,11 +704,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
         on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
         while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
-        throws while A is), and Apps > Fish Tank (your fish swims the way the d-pad's held). Anywhere else it's
-        pressed once, and again and again while it's held, as the menus want."""
+        throws while A is), Apps > Fish Tank (your fish swims the way the d-pad's held), and a computer or a TV
+        this one's controlling (Home > Control another Pietato: held there as long). Anywhere else it's pressed
+        once, and again and again while it's held, as the menus want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
                                 or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
-                                or (self.on_fish_page() and self.sim_opts is None))
+                                or (self.on_fish_page() and self.sim_opts is None) or bool(self.pilot_sticks()))
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""

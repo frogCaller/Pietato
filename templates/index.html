@@ -399,6 +399,13 @@
   .pads li.none { color: var(--muted); font-size: 13.5px; }
   .pads li .swap { flex: none; font-size: 13px; }
   .pads li .swap:disabled { color: var(--faint); text-decoration: none; }
+  /* a computer the Pi's controlling through an ESP32 board (Home > Control another Pietato): its pointer's speed */
+  .mouse-speed {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; font-size: 14.5px;
+  }
+  .mouse-speed .range { flex: 1; min-width: 0; width: auto; max-width: 300px; }
+  .mouse-speed .range-v { min-width: 4.5ch; }
+  .mouse-note { margin: 8px 0 0; font-size: 13.5px; color: var(--body); }
   /* this phone or computer's own part: Play here, Sound here and Mic here, each a switch */
   .here-set .pads-h { margin-bottom: 4px; }
   .tg {
@@ -1382,6 +1389,20 @@
         </div>
         <p class="kbd-hint">Your keyboard works too: arrows, Enter, Esc</p>
       </div>
+      <div class="pads" id="mouseCard" hidden>
+        <div class="pads-h"><h2 id="mouseName">Computer</h2></div>
+        <div class="mouse-speed" id="mouseSpeedRow">
+          <span id="mouseSpeedL">Pointer speed</span>
+          <div class="range">
+            <input type="range" id="mouseSpeed" min="20" max="300" step="10" value="100" list="mouseMarks"
+                   aria-labelledby="mouseSpeedL">
+            <span class="range-v" id="mouseSpeedV">100%</span>
+          </div>
+        </div>
+        <datalist id="mouseMarks"><option value="100"></option></datalist>
+        <p class="mouse-note" id="mouseOld" hidden>Its board has an older sketch on it. Put <b>esp32/pietato_mouse</b>
+          on the board, and the pointer's speed is set here.</p>
+      </div>
       <div class="pads here-set" id="modes">
         <div class="pads-h"><h2 id="hereTitle">On this computer</h2></div>
         <button class="tg" type="button" id="playHere" aria-pressed="false">
@@ -1883,8 +1904,43 @@ function drawState(st) {
   $("#remoteCard").classList.toggle("off", !media);
   drawPlayer(st);
   drawPads(st.controllers || [], st.learning);
+  drawMouse(media ? st.mouse : null);
   markPlaying();
 }
+// a computer the Pi's controlling through an ESP32 board (Home > Control another Pietato): how fast its pointer goes,
+// a slider under the remote for as long as it has the computer. (An older sketch on the board: it says so instead.)
+const MOUSE = { moved: 0, pointer: false };              // when the slider was last moved here, and whether by hand
+function drawMouse(m) {
+  const on = !!m && !m.tv;
+  $("#mouseCard").hidden = !on;
+  if (!on) return;
+  $("#mouseName").textContent = m.name || "Computer";
+  $("#mouseSpeedRow").hidden = !m.speeds;
+  $("#mouseOld").hidden = !!m.speeds;
+  const inp = $("#mouseSpeed");
+  if (document.activeElement === inp || Date.now() - MOUSE.moved < 2500) return;   // (being moved here: left as it is)
+  inp.min = m.least; inp.max = m.most; inp.step = m.step;
+  $("#mouseMarks").firstElementChild.value = m.usual;
+  inp.value = m.speed;
+  $("#mouseSpeedV").textContent = m.speed + "%";
+}
+$("#mouseSpeed").addEventListener("pointerdown", () => { MOUSE.pointer = true; });
+$("#mouseSpeed").addEventListener("keydown", (e) => {    // (the keyboard's: it stays on the slider till Enter or Esc)
+  MOUSE.pointer = false;
+  if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.target.blur(); }
+});
+$("#mouseSpeed").oninput = () => {
+  MOUSE.moved = Date.now();
+  $("#mouseSpeedV").textContent = $("#mouseSpeed").value + "%";
+};
+$("#mouseSpeed").onchange = async () => {                 // (let go of: the Pi's told, and the computer with it)
+  const inp = $("#mouseSpeed");
+  MOUSE.moved = Date.now();
+  if (MOUSE.pointer) inp.blur();                          // (the keyboard's arrows are the Pi's remote again)
+  try { await pi("settings", { key: "pointer_speed", value: Number(inp.value) }); }
+  catch (e) { toast(e.message); MOUSE.moved = 0; }
+  kick();
+};
 function drawOffline() {
   $("#dot").className = "dot off";
   $("#status").textContent = "Not answering";

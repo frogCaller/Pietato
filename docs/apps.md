@@ -4,7 +4,8 @@ Pietato starts on a home screen of apps:
 
 - **Home**: a remote for your TVs and your lights (through Home Assistant), a dashboard of your
   Pi-hole's stats (from the Pi-hole itself: add it by its address), and Control another Pietato, to work
-  another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)). The first time
+  another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)), or a computer
+  or a TV with an ESP32 board in it ([A computer or a TV](controllers.md#a-computer-or-a-tv)). The first time
   you open the TV Remote or Lights, they ask for Home Assistant's IP address and a long-lived token (Settings >
   Home Assistant changes them later), or you can put them in on the web page's Settings. On the TV Remote, the
   hot key turns the TV on

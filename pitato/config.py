@@ -137,6 +137,8 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
                     "sys_view": "Dashboard", "battery": "Auto", "share": "On",
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
+                    "pointer_speed": "100",           # (a computer's pointer, through an ESP32 board: the web page's
+                                                      # slider, a percentage of the board's own speed: mouse.py)
                     "group_talk": "On", "group_eyes": "On",   # (Apps > Group chat: they talk among themselves; a USB
                                                               # camera notices you: screens/group.py)
                     "group_talk_at": 0,               # (...when that was last turned on or off, on any of yours)

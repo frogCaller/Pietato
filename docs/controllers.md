@@ -39,3 +39,23 @@ you press. To have your buttons back, hold Home (or Select and Start together) f
   back.
 - Like the web page's remote, it can't use the other one's terminal (Home brings its menus back).
 - Up to four can control the same one at once, each a player of its own in a game.
+
+## A computer or a TV
+
+A computer or a TV with an ESP32-S3 board plugged into it is on the same list. The board is a USB mouse and
+keyboard to it, so it needs nothing installed. [esp32/README.md](../esp32/README.md) has how to set one up. Open
+Home > Control another Pietato and pick it with A.
+
+- On a computer, the left stick moves the pointer and the right one scrolls. A controller with no sticks, like
+  the GPi Case's, moves the pointer with the d-pad (tap for a small step, hold to go faster) and scrolls with L
+  and R. A is the left button and B the right one.
+- On a TV, the d-pad moves through its menus, A selects and B goes back. Volume, channel, source and home are on
+  the other buttons. Press X on the board's row in the list to switch it between a computer and a TV.
+- The screen shows what every button does. Tap Home to pause, and hold it for two seconds to have your buttons
+  back.
+- The [web page](web-page.md) works it too. Pick it on the page's picture of the screen, and the page's remote
+  is its remote. Home under the screen lets go of it.
+- While a computer is controlled, the web page has a Pointer speed slider under its remote: from a fifth of the
+  board's own speed to three times. It's kept, and it's the same for a controller as for the page's remote. A
+  board with an older sketch on it has no slider: put `pietato_mouse` on it again.
+- It doesn't need Share with other Pietatos, only the same WiFi. A board works for one Pietato at a time.

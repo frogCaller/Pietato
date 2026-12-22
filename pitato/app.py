@@ -42,13 +42,18 @@ def run(ui, media, control=None, stop=None):
     via = {"from": None}              # where the button being handled now is from: "here" (a controller or keyboard of
                                       # this one's), "pilot" (another of yours controlling this one: never sent on)
 
-    def sent_on(name, down):
-        """Controlling another of your Pietatos (Home > Control another Pietato): a button from a controller or a
-        keyboard here goes to it instead (True). One from another of yours controlling this one never does (two
-        controlling each other would send it round and round), nor does one from the web page's remote or a touch."""
-        if via["from"] != "here" or not media.pilot_on():
+    def sent_on(name, down, pad=None):
+        """Controlling another of your Pietatos, or a computer or a TV (Home > Control another Pietato): a button from
+        a controller (pad) or a keyboard here goes to it instead (True). One from another of yours controlling this
+        one never does (two controlling each other would send it round and round). One from the web page's remote or
+        a touch goes to a computer or a TV (the page's remote is its remote), and not to another Pietato (which has
+        a web page of its own: here, B lets go of it). Let go of: it's not held in the menus here either (it went
+        down before this began)."""
+        if not media.pilot_on() or (via["from"] != "here" and not (via["from"] is None and media.pilot_sticks())):
             return False
-        media.pilot_press(name, down)
+        if not down:
+            menu_held.pop(name, None)
+        media.pilot_press(name, down, pad)
         return True
 
     def key_down(name):
@@ -126,7 +131,7 @@ def run(ui, media, control=None, stop=None):
 
     def button(name, down, pad=None):
         """A button, from a controller (pad: which, for a game's players) or the web page's remote."""
-        if name != MEDIA_TOGGLE and sent_on(name, down):   # (controlling another of yours: its, not this one's)
+        if name != MEDIA_TOGGLE and sent_on(name, down, pad):   # (controlling another: its, not this one's)
             return
         if down and media.active and media.resting:   # (the screen resting: a press wakes it, and does nothing else)
             media.stir()
@@ -225,6 +230,11 @@ def run(ui, media, control=None, stop=None):
             moved = pad.stick(ev)
             if moved:
                 media.game_stick(*moved, pad=pad)      # (this controller's player's)
+                return
+        elif media.pilot_sticks() and pad.dpad_apart():   # controlling a computer: its pointer and its wheel, as
+            moved = pad.stick(ev)                      # they're pushed (never one from another of yours controlling
+            if moved:                                  # this one: its controller here has no sticks)
+                media.pilot_stick(*moved)
                 return
         elif media.chromium_sticks() and pad.dpad_apart():   # Chromium: its pointer and its wheel, as they're pushed
             moved = pad.stick(ev)                      # (a d-pad that's a stick's axes is its d-pad, as the GPi Case's)

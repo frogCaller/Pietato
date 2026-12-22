@@ -130,7 +130,8 @@ class WebScreen:
                 "size": list(self.screen_dims() if self.fb else screen_size()),
                 "canvas": [self.fb.w, self.fb.h] if self.fb else None,   # (what the menus, and drawings, are drawn at)
                 "plex": self.plex.signed_in, "msg": self.msg, "kb": self.web_kb(),
-                "glow": self.glow_shown()}             # (Library's LED backlight: there once a board's found)
+                "glow": self.glow_shown(),             # (Library's LED backlight: there once a board's found)
+                "mouse": self.web_mouse()}             # (a computer or a TV it's controlling: its pointer's speed)
 
     def web_kb(self):
         """The box to type in that's on the screen (its title, and what's in it so far), for the web page to type
