@@ -616,17 +616,17 @@ class SimScreen:
                                            or (pkey != old and now - self.sim_panel[2] >= 0.25))
             if fresh:
                 self.sim_panel = (pkey, self.sim_numbers(s, sig), now)
-        img = self.sim_base[1].copy()
         (bx, by, _, _), inset = self.sim_box()
+        if s.key == "sound" and self.bounce_quick():   # (its Bounce, the balls moving: the rest of the page kept, and
+            self.render_bounce(s, (bx + inset, by + inset))    # just its shape drawn: screens/bounce.py)
+            self.sim_taps(s)
+            return
+        img = self.sim_base[1].copy()
         if not full and self.sim_beside():
             img.paste(self.sim_panel[1], self.sim_layout()[1][:2])
         s.draw(img, bx + inset, by + inset)
         if not card_open:
-            for box, name in getattr(s, "taps", ()):   # (a sim's own places to tap: the Soundboard's buttons, or
-                if isinstance(name, tuple):            #  something of its own: its Sequencer's cells)
-                    self.tappable(box, *name)
-                else:
-                    self.tappable(box, "keys", name)
+            self.sim_taps(s)
         if not full:
             for tile, mask, at in self.sim_base[2]:
                 img.paste(tile, at, mask)
@@ -647,23 +647,33 @@ class SimScreen:
             fb.show_part(img, dirty if fresh else box)
         self.sim_shown = (key, getattr(fb, "frames", None), now, whole_t)
 
+    def sim_taps(self, s):
+        """A sim's own places to tap: the Soundboard's buttons, or something of its own (its Sequencer's cells)."""
+        for box, name in getattr(s, "taps", ()):
+            if isinstance(name, tuple):
+                self.tappable(box, *name)
+            else:
+                self.tappable(box, "keys", name)
+
     def sim_msg(self, img, low=False):
         """A notice (toast) over the sim: as msg_pill draws it, from a kept picture of the words. Low: at
-        the foot of the screen (full screen has no buttons along the bottom). While the Bot's bored: what it says."""
+        the foot of the screen (full screen has no buttons along the bottom). While the Bot's bored: what it says.
+        Where the notice is (x0, y0, x1, y1), where that's known: None for the others."""
         from ..fine import ImageDraw
         if self.bored_said():
             self.bored_bubble(ImageDraw.Draw(img), low=low)
-            return
+            return None
         if not self.msg:
             if self.group_shown():                     # (a line said in the group chat, popped up)
                 self.group_bubble(ImageDraw.Draw(img), low=low)
-            return
+            return None
         W, H = self.fb.w, self.fb.h
         tile = self.sim_tile(self.msg, "small", PILL_TEXT, PILL)
         if tile.width > W - 70:                        # (a long one: shortened, as usual)
             self.msg_pill(ImageDraw.Draw(img))
-            return
+            return None
         mw = tile.width - 2 + 32
         y0 = H - 48 if low else H - self.FOOTER - 46
         ImageDraw.Draw(img).rounded_rectangle(((W - mw) / 2, y0, (W + mw) / 2, y0 + 34), radius=17, fill=PILL)
         img.paste(tile, ((W - tile.width) // 2, y0 + 17 - tile.height // 2))
+        return (W - mw) // 2 - 1, y0 - 1, (W + mw) // 2 + 2, y0 + 36

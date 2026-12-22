@@ -2,13 +2,20 @@
 sliders (at the right of its page: how it turns, how fast the balls go, and its sound's space, echo, tone and drone),
 its card (START: paused, and its shape, sound, key, scale and snapping), and what the web page asks of it. One of the
 Soundboard's three pages (L and R go round them: screens/soundboard.py's board_cycle); its player and its beat are the
-Soundboard's, so a loop playing goes on under it, and its notes can keep time with the loop."""
+Soundboard's, so a loop playing goes on under it, and its notes can keep time with the loop.
+
+While its balls move it's drawn a way of its own (render_bounce, bounce_frame), on the screens that let it: the rest of
+the page is kept, and only the shape's part of the screen is drawn, in the screen's own pixels (bounce.py's Easel), as
+many times a second as this machine does in part of its time (BOUNCE_RATES), on a steady beat. And between two looks
+round at everything else (media.py's tick), it's all that's seen to."""
+import functools
 import math
 import time
 
 from .. import bounce as BN
 from .. import soundbank as B
-from ..theme import ACCENT
+from ..fine import detail, scale
+from ..theme import ACCENT, BG, co_mix
 
 BOUNCE_AHEAD = 0.12              # seconds the balls are looked ahead at, each look (more than between two of them): a
                                  # note's told its player before its ball gets there, and it's heard as it does
@@ -23,6 +30,62 @@ BOUNCE_HOW = ("A and B: balls. X: the sound. Y: the scale. SELECT: the key. â–²â
               "the Sequencer, the Soundboard.")
 BOUNCE_SAID = 1.5                # seconds its new sound, scale or key is said for, as X, Y or SELECT changes it
 ECHO_BEATS = 0.75                # its echo: a dotted eighth of the tempo after each note
+BOUNCE_RATES = (60, 30, 20, 15, 10)   # frames a second, its balls moving: as many as this machine draws in some of its
+BOUNCE_SHARE = (0.5, 0.7)        # ...time: a quicker rate if that would take no more of it than the first, a slower
+                                 # one past the second (each goes into a usual screen's own 60: its frames are all up
+BOUNCE_RATED = 1.0               # as long); looked at this many seconds apart
+BOUNCE_ROUND = 0.05              # seconds between looks round at everything else, meanwhile
+BOUNCE_LOOK = 0.04               # ...and between looks ahead at the notes to come
+BOUNCE_SEEN = 0.5                # ...and between looks at the rest of its page, if nobody's said it's changed
+BOUNCE_AGAIN = 3.0               # ...and between times it's put on the screen again, a piece at a time (should anything
+BOUNCE_PIECE = 12000             # else have drawn there); the menus' pixels in a piece, at most
+
+
+class Frames:
+    """Its page while its balls move: what's kept from one frame to the next."""
+
+    def __init__(self, fb, now):
+        # the screen it's on, and its pictures, counted, as this left it (another's is on it, if that's changed)
+        self.fb, self.count = fb, None
+        # what the page shows but for its shape and balls: the bars round it (a picture: sims.py's), its own things,
+        # and those with what's over it all (a notice, say): drawn again as any of them changes
+        self.base = self.rest = self.top = None
+        # ...pictures of it: without what's over it all, and with. And that: (where, a picture of it, a mask of just it)
+        self.still = self.page = self.over = None
+        # the shape's part of the page (bounce.py's place), its words' fonts, and just the square it's in: in the
+        # menus' pixels, and in the screen's own (screen.py's own_box)
+        self.box = self.fonts = self.square = self.own = None
+        # ...what's drawn there (bounce.py's Easel), and in which colours: the page's and its own
+        self.easel = self.colours = None
+        # the rest of the screen, in pieces: [where in the menus' pixels, in its own, its pixels (None: not worked out
+        # yet)]; which was last put there again, and when
+        self.pieces, self.piece, self.again = [], 0, now
+        # frames a second; how long one's taken lately, by itself, and with a look round at everything else; and when
+        # that was last looked at
+        self.rate, self.took, self.rated = BOUNCE_RATES[1], [None, None], now
+        # when this frame was begun (its balls moved on), and which of those two it is
+        self.began, self.kind = None, 0
+        # when everything else was last seen to, and the rest of its page last looked at
+        self.round = self.seen = 0.0
+
+
+def meet(a, b):
+    """Where two boxes (x0, y0, x1, y1) are both: a box, or None."""
+    x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    return (x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
+
+
+def bounce_picture(still, over, box, fonts, colour, how):
+    """Its page as a picture, whole: the shape and its balls as they were (how: BounceScreen.bounce_now's), on the rest
+    of it, and what's over it all. (For the web page: on one of its own threads, if it asks.)"""
+    from ..fine import ImageDraw
+    sides, angle, balls, lit, now = how
+    img = still.copy()
+    BN.draw(ImageDraw.Draw(img), box, {"corners": BN.corners_of(sides, angle), "balls": balls, "lit": lit,
+                                       "colour": colour, "paused": False}, fonts, now)
+    if over is not None:
+        img.paste(over[1], over[0][:2], over[2])
+    return img
 
 
 class BounceScreen:
@@ -116,7 +179,7 @@ class BounceScreen:
         for _ in range(BN.BALLS_FIRST):
             b.bounce.add()
         b.bounce_lit = [0.0] * b.bounce.sides
-        b.bounce_at, b.bounce_slots, b.bounce_plan = now, {}, {}
+        b.bounce_at, b.bounce_look, b.bounce_slots, b.bounce_plan = now, 0.0, {}, {}
         b.card = None
         self.sim_close()
         self.bounce_told()
@@ -128,7 +191,7 @@ class BounceScreen:
         for the next time: sims.py's sim_home.)"""
         b = self.board
         self.bounce_keep()
-        b.bounce = None
+        b.bounce = b.frames = None
         b.card = None
         self.sim_close()
         self.board_tell(do="fx", space=0, echo=0, tone=0.5)     # (its tone: 0.5, the sound as it is)
@@ -296,6 +359,9 @@ class BounceScreen:
             self.bounce_light(k, when)
             if not self.bounce_planned(ball, k, when):     # (not seen coming: a ball just added, the shape turned)
                 self.bounce_note(k, when, ball, hard, x)
+        if 0 <= now - b.bounce_look < BOUNCE_LOOK:     # (looked ahead a moment ago, further than till the next)
+            return
+        b.bounce_look = now
         for k, t, ball, hard, x in w.clone().step(BOUNCE_AHEAD):   # (what's coming: told now, to be heard on time)
             when = now + (t - w.t)
             if not self.bounce_planned(ball, k, when):
@@ -361,6 +427,221 @@ class BounceScreen:
                     "sound": self.bounce_sound_name(self.bounce_sound_id()), "sel": b.bounce_sel,
                     "sliders": [(k, label, self.bounce_level(k), low, high) for k, label, low, high, _ in BN.SLIDERS]}
         s.own_hints = [("A B", "Balls"), ("SELECT", "Key"), ("START", "Pause"), ("HOME", "Back")]
+
+    # -- its frames, while its balls move ------------------------------------------------------------------------------
+    def bounce_moving(self):
+        """Its balls are moving on the screen (its page up, no card over it, its player there, the screen not dark)."""
+        b = getattr(self, "board", None)
+        return bool(b is not None and b.bounce is not None and b.card is None and b.proc is not None
+                    and self.sim_opts is None and not self.resting and self.board_shown())
+
+    def bounce_quick(self):
+        """Its page can be drawn its own way now: it's playing, on a screen that takes a part of its picture in its own
+        pixels (a real one: not a picture for the web page alone, nor a small LCD's)."""
+        b = getattr(self, "board", None)
+        return (b is not None and b.bounce is not None and b.card is None and self.sim_opts is None
+                and hasattr(self.fb, "show_own") and self.board_shown())
+
+    def bounce_mine(self, q):
+        """What's on the screen is what this left there (nothing's been drawn since, nor the screen set up again)."""
+        fb = self.fb
+        return q.fb is fb and q.count == fb.frames and fb.last_shown is not None and not fb.clear_next
+
+    def bounce_ready(self):
+        """Its next frame's just the shape and its balls: the rest of its page is on the screen as it was left."""
+        q = self.board.frames if self.bounce_quick() else None
+        return q is not None and self.bounce_mine(q)
+
+    def bounce_only(self, now):
+        """(media.py's tick: is this all there is to do?) True between two looks round at everything else, BOUNCE_ROUND
+        apart, while its balls move: they're moved on, if its next frame's due. False: a look round, as ever."""
+        b = getattr(self, "board", None)
+        q = b.frames if b is not None else None
+        if q is None:
+            return False
+        if not 0 <= now - q.round < BOUNCE_ROUND or self.soon_jobs or self.resting or not self.bounce_ready():
+            q.round = now
+            return False
+        if now >= self.sim_next:
+            self.bounce_tick(now)
+            self.bounce_next(now, alone=True)
+        return True
+
+    def bounce_next(self, now, alone=False):
+        """Its next frame's due, its balls moved on to now: drawn as the loop comes to it (media.py's flush), and the
+        one after it on a steady beat. The rest of its page is looked at now and then too. alone: this is all there is
+        to do this time (no look round at everything else)."""
+        q = self.board.frames
+        q.began, q.kind = now, 0 if alone else 1
+        self.bounce_step = True
+        if not 0 <= now - q.seen < BOUNCE_SEEN:
+            q.seen = now
+            self.dirty = True
+        rate = q.rate if self.board.proc is not None else BOUNCE_RATES[-1]   # (its player's not there: nothing moves)
+        nxt = self.sim_next + 1.0 / rate
+        self.sim_next = nxt if nxt > now else now + 1.0 / rate     # (behind: the beat starts again)
+
+    def bounce_paced(self, q, now):
+        """A frame's on the screen: how many there are to be a second, by how long they take of late (from its balls
+        moved on to it there; those with a look round at everything else longer, and as many of them at any rate)."""
+        if q.began is None:
+            return
+        took, q.began, was = now - q.began, None, q.took[q.kind]
+        q.took[q.kind] = took if was is None else 0.9 * was + 0.1 * took
+        if 0 <= now - q.rated < BOUNCE_RATED:
+            return
+        q.rated = now
+        alone = min(t for t in q.took if t is not None)    # (there are none by themselves, few enough of them a second)
+        more = max(0.0, (q.took[1] or 0.0) - alone) / BOUNCE_ROUND
+        i = BOUNCE_RATES.index(q.rate)
+        if alone * q.rate + more > BOUNCE_SHARE[1]:
+            q.rate = BOUNCE_RATES[min(i + 1, len(BOUNCE_RATES) - 1)]
+        elif i and alone * BOUNCE_RATES[i - 1] + more <= BOUNCE_SHARE[0]:
+            q.rate = BOUNCE_RATES[i - 1]
+
+    def bounce_frame(self):
+        """The shape and its balls as they are now, straight on the screen; the rest of it stays as it is (a piece of it
+        put there again now and then). For the web page, a picture of the lot, if it asks."""
+        b, fb = self.board, self.fb
+        q, w = b.frames, b.bounce
+        how = self.bounce_now()
+        _, _, balls, lit, now = how
+        shades = [255 * (BN.DIM + (1 - BN.DIM) * BN.glow_of(t, now)) for t in lit]
+        fb.show_own(q.easel.draw(w.sides, w.angle, balls, shades), q.own,
+                    functools.partial(bounce_picture, q.still, q.over, q.box, q.fonts, ACCENT, how))
+        if q.pieces and not 0 <= now - q.again < BOUNCE_AGAIN / len(q.pieces):
+            q.again, q.piece = now, (q.piece + 1) % len(q.pieces)
+            piece = q.pieces[q.piece]
+            if piece[2] is None:
+                piece[2] = fb.own_pixels(q.page, piece[1])
+            fb.show_own(piece[2], piece[1])
+        q.count = fb.frames
+        self.bounce_paced(q, time.monotonic())
+
+    def bounce_now(self):
+        """Its shape and balls as they are now: (how many sides, turned how far, where the balls are, when each wall was
+        last hit, the time). Its own: they go on changing."""
+        b = self.board
+        w = b.bounce
+        return (w.sides, w.angle, [(x, y) for _, x, y, _, _ in w.balls], (b.bounce_lit + [0.0] * w.sides)[:w.sides],
+                time.monotonic())
+
+    def render_bounce(self, s, at):
+        """(sims.py's render_sim, its balls moving: something may have changed.) Its page, at `at`: the rest of it drawn
+        again if it's changed, and put on the screen where it has; then its shape and balls."""
+        b, fb = self.board, self.fb
+        q = b.frames
+        if q is None or q.fb is not fb:
+            q = b.frames = Frames(fb, time.monotonic())
+        v = s.bounce
+        rest = (tuple(v["sliders"]), v["sel"], v["sound"], v["key"], v["scale"], v["count"], BG, ACCENT, scale())
+        top = (rest, self.msg, self.bored_said(), self.group_shown())
+        mine = self.bounce_mine(q)
+        if not mine or top != q.top or self.sim_base[1] is not q.base:
+            self.bounce_still(q, s, at, rest, mine)
+            q.top, q.began = top, None                 # (not how long a frame takes: not counted as one)
+        self.bounce_frame()
+
+    def bounce_still(self, q, s, at, rest, mine):
+        """The page but for its shape and balls: drawn, and put on the screen where it's changed (all of it, if what's
+        there isn't this: mine False). Where the shape goes, that's the next frame's."""
+        from ..fine import ImageChops, ImageDraw
+        fb, was = self.fb, q.page
+        if rest != q.rest or self.sim_base[1] is not q.base:
+            q.base, q.rest = self.sim_base[1], rest
+            q.still = q.base.copy()
+            s.taps = []                                # (its places to tap: put down as its line's drawn)
+            s.draw_bounce(q.still, *at)
+            q.box, q.fonts = s.bounce_box(*at), s.bounce_fonts()
+        q.page, q.over = q.still, None
+        if not s.bounce["balls"] or self.msg or self.bored_said() or self.group_shown() is not None:
+            q.page = q.still.copy()                    # (over it all: what's said with no balls there, or a notice)
+            BN.draw_words(ImageDraw.Draw(q.page), q.box, s.bounce, q.fonts)
+            where = self.sim_msg(q.page)
+            q.over = self.bounce_over(q.still, q.page, where if s.bounce["balls"] else None)
+        if mine and was.size == q.page.size and detail(was) == detail(q.page):
+            new = ImageChops.difference(was, q.page)
+            changed = lambda box: new.crop(box).getbbox()   # noqa: E731
+        else:
+            changed = lambda box: (0, 0, box[2] - box[0], box[3] - box[1])   # noqa: E731
+            fb.show(bounce_picture(q.still, q.over, q.box, q.fonts, ACCENT, self.bounce_now()))
+            q.easel = None                             # (the lot, as a picture: the once)
+            self.bounce_places(q)
+        for piece in q.pieces:
+            part = changed(piece[0])
+            if part is None:
+                continue
+            piece[2] = None
+            if mine:                                   # (and a pixel round it: it's smoothed so far, where it's scaled)
+                x, y = piece[0][:2]
+                own = fb.own_box((max(0, x + part[0] - 1), max(0, y + part[1] - 1), min(fb.w, x + part[2] + 1),
+                                  min(fb.h, y + part[3] + 1)))
+                fb.show_own(fb.own_pixels(q.page, own), own)
+        if q.easel is None or q.colours != (BG, ACCENT) or changed(q.square) is not None:
+            self.bounce_easel(q)
+
+    def bounce_over(self, still, page, box=None):
+        """What's over it all: what page has that still hasn't (in box, if that's known). (where, a picture of it, a
+        mask of just it), or None if there's nothing. Each line of it is its own from its first pixel to its last, its
+        words and all."""
+        import numpy as np
+        from PIL import Image
+        from ..fine import ImageChops, made_fine
+        box = box or ImageChops.difference(still, page).getbbox()
+        if box is None:
+            return None
+        a, b = (np.asarray((p.pic if detail(p) > 1 else p).convert("RGB")) for p in (still.crop(box), page.crop(box)))
+        mask = Image.fromarray(BN.filled((a != b).any(axis=2)).astype(np.uint8) * 255)
+        return box, page.crop(box), made_fine(mask, detail(page))
+
+    def bounce_places(self, q):
+        """Where the shape's part of the page is (a square round it; as wide as the page on a screen that's written to a
+        line at a time, the GPi Case's: whole lines go there in one go), and the rest of it, in pieces: small ones, so
+        that none, put on the screen again, holds up a frame."""
+        fb = self.fb
+        cx, cy, r, wall, _ = BN.place(q.box)
+        half = r + wall + 2                            # (a triangle's corners reach a wall's thickness past r)
+        y0, y1 = math.floor(cy - half), math.ceil(cy + half)
+        x0, x1 = (0, fb.w) if fb.same and not fb.turn else (math.floor(cx - half), math.ceil(cx + half))
+        q.square = (x0, y0, x1, y1)
+        q.own = fb.own_box(q.square)
+        q.pieces, q.piece = [], 0
+        for a0, b0, a1, b1 in ((0, 0, fb.w, y0), (0, y0, x0, y1), (x1, y0, fb.w, y1), (0, y1, fb.w, fb.h)):
+            n = math.ceil(max(0, a1 - a0) * max(0, b1 - b0) / BOUNCE_PIECE)
+            cuts = [b0 + (b1 - b0) * k // n for k in range(n + 1)] if n else []
+            q.pieces += [[(a0, c0, a1, c1), fb.own_box((a0, c0, a1, c1)), None] for c0, c1 in zip(cuts, cuts[1:])
+                         if c1 > c0]
+
+    def bounce_easel(self, q):
+        """The shape's part of the screen, ready to be drawn on: what's there of the page, and of what's over it all."""
+        import numpy as np
+        from PIL import Image
+        fb = self.fb
+        x, y, w, h, kx, ky, _ = q.own
+        if q.easel is None or q.colours != (BG, ACCENT):
+            strip = Image.new("RGB", (256, 1))
+            strip.putdata([co_mix(BG, ACCENT, i / 255) for i in range(256)])
+            table = np.frombuffer(fb.pack(strip), "<u2" if fb.bpp == 16 else "<u4")
+            cx, cy, r, wall, ball = BN.place(q.box)
+            k, mid = min(kx, ky), 0.5 - 0.5 / detail(q.page)   # (just where, and as big as, a picture of it is drawn:
+            q.easel = BN.Easel(table, ((cx + mid) * kx - x, (cy + mid) * ky - y), r * k, wall * k, (ball + 0.5) * k)
+            q.colours = (BG, ACCENT)                   # it mustn't jump as it's paused)
+        if q.square[2] - q.square[0] == fb.w:          # (as wide as the page: its sliders in it)
+            paper = np.array(fb.own_pixels(q.page, q.own))
+        else:
+            paper = np.full((h, w), q.easel.table[0])
+        over, part = None, None
+        if q.over is not None:
+            a0, b0, a1, b1 = q.over[0]
+            part = meet(q.square, (a0 - 2, b0 - 2, a1 + 2, b1 + 2))    # (and what smoothing makes of its edges)
+        if part is not None:
+            own = fb.own_box(part)
+            top = fb.own_pixels(q.page, own)
+            at = (slice(own[1] - y, own[1] - y + own[3]), slice(own[0] - x, own[0] - x + own[2]))
+            paper[at] = top
+            over = np.zeros((h, w), bool)
+            over[at] = BN.filled(top != fb.own_pixels(q.still, own))
+        q.easel.lay(paper, over)
 
     # -- the web page --------------------------------------------------------------------------------------------------
     def bounce_web_state(self):

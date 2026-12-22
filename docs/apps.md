@@ -460,7 +460,8 @@ the tempo, the volume, the key and scale (Bounce's too, so the two sound right t
 tune and Clear all. The tune plays on under the Soundboard's buttons and under Bounce, in time with a loop you
 record there, and holding START on the buttons' page stops it with the rest. It's kept for next time.
 
-Bounce is a shape turning slowly, with balls bouncing inside it, both in your accent colour.
+Bounce is a shape turning slowly, with balls bouncing inside it, both in your accent colour. They're drawn up to
+60 times a second, as often as the machine can manage in about half its time.
 Each wall is a note of a scale, so whatever's hit sounds right together, and a ball that hits a wall plays its note
 and lights it up. A ball that hits a wall straight on plays louder than one that only grazes it, and you hear it
 from the side it hits. A adds a ball and B takes one away (up to 8). X changes the sound, Y the scale (major,

@@ -108,9 +108,10 @@ class Soundboard(Sim):
         key = (size, bold)
         if key not in self.fonts:
             from PIL import ImageFont
+            from .fine import quick_font               # (one that keeps the words it's drawn: they come again)
             try:
                 basic = ImageFont.Layout.BASIC if hasattr(ImageFont, "Layout") else ImageFont.LAYOUT_BASIC
-                self.fonts[key] = ImageFont.truetype(FONT_UI_BOLD if bold else FONT_UI, size, layout_engine=basic)
+                self.fonts[key] = quick_font(FONT_UI_BOLD if bold else FONT_UI, size, layout_engine=basic)
             except OSError:
                 self.fonts[key] = ImageFont.load_default()
         return self.fonts[key]
@@ -499,6 +500,19 @@ class Soundboard(Sim):
             self.tiles[key] = tile
         return tile
 
+    def bounce_box(self, x0, y0):
+        """Where Bounce's shape goes on the page: under its line, beside its sliders (bounce.py's place: how big)."""
+        return x0, y0 + TOP, x0 + self.w - BN.PANEL[self.w >= 960] - 2 * EDGE, y0 + self.h
+
+    def draw_bounce(self, img, x0, y0):
+        """Bounce's page but for its shape and balls, all that stays as it is from one frame to the next: its line, and
+        its sliders at the right."""
+        from .fine import ImageDraw
+        fonts = self.bounce_fonts()
+        shape_w = self.bounce_box(x0, y0)[2] - x0
+        self.bounce_top(ImageDraw.Draw(img), x0, y0, shape_w)
+        img.paste(self.bounce_panel(self.w - shape_w - 2 * EDGE, self.h - 12, fonts), (x0 + shape_w + EDGE, y0 + 6))
+
     def bounce_fonts(self):
         """Bounce's words: its shape's, and its sliders' (bigger on a bigger screen)."""
         big = self.w >= 960
@@ -638,15 +652,9 @@ class Soundboard(Sim):
         if self.seq is not None and self.bounce is None:   # (the Sequencer: its grid, and the sound's bars)
             self.draw_seq(img, x0, y0)
             return
-        if self.bounce is not None:                    # (Bounce: its shape and balls, and its sliders at the right,
-            d = ImageDraw.Draw(img)                    #  bounce.py)
-            pw = BN.PANEL[self.w >= 960]
-            shape_w = self.w - pw - 2 * EDGE
-            fonts = self.bounce_fonts()
-            self.bounce_top(d, x0, y0, shape_w)
-            BN.draw(d, (x0, y0 + TOP, x0 + shape_w, y0 + self.h), self.bounce, fonts, time.monotonic())
-            px, py = x0 + shape_w + EDGE, y0 + 6
-            img.paste(self.bounce_panel(self.w - shape_w - 2 * EDGE, self.h - 12, fonts), (px, py))
+        if self.bounce is not None:                    # (Bounce: its sliders at the right, its shape and balls)
+            self.draw_bounce(img, x0, y0)
+            BN.draw(ImageDraw.Draw(img), self.bounce_box(x0, y0), self.bounce, self.bounce_fonts(), time.monotonic())
             return
         d = ImageDraw.Draw(img)
         self.top(d, x0, y0)

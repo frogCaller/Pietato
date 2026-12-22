@@ -12,7 +12,7 @@ from ..nearby import PEER_KEPT
 from ..util import classify, IMAGE_EXTS, item, title_of
 from ..net import cam_address, cam_host, cam_is_local, cam_key
 from ..fine import detail
-from ..screen import fine_scale, grab_screen, screen_size, slow_pi, web_sound, WEB_LATE_MOST, WEB_SOUND
+from ..screen import fine_scale, grab_screen, Later, screen_size, slow_pi, web_sound, WEB_LATE_MOST, WEB_SOUND
 from ..term import console_vt
 from ..radio import RADIO_GENRES, RADIO_STATIONS, RADIO_TTL, rb_stations
 from ..tv import CLASSIC, FILM_BADGES, FILMS, live_pick, TOON_BADGES
@@ -181,12 +181,14 @@ class WebScreen:
         want = self.web_wants(want)
         if after is not None:
             self.web_frame_wait(after, wait)
+            self.web_turn()
         fb = self.fb
         if not self.active:
             return None
         frame = getattr(fb, "frames", 0) if fb is not None else 0
-        if self.active and fb is not None and not self.proc_owns_screen() and getattr(fb, "last", None):
-            fine = detail(fb.last) > 1 and want >= fb.w * WEB_FINE_AT
+        last = getattr(fb, "last", None) if fb is not None and not self.proc_owns_screen() else None
+        if last:
+            fine = detail(last) > 1 and want >= fb.w * WEB_FINE_AT
             key = ("menus", frame, fine)
             if self.shot[0] == key:
                 return self.shot[1], self.shot[2], frame
@@ -201,7 +203,7 @@ class WebScreen:
                 pic.convert("RGB").save(buf, "JPEG", quality=WEB_FINE_JPEG, subsampling=0)
                 out = (buf.getvalue(), "image/jpeg")
             else:
-                fb.last.save(buf, "PNG", compress_level=1)    # quick to make on a Pi Zero
+                last.save(buf, "PNG", compress_level=1)       # quick to make on a Pi Zero
                 out = (buf.getvalue(), "image/png")
         else:
             key = None
@@ -221,6 +223,13 @@ class WebScreen:
                 out = (buf.getvalue(), "image/png")
         self.shot = (key, out[0], out[1])
         return out[0], out[1], frame
+
+    def web_turn(self):
+        """(Its thread.) A page drawn many times a second a way of its own (Bounce: screen.py's Later) goes to the web
+        page no oftener than any other that moves does: each picture's drawn and packed for it alone."""
+        if isinstance(getattr(self.fb, "last_shown", None), Later):
+            time.sleep(max(0.0, getattr(self, "web_next", 0.0) - time.monotonic()))
+            self.web_next = time.monotonic() + 1.0 / self.sim_fps()
 
     def web_frame_wait(self, after, wait):
         """(The control server's thread.) Till the screen's picture isn't the one numbered after (the web page's

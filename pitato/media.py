@@ -317,6 +317,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.today_sel = 0           # the thing picked on the Today page
         self.face_next = 0.0         # the bot's face: when it next looks different (a blink, a glance)
         self.face_step = False       # ...and it's to be drawn again (just it)
+        self.bounce_step = False     # Bounce's next frame's due (screens/bounce.py): just its shape and balls
         self.face_shot = None        # ...the page it was drawn on: (it, where the face is, the screen's count, where)
         self.pie = PieInk(cameras=self.pie_cameras)   # PiE-ink on another Pi: asked first for what it has
         self.camera.on_pie = self.pie_heard
@@ -1849,6 +1850,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
     def tick(self):
         """Called every loop: track position, move on when something ends."""
         now = time.monotonic()
+        if self.bounce_only(now):                      # (Bounce, many times a second: most of them, just its balls)
+            return
         while self.soon_jobs:
             job = self.soon_jobs.popleft()
             try:
@@ -2021,13 +2024,16 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 self.sim_due, self.sim_next = due, 0.0  # wait is over)
         if self.on_sim_page() and self.sim_opts is None and now >= self.sim_next:
             paced = self.sim_paced()
-            if paced is not None:                      # (the Clock: as each second begins, and not in between)
+            if self.bounce_ready():                    # (Bounce, its balls moving: just them)
+                self.bounce_next(now)
+            elif paced is not None:                    # (the Clock: as each second begins, and not in between)
                 self.sim_next = now + paced.frame_in(time.time())
+                self.dirty = True
             else:
                 fps = self.sim_fps()
                 nxt = self.sim_next + 1.0 / fps          # (a steady beat; behind, it starts again)
                 self.sim_next = nxt if nxt > now else now + 1.0 / fps
-            self.dirty = True
+                self.dirty = True
         if self.now_art() and not self.resting and now >= self.lofi_next:   # (Now playing's lofi art: its rain...)
             self.lofi_next = now + 1.0 / self.lofi_fps()
             self.dirty = True
@@ -2603,12 +2609,18 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
     def flush(self):
         """Redraw the screen if something changed (never over a video, or 'Shutting down'): just the camera's
         picture, if that's all that did."""
-        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step) and self.fb) \
-                or time.monotonic() < self.halting or self.resting:
+        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step or self.bounce_step)
+                and self.fb) or time.monotonic() < self.halting or self.resting:
             return
         if self.proc_owns_screen():
             return
         shown = getattr(self.fb, "frames", None)       # (what was on the screen: its taps, if they're its)
+        if self.bounce_step and not self.dirty:        # (Bounce: just its shape and balls)
+            self.bounce_step = False
+            if self.bounce_ready():
+                self.bounce_frame()
+                self.taps_kept(shown)
+                return
         if not self.dirty and self.update_step:        # (updating: just its dots, on a step)
             self.update_step = False
             if self.view == "update":
@@ -2627,7 +2639,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 self.render_camera(picture_only=True)
             self.taps_kept(shown)
             return
-        self.dirty = self.cam_fresh = self.update_step = self.face_step = False
+        self.dirty = self.cam_fresh = self.update_step = self.face_step = self.bounce_step = False
         if self.view == "update":
             self.update_drawn = time.monotonic()
         if self.view == "home" and self.home_drawn != "home":

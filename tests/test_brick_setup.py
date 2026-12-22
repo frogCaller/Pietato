@@ -702,7 +702,7 @@ check(f"run from its own folder: the Pietato folder's the one above, and what it
 check("...what it says to run again is that, where it stops or leaves something out",
       'echo "(Left out: $2. $AGAIN --default puts everything in.)"' in setup
       and 'Run  $AGAIN  again to finish."' in setup and os.access(SETUP, os.X_OK))
-# ---- a video: the Brick's CPU at its fastest while one plays, and as it was after ------------------------------------
+# ---- a video, or Bounce's balls: the Brick's CPU at its fastest while one plays, and as it was after -----------------
 # (the helper's own lines for it, run as they are over a pretend media mode and pretend CPUs: folders as the kernel
 # has them, a speed's files in one, each core's a link to it)
 import contextlib, glob, io  # noqa: E402
@@ -713,7 +713,7 @@ a = named.index("CPU_SPEED") if "CPU_SPEED" in named else None
 b = next((k for k, ln in enumerate(lines) if ln.startswith("media.Media.tick = tick_speed")), None)
 check(f"the Brick's helper has a part that holds the CPU's speed for a video ({a} to {b} of its {len(tree.body)} "
       f"parts), and lets it go as Pietato closes", a is not None and b is not None and a < b
-      and re.search(r"finally:\n(?:.*\n)*? +speed\.want\(False\)", helper) is not None)
+      and re.search(r"finally:\n(?:.*\n)*? +speed\.want\(None\)", helper) is not None)
 CPUS = S + "/cpus"
 
 
@@ -738,14 +738,18 @@ class Player:
         return self.rc
 
 
-def a_video(name, d=None):
+def a_video(name, d=None, bounce=False):
     """Media mode on that machine, through a song, a video, its end, another stopped, and one on as Pietato closes:
-    ({when: (its way of choosing a speed, its slowest)}, what the helper said, how often media mode's own tick ran)."""
+    ({when: (its way of choosing a speed, its slowest)}, what the helper said, how often media mode's own tick ran).
+    bounce: first Bounce's balls moving, then paused, then again, and gone from as a video starts."""
     class Media:
-        proc, ticks = None, 0
+        proc, ticks, balls = None, 0, False
 
         def tick(self):
             Media.ticks += 1
+
+    if bounce:                                         # (a Pietato that says when they're moving: screens/bounce.py)
+        Media.bounce_moving = lambda self: self.balls
 
     ns = {"os": os, "glob": glob, "media": type("media", (), {"Media": Media})}
     out, seen = io.StringIO(), {}
@@ -761,6 +765,14 @@ def a_video(name, d=None):
         exec(compile(ast.Module(body=tree.body[a:b + 1], type_ignores=[]), "brick.py", "exec"), ns)
         m = Media()
         m.tick(); look("nothing on")
+        if bounce:
+            m.balls = True
+            m.tick(); m.tick(); look("Bounce")
+            m.balls = False
+            m.tick(); look("paused")
+            m.balls = True
+            m.tick(); look("on again")
+            m.balls = False
         m.proc = Player("mplayer", "-novideo", "-ao", "alsa", "song.mp3")
         m.tick(); look("a song")
         m.proc = Player("nice", "mplayer", "-vo", "fbdev2", "-vf", "format=bgr32", "film.mp4")
@@ -773,7 +785,7 @@ def a_video(name, d=None):
         m.tick(); look("stopped")
         m.proc = Player("mplayer", "-vo", "fbdev2", "tv")
         m.tick()
-        ns["speed"].want(False); look("Pietato closed with one on")
+        ns["speed"].want(None); look("Pietato closed with one on")
         seen["says"] = ns["speed"].says()
     os.environ.pop("PIETATO_BRICK_CPUFREQ", None)
     return seen, out.getvalue(), Media.ticks
@@ -791,6 +803,12 @@ check(f"...said in Pietato's log each time, with how it was going ({said.splitli
                                                                "(it was: ondemand, at 816000 of 2000000)") == 3
       and said.count("speed: the CPU as it was again (ondemand, at 816000 of 2000000)") == 3
       and len(said.splitlines()) == 6)
+seen, said, _ = a_video("bounce", cpu("bounce", "ondemand userspace performance"), bounce=True)
+whens = ("nothing on", "Bounce", "paused", "on again", "a song", "a video", "it ended")
+check(f"...and while Bounce's balls move, but not while it's paused or left ({seen}); said, as for a video "
+      f"({said.splitlines()[:1]})", [seen.get(k) for k in whens] == [slow, fast, slow, fast, slow, fast, slow]
+      and said.count("speed: the CPU at its fastest while Bounce plays (it was: ondemand, at 816000 of 2000000)") == 2
+      and said.count("speed: the CPU at its fastest while a video plays ") == 3)
 seen, said, _ = a_video("plain", cpu("plain", "ondemand userspace"))
 check(f"one whose CPU has no such way of choosing a speed: its slowest put up to its fastest for a video, and back "
       f"({seen.get('a video')}, {seen.get('it ended')})", seen.get("a video") == ("ondemand", "2000000")

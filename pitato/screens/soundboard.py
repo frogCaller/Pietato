@@ -133,6 +133,8 @@ class Board:
         self.bounce_levels = {}        # ...its sliders for its sound while it's up (bounce.py's LEVELS): 0 to 10
         self.bounce_sel = 0            # ...the slider ▲▼ have picked
         self.bounce_bpm = None         # ...the tempo its echo was told
+        self.bounce_look = 0.0         # ...when its balls were last looked ahead at
+        self.frames = None             # ...its page as it's drawn frame by frame (screens/bounce.py's Frames)
         self.pitch = {}                # a sound -> its own note, as its player could tell (None: it hasn't one)
         self.seq = None                # the Sequencer's tune (sequencer.py: [its grid, the lead's notes]), once had
         self.seq_up = False            # ...its page is up (screens/sequencer.py)
@@ -308,7 +310,7 @@ class SoundboardScreen:
             return
         self.bounce_keep()
         self.seq_keep()
-        b.bars = None
+        b.bars = b.frames = None
         proc, b.proc = b.proc, None
         if b.rec is not None:
             self.board_rec_over()

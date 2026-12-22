@@ -1852,13 +1852,15 @@ if lights.zones:
 # as how busy it looks lets it, from 408 MHz up), it stays slow all through a video: the picture's worked out on four
 # threads that wait on one another, so no core ever looks busy enough to speed up for. The picture then falls further
 # and further behind the sound, with half the CPU idle (mplayer says the system's too slow). So it's held at its
-# fastest for as long as a player with a picture is going, and put back as it was after, and as Pietato closes.
+# fastest for as long as a player with a picture is going, and put back as it was after, and as Pietato closes. And
+# while Bounce's balls move (Apps > Sequencer): short bits of work, sixty times a second, that never look busy either.
 CPU_SPEED = os.environ.get("PIETATO_BRICK_CPUFREQ") or "/sys/devices/system/cpu/cpu[0-9]*/cpufreq"
 
 
 class Speed:
-    """The CPU's speed: held at its fastest (want(True): its "performance" way of choosing a speed, or its slowest
-    speed put up to its fastest where it has no such way), and put back as it was (want(False))."""
+    """The CPU's speed: held at its fastest (want("a video"), or whatever it's for: its "performance" way of choosing a
+    speed, or its slowest speed put up to its fastest where it has no such way), and put back as it was
+    (want(None))."""
 
     def __init__(self):
         self.held = False
@@ -1892,13 +1894,13 @@ class Speed:
                                                     ("governor", "cur_freq", "max_freq")))
                          for p in self.folders()) or "its speed isn't to be seen here"
 
-    def want(self, on):
-        if on and not self.held:
-            self.hold()
-        elif self.held and not on:
+    def want(self, what):
+        if what and not self.held:
+            self.hold(what)
+        elif self.held and not what:
             self.free()
 
-    def hold(self):
+    def hold(self, what):
         self.held, before = True, self.says()
         for p in self.folders():
             way, low, top = (self.read(f"{p}/scaling_{n}") for n in ("governor", "min_freq", "max_freq"))
@@ -1908,10 +1910,10 @@ class Speed:
             elif low.isdigit() and top.isdigit() and low != top and self.write(f"{p}/scaling_min_freq", top):
                 self.was[p] = ("scaling_min_freq", low)
         if self.was:
-            print(f"speed: the CPU at its fastest while a video plays (it was: {before})", flush=True)
+            print(f"speed: the CPU at its fastest while {what} plays (it was: {before})", flush=True)
         elif not self.said:
             self.said = True
-            print(f"speed: the CPU's speed is left as it is for a video ({before})", flush=True)
+            print(f"speed: the CPU's speed is left as it is for {what} ({before})", flush=True)
 
     def free(self):
         for p, (name, value) in self.was.items():
@@ -1928,8 +1930,9 @@ tick_before_speed = media.Media.tick
 def tick_speed(self):
     tick_before_speed(self)
     try:
-        p = getattr(self, "proc", None)
-        speed.want(p is not None and p.poll() is None and "fbdev2" in (getattr(p, "args", None) or ()))
+        p, bounce = getattr(self, "proc", None), getattr(self, "bounce_moving", None)   # (a Pietato from before that:
+        video = p is not None and p.poll() is None and "fbdev2" in (getattr(p, "args", None) or ())   # none)
+        speed.want("a video" if video else "Bounce" if bounce is not None and bounce() else None)
     except Exception as ex:                            # (never the main loop's end)
         print(f"speed: {ex!r}", flush=True)
 
@@ -1982,7 +1985,7 @@ if __name__ == "__main__":
                 m.brick_term.close()
         lights.back()                                  # (the lights: as they were)
         follow.quiet()                                 # (...and nothing left listening to a song)
-        speed.want(False)                              # (...and the CPU's speed, if a video had it held)
+        speed.want(None)                               # (...and the CPU's speed, if it was held)
 BRICK
   cat > "$BRICK_LIB/brick_emu.py" <<'BRICKEMU'
 #!/usr/bin/env python3
