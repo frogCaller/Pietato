@@ -281,7 +281,7 @@ def home_layout(n, cols):
 
 
 HOME_ICONS = {    # tab name -> (its colour: its tile's tint, a line about it)
-    "Home": ((92, 128, 184), "Your TV remote, lights, Pi-hole and the web"),
+    "Home": ((92, 128, 184), "Your TV remote, lights, walkie-talkie and Pi-hole"),
     "TV": ((70, 122, 204), "Plex, Jellyfin, cartoons, films, news, sports, streams"),
     "Music": ((186, 104, 160), "Your music in ~/Music"),
     "Radio": ((132, 108, 214), "Internet radio"),

@@ -196,9 +196,10 @@ class BotScreen:
     def bot_can_talk(self):
         """Nothing's in the way of its talking out loud. A player has the sound card, even paused, so: nothing's
         playing; or it's music or the radio that's paused, or that it pauses (Pauses music): put by while it talks
-        (hold_music), and back as it was after. Not a video, and not a party's music, which is the others' too."""
-        return not self.proc or (self.kind in LISTEN_KINDS and self.party is None
-                                 and (self.paused or self.bot_pauses_music()))
+        (hold_music), and back as it was after. Not a video, and not a party's music, which is the others' too. Nor
+        over the walkie-talkie."""
+        return not self.walkie_going() and (not self.proc or (
+            self.kind in LISTEN_KINDS and self.party is None and (self.paused or self.bot_pauses_music())))
 
     def bot_speak_step(self):
         """Its Character's Talks out loud, on or off (a voice first)."""
@@ -260,11 +261,12 @@ class BotScreen:
         and plays it on after. Off: the music's quieter while you talk to it, and it doesn't talk over it."""
         return (self.friend.conf.get("pause_music") or "off").strip().lower() in ("on", "yes", "true", "1")
 
-    def hold_music(self, talk=False):
+    def hold_music(self, talk=False, must=False):
         """Your music or the radio, paused for the bot (Pauses music on), to play on after it's done
         (music_hold_tick): paused, as you'd pause it, while you talk to it; stopped while it talks (a player, paused,
         keeps the sound card), to start again where it was. Music you'd paused yourself is stopped for its talking
-        too, Pauses music on or off, and is back paused after. True when it's held (or nothing's playing)."""
+        too, Pauses music on or off, and is back paused after. must: whatever Pauses music says (for the
+        walkie-talkie). True when it's held (or nothing's playing)."""
         h = self.music_held
         if h is not None and (h["proc"] is not self.proc or not self.paused if h.get("proc") is not None
                               else self.proc is not None):
@@ -272,7 +274,7 @@ class BotScreen:
         if h is None:
             if self.proc is None:
                 return True
-            if self.kind not in LISTEN_KINDS or not (self.bot_pauses_music() or (talk and self.paused)):
+            if self.kind not in LISTEN_KINDS or not (must or self.bot_pauses_music() or (talk and self.paused)):
                 return False
             if not talk and self.paused:
                 return True                            # (paused already: as quiet as it gets)
@@ -297,7 +299,8 @@ class BotScreen:
         h = self.music_held
         if h is None:
             return
-        if self.ears.state == "listening" or self.voice.speaking or self.friend.busy or self.soon_jobs:
+        if self.ears.state == "listening" or self.voice.speaking or self.friend.busy or self.soon_jobs \
+                or self.walkie_going():
             h["at"] = now
             return
         if now - h.get("at", now) < HOLD_AFTER:
@@ -430,8 +433,9 @@ class BotScreen:
 
     def listen_now(self, quiet=False):
         """Listening as Settings > Bot has it, while Pietato's on screen: started (afresh, for a new phrase or
-        microphone), or stopped. Vosk is fetched the first time it's needed (quiet: without saying so)."""
-        ear = self.bot_ear() if self.active else None
+        microphone), or stopped (while the microphone's the walkie-talkie's, too). Vosk is fetched the first time it's
+        needed (quiet: without saying so)."""
+        ear = self.bot_ear() if self.active and not self.walkie_deaf() else None
         if ear is not None and not have_vosk():
             if not self.ears.got_error:
                 self.listen_get(quiet)
@@ -514,11 +518,12 @@ class BotScreen:
             self.toast(self.talk_how(), 4)
 
     def ears_busy(self):
-        """Not now: the bot is speaking, a game or a program has the screen (it would hear that
+        """Not now: the bot is speaking, or the walkie-talkie is, a game or a program has the screen (it would hear that
         instead), or a video's playing on a slower Pi (a Zero, 1, 2 or 3: listening too, it would stutter). Music, the
         radio, anything paused, and a video on a Pi 4 or 5: it listens, and what's playing goes quieter while you talk
         to it. (From the ears' thread.)"""
-        return (not self.active or self.voice.speaking or self.game is not None or self.prog is not None
+        return (not self.active or self.voice.speaking or self.walkie_going() or self.game is not None
+                or self.prog is not None
                 or (self.proc is not None and not self.paused and self.kind not in LISTEN_KINDS and self.pi_slow))
 
     def ears_noisy(self):

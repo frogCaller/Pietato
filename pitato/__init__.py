@@ -75,6 +75,7 @@
   housewalk.py      Housewalk, a game of your own house: linked to it while it plays (Home Assistant, your Pietatos)
   inputs.py         controllers, keys, the power switch (a GPi Case's buttons looked for again if they don't come on)
   pilot.py          one of your Pietatos controlling another: its buttons as a controller plugged into the other one
+  walkie.py         the walkie-talkie: what's said into one Pietato's microphone, or typed, heard on your others
   control.py        the web page's requests
   term.py           the Pi's terminal on the web page: its console as it is, typed into, after your Pi password
   media.py          media mode: class Media

@@ -9,7 +9,8 @@ and nothing of spruce's asked for or said. Then one that spruceOS runs (Debian i
 menu, turned off spruce's way. Its sound chip's outputs (TrimUI's kernel starts with them all off, for TrimUI's own
 system to turn on): on a card of Debian's own, where nothing else does, the headphones' and the speaker's are turned
 on as Pietato starts, once, and said in its log; a kernel without those switches, ones that won't turn on, or no
-amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. Set up again while
+amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. Its own microphone's ways
+in, shut as it starts too, opened for Home > Walkie-talkie the first time it's asked for. Set up again while
 Pietato's on (an update does that): the runner put in takes over from the one that's on when Pietato's next started
 again, as the same process; none newer, and the one that's on carries on. System > Update software there, with no
 systemd: its update's run as a job of its own by a systemd-run setup.sh puts in, started as systemd would start it
@@ -151,7 +152,8 @@ echo "MNT: [$(ls -A /mnt | tr '\\n' ' ')]"
 echo "LINK: $(readlink /usr/local/bin/systemctl)"
 echo "BAND: $(readlink "$BRICK_LIB/brick_band.py")"
 python3 -m py_compile "$BRICK_LIB"/brick.py "$BRICK_LIB"/brick_emu.py "$BRICK_LIB"/brick_term.py \
-  "$BRICK_LIB"/brick_sound.py "$BRICK_LIB"/brick_wifi.py; echo "COMPILES: $?"
+  "$BRICK_LIB"/brick_sound.py "$BRICK_LIB"/brick_wifi.py "$BRICK_LIB"/brick_bt.py "$BRICK_LIB"/brick_bus.py
+echo "COMPILES: $?"
 rm -rf "$BRICK_LIB/__pycache__"
 echo "MODES: $(stat -L -c '%n=%a' "$BRICK_LIB"/* | sed 's|.*/||' | tr '\\n' ' ')"
 I1="$(stat -c %i "$BRICK_LIB/run") $(stat -c %i "$BRICK_LIB/systemctl")"
@@ -246,12 +248,13 @@ check(f"...nothing looked for or left on spruce's card (/mnt: {said(out, 'MNT')}
       said(out, "MNT") == "[]" and "spruce" not in out.lower() and "SDCARD" not in out)
 modes = dict(x.split("=") for x in (said(out, "MODES") or "").split())
 check(f"...what it put in ({modes}): its systemctl the one that's found ({said(out, 'LINK')})",
-      modes == {"brick.py": "644", "brick_band.py": "755", "brick_emu.py": "755", "brick_sound.py": "755",
-                "brick_term.py": "644", "brick_wifi.py": "644", "run": "755", "sound.conf": "644", "systemctl": "755",
-                "systemd-run": "755"}
+      modes == {"brick.py": "644", "brick_band.py": "755", "brick_bt.py": "644", "brick_bus.py": "755",
+                "brick_emu.py": "755", "brick_sound.py": "755", "brick_term.py": "644", "brick_wifi.py": "644",
+                "busctl": "755", "run": "755", "sound.conf": "644", "systemctl": "755", "systemd-run": "755"}
       and said(out, "LINK") == LIB + "/systemctl")
 check(f"...its starter for Pietato's sound players, and its other name for the Band's ({said(out, 'BAND')}); its "
-      f"WiFi's part (test_brick_wifi tries it); Python reads each of its files (exit {said(out, 'COMPILES')})",
+      f"WiFi's part and its Bluetooth's (test_brick_wifi and test_brick_bluetooth try them); Python reads each of its "
+      f"files (exit {said(out, 'COMPILES')})",
       said(out, "BAND") == "brick_sound.py" and said(out, "COMPILES") == "0")
 how1, how2 = part(out, "HOW1"), part(out, "HOW2")
 check("how to open it, at the end: by typing systemctl start pitato, on any Debian; from the menu, on a card made for "
@@ -642,6 +645,74 @@ check(f"...turning off: spruce's own save_poweroff.sh ({said(out, 'CALLS')}), sa
 check(f"...setup.sh's end: Start Pietato now? asked there too ({said(out, 'END')})",
       (said(out, "END") or "").startswith("0 [") and "FELL THROUGH" not in out)
 
+# ---- its Bluetooth: what it takes put in, on a card of Debian's own --------------------------------------------------
+# (/etc a copy, and /usr/sbin links to what's in it: nothing of this machine's is changed)
+out = run("bluetooth", f"""
+rm -rf {S}/etc {S}/sbin.real; cp -a /etc {S}/etc; mount --bind {S}/etc /etc || exit 9
+mkdir -p {S}/sbin.real; mount --bind "$(readlink -f /usr/sbin)" {S}/sbin.real || exit 9
+mount -t tmpfs tmpfs /usr/sbin || exit 9
+ln -s {S}/sbin.real/* /usr/sbin/; rm -f /usr/sbin/policy-rc.d
+rm -rf /etc/bluetooth; mkdir /etc/bluetooth
+cat > /usr/local/bin/apt-get <<'APT'
+#!/bin/sh
+/usr/sbin/policy-rc.d udev start 2> /dev/null
+echo "$* (may it start: $?)" >> {S}/apt.calls
+for no in $(cat {S}/apt.no 2> /dev/null); do case " $* " in *" $no "*) exit 100 ;; esac; done
+APT
+chmod 755 /usr/local/bin/apt-get
+P=/usr/sbin/policy-rc.d
+put_in() {{                                # put_in NAME: what setup.sh does there, and what's there after
+  : > {S}/apt.calls
+  echo "$1 SAID: $(brick_bluetooth | tr '\n' '|') $?"
+  echo "$1 APT: $(tr '\n' '|' < {S}/apt.calls)"
+  echo "$1 POLICY: [$(cat "$P" 2> /dev/null | tail -n 1)]"
+  echo "$1 CONF: $(tr '\n' '|' < /etc/bluetooth/main.conf)"
+}}
+printf '[General]\n#Name = x\n[Policy]\n# AutoEnable defines it\n#AutoEnable = false\n' > /etc/bluetooth/main.conf
+put_in FIRST
+put_in AGAIN
+printf '[General]\n[Policy]\nReconnectAttempts=7\n' > /etc/bluetooth/main.conf
+printf "#!/bin/sh\n# (Pietato's setup.sh, while it installs Bluetooth)\nexit 101\n" > "$P"; chmod 755 "$P"
+put_in LEFT
+printf '#!/bin/sh\nexit 101\n' > "$P"; chmod 755 "$P"
+put_in IMAGE
+rm -f "$P"
+echo bluez-alsa-utils > {S}/apt.no; put_in QUIET
+echo p7zip-full > {S}/apt.no; put_in PACKED
+echo bluez > {S}/apt.no; put_in NONE
+""")
+PAIR = ("Turn it on in Settings > Bluetooth, or on the web page, then pair controllers, keyboards and headphones.|"
+        "(The first time, it downloads TrimUI's firmware, 127 MB, for the one program in it that its chip needs.)|")
+APT = "install -y bluez dbus rfkill (may it start: 101)|"
+APT2 = "install -y bluez-alsa-utils libasound2-plugin-bluez (may it start: 101)|"
+NO_7Z = "(Couldn't install p7zip-full, which gets what its chip needs: Bluetooth won't work.)|"
+if shutil.which("7z") or shutil.which("7zz"):          # (this machine's own would do)
+    NO_7Z = PAIR
+else:
+    APT2 += "install -y p7zip-full (may it start: 101)|"
+check(f"its Bluetooth, on a card of Debian's own: BlueZ, its bus, BlueALSA and 7-Zip put in, and nothing of them let "
+      f"start itself up meanwhile, udev above all ({said(out, 'FIRST APT')}); after, it's as it was "
+      f"({said(out, 'FIRST POLICY')})", said(out, "FIRST APT") == APT + APT2 and said(out, "FIRST POLICY") == "[]"
+      and said(out, "FIRST SAID") == PAIR + " 0")
+check(f"...BlueZ on as soon as it's started ({said(out, 'FIRST CONF')}), once however often it's set up; with no such "
+      f"line in its settings, one put in ({said(out, 'LEFT CONF')})",
+      said(out, "FIRST CONF") == said(out, "AGAIN CONF")
+      == "[General]|#Name = x|[Policy]|# AutoEnable defines it|AutoEnable=true|"
+      and said(out, "LEFT CONF") == "[General]|[Policy]|AutoEnable=true|ReconnectAttempts=7|")
+check(f"...a set-up that was stopped halfway: what it left is gone after the next ({said(out, 'LEFT POLICY')}); a card "
+      f"image being made has its own way to that, left as it is ({said(out, 'IMAGE POLICY')})",
+      said(out, "LEFT APT") == APT + APT2 and said(out, "LEFT POLICY") == "[]"
+      and said(out, "IMAGE POLICY") == "[exit 101]")
+check(f"...what couldn't be put in is said, and setup.sh goes on ({said(out, 'QUIET SAID')}; {said(out, 'NONE SAID')}; "
+      f"{said(out, 'PACKED SAID')})", said(out, "PACKED SAID") == NO_7Z + " 0" and said(out, "QUIET SAID")
+      == "(Couldn't install BlueALSA: sound won't play through Bluetooth headphones.)|" + PAIR + " 0"
+      and said(out, "NONE SAID") == "(Couldn't install BlueZ: Bluetooth won't work.)| 0"
+      and said(out, "NONE APT") == APT and said(out, "NONE POLICY") == "[]")
+step_at = setup.index('    echo "(Bluetooth and WiFi stay spruce\'s: set them up in its settings.')
+check("...and none of it where spruce runs the Brick", setup.count("\n    brick_bluetooth\n") == 1
+      and setup.rindex("if brick_spruce; then", 0, step_at) < step_at
+      < setup.index("\n  else\n", step_at) < setup.index("\n    brick_bluetooth\n"))
+
 # ---- the rest of its setup.sh ------------------------------------------------------------------------------------
 games = [ln for ln in lines if "games aren't Pietato's on the $HANDHELD_NAME" in ln]
 says = {}
@@ -820,6 +891,79 @@ check(f"one that's at its fastest anyway: left alone, and nothing to put back ({
 seen, said, ticks = a_video("none")
 check(f"one whose CPU's speed isn't to be seen: nothing done, and no harm ({seen.get('says')!r}; {ticks} ticks)",
       seen.get("says") == "its speed isn't to be seen here" and ticks == 8 and said.count("\n") == 1)
+# its own microphone, for the walkie-talkie: its chip's ways in, over a pretend card and amixer
+a = named.index("CARDS_HERE") if "CARDS_HERE" in named else None
+b = next((k for k, ln in enumerate(lines) if ln.startswith("if hasattr(media.Media, 'own_mic')")), None)
+check(f"the Brick's helper has a part for its own microphone ({a} to {b})", a is not None and b is not None and a < b)
+MIX = S + "/micmix"
+os.makedirs(MIX + "/bin")
+open(MIX + "/bin/amixer", "w").write(f"""#!/bin/sh
+echo "$*" >> {MIX}/calls
+[ "$1 $2" = "-c audiocodec" ] || exit 1
+n="${{4#name=}}"
+case "$3" in
+  controls) i=1; for f in {MIX}/c/*; do i=$((i + 1)); echo "numid=$i,iface=MIXER,name='$(basename "$f")'"; done ;;
+  cget) [ -f "{MIX}/c/$n" ] || exit 1
+        printf "numid=5,iface=MIXER,name='%s'\n  : values=%s\n" "$n" "$(cat "{MIX}/c/$n")" ;;
+  cset) [ -f "{MIX}/c/$n" ] && [ ! -e {MIX}/stuck ] || exit 1; echo "$5" > "{MIX}/c/$n"; echo "  : values=$5" ;;
+esac
+""")
+os.chmod(MIX + "/bin/amixer", 0o755)
+
+
+def a_mic(name, controls, records=True):
+    """The Brick's microphone, asked for twice there: (what it is, what was said in the log, the card's controls
+    after, how often amixer was asked)."""
+    shutil.rmtree(MIX + "/c", ignore_errors=True)
+    os.makedirs(MIX + "/c")
+    open(MIX + "/calls", "w").close()
+    for k, v in controls.items():
+        open(f"{MIX}/c/{k}", "w").write(v + "\n")
+    cards = f"{MIX}/cards-{name}"
+    os.makedirs(cards + "/audiocodec/pcm0p")
+    if records:
+        os.makedirs(cards + "/audiocodec/pcm0c")
+    if a is None or b is None:
+        return None, "", {}, 0
+    was = os.environ["PATH"]
+    os.environ["PATH"], os.environ["PIETATO_BRICK_CARDS"] = MIX + "/bin:" + was, cards
+    Media = type("Media", (), {"own_mic": lambda self: None})
+    ns = {"os": os, "re": re, "glob": glob, "subprocess": subprocess, "SPEAKER": "audiocodec",
+          "media": type("media", (), {"Media": Media})}
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            exec(compile(ast.Module(body=tree.body[a:b + 1], type_ignores=[]), "brick.py", "exec"), ns)
+            got = [Media().own_mic(), Media().own_mic()]
+    finally:
+        os.environ["PATH"] = was
+        os.environ.pop("PIETATO_BRICK_CARDS")
+    return (got[0] if got[0] == got[1] else got, out.getvalue().strip(),
+            {k: open(f"{MIX}/c/{k}").read().strip() for k in controls}, len(open(MIX + "/calls").read().splitlines()))
+
+
+SHUT = {"ADCL Input MIC1 Boost Switch": "off", "ADCR Input MIC2 Boost Switch": "off", "MIC1 gain volume": "0",
+        "MIC2 gain volume": "19", "Headphone Switch": "off", "digital volume": "0"}
+mic, said, after, asked = a_mic("shut", SHUT)
+check(f"the microphones' ways in shut, as its chip starts: opened, and turned up if they're all the way down, the rest "
+      f"left alone ({after})", after == dict(SHUT, **{"ADCL Input MIC1 Boost Switch": "on", "MIC1 gain volume": "75%",
+                                                       "ADCR Input MIC2 Boost Switch": "on"}))
+check(f"...both its channels recorded ({mic}); once, and said in the log ({said})",
+      mic == {"device": "plughw:CARD=audiocodec,DEV=0", "channels": 2} and asked == 8 and said.count("\n") == 0
+      and "MIC1 Boost Switch: off, now on" in said and "MIC2 gain volume: 19" in said)
+mic, said, after, asked = a_mic("open", dict(SHUT, **{"ADCL Input MIC1 Boost Switch": "on", "MIC1 gain volume": "7",
+                                                       "ADCR Input MIC2 Boost Switch": "on"}))
+check(f"...open already: left as they are ({said})", mic is not None and "now" not in said and after["MIC1 gain volume"]
+      == "7")
+open(MIX + "/stuck", "w").close()
+mic, said, after, asked = a_mic("stuck", SHUT)
+check(f"...ones that won't open: said, and it's tried all the same ({said})", mic is not None
+      and "MIC1 Boost Switch: off, and it wouldn't change" in said)
+os.remove(MIX + "/stuck")
+mic, said, after, asked = a_mic("other", {"Headphone Switch": "off"})
+check(f"...a kernel with no such controls ({said})", mic is not None and "none that amixer lists" in said)
+mic, said, after, asked = a_mic("deaf", SHUT, records=False)
+check(f"...a card that doesn't record: none ({mic}, {said})", mic is None and asked == 0 and after == SHUT)
 # ...and what mplayer says when it can't keep up: in Pietato's log, with how fast the CPU was going as it said so
 errs = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "player_errors"), None)
 ns = {"re": re, "speed": type("speed", (), {"says": staticmethod(lambda: "ondemand, at 816000 of 2000000")})}

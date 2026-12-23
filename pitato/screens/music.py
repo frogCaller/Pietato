@@ -302,7 +302,7 @@ class MusicScreen:
         """The bars a frame on: just their box goes to the screen, the rest as the page was drawn. (The whole page
         again if something else has been on the screen since; none while a notice or a bubble's up.)"""
         shot, fb = self.now_shot, self.fb
-        if self.msg or getattr(self, "group_pop", None) or self.bored_said():
+        if self.msg or self.group_popped() or self.bored_said():
             return
         if self.dirty or shot is None or shot[2] != getattr(fb, "frames", None) or not hasattr(fb, "show_part"):
             self.dirty = True

@@ -419,15 +419,19 @@ class GroupScreen:
                 self.dirty = True
                 return
 
+    def group_popped(self):
+        """What's popped up now: something said on the walkie-talkie (screens/walkie.py) before a line of the chat's."""
+        return self.walkie_pop() or getattr(self, "group_pop", None)
+
     def group_shown(self):
         """The line popped up now (its id), or None: for a page that's drawn bit by bit (a sim) to know it changed."""
-        pop = getattr(self, "group_pop", None)
+        pop = self.group_popped()
         return pop["msg"]["id"] if pop else None
 
     def group_bubble(self, d, low=False):
         """A line popped up, along the foot of the page: who said it, in its colour, and what (a question: where to
         answer it). True when it's drawn."""
-        pop = getattr(self, "group_pop", None)
+        pop = self.group_popped()
         if not pop:
             return False
         msg = pop["msg"]
@@ -436,7 +440,7 @@ class GroupScreen:
         lines = self.wrap(d, text, F["small"], W - 24 - 32, 3)
         y1 = H - 10 if low or self.full_app() else H - self.FOOTER - 10
         y0 = y1 - (18 + 22 + 21 * len(lines))
-        col = dict(ACCENTS).get(msg.get("accent")) or ACCENT
+        col = msg.get("colour") or dict(ACCENTS).get(msg.get("accent")) or ACCENT
         d.rounded_rectangle((12, y0, W - 12, y1), radius=14, fill=BG, outline=LINE)
         d.ellipse((26, y0 + 14, 36, y0 + 24), fill=col)
         d.text((44, y0 + 19), self.fit(d, msg["name"] or "A Pietato", F["small_b"], W - 80), font=F["small_b"],

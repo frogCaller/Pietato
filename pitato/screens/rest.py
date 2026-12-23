@@ -85,7 +85,7 @@ class RestScreen:
             self.learn or self.view in ("update", "learn", "keepres", "wait")
             or getattr(self, "remote_pad", None) is not None
             or getattr(self, "pilot_out", None) is not None   # (controlling another of yours: its buttons go there)
-            or self.voice.speaking or now < getattr(self, "web_mic_until", 0.0)
+            or self.voice.speaking or self.walkie_going() or now < getattr(self, "web_mic_until", 0.0)
             or now - self.web_watched < REST_WATCHED or now < self.halting)
         if worked or self.no_screen():
             return worked

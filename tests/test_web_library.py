@@ -1,6 +1,7 @@
 """The web page's Library in a real browser, and what's playing on its bar. All the library has is listed down its
 left in two lots (what there is to watch and listen to, then the rest), each by its name; on a phone it's a page of
-buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. While
+buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. Its
+Walkie-talkie says who's on, and what's typed there is said on them (here, one that isn't there: that's said). While
 something plays on the Pi (a stand-in says so), its name is on the page's bar wherever you are but at the screen,
 with Pause and Stop: the Pi is asked for each, and the name tapped is the screen. In Settings, the part picked in its
 index is the one lit (the last ones too, that can't reach the top of the page), and then whichever you scroll to. The
@@ -127,7 +128,7 @@ try:
 except ImportError:                                    # (not on the Pi's Python here: the Pi's side is tested)
     async_playwright = None
 WATCH = ["Cartoons", "Films", "News", "Sports", "Radio"]          # (Your streams: once there are some)
-MORE = ["Cameras", "Bot", "Draw", "Fish Tank", "Soundboard"]      # (LED backlight: on a Pi with LEDs)
+MORE = ["Cameras", "Bot", "Walkie-talkie", "Draw", "Fish Tank", "Soundboard"]   # (LED backlight: on a Pi with LEDs)
 
 
 async def web():
@@ -155,6 +156,31 @@ async def web():
         on = await pg.evaluate("""Array.from(document.querySelectorAll('#ltabs .ltab[aria-selected="true"]')).map((e) => e.textContent)""")
         check(f"Draw picked: its page, nothing to search ({on})", on == ["Draw"] and not await pg.is_visible("#search")
               and not await pg.is_visible("#side .fold"))
+        await pg.click('#ltabs .ltab:text-is("Walkie-talkie")')
+        await pg.wait_for_selector(".wk-on h4", timeout=6000)
+        none = await pg.evaluate("""[document.querySelector(".wk-on").textContent,
+          document.querySelector(".fr-empty b").textContent]""")
+        check(f"Walkie-talkie with none of your others on: it says so ({none})", none[0].startswith(
+            "None of your other Pietatos is on") and none[1] == "Nothing said yet")
+        m.voice.get = lambda vid: False                # (no voice here, and none's fetched)
+        m.pie.heard["http://127.0.0.1:9"] = {"host": "Attic", "seen": time.time() + 3600, "peer": True,
+                                             "accent": "Green"}
+        await pg.wait_for_selector(".wk-one b", timeout=6000)
+        await pg.fill(".fr-say .in", "Is <b>anybody</b> there?")
+        await pg.click(".fr-say .btn")
+        await pg.wait_for_selector(".wk-under", timeout=12000)
+        await pg.wait_for_function("""document.querySelector(".wk-under").textContent.startsWith("Not")""",
+                                   timeout=12000)
+        said = await pg.evaluate("""[document.querySelector(".wk-one b").textContent,
+          document.querySelector(".wk-one i").style.backgroundColor, document.querySelector(".wk-one span").textContent,
+          document.querySelector(".bub.you").lastChild.textContent, document.querySelector(".wk-under").textContent,
+          document.querySelector(".fr-say .in").value]""")
+        check(f"...one that's on, in its colour, and what's typed said on it: how that went ({said})", said == [
+            "Attic", "rgb(%d, %d, %d)" % tuple(dict(g.ACCENTS)["Green"]), "Not answering", "Is <b>anybody</b> there?",
+            "Not heard by Attic: not answering", ""])
+        if os.environ.get("WALKIE_SHOTS"):
+            await pg.screenshot(path=os.environ["WALKIE_SHOTS"] + "/web_walkie.png")
+        m.pie.heard.clear()
         fonts = await pg.evaluate("""(async () => { await document.fonts.ready;
           const f = (s) => getComputedStyle(document.querySelector(s)).fontFamily.split(",")[0].replace(/"/g, "");
           return [f("#name"), f(".content-h h3"), f(".vbtn"), f("body"), document.fonts.check('600 20px "Fredoka"')]; })()""")

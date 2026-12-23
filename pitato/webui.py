@@ -100,10 +100,12 @@ BAD_CHARS = re.compile(r"[\x00-\x1f\x7f/\\]")
 CONTROL = ("127.0.0.1", 5480)                   # pitato.py's media mode, on this Pi only
 CONTROL_KEY = "/run/pitato/control-key"       # ...and the key it asks for (made at its start)
 PI_GET = {"state", "screen", "catalog", "channels", "radio", "icon", "cameras", "camframe", "friend", "friendpic",
-          "computers", "bluetooth", "settings", "places", "fish", "fishpic", "glow", "wall", "dualeye", "dualpic"}
+          "computers", "bluetooth", "settings", "places", "fish", "fishpic", "glow", "wall", "dualeye", "dualpic",
+          "walkie"}
 PI_POST = {"press", "open", "play", "show", "here_move", "here_back", "player", "learn", "mode", "reset_pads", "pad_swap",
            "camera", "friend",
-           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "fishfeed", "fishgrid"}
+           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "fishfeed",
+           "fishgrid", "walkiesay"}
 PI_ARGS = ("what", "genre", "q", "name", "size", "addr", "id", "after", "wait", "w")
 FRAME_WAIT = 20                                 # seconds the page's request for the screen's next picture waits, at most
 PI_BODY_MOST = 1 << 20                          # bytes a request for media mode can be, at most (all it takes itself)
@@ -307,10 +309,10 @@ def host_ok():
 
 
 PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "computers",
-             "bluetooth", "settings", "places", "fish", "glow", "dualeye"}   # (pictures load without it)
+             "bluetooth", "settings", "places", "fish", "glow", "dualeye", "walkie"}   # (pictures load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot")
+              "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie")
 PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
                                             # password if it has one (another of yours controlling this one can do what
                                             # the page's remote can; or rename it; or pause what it's playing)
@@ -1215,6 +1217,19 @@ def party():
     cmd = {k: body[k] for k in PARTY_KEYS if k in body}
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/party", cmd, timeout=8))
+
+
+@app.post("/api/walkie")
+def walkie():
+    """The walkie-talkie (Home > Walkie-talkie: pitato/walkie.py, screens/walkie.py): something's about to be said on
+    another of your Pietatos, for this one to come and get (where, and the key to ask for it with) and play as it
+    comes. Pietato answers only one of yours (one it's heard lately, at this address)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("kind") != "start":
+        return jsonify(ok=False, error="What's that?"), 400
+    cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read") if k in body}
+    cmd["from"] = request.remote_addr
+    return pi_reply(ask_pi("POST", "/walkie", cmd, timeout=8))
 
 
 BAND_KEYS = ("kind", "token", "port", "want", "plan", "seat", "who", "does", "person", "you", "what", "why")

@@ -363,7 +363,8 @@ class PlayerScreen:
 
     def spawn(self, args, target):
         self.started = time.monotonic()
-        self.voice.stop(unload=True)                   # (the player has the sound, and the memory)
+        if not self.walkie_making():                   # (not in the middle of a message for your others)
+            self.voice.stop(unload=True)               # (the player has the sound, and the memory)
         self.board_quiet()                             # (...and the Soundboard lets go of the sound card for it,
         self.band_quiet()                              #  as the Band does)
         args = list(args)
@@ -641,7 +642,8 @@ class PlayerScreen:
         it's over: the same song from where it was, or the same station. In media mode, while nothing else plays
         (Chromium either) and the bot isn't talking."""
         if not (self.resume_later and self.active and self.proc is None and self.game is None
-                and getattr(self, "chromium", None) is None and not self.voice.speaking and not self.halting):
+                and getattr(self, "chromium", None) is None and not self.voice.speaking and not self.walkie_going()
+                and not self.halting):
             self.resume_at_t = None
             return
         if self.resume_at_t is None:

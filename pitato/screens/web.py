@@ -869,6 +869,11 @@ class WebScreen:
             return self.web_together(cmd)
         if c == "party":                               # (party mode: what its leader says, or another of it asks)
             return self.web_party(cmd)
+        if c == "walkie":                              # (the walkie-talkie: another's about to say something)
+            return self.web_walkie(cmd)
+        if c == "walkiesay":                           # (...or typed on the web page's: said on your others)
+            why = self.walkie_say(cmd.get("text"))
+            return {"error": why} if why else {"ok": True}
         if c == "fishfeed":                            # (the web page's Fish Tank: food in a tank)
             return self.web_fish_feed(cmd)
         if c == "fishgrid":                            # (...or the tanks arranged)

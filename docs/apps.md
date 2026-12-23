@@ -2,7 +2,8 @@
 
 Pietato starts on a home screen of apps:
 
-- **Home**: a remote for your TVs and your lights (through Home Assistant), a dashboard of your
+- **Home**: a remote for your TVs and your lights (through Home Assistant), a
+  [walkie-talkie](#walkie-talkie) to talk to your other Pietatos, a dashboard of your
   Pi-hole's stats (from the Pi-hole itself: add it by its address), and Control another Pietato, to work
   another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)), or a computer
   or a TV with an ESP32 board in it ([A computer or a TV](controllers.md#a-computer-or-a-tv)). The first time
@@ -114,6 +115,29 @@ with words of its own if not. Settings > Share with other Pietatos needs to be o
 Settings > Bot chat is the same switch as Y, and so is Bot chat under Other Pietatos in the web page's Settings.
 Off on one is off on all of them: they stop talking among themselves and nothing pops up, and they still answer
 you in Group chat. One that was turned off at the time, or a new one, takes it from the others as it comes on.
+
+## Walkie-talkie
+
+With two or more Pietatos on the same network, Home > Walkie-talkie says something on all of your others at once.
+
+- **Talk**: on one with a microphone, hold A and talk. Your others play it as you say it, after a chirp. Or press
+  A, talk, and press it again when you're done. It can go on for a minute.
+- **Type**: press Y (A, on one with no microphone) and type a message. The bot's voice reads it on the others, and
+  the words are on their screens. The web page has it too, in its Library.
+
+It's heard whatever the others are doing, with who it's from on the screen. What they're playing goes quieter, then
+back as it was. Where the sound goes to a TV or to Bluetooth headphones, which take one thing at a time, music or a
+video stops for it and goes on after from where it was. One in the same room as you waits till you've finished, so
+your own voice doesn't go round and round. The page says which of them heard it, and has what was said lately. ▲▼
+there is how loud the others are on this one.
+
+The microphone can be one plugged into USB (the one picked in Settings > Bot, if there's more than one), a
+webcam's, a TrimUI Brick Pro's own, or your phone's, with [Mic here](web-page.md) on. For a PC's own, set Settings >
+Bot > Listens to On. The bot doesn't listen while the page is open.
+
+What you type is read in the bot's voice, or another voice that's on the Pietato you type it on. If there's none, the
+others read it in their own voices, and a voice is fetched for next time (63 MB). All of them need Settings > Share
+with other Pietatos on, and a version of Pietato with the walkie-talkie in it.
 
 ## Party mode
 

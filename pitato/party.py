@@ -399,6 +399,7 @@ class PartyPlayer:
         self.until = None                              # ...ahead after a jump: silence till then (the leader's clock)
         self.snap = False                              # its clock's just been set better: put right at once (snapped)
         self.closed = False
+        self.resting = False                           # silent here a while: something else has the sound card (rest)
         self.aplay = None
         args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
         if self.pos0 > 0:
@@ -439,6 +440,14 @@ class PartyPlayer:
 
     def set_volume(self, v):
         self.volume = max(0, min(100, v))
+
+    def rest(self, on):
+        """Silent here a while, its aplay let go of (something else needs the sound card: the walkie-talkie); then on
+        again, in step with the others, wherever they've got to."""
+        self.resting = on
+        a = self.aplay
+        if on and a is not None and a.poll() is None:
+            a.kill()
 
     # -- decoding ---------------------------------------------------------------------------------------------------
     def decode(self):
@@ -516,7 +525,7 @@ class PartyPlayer:
             a = self.aplay
             if a is None or a.poll() is not None:      # (no sound out: tried again a moment later)
                 time.sleep(0.2)
-                if not self.closed:
+                if not self.closed and not self.resting:
                     self.start_aplay()
                 continue
             if a is not was:                           # (a new aplay: how fast it takes it, from the start)

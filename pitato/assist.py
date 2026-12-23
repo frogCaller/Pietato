@@ -445,6 +445,7 @@ APPS = {   # what you might call each app: its name in the library
     "simulator": "Apps", "sims": "Apps", "files": "Files", "documents": "Files", "system": "System", "settings": "Settings",
     "plex": "Plex", "jellyfin": "Jellyfin", "cartoons": "Cartoons", "free movies": "Free Movies", "news": "News",
     "sports": "Sports", "streams": "Streams", "tv remote": "TV Remote", "remote": "TV Remote", "lights": "Lights",
+    "walkie-talkie": "Walkie-talkie", "walkie talkie": "Walkie-talkie", "intercom": "Walkie-talkie",
     "pi-hole": "Pi-hole", "pihole": "Pi-hole", "pi hole": "Pi-hole", "snake": "Snake", "clock": "Clock",
     "the clock": "Clock", "time": "Clock",
     "fish tank": "Fish Tank", "fish": "Fish Tank", "the fish": "Fish Tank", "aquarium": "Fish Tank",

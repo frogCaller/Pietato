@@ -542,6 +542,44 @@ CTLRUN
   mv -f "$BRICK_LIB/systemd-run.new" "$BRICK_LIB/systemd-run"
   hash -r
 }
+# Bluetooth on a Brick whose own system is this Debian: BlueZ, the bus it's asked over, headphones' sound (BlueALSA),
+# and 7-Zip, for what its chip needs out of TrimUI's firmware. Pietato starts them all itself once Bluetooth's turned
+# on in its Settings, and the Brick's chip (brick_bt.py): there's no systemd to.
+brick_bluetooth() {
+  local conf=/etc/bluetooth/main.conf policy=/usr/sbin/policy-rc.d held=no there=yes sound=yes unpack=yes
+  # Nothing put in starts itself up meanwhile (Debian's own way to say so). BlueZ brings udev along, which as it's put
+  # in would go over every device the Brick has, its WiFi too, under a Brick that's running; it isn't started after
+  if [ ! -e "$policy" ] || grep -qs "Pietato's setup.sh" "$policy"; then
+    printf '#!/bin/sh\n# (Pietato'\''s setup.sh, while it installs Bluetooth)\nexit 101\n' > "$policy" && held=yes
+    chmod 755 "$policy"
+  fi
+  apt-get install -y bluez dbus rfkill || there=no
+  if [ "$there" = yes ]; then
+    apt-get install -y bluez-alsa-utils libasound2-plugin-bluez || sound=no
+    command -v 7z > /dev/null || command -v 7zz > /dev/null || apt-get install -y p7zip-full || unpack=no
+  fi
+  if [ "$held" = yes ]; then rm -f "$policy"; fi
+  if [ "$there" = no ]; then
+    echo "(Couldn't install BlueZ: Bluetooth won't work.)"
+    return 0
+  fi
+  if [ -f "$conf" ]; then              # (on as soon as it's started: your controllers come back by themselves)
+    if grep -qE '^[[:space:]]*#?[[:space:]]*AutoEnable' "$conf"; then
+      sed -i -E 's/^[[:space:]]*#?[[:space:]]*AutoEnable[[:space:]]*=.*/AutoEnable=true/' "$conf"
+    else
+      sed -i '/^\[Policy\]/a AutoEnable=true' "$conf"
+    fi
+  fi
+  if [ "$sound" = no ]; then
+    echo "(Couldn't install BlueALSA: sound won't play through Bluetooth headphones.)"
+  fi
+  if [ "$unpack" = no ]; then
+    echo "(Couldn't install p7zip-full, which gets what its chip needs: Bluetooth won't work.)"
+    return 0
+  fi
+  echo "Turn it on in Settings > Bluetooth, or on the web page, then pair controllers, keyboards and headphones."
+  echo "(The first time, it downloads TrimUI's firmware, 127 MB, for the one program in it that its chip needs.)"
+}
 brick_install() {
   local f="" d
   if brick_spruce; then step "Putting Pietato in spruce's Apps menu"; else step "Putting in the Brick's own pieces"; fi
@@ -662,7 +700,7 @@ import time  # noqa: E402
 
 from evdev import ecodes as e  # noqa: E402
 import numpy as np  # noqa: E402
-from pitato import app, asyou, config, games, handheld, inputs, media, screen, system  # noqa: E402
+from pitato import app, asyou, bluetooth, config, games, handheld, inputs, media, screen, system  # noqa: E402
 from pitato.library import VOLUME_STEP  # noqa: E402
 from pitato.screens import progs  # noqa: E402
 from pitato.screens.player import quiet_child  # noqa: E402
@@ -753,6 +791,100 @@ def nm_here(args, timeout=20):
 
 everywhere(system.nm, nm_here)
 everywhere(handheld.wifi_adapter, lambda net=None: "wlan0")    # (its own, not a dongle)
+
+# Bluetooth. Where this Debian's the Brick's own system, it's off till it's turned on in Settings > Bluetooth (or on the
+# web page), and from then on it's started as Pietato starts, till it's turned off there: its chip, and what systemd
+# would start (brick_bt.py, beside this). And what Pietato asks of it with busctl, which is systemd's, is asked right
+# here (brick_bus.py). Where spruce runs the Brick, Bluetooth is spruce's, as the WiFi is.
+radio = None
+if not SPRUCE:
+    try:
+        import brick_bt  # noqa: E402
+        import brick_bus  # noqa: E402
+        radio = brick_bt.Radio()
+    except Exception as ex:
+        print(f"bluetooth: it can't be started here ({ex!r})", flush=True)
+
+
+class BusAsked:
+    """subprocess, as Pietato's Bluetooth uses it, but for busctl: answered with no program started."""
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+    @staticmethod
+    def run(cmd, *args, **kw):
+        if list(cmd[:1]) != ["busctl"]:
+            return subprocess.run(cmd, *args, **kw)
+        rc, out, err = brick_bus.ask(list(cmd[1:]), kw.get("timeout") or brick_bus.WAIT)
+        return subprocess.CompletedProcess(cmd, rc, out, err)
+
+
+bt_snapshot, bt_look = bluetooth.Bluetooth.snapshot, bluetooth.Bluetooth.look
+bt_power, bt_switch = bluetooth.Bluetooth.power, bluetooth.Bluetooth.power_job
+bt_row = media.Media.bt_value
+BT_POWERS = 5.0                # seconds BlueZ has to turn a chip that's just come up on, by itself
+
+
+def bt_begin(bt, turned_on):
+    """(On a thread) Bluetooth started, whatever of it isn't on already, and Settings told how that went: just turned on
+    there (it looks for devices, then); or as Pietato starts, if it was on the last time."""
+    up, end = radio.begin(turned_on), time.monotonic() + BT_POWERS
+    bt.refresh_told()
+    while up and not bt.on and time.monotonic() < end:
+        time.sleep(0.3)
+        bt.refresh_told()
+    if up and not bt.on:
+        bt_power(bt, True)
+    elif up and bt.wanted():
+        bt.look()
+
+
+def bt_start(bt, turned_on):
+    threading.Thread(target=bt_begin, args=(bt, turned_on), daemon=True, name="brick-bluetooth").start()
+
+
+def bt_says(self):
+    """What's there, as ever. Being started: how that's going. Not started, or not there any more: it's off, to be
+    turned on (with why, if it wouldn't start)."""
+    s = bt_snapshot(self)
+    if s["there"] is False or s["there"] is None and radio.state != "on":
+        s.update({"there": False, "why": radio.why} if radio.state == "starting" else
+                 {"there": True, "on": False, "looking": False, "status": radio.why})
+    return s
+
+
+def bt_turned(self, on):
+    """Turned on, or off, in Settings: started, if it isn't there."""
+    if self.there is True:
+        return bt_power(self, on)
+    if on:
+        bt_start(self, True)
+    return None
+
+
+def bt_switched(self, on):
+    """(On its thread) That's how it is, too, the next time Pietato starts."""
+    said = bt_switch(self, on)
+    if said is None:
+        radio.keep_on(on)
+    return said
+
+
+def bt_looks(self):
+    return "Bluetooth is off" if self.there is False else bt_look(self)
+
+
+def bt_in_short(self):
+    """Its row in Settings."""
+    return "Starting…" if radio.state == "starting" and self.bt.summary()["there"] is False else bt_row(self)
+
+
+if radio is not None:
+    bluetooth.subprocess = screen.subprocess = BusAsked()
+    bluetooth.Bluetooth.snapshot, bluetooth.Bluetooth.look = bt_says, bt_looks
+    bluetooth.Bluetooth.power, bluetooth.Bluetooth.power_job = bt_turned, bt_switched
+    media.Media.bt_value = bt_in_short
 
 # the screen: every pixel solid (its display can take a pixel's fourth byte for how see-through it is)
 plain_bgrx = screen.bgrx
@@ -1939,6 +2071,49 @@ def tick_speed(self):
 
 media.Media.tick = tick_speed
 
+# its own microphone (there's one in the Brick), for Home > Walkie-talkie. Its sound chip starts with the microphones'
+# ways in shut, as it does with its outputs, for TrimUI's own system to open: they're opened the first time it's asked
+# for. It's on one of the chip's two ways in: both are recorded, and taken together. (Pietato's bot leaves it alone: by
+# itself, that listens only with a microphone that's been plugged in.)
+CARDS_HERE = os.environ.get("PIETATO_BRICK_CARDS") or "/proc/asound"
+MIC_SWITCH, MIC_GAIN = re.compile(r"\bMIC\d Boost Switch$"), re.compile(r"^MIC\d gain volume$", re.I)
+mic_known = []
+
+
+def card_control(*args):
+    """What amixer says to that, of the Brick's own card ("": it wouldn't, or there's no amixer)."""
+    try:
+        r = subprocess.run(["amixer", "-c", SPEAKER, *args], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
+def mic_open(name):
+    """One of its ways in, opened if it's shut, and turned up if it's all the way down: how it was, and is, in words."""
+    said = re.search(r": values=(\S+)", card_control("cget", f"name={name}"))
+    was = said.group(1) if said else "not said"
+    want = "on" if MIC_SWITCH.search(name) and was.startswith("off") else "75%" if was in ("0", "0,0") else ""
+    return f"{name}: {was}" + (f", now {want}" if want and card_control("cset", f"name={name}", want) else
+                               ", and it wouldn't change" if want else "")
+
+
+def own_mic_here(self):
+    """The Brick's microphone, as arecord's to ask for it. None: its card doesn't record."""
+    if not mic_known:
+        ins = sorted(glob.glob(f"{CARDS_HERE}/{SPEAKER}/pcm*c"))
+        mic_known.append({"device": f"plughw:CARD={SPEAKER},DEV={re.sub('[^0-9]', '', os.path.basename(ins[0]))}",
+                          "channels": 2} if ins else None)
+        ways = [mic_open(name) for name in re.findall(r"name='([^']+)'", card_control("controls"))
+                if MIC_SWITCH.search(name) or MIC_GAIN.search(name)] if ins else []
+        print("microphone: " + ("the Brick's own, for the walkie-talkie. Its ways in: " + ("; ".join(ways) or
+                                "none that amixer lists") if ins else "the Brick's card doesn't record"), flush=True)
+    return mic_known[0]
+
+
+if hasattr(media.Media, "own_mic"):                    # (not in a Pietato from before it)
+    media.Media.own_mic = own_mic_here
+
 # there's no terminal to go to (the kernel has none on the screen): going there closes Pietato, and what started it
 # is back (spruce; or the Brick's own terminal)
 media_init, media_leave, media_toast = media.Media.__init__, media.Media.leave, media.Media.toast
@@ -1950,6 +2125,8 @@ def media_start(self, *args, **kw):
     the_media[:] = [self]
     if wifi is not None:                               # (WiFi that was turned off in Settings: off again)
         threading.Thread(target=wifi.begin, daemon=True, name="brick-wifi-off").start()
+    if radio is not None:
+        bt_start(self.bt, False)
     if lights.zones:
         lights_show(self)                              # (Settings > LED lights, as it was left)
 
@@ -3413,6 +3590,929 @@ class Wifi:
                             "as any network")
         raise WifiError("Not something the Brick's WiFi does")
 BRICKWIFI
+  cat > "$BRICK_LIB/brick_bt.py" <<'BRICKBT'
+"""A TrimUI Brick Pro's Bluetooth, started, for Pietato's Settings > Bluetooth. (setup.sh put this here; brick.py,
+beside it, uses it.)
+
+The chip (an XRadio XR829: the WiFi's too) is at the end of a serial line, and comes on with nothing in it: its own
+program has to be handed to it before the kernel can talk Bluetooth with it. The kernel and that program are on the
+card. What hands it over is TrimUI's own hciattach, which isn't: it's got out of TrimUI's firmware for the Brick Pro
+(their own download: 127 MB, thrown away again but for that) the first time it's wanted, and kept. Then what systemd
+starts anywhere else: the system's bus, BlueZ's bluetoothd, and BlueALSA (headphones' sound). They're left running when
+Pietato's closed (a keyboard or a controller stays connected), and found running when it's opened again.
+
+It's all started when Bluetooth's turned on in Settings, and from then on as Pietato starts, till it's turned off there.
+(A chip that takes the Brick down with it as it's started isn't started again by itself.)
+
+It won't start? As root, python3 /usr/local/lib/pietato-brick/brick_bt.py goes through it a step at a time, and says
+what each of them says. It leaves out devices' names and addresses."""
+import errno
+import glob
+import hashlib
+import http.client
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import brick_bus
+
+KEPT = os.environ.get("PIETATO_BRICK_BT") or "/var/lib/pietato-brick/bluetooth"   # hciattach, and what it needs
+ON = KEPT + "/on"              # (there: it was on, and the Brick stayed up: started as Pietato starts)
+OTHERS = ("/root/brick-bluetooth", "/opt/brick/trimui")    # (where there may be one already: put there, or a card's)
+RUN = os.environ.get("PIETATO_BRICK_RUN") or "/run/pietato-brick"   # what each says, and which process it is
+RFKILL = os.environ.get("PIETATO_BRICK_RFKILL") or "/sys/class/rfkill"   # the chip's switch
+HCI = os.environ.get("PIETATO_BRICK_HCI") or "/sys/class/bluetooth/hci0"   # Bluetooth, once the kernel has it
+TTY = "ttyS1"                  # the serial line it's on
+PROGRAM = "/lib/firmware/fw_xr829_bt.bin"   # the chip's own program
+CHIP = b"xradio"               # what TrimUI's hciattach calls the chip (Debian's own doesn't know it)
+UP = 30.0                      # seconds the chip has to come up (its program takes a few to go over)
+TRIES = 3
+STAYS = 10.0                   # seconds it's been up for, and the Brick with it: then it's started with Pietato
+BUS = "/run/dbus/system_bus_socket"
+BLUEZ = ("/usr/libexec/bluetooth/bluetoothd", "/usr/lib/bluetooth/bluetoothd", "/usr/sbin/bluetoothd")
+INPUTS = "/etc/bluetooth/input.conf"   # BlueZ's settings for keyboards and controllers
+AF_BLUETOOTH, BTPROTO_HIDP = 31, 6
+
+# TrimUI's firmware for the Brick Pro (v1.1.1, July 2026), and its SHA-256
+FIRMWARE, FIRMWARE_SUM = (os.environ.get("PIETATO_BRICK_FIRMWARE") or (
+    "https://github.com/trimui/firmware_brickpro/releases/download/v1.1.1-20260717/trimui_tg4040_20260717_v1.1.1.7z "
+    "36189b7966717c520901e6ef7318d1b092067598959b030cc0fd66b0747e5585")).split()
+SYSTEM = "rootfs.fex"          # the system in it (ext4)
+BINS = ("/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/trimui/bin", "/usr/local/bin")   # ...where its hciattach may be
+LIBS = ("/usr/lib", "/lib", "/usr/lib64", "/lib64", "/usr/trimui/lib")
+ROOM = 300 << 20               # bytes the card needs free for the download (and for the system in it, as big as it is)
+MB = 1 << 20
+AGAIN = 2.0                    # seconds, and more each time, before a download that was cut off goes on
+FIRST = "The first time takes a few minutes: it gets a program its chip needs from TrimUI (127 MB)"
+TOOLS = dict(os.environ, PATH=os.environ.get("PATH", "") + ":/usr/sbin:/sbin", LC_ALL="C")
+
+
+def text(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def put(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(value)
+        return True
+    except OSError:
+        return False
+
+
+def gone(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def knows_chip(path):
+    """An hciattach that knows this chip."""
+    try:
+        with open(path, "rb") as f:
+            return os.access(path, os.X_OK) and CHIP in f.read(4 * MB)
+    except OSError:
+        return False
+
+
+def run(cmd, secs=20, **how):
+    """(it went well, what it said)."""
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=secs, text=True, errors="replace", **{"env": TOOLS, **how})
+        return r.returncode == 0, r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as ex:
+        return False, str(ex)
+
+
+# ---- TrimUI's hciattach, out of TrimUI's firmware (python3 brick_bt.py get: a program of its own, so that Pietato goes
+# on meanwhile) --------------------------------------------------------------------------------------------------------
+class CantGet(Exception):
+    """...and why."""
+
+
+def download(url, path, say):
+    """A file, from where it had got to if it was cut off."""
+    why = ""
+    for n in range(5):
+        time.sleep(AGAIN * n)
+        have = os.path.getsize(path) if os.path.exists(path) else 0
+        ask = urllib.request.Request(url, headers={"User-Agent": "Pietato", **({"Range": f"bytes={have}-"} if have
+                                                                               else {})})
+        try:
+            with urllib.request.urlopen(ask, timeout=30) as r, open(path, "ab" if r.status == 206 else "wb") as f:
+                have = f.tell()
+                size = have + int(r.headers.get("Content-Length") or 0)
+                while True:
+                    block = r.read(MB // 4)
+                    if not block:
+                        break
+                    f.write(block)
+                    if have // MB != (have + len(block)) // MB:
+                        say(f"{(have + len(block)) // MB} of {size // MB} MB")
+                    have += len(block)
+            if have >= size:
+                return
+            why = "it was cut off"
+        except urllib.error.HTTPError as ex:
+            if ex.code == 416:                         # (all of it's here already)
+                return
+            why = f"it said {ex.code}"
+        except (OSError, http.client.HTTPException, ValueError) as ex:
+            ex = getattr(ex, "reason", None) or ex     # (what it is that urllib's telling of)
+            why = "no internet" if isinstance(ex, socket.gaierror) or getattr(ex, "errno", None) in (
+                errno.ENETUNREACH, errno.EHOSTUNREACH) else str(ex)
+    raise CantGet(f"Couldn't download it ({why})")
+
+
+def system_in(f, out, say):
+    """The system out of TrimUI's firmware image as it's read (Allwinner's IMAGEWTY: 1,024 bytes that say how many files
+    there are, 1,024 for each one's name, size and place, then the files), into out."""
+    head = f.read(1024)
+    if head[:8] != b"IMAGEWTY":
+        raise CantGet("TrimUI's firmware isn't as it was")
+    count, found = struct.unpack_from("<I", head, 60)[0], None
+    for _ in range(min(count, 1000)):
+        entry = f.read(1024)
+        name = entry[36:292].split(b"\0")[0].decode("latin-1")
+        if os.path.basename(name) == SYSTEM and len(entry) == 1024:
+            _, _, size, _, start = struct.unpack_from("<5I", entry, 292)
+            found = start, size
+    if found is None:
+        raise CantGet(f"TrimUI's firmware has no {SYSTEM} in it")
+    at, (start, size) = 1024 * (count + 1), found
+    if shutil.disk_usage(os.path.dirname(out)).free < size + 50 * MB:
+        raise CantGet(f"The card needs {(size + 50 * MB) / 1e9:.1f} GB free for a moment")
+    nothing, told = bytes(MB // 4), -1
+    with open(out, "wb") as o:
+        while at < start + size:
+            block = f.read(min(MB // 4, (start if at < start else start + size) - at))
+            if not block:
+                raise CantGet("TrimUI's firmware ended too soon")
+            if at >= start:
+                if block == nothing[:len(block)]:      # (nothing in it: no room taken for it)
+                    o.seek(len(block), 1)
+                else:
+                    o.write(block)
+            at += len(block)
+            if at * 20 // (start + size) != told:
+                told = at * 20 // (start + size)
+                say(f"unpacking it, {told * 5}%")
+        o.truncate(size)
+
+
+def taken(image, path, out):
+    """A file out of an ext4 image, to out (debugfs reads it: nothing's mounted), by way of its links. False: there's
+    none there."""
+    for _ in range(5):
+        said = run(["debugfs", "-R", f"stat {path}", image])[1]
+        if "Type: symlink" not in said:
+            break
+        to = re.search(r'link dest: "([^"]+)"', said)
+        path = os.path.normpath(os.path.join(os.path.dirname(path), to.group(1) if to else "."))
+    if "Type: regular" not in said:
+        return False
+    run(["debugfs", "-R", f"dump {path} {out}", image], 60)
+    return os.path.isfile(out) and os.path.getsize(out) > 0
+
+
+def keep(path, find, log):
+    """An hciattach kept, and the libraries it needs that Debian hasn't got (find: one, by its name, put where it's
+    told)."""
+    os.makedirs(KEPT, exist_ok=True)
+    new = f"{KEPT}/hciattach.new"
+    shutil.copyfile(path, new)
+    os.chmod(new, 0o755)
+    for _ in range(4):                                 # (a library may want another)
+        said = run(["ldd", new], env=dict(TOOLS, LD_LIBRARY_PATH=KEPT))[1]
+        wants = re.findall(r"^\s*([^\s/]+) => not found", said, re.M)
+        if not [lib for lib in wants if find(lib, f"{KEPT}/{lib}")]:
+            break
+    os.replace(new, f"{KEPT}/hciattach")
+    if wants:
+        log(f"hciattach needs {', '.join(wants)}: not here")
+
+
+def get(say, log):
+    """TrimUI's hciattach got, and kept. How it's going is said on the way (anything odd, in the log); CantGet: why it
+    wasn't."""
+    work = f"{KEPT}/getting"
+    os.makedirs(work, exist_ok=True)
+    archive, image = f"{work}/{os.path.basename(FIRMWARE)}", f"{work}/{SYSTEM}"
+    z = next((p for p in ("7z", "7zz", "7za", "7zr") if shutil.which(p, path=TOOLS["PATH"])), None)
+    if z is None or not shutil.which("debugfs", path=TOOLS["PATH"]):
+        raise CantGet(f"{'debugfs' if z else '7z'} isn't here: run trimui-brick-pro/setup.sh again")
+    if shutil.disk_usage(work).free < ROOM:
+        raise CantGet("The card's full")
+    download(FIRMWARE, archive, say)
+    say("checking it")
+    summed = hashlib.sha256()
+    with open(archive, "rb") as f:
+        for block in iter(lambda: f.read(MB), b""):
+            summed.update(block)
+    if summed.hexdigest() != FIRMWARE_SUM:
+        gone(archive)
+        raise CantGet("What came isn't TrimUI's firmware as it was: try again")
+    with open(f"{work}/7z.log", "wb") as err:
+        p = subprocess.Popen([z, "x", "-y", "-so", archive, "-r", "*.awimg"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=err, env=TOOLS)
+        try:
+            system_in(p.stdout, image, say)
+        except CantGet as ex:                          # (what was downloaded is right: 7z may say what's amiss)
+            log(f"{ex}. 7z: {' / '.join(text(err.name).splitlines()[-3:])[:300] or 'it said nothing'}")
+            raise
+        finally:
+            p.kill()
+            p.stdout.close()
+            p.wait()
+    say("nearly there")
+    got = f"{work}/hciattach"
+    for d in BINS:
+        gone(got)
+        if taken(image, f"{d}/hciattach", got):
+            os.chmod(got, 0o755)
+            if knows_chip(got):
+                keep(got, lambda lib, to: any(taken(image, f"{d}/{lib}", to) for d in LIBS), log)
+                break
+    else:
+        there = " ".join(run(["debugfs", "-R", f"ls -p {d}", image])[1] for d in BINS)
+        raise CantGet("TrimUI's firmware has no hciattach for this chip (it has: " + (" ".join(sorted(set(
+            re.findall(r"/([\w.-]*(?:hci|blue|bt)[\w.-]*)/", there))))[:300] or "nothing like it") + ")")
+    shutil.rmtree(work, ignore_errors=True)
+
+
+# ---- started ---------------------------------------------------------------------------------------------------------
+class Radio:
+    """The Brick's Bluetooth: begin starts it, on a thread of whoever asks. state: off, starting, on; why: how the
+    starting's going; or, off, why it wouldn't start, or what the first time takes."""
+
+    def __init__(self, log=print):
+        self.log, self.state = log, "off"
+        self.why = None if any(knows_chip(f"{d}/hciattach") for d in (KEPT, *OTHERS)) else FIRST
+        self.lock, self.wanted = threading.Lock(), True
+
+    def say(self, what):
+        self.log(f"bluetooth: {what}", flush=True)
+
+    def begin(self, turned_on=True):
+        """Everything started that isn't on already: it's been turned on; or Pietato's starting (turned_on: False), and
+        it was on the last time. True: it's all there (False: not, or it's being started already)."""
+        if not turned_on and not os.path.exists(ON) or not self.lock.acquire(blocking=False):
+            return False
+        try:
+            self.why, self.state, self.wanted = "Bluetooth is starting", "starting", True
+            why = self.start()
+        except Exception as ex:                        # (never Pietato's end)
+            why = "Bluetooth couldn't be started"
+            self.say(repr(ex))
+        self.why, self.state = why, "off" if why else "on"
+        self.lock.release()
+        if why:
+            self.say(why)
+        return why is None
+
+    def keep_on(self, on):
+        """Turned on or off, in Settings: so it is the next time Pietato starts."""
+        self.wanted = on
+        if on:
+            put(ON, "")
+        else:
+            gone(ON)
+
+    def start(self):
+        """None, or why not."""
+        if not (shutil.which("dbus-daemon") and self.bluez()):
+            return "Bluetooth isn't put in yet: run trimui-brick-pro/setup.sh again"
+        if not self.the_bus():
+            return "Bluetooth couldn't be started: the system's bus won't start"
+        self.keyboards()
+        self.daemon("org.bluez", [self.bluez(), "-n"], "bluetoothd")
+        if not os.path.isdir(HCI):
+            why = self.chip()
+            if why:
+                return why
+        if shutil.which("bluealsa"):
+            self.daemon("org.bluealsa", ["bluealsa"] + self.sound_how(), "bluealsa")
+        return None
+
+    # -- the chip ------------------------------------------------------------------------------------------------------
+    def chip(self):
+        """The chip on, its program in it, and the kernel's. None, or why not."""
+        if not os.path.exists(PROGRAM):
+            return "Bluetooth can't start: its chip's own program isn't on this card (fw_xr829_bt.bin)"
+        why = self.loader()
+        if why:
+            return why
+        switch = next((os.path.dirname(t) for t in sorted(glob.glob(f"{RFKILL}/rfkill*/type"))
+                       if text(t) == "bluetooth"), None)
+        gone(ON)                                       # (back once it's been up a while)
+        os.sync()
+        for n in range(TRIES):
+            self.end_chip()
+            if switch:
+                put(f"{switch}/state", "0")
+                time.sleep(0.5 + n)
+                put(f"{switch}/state", "1")
+                time.sleep(0.5)
+            t0, said = time.monotonic(), f"{RUN}/hciattach.log"
+            p = self.launch([f"{KEPT}/hciattach", "-n", TTY, "xradio"], "hciattach", LD_LIBRARY_PATH=KEPT)
+            while p is not None and p.poll() is None and time.monotonic() - t0 < UP:
+                if os.path.isdir(HCI):
+                    self.say(f"its chip's on ({time.monotonic() - t0:.1f} s)")
+                    t = threading.Timer(STAYS, self.stayed)
+                    t.daemon = True
+                    t.start()
+                    return None
+                time.sleep(0.1)
+            last = " / ".join(ln.strip() for ln in text(said).splitlines()[-4:])
+            self.say(f"its chip didn't come up, try {n + 1} of {TRIES} ({last[:300] or 'it said nothing'})")
+        self.end_chip()
+        return "Bluetooth's chip didn't start"
+
+    def stayed(self):
+        if self.wanted and os.path.isdir(HCI):
+            self.keep_on(True)
+
+    def end_chip(self):
+        """An hciattach of ours that's still going (or was left), stopped."""
+        pid = text(f"{RUN}/hciattach.pid")
+        if pid.isdigit() and "hciattach" in text(f"/proc/{pid}/comm"):
+            try:
+                os.kill(int(pid), 15)
+            except OSError:
+                return
+            for _ in range(20):
+                if "hciattach" not in text(f"/proc/{pid}/comm"):
+                    break
+                time.sleep(0.1)
+
+    def loader(self):
+        """An hciattach that knows the chip, kept: there already; or, the first time, one that's here, or TrimUI's own,
+        got. None, or why there's none."""
+        if knows_chip(f"{KEPT}/hciattach"):
+            return None
+        for d in OTHERS:
+            if knows_chip(f"{d}/hciattach"):
+                keep(f"{d}/hciattach", lambda lib, to, d=d: os.path.isfile(f"{d}/{lib}")
+                     and shutil.copyfile(f"{d}/{lib}", to), self.say)
+                self.say(f"started with {d}/hciattach: kept in {KEPT}")
+                return None
+        self.say(f"getting TrimUI's hciattach for its chip out of {FIRMWARE}")
+        last = ""
+        with subprocess.Popen(["nice", sys.executable, os.path.abspath(__file__), "get"], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, text=True, errors="replace") as p:
+            for line in p.stdout:
+                last = line.strip() or last
+                self.why = f"Getting what its chip needs from TrimUI, once: {last}"
+        if p.returncode == 0 and knows_chip(f"{KEPT}/hciattach"):
+            self.say(f"got it: kept in {KEPT}")
+            self.why = "Bluetooth is starting"
+            return None
+        return f"Bluetooth needs a program of TrimUI's. {last}"
+
+    # -- what systemd would start --------------------------------------------------------------------------------------
+    @staticmethod
+    def bluez():
+        return next((p for p in BLUEZ if os.access(p, os.X_OK)), None)
+
+    @staticmethod
+    def sound_how():
+        """BlueALSA, as Pietato has it on a Pi (setup.sh's Bluetooth): only as the player, its sound a step under its
+        best, the link kept up a moment after a song."""
+        _, helps = run(["bluealsa", "--help"])
+        return (["-p", "a2dp-source"] + (["--sbc-quality=medium"] if "--sbc-quality" in helps else [])
+                + (["--keep-alive=5"] if "--keep-alive" in helps else []))
+
+    @staticmethod
+    def kernel_hid():
+        """The kernel can take a Bluetooth keyboard or controller itself."""
+        try:
+            socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HIDP).close()
+            return True
+        except OSError:
+            return False
+
+    def keyboards(self):
+        """Keyboards, mice and controllers: BlueZ hands them to the kernel, or, where it hasn't the part for them, does
+        it all itself, if it's told to. (One that's running already is started again, to be told.)"""
+        was = text(INPUTS)
+        if not was or self.kernel_hid() or re.search(r"^\s*UserspaceHID\s*=\s*(true|persist)", was, re.M):
+            return
+        now, n = re.subn(r"^\s*#?\s*UserspaceHID\s*=.*$", "UserspaceHID=true", was, count=1, flags=re.M)
+        put(INPUTS, (now if n else was.replace("[General]", "[General]\nUserspaceHID=true", 1)) + "\n")
+        self.say("the kernel has no part for keyboards and controllers: BlueZ does them itself")
+        ok, said, _ = brick_bus.ask(["call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                     "GetConnectionUnixProcessID", "s", "org.bluez"], 3)
+        if ok == 0:
+            os.kill(int(said.split()[1]), 15)
+            for _ in range(50):
+                if not self.named("org.bluez"):
+                    break
+                time.sleep(0.1)
+
+    def launch(self, cmd, name, **env):
+        """A program of its own, outliving Pietato: what it says in RUN/NAME.log, its number in NAME.pid."""
+        os.makedirs(RUN, exist_ok=True)
+        try:
+            with open(f"{RUN}/{name}.log", "wb") as out:
+                p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd="/",
+                                     env=dict(os.environ, **env), start_new_session=True)
+        except OSError as ex:
+            self.say(f"{cmd[0]}: {ex}")
+            return None
+        put(f"{RUN}/{name}.pid", str(p.pid))
+        return p
+
+    def the_bus(self):
+        """The system's bus: there already, or started."""
+        def there():
+            s = socket.socket(socket.AF_UNIX)
+            try:
+                s.connect(BUS)
+                return True
+            except OSError:
+                return False
+            finally:
+                s.close()
+        if there():
+            return True
+        d = os.path.dirname(BUS)
+        os.makedirs(d, exist_ok=True)
+        pid = text(f"{d}/pid")
+        if pid and "dbus-daemon" not in text(f"/proc/{pid}/comm"):
+            os.unlink(f"{d}/pid")                      # (one that ended with no goodbye: the next won't start by it)
+        run(["dbus-uuidgen", "--ensure"])
+        _, said = run(["dbus-daemon", "--system", "--fork"])
+        if said:
+            self.say(f"dbus-daemon: {said[:300]}")
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            if there():
+                return True
+            time.sleep(0.1)
+        return False
+
+    @staticmethod
+    def named(name):
+        """Somebody has that name on the bus."""
+        return brick_bus.ask(["call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                              "NameHasOwner", "s", name], 3)[1].strip() == "b true"
+
+    def daemon(self, name, cmd, what, secs=10):
+        """Whichever has that name on the bus: there already, or started (and waited for)."""
+        if self.named(name):
+            return True
+        p = self.launch(cmd, what)
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            if self.named(name):
+                return True
+            if p is None or p.poll() is not None:      # (it's gone: the system had one starting itself, maybe, which
+                end = min(end, time.monotonic() + 1)   #  takes the name in a moment)
+                p = None
+            time.sleep(0.1)
+        self.say(f"{what} didn't start ({' / '.join(text(f'{RUN}/{what}.log').splitlines()[-3:])[:300]})")
+        return False
+
+
+# ---- gone through a step at a time (python3 brick_bt.py), for when it won't start ------------------------------------
+ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
+
+
+def told(what, lines=()):
+    """Said, with what there is under it: no address in any of it."""
+    print(ADDRESS.sub("(address)", f"[{time.strftime('%T')}] {what}"))
+    for ln in lines:
+        print("   " + ADDRESS.sub("(address)", ln.strip().replace("\0", " "))[:170])
+    sys.stdout.flush()
+
+
+def has(kind, proto):
+    """The kernel has that part of Bluetooth."""
+    try:
+        socket.socket(AF_BLUETOOTH, kind, proto).close()
+        return "yes"
+    except OSError as ex:
+        return f"no ({ex.strerror})"
+
+
+def online():
+    """How the WiFi's doing (the chip's the same one)."""
+    t = time.monotonic()
+    try:
+        socket.create_connection(("1.1.1.1", 53), 5).close()
+        return f"the internet answers ({(time.monotonic() - t) * 1000:.0f} ms)"
+    except OSError as ex:
+        return f"the internet doesn't answer ({ex})"
+
+
+def whats_here():
+    out = [f"kernel {os.uname().release}; " + ", ".join(
+        f"{p} {'there' if os.path.exists(p) else 'missing'}" for p in (f"/dev/{TTY}", "/dev/uhid", "/dev/rfkill"))]
+    out += [f"{os.path.basename(d)}: " + ", ".join(f"{n} {text(f'{d}/{n}', '?')}" for n in (
+        "name", "type", "state", "soft", "hard")) for d in sorted(glob.glob(f"{RFKILL}/rfkill*"))]
+    parts = (("chips", socket.SOCK_RAW, 1), ("links", socket.SOCK_SEQPACKET, 0),
+             ("keyboards", socket.SOCK_RAW, BTPROTO_HIDP))
+    out += ["the kernel's parts: " + ", ".join(f"{n} {has(k, p)}" for n, k, p in parts)]
+    out += [f"{p}: {text(p)[:60]!r}" for p in sorted(glob.glob("/proc/bluetooth/*/*"))]
+    out += [f"{p}: " + (f"{os.path.getsize(p)} bytes" if os.path.exists(p) else "not there") for p in (
+        PROGRAM, f"{KEPT}/hciattach")]
+    out += [", ".join(f"{n} {'running' if Radio.named(n) else 'not running'}" for n in ("org.bluez", "org.bluealsa"))
+            + f"; hci0 {'there' if os.path.isdir(HCI) else 'not there'}; on by itself: {os.path.exists(ON)}"]
+    return out + [online()]
+
+
+def goes_by():
+    """The files TrimUI's hciattach has the names of."""
+    with open(f"{KEPT}/hciattach", "rb") as f:
+        names = set(re.findall(rb"/(?:etc|lib|proc|sys|usr|data|mnt|tmp|var)/[\w./%-]{3,60}", f.read()))
+    return [", ".join(sorted(n.decode() for n in names)) or "none"]
+
+
+def whats_about(secs=15):
+    """Bluetooth's there: how it is, and what kinds of things answer it."""
+    b = brick_bus.Bus(secs + 30)
+    try:
+        def there():
+            sig, got = b.call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
+            return {p: {i: {k: v["data"] for k, v in props.items()} for i, props in faces.items()}
+                    for p, faces in brick_bus.as_json(sig, got[0]).items()}
+        hub = "org.bluez.Adapter1"
+        path, its = next(((p, o[hub]) for p, o in there().items() if hub in o), (None, None))
+        if path is None:
+            return ["BlueZ has no chip"]
+        addr = its["Address"]
+        mark, was = hashlib.sha256(addr.encode()).hexdigest(), text(f"{KEPT}/address")
+        put(f"{KEPT}/address", mark)                   # (one that changes would lose what's paired)
+        out = ["its address: " + ("all zeros" if not addr.strip("0:") else "the same as last time" if mark == was
+                                  else "not the one it had last time" if was else "it has one")
+               + f"; {'on' if its['Powered'] else 'off'}; {len(its.get('UUIDs', []))} services"]
+        if not its["Powered"]:
+            b.call("org.bluez", path, "org.freedesktop.DBus.Properties", "Set", "ssv", (hub, "Powered", ("b", True)))
+        b.call("org.bluez", path, hub, "StartDiscovery")
+        time.sleep(secs)
+        seen = [o["org.bluez.Device1"] for o in there().values() if "org.bluez.Device1" in o]
+        heard = [d for d in seen if "RSSI" in d]
+        kinds = [str(d.get("Icon") or ("with a name" if "Name" in d else "with no name")) for d in heard]
+        out += [f"{len(heard)} heard in {secs} s: " + (", ".join(f"{kinds.count(k)} {k}" for k in sorted(set(kinds)))
+                                                       or "nothing")]
+        out += [", ".join(f"{sum(1 for d in seen if d.get(k))} {k.lower()}" for k in ("Paired", "Connected"))]
+        b.call("org.bluez", path, hub, "StopDiscovery")
+        return out
+    except (brick_bus.BusError, KeyError, IndexError, TypeError) as ex:
+        return [f"BlueZ says: {ex!r}"]
+    finally:
+        b.close()
+
+
+def one_at_a_time():
+    told("What's here", whats_here())
+    before = len(run(["dmesg"])[1].splitlines())
+    told("Started")
+    r = Radio(lambda what, **k: told(what))
+    up = r.begin()
+    told("It's up" if up else r.why)
+    if os.path.exists(f"{KEPT}/hciattach"):
+        told("The files TrimUI's hciattach goes by", goes_by())
+    told("What it said", text(f"{RUN}/hciattach.log", "nothing").splitlines()[-25:])
+    if up:
+        told("What's about", whats_about())
+    elif knows_chip(f"{KEPT}/hciattach") and shutil.which("strace"):
+        run(["timeout", "15", "strace", "-f", "-r", "-s", "48", "-o", f"{RUN}/strace.log",
+             f"{KEPT}/hciattach", "-n", TTY, "xradio"], 30, env=dict(TOOLS, LD_LIBRARY_PATH=KEPT))
+        told("...and did", text(f"{RUN}/strace.log").splitlines()[-60:])
+    kernel = [ln for ln in run(["dmesg"])[1].splitlines()[before:] if re.search(
+        r"blue|hci|\bbt|uart|ttyS|rfkill|xradio|oops|bug:", ln, re.I)]
+    told("What the kernel said meanwhile", kernel[-25:])
+    told("Then", [online(), "Bluetooth is on" if up else "Bluetooth isn't on"])
+
+
+if __name__ == "__main__":
+    if os.getuid() != 0:
+        sys.exit("Run it as root.")
+    if sys.argv[1:] == ["get"]:
+        try:
+            get(lambda what: print(what, flush=True), lambda what: print(f"bluetooth: {what}", file=sys.stderr))
+        except (CantGet, OSError, struct.error) as why:
+            print(why)
+            sys.exit(1)
+    else:
+        one_at_a_time()
+BRICKBT
+  cat > "$BRICK_LIB/brick_bus.py" <<'BRICKBUS'
+#!/usr/bin/env python3
+"""busctl's place on a TrimUI Brick Pro. (setup.sh put this here.) Pietato asks BlueZ and BlueALSA things with busctl
+(pitato/bluetooth.py, pitato/screen.py): it's systemd's, and the Brick's kernel can't run systemd. This asks the same
+bus the same things, the little of busctl that Pietato uses, and says what comes back as busctl does: call, and a
+property got or set. Pietato runs it as it is, without starting a program for each question (ask); as a program, it's
+beside Pietato's own systemctl there, called busctl."""
+import json
+import os
+import socket
+import struct
+import sys
+import time
+
+BUS_AT = "/run/dbus/system_bus_socket"
+PROPS = "org.freedesktop.DBus.Properties"
+WAIT = 25.0                    # seconds for an answer, unless it's told (--timeout=)
+FIXED = {"y": ("B", 1), "n": ("h", 2), "q": ("H", 2), "i": ("i", 4), "u": ("I", 4), "x": ("q", 8), "t": ("Q", 8),
+         "d": ("d", 8), "b": ("I", 4), "h": ("I", 4)}      # a D-Bus type -> how it's packed, and lined up
+ESC = {7: "a", 8: "b", 12: "f", 10: "n", 13: "r", 9: "t", 11: "v", 92: "\\", 34: '"', 39: "'"}
+NOBODY = ("org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner")
+
+
+class BusError(Exception):
+    """The other end said no, or didn't say anything."""
+
+
+def type_end(sig, i=0):
+    """Where the type that starts at sig[i] ends."""
+    if sig[i] == "a":
+        return type_end(sig, i + 1)
+    if sig[i] in "({":
+        close, i = ")" if sig[i] == "(" else "}", i + 1
+        while sig[i] != close:
+            i = type_end(sig, i)
+    return i + 1
+
+
+def types(sig):
+    out, i = [], 0
+    while i < len(sig):
+        j = type_end(sig, i)
+        out.append(sig[i:j])
+        i = j
+    return out
+
+
+def lined_up(t):
+    """How many bytes a type's values line up to."""
+    return FIXED[t[0]][1] if t[0] in FIXED else {"s": 4, "o": 4, "g": 1, "a": 4, "v": 1, "(": 8, "{": 8}[t[0]]
+
+
+def pack(out, t, v):
+    """A value of a type, on the end of out (a message's body, or its header's fields)."""
+    out += bytes(-len(out) % lined_up(t))
+    c = t[0]
+    if c in FIXED:
+        out += struct.pack("<" + FIXED[c][0], v)
+    elif c in "so":
+        b = v.encode()
+        out += struct.pack("<I", len(b)) + b + b"\0"
+    elif c == "g":
+        out += bytes([len(v)]) + v.encode() + b"\0"
+    elif c == "v":                                 # (a variant: (its type, its value))
+        pack(out, "g", v[0])
+        pack(out, v[0], v[1])
+    elif c == "a":
+        inner, at = t[1:], len(out)
+        out += bytes(4)
+        out += bytes(-len(out) % lined_up(inner))
+        start = len(out)
+        for x in v.items() if inner[0] == "{" else v:
+            pack(out, inner, x)
+        struct.pack_into("<I", out, at, len(out) - start)
+    else:
+        for m, x in zip(types(t[1:-1]), v):
+            pack(out, m, x)
+
+
+class Read:
+    """The values in a message, one after another."""
+
+    def __init__(self, data, order, at=0):
+        self.data, self.order, self.at = data, order, at
+
+    def value(self, t):
+        self.at += -self.at % lined_up(t)
+        c = t[0]
+        if c in FIXED:
+            v, = struct.unpack_from(self.order + FIXED[c][0], self.data, self.at)
+            self.at += FIXED[c][1]
+            return bool(v) if c == "b" else v
+        if c in "sog":
+            n = self.value("y" if c == "g" else "u")
+            v = bytes(self.data[self.at:self.at + n])
+            self.at += n + 1
+            return v
+        if c == "v":
+            sig = self.value("g").decode()
+            return sig, self.value(sig)
+        if c == "a":
+            n, inner = self.value("u"), t[1:]
+            self.at += -self.at % lined_up(inner)
+            end, out = self.at + n, []
+            while self.at < end:
+                out.append(self.value(inner))
+            return out
+        return tuple(self.value(m) for m in types(t[1:-1]))
+
+
+class Bus:
+    """The system's bus, asked one thing at a time."""
+
+    def __init__(self, wait=WAIT):
+        self.end, self.serial, self.left = time.monotonic() + wait, 0, b""
+        where = os.environ.get("DBUS_SYSTEM_BUS_ADDRESS", "")
+        path = where.split("path=", 1)[1].split(",")[0].split(";")[0] if "path=" in where else BUS_AT
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
+        try:
+            self.s.settimeout(5)
+            self.s.connect(path)
+            self.s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+            said = b""
+            while not said.endswith(b"\r\n"):
+                got = self.s.recv(256)
+                if not got:
+                    break
+                said += got
+            if not said.startswith(b"OK "):
+                raise BusError("the bus won't have it")
+            self.s.sendall(b"BEGIN\r\n")
+            self.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+        except OSError as ex:
+            self.s.close()
+            raise BusError(f"the bus isn't there: not provided by any ({ex.strerror or ex})") from ex
+        except BusError:
+            self.s.close()
+            raise
+
+    def close(self):
+        self.s.close()
+
+    def take(self, n):
+        while len(self.left) < n:
+            left = self.end - time.monotonic()
+            if left <= 0:
+                raise BusError("Connection timed out")
+            self.s.settimeout(left)
+            try:
+                got = self.s.recv(65536)
+            except TimeoutError as ex:
+                raise BusError("Connection timed out") from ex
+            if not got:
+                raise BusError("Connection reset by peer")
+            self.left += got
+        out, self.left = self.left[:n], self.left[n:]
+        return out
+
+    def call(self, to, path, face, name, sig="", args=()):
+        """(its reply's signature, [its values])."""
+        self.serial += 1
+        body = bytearray()
+        for t, v in zip(types(sig), args):
+            pack(body, t, v)
+        fields = [(1, ("o", path)), (2, ("s", face)), (3, ("s", name)), (6, ("s", to))]
+        if sig:
+            fields.append((8, ("g", sig)))
+        head = bytearray(struct.pack("<cBBBII", b"l", 1, 2, 1, len(body), self.serial))   # (2: nothing started for it)
+        pack(head, "a(yv)", fields)
+        head += bytes(-len(head) % 8)
+        self.s.settimeout(5)
+        self.s.sendall(bytes(head + body))
+        while True:
+            first = self.take(16)
+            order = "<" if first[:1] == b"l" else ">"
+            kind = first[1]
+            size, _, fsize = struct.unpack_from(order + "III", first, 4)
+            rest = self.take(fsize + -fsize % 8 + size)
+            f = {code: v for code, (_, v) in Read(first + rest, order, 12).value("a(yv)")}
+            if kind not in (2, 3) or f.get(5) != self.serial:   # (a signal, or another's: not this one's reply)
+                continue
+            sig = f.get(8, b"").decode()
+            read = Read(rest[fsize + -fsize % 8:], order)
+            values = [read.value(t) for t in types(sig)]
+            if kind == 2:
+                return sig, values
+            err = f.get(4, b"").decode()
+            if err in NOBODY:
+                raise BusError(f"The name {to} was not provided by any .service files")
+            raise BusError(values[0].decode("utf-8", "replace") if sig[:1] == "s" else err)
+
+
+# ---- as busctl says it ----------------------------------------------------------------------------------------------
+def escaped(b):
+    """A string's bytes as busctl writes them, between quotes (C's escapes; what isn't plain ASCII, in octal)."""
+    return "".join("\\" + ESC[c] if c in ESC else chr(c) if 32 <= c < 127 else f"\\{c:03o}" for c in b)
+
+
+def words(t, v):
+    """A value, in the words busctl writes it with."""
+    c = t[0]
+    if c in "sog":
+        return ['"' + escaped(v) + '"']
+    if c == "b":
+        return ["true" if v else "false"]
+    if c == "d":
+        return [f"{v:g}"]
+    if c in FIXED:
+        return [str(v)]
+    if c == "v":
+        return [v[0]] + words(*v)
+    if c == "a":
+        return [str(len(v))] + [w for x in v for w in words(t[1:], x)]
+    return [w for m, x in zip(types(t[1:-1]), v) for w in words(m, x)]
+
+
+def as_json(t, v):
+    """...and as its --json has it."""
+    c = t[0]
+    if c in "sog":
+        return v.decode("utf-8", "replace")
+    if c in FIXED:
+        return v
+    if c == "v":
+        return {"type": v[0], "data": as_json(*v)}
+    if c == "a" and t[1] == "{":
+        k, inner = types(t[2:-1])
+        return {str(as_json(k, a)): as_json(inner, b) for a, b in v}
+    if c == "a":
+        return [as_json(t[1:], x) for x in v]
+    return [as_json(m, x) for m, x in zip(types(t[1:-1]), v)]
+
+
+def given(t, word):
+    """What's said on the command line, as a value of a plain type."""
+    if t == "b":
+        return word.lower() in ("true", "yes", "1", "on")
+    if t == "d":
+        return float(word)
+    if t in FIXED:
+        return int(word, 0)
+    if t in "sog":
+        return word
+    raise ValueError(t)
+
+
+def ask(args, wait=WAIT):
+    """What `busctl ARGS` would do: (how it ends, what it says, its errors)."""
+    how, rest = "", []
+    for a in args:
+        if a.startswith("--timeout="):
+            wait = float(a[10:].rstrip("s"))
+        elif a.startswith("--json="):
+            how = a[7:]
+        elif a.startswith("--") and not rest:
+            pass
+        else:
+            rest.append(a)
+    verb, rest = (rest[0], rest[1:]) if rest else ("", [])
+    shapes = {"call": 4, "get-property": 4, "set-property": 6}
+    if verb not in shapes or len(rest) < shapes[verb]:
+        return 1, "", "This is Pietato's own busctl: call, get-property and set-property, no more.\n"
+    to, path, face, name = rest[:4]
+    what = {"call": "Call failed: ", "get-property": f"Failed to get property {name} on interface {face}: ",
+            "set-property": f"Failed to set property {name} on interface {face}: "}[verb]
+    bus = None
+    try:
+        sig = rest[4] if len(rest) > 4 else ""
+        values = [given(t, w) for t, w in zip(types(sig), rest[5:])] if verb != "get-property" else []
+        if verb != "get-property" and len(values) != len(types(sig)):
+            raise ValueError("too few values")
+        bus = Bus(wait)
+        if verb == "call":
+            sig, got = bus.call(to, path, face, name, sig, values)
+        elif verb == "get-property":
+            _, ((sig, one),) = bus.call(to, path, PROPS, "Get", "ss", (face, name))
+            got = [one]
+        else:
+            bus.call(to, path, PROPS, "Set", "ssv", (face, name, (sig, values[0])))
+            return 0, "", ""
+    except (BusError, OSError, ValueError, IndexError, KeyError, struct.error) as ex:
+        return 1, "", f"{what}{ex}\n"
+    finally:
+        if bus is not None:
+            bus.close()
+    if not sig:
+        return 0, "", ""
+    if how:
+        data = [as_json(t, v) for t, v in zip(types(sig), got)]
+        return 0, json.dumps({"type": sig, "data": data if verb == "call" else data[0]}) + "\n", ""
+    return 0, " ".join([sig] + [w for t, v in zip(types(sig), got) for w in words(t, v)]) + "\n", ""
+
+
+if __name__ == "__main__":
+    rc, out, err = ask(sys.argv[1:])
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+    sys.exit(rc)
+BRICKBUS
+  chmod 755 "$BRICK_LIB/brick_bus.py"
+  ln -sfn brick_bus.py "$BRICK_LIB/busctl"             # (its name, for whatever looks for one)
   cat > "$BRICK_LIB/sound.conf" <<'BRICKSOUND'
 # Pietato's sound on a TrimUI Brick Pro (setup.sh put this here; brick.py, beside it, has ALSA read it after its own).
 # ALSA's usual way to the card (default: its plug, straight to the card), with the card always run as music runs it:
@@ -4084,7 +5184,7 @@ if { [ "$PC" = yes ] || [ "$BRICK" = yes ]; } && [ "$OS_ID" = debian ] && ! apt_
 fi
 # (kbd: chvt, to change the screen over; openssl: the web page's secure page)
 doing "What Pietato needs"
-if [ "$BRICK" = yes ]; then     # (no bluez, and no hotspot: the WiFi's the Brick's own system's to set up, or spruce's)
+if [ "$BRICK" = yes ]; then     # (Bluetooth's further on; and no hotspot: the WiFi's its own system's, or spruce's)
   apt-get install -y python3-evdev python3-pil python3-numpy fonts-dejavu-core \
     mplayer poppler-utils iw evtest python3-flask alsa-utils ffmpeg kbd openssl procps hostname
 else
@@ -5392,7 +6492,9 @@ if [ "$BRICK" = yes ]; then
   if brick_spruce; then
     echo "(Bluetooth and WiFi stay spruce's: set them up in its settings. USB controllers plug straight in.)"
   else
-    echo "(WiFi stays as the Brick has it, and Pietato has no Bluetooth there. USB controllers plug straight in.)"
+    step "Bluetooth"
+    brick_bluetooth
+    echo "(WiFi stays as the Brick has it: Settings > WiFi, or wifi.txt.)"
   fi
 else
 step "Bluetooth"

@@ -20,12 +20,15 @@ expire (another's asking to play together, not answered in time),
 peer URL NAME [too] (the other one; too: another, as well), deaf SECONDS (its web page says nothing of a party that
 long: a message that never gets there), set KEY VALUE (a setting), pilots (the controllers another Pietato's working
 it with, as JSON), group say TEXT / log / quiet on|off / answer Yes|No (the group chat: what's said in it, as JSON,
-for log), hear BEACON (another's
+for log), walkie say TEXT / open / close / talk / done / look (the walkie-talkie: typed; its page up, or not any
+more; A pressed, and pressed again; what it's at, as JSON), hear BEACON (another's
 beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address;
 heard BEACON: all media mode does with one, Bot chat's word in it too),
 quit. Its emulator,
 asked to open its game (nethost, watchhost), says it has (at 5442 and 5444), and the ask goes in the log.
 PITATO_PILOT_GONE: seconds of nothing before one controlling it is taken to have gone.
+PITATO_PIPER: a folder with a Piper and voices of its own ("piper" and "voices"). PITATO_ASOUND: its sound cards, as
+/proc/asound has a machine's.
 PITATO_OWN_MUSIC: its songs are the ones in its own home's Music (not this machine's). PITATO_CLOCK_AHEAD: seconds its
 clock (time.monotonic) is ahead of this machine's, as another Pi's is that's been up longer. PITATO_PING_SLOW: seconds
 longer its look at a party leader's clock takes (its WiFi dozing). PITATO_PARTY_QUICK: leading a party, its looks at
@@ -101,6 +104,10 @@ if SLOW:
     g.slow_pi = lambda: True
 if os.environ.get("PITATO_PILOT_GONE"):
     g.PILOT_GONE = float(os.environ["PITATO_PILOT_GONE"])
+if os.environ.get("PITATO_PIPER"):
+    g.PIPER_DIR, g.VOICES_DIR = (os.path.join(os.environ["PITATO_PIPER"], d) for d in ("piper", "voices"))
+if os.environ.get("PITATO_ASOUND"):
+    g.ASOUND = os.environ["PITATO_ASOUND"]
 if os.environ.get("PITATO_OWN_MUSIC"):
     next(t for t in g.LIBRARY if t["name"] == "Music")["dirs"] = [HOME + "/Music"]
 import pitato.screens.party as party_screen  # noqa: E402
@@ -335,6 +342,34 @@ try:
                         got.append(json.dumps({"ok": bool(ask and c.answer(ask, arg))}))
                     elif what == "log":
                         got.append(json.dumps(c.lines()))
+                finally:
+                    done_it.set()
+            m.soon_jobs.append(job)
+            m.wake()
+            done_it.wait(10)
+            print(got[0] if got else "ok", file=SAY, flush=True)
+        elif words[0] == "walkie":                      # the walkie-talkie: say TEXT, open, close, talk, done, look
+            rest = (words[1] if len(words) > 1 else "").split(None, 1)
+            got, done_it = [], threading.Event()
+
+            def job(what=rest[0] if rest else "", arg=rest[1].strip() if len(rest) > 1 else ""):
+                try:
+                    if what == "say":
+                        got.append(json.dumps({"why": m.walkie_say(arg)}))
+                    elif what in ("open", "close"):
+                        m.tab, m.view = m.tab_index("walkie"), "list" if what == "open" else "home"
+                        m.dirty = True
+                    elif what in ("talk", "done"):     # (pressed, and let go of at once: it goes on till the next)
+                        m.press("a")
+                        m.release("a")
+                    elif what == "look":
+                        w, h = m.walkie, m.walkie.coming[0] if m.walkie.coming else None
+                        got.append(json.dumps(dict(
+                            m.web_walkie_look(), pop=(m.walkie_pop() or {}).get("msg"), kind=m.kind, paused=m.paused,
+                            hearing={"name": h.name, "state": h.state, "secs": h.secs(), "text": h.text} if h else None,
+                            coming=len(w.coming), going=m.walkie_going(), talking=w.talk is not None,
+                            mic=w.mic_here, ducked=m.ducked, by={k: 1 for k in (w.put_by or {})},
+                            resting=m.resting)))
                 finally:
                     done_it.set()
             m.soon_jobs.append(job)

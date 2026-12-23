@@ -95,6 +95,7 @@ from .screens.fortune import FortuneScreen
 from .screens.together import TogetherScreen
 from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
+from .screens.walkie import WalkieScreen
 from .screens.mouse import MouseScreen
 from .screens.group import GroupScreen
 from .screens.fishtank import FishScreen
@@ -130,7 +131,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, MouseScreen, GroupScreen, FishScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
-            SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen):
+            SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, MusicScreen, WalkieScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
 
@@ -318,6 +319,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.face_next = 0.0         # the bot's face: when it next looks different (a blink, a glance)
         self.face_step = False       # ...and it's to be drawn again (just it)
         self.bounce_step = False     # Bounce's next frame's due (screens/bounce.py): just its shape and balls
+        self.walkie_open()           # Home > Walkie-talkie (screens/walkie.py): what's said here, and on your others
+        self.walkie_step = False     # ...its button's ring, as loud as it is now: just it
         self.face_shot = None        # ...the page it was drawn on: (it, where the face is, the screen's count, where)
         self.pie = PieInk(cameras=self.pie_cameras)   # PiE-ink on another Pi: asked first for what it has
         self.camera.on_pie = self.pie_heard
@@ -708,12 +711,13 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
         on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
         while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
-        throws while A is), Apps > Fish Tank (your fish swims the way the d-pad's held), and a computer or a TV
-        this one's controlling (Home > Control another Pietato: held there as long). Anywhere else it's pressed
-        once, and again and again while it's held, as the menus want."""
+        throws while A is), Apps > Fish Tank (your fish swims the way the d-pad's held), a computer or a TV
+        this one's controlling (Home > Control another Pietato: held there as long), and Home > Walkie-talkie (you talk
+        while A is). Anywhere else it's pressed once, and again and again while it's held, as the menus want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
                                 or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
-                                or (self.on_fish_page() and self.sim_opts is None) or bool(self.pilot_sticks()))
+                                or (self.on_fish_page() and self.sim_opts is None) or bool(self.pilot_sticks())
+                                or self.walkie_page())
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""
@@ -726,6 +730,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             return REST_TICK                           # (resting: a look around once a second)
         if self.pilot_on():                            # (controlling another of yours: HOME's ring, as it's held)
             return self.pilot_tick_limit()
+        if self.walkie_page() and self.walkie_going():   # (its button's ring, as loud as it is)
+            return 0.05
         if self.plex_pending is not None and self.proc:    # (on or back in a Plex video, once you've stopped pressing)
             return max(0.02, min(0.1, self.plex_pending_t - time.monotonic()))
         if self.view == "update":
@@ -1200,6 +1206,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.computers.close_all()
         self.close_viewer()
         self.ears.stop()
+        self.walkie_close()                            # (what's being said here, or heard: over)
         self.camera.stop()
         self.camera.close()
         self.glow_stop()                               # (the LED backlight's LEDs dark)
@@ -1868,6 +1875,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             self.fortune_tick(now)                     # (the Fortune Cookie: read out loud, or not)
         if self.pilot_on() or (self.view == "list" and self.tab_type() == "pilot"):
             self.pilot_tick(now)                       # (Home > Control another Pietato)
+        self.walkie_tick(now)                          # (Home > Walkie-talkie: what's said here, or on your others)
         self.group_tick(now)                           # (Apps > Group chat: your Pietatos talking, and its pop-ups)
         self.fish_tick(now)                            # (Apps > Fish Tank: this one's fish swims on, with your others')
         self.time_tick(now)                            # (Apps > Clock's Set the time: A, waiting on the internet's)
@@ -2167,8 +2175,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
 
     def release(self, name):
         """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
-        dancer stops walking that way, or throwing (A); your fish stops swimming that way (Apps > Fish Tank)."""
+        dancer stops walking that way, or throwing (A); your fish stops swimming that way (Apps > Fish Tank); that's all
+        you say on the walkie-talkie (A)."""
         self.fish_hold(name, False)                    # (wherever it's let go of: it never swims on, held by nothing)
+        self.walkie_let_go(name)                       # (...nor does the microphone stay open)
         if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
             self.game_hold(name, False)
         elif getattr(self, "beat_game", None) is not None and name == "a":
@@ -2392,6 +2402,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             r = self.press_pilot(name, repeat)
             if r != "pass":
                 return r
+        if ttype == "walkie":
+            r = self.press_walkie(name, repeat)
+            if r != "pass":
+                return r
         if ttype == "konami":
             r = self.press_konami(name, repeat)
             if r != "pass":
@@ -2609,8 +2623,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
     def flush(self):
         """Redraw the screen if something changed (never over a video, or 'Shutting down'): just the camera's
         picture, if that's all that did."""
-        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step or self.bounce_step)
-                and self.fb) or time.monotonic() < self.halting or self.resting:
+        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step or self.bounce_step
+                                 or self.walkie_step) and self.fb) or time.monotonic() < self.halting or self.resting:
             return
         if self.proc_owns_screen():
             return
@@ -2621,6 +2635,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 self.bounce_frame()
                 self.taps_kept(shown)
                 return
+        if not self.dirty and self.walkie_step:        # (the walkie-talkie: just its button's ring)
+            self.walkie_step = False
+            if self.walkie_page():
+                self.render_walkie(ring=True)
+            self.taps_kept(shown)
+            return
         if not self.dirty and self.update_step:        # (updating: just its dots, on a step)
             self.update_step = False
             if self.view == "update":
@@ -2639,7 +2659,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 self.render_camera(picture_only=True)
             self.taps_kept(shown)
             return
-        self.dirty = self.cam_fresh = self.update_step = self.face_step = self.bounce_step = False
+        self.dirty = self.cam_fresh = self.update_step = self.face_step = self.bounce_step = self.walkie_step = False
         if self.view == "update":
             self.update_drawn = time.monotonic()
         if self.view == "home" and self.home_drawn != "home":

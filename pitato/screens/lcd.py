@@ -197,6 +197,12 @@ class LcdScreen:
         it); held while you talk, letting go sends it at once; pressed and let go, it listens till you stop. While the
         bot's talking, it stops it first. Why it can't listen, said."""
         now = time.monotonic()
+        if not self.lcd_pressed and (self.walkie_page() or not down):   # (Home > Walkie-talkie: it's its button)
+            if down:
+                self.press("a")
+            else:
+                self.walkie_let_go("a")
+            return
         if not down:
             pressed, self.lcd_pressed = self.lcd_pressed, 0.0
             if pressed:                                # (what's said goes to the bot: held, as it's let go)

@@ -11,7 +11,8 @@ RENAMED = {"Simulator": "Apps",  # what an app was called before: asked for by t
            "Soundboard": "Sequencer"}     # web page's address for it), it opens as it's called now
 LIBRARY = [
     {"name": "Home", "type": "group", "empty": "",
-     "children": ["TV Remote", "Lights", "Pi-hole", "Control another Pietato"]},   # (not Web, any more)
+     "children": ["TV Remote", "Lights", "Walkie-talkie", "Pi-hole", "Control another Pietato"]},   # (not Web, any
+                                                                                                    # more)
     {"name": "TV", "type": "group", "empty": "",
      "children": ["Plex", "Jellyfin", "Cartoons", "Free Movies", "News", "Sports", "Streams"]},
     {"name": "Music", "type": "files", "dirs": ["/home/*/Music"],
@@ -58,6 +59,8 @@ LIBRARY = [
     {"name": "Lights", "type": "lights", "parent": "Home", "badge": "LIGHT",
      "about": "Your lights through Home Assistant", "files": [settings_glob("homeassistant.txt")],
      "empty": ""},
+    {"name": "Walkie-talkie", "type": "walkie", "parent": "Home", "badge": "TALK",   # (pitato/walkie.py)
+     "about": "Talk to your other Pietatos", "empty": ""},
     {"name": "Pi-hole", "type": "pihole", "parent": "Home", "badge": "DNS",   # (from Pi-hole itself)
      "about": "Your Pi-hole's numbers", "files": [settings_glob("pihole.txt")], "empty": ""},
     {"name": "Web", "type": "www", "parent": "Home", "badge": "WEB",   # (Pietato's own browser: pitato/www.py.

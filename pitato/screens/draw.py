@@ -371,7 +371,7 @@ class DrawScreen:
         if self.bored_bubble(d, low=low):
             return
         if not self.msg:
-            if getattr(self, "group_pop", None):
+            if self.group_popped():
                 self.group_bubble(d, low=low)
             return
         F, W, H = self.fonts, self.fb.w, self.fb.h
@@ -655,6 +655,8 @@ class DrawScreen:
             return self.pihole_hints(items[sel] if items and sel < len(items) else None)
         if ttype == "pilot":
             return self.pilot_hints()
+        if ttype == "walkie":
+            return self.walkie_hints()
         if ttype == "konami":
             return self.konami_hints(items[sel] if items and sel < len(items) else None)
         if ttype == "www":
@@ -785,6 +787,8 @@ class DrawScreen:
             return self.render_pihole()
         if ttype == "pilot" and self.pilot_on():
             return self.render_pilot()
+        if ttype == "walkie":                          # (Home > Walkie-talkie: screens/walkie.py)
+            return self.render_walkie()
         if ttype == "konami" and self.konami_rec is not None:
             return self.render_konami_rec()
         if ttype == "system" and self.sys_dash():
@@ -1028,6 +1032,15 @@ class DrawScreen:
                             ("B", "Back")]),
                 ("", [("", "A plug: ◀▶ turns it"), ("", "off and on"), ("", "A scene: A sets it"),
                       ("", "All lights off: A")]),
+            ]
+        elif self.help_from == "list" and self.tab_type() == "walkie":
+            cols = [
+                ("Walkie-talkie", [("A", "Hold it and talk"), ("", "(or press it, and press it"),
+                                   ("", "again when done)"), ("Y", "Type it instead"), ("▲▼", "Volume, here"),
+                                   ("L R", "Switch tab"), ("B", "Back")]),
+                ("Your others", [("", "They hear you as you talk,"), ("", "or the bot's voice reads"),
+                                 ("", "what you typed. One in the"), ("", "same room waits till"),
+                                 ("", "you're done")]),
             ]
         elif self.help_from == "list" and self.tab_type() == "pihole":
             cols = [
