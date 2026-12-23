@@ -20,8 +20,8 @@ expire (another's asking to play together, not answered in time),
 peer URL NAME [too] (the other one; too: another, as well), deaf SECONDS (its web page says nothing of a party that
 long: a message that never gets there), set KEY VALUE (a setting), pilots (the controllers another Pietato's working
 it with, as JSON), group say TEXT / log / quiet on|off / answer Yes|No (the group chat: what's said in it, as JSON,
-for log), walkie say TEXT / open / close / talk / done / look (the walkie-talkie: typed; its page up, or not any
-more; A pressed, and pressed again; what it's at, as JSON), hear BEACON (another's
+for log), walkie say TEXT / open / close / talk / done / message / look (the walkie-talkie: typed; its page up, or not
+any more; A pressed, and pressed again; X, for a voice message, as well; what it's at, as JSON), hear BEACON (another's
 beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address;
 heard BEACON: all media mode does with one, Bot chat's word in it too),
 quit. Its emulator,
@@ -348,7 +348,7 @@ try:
             m.wake()
             done_it.wait(10)
             print(got[0] if got else "ok", file=SAY, flush=True)
-        elif words[0] == "walkie":                      # the walkie-talkie: say TEXT, open, close, talk, done, look
+        elif words[0] == "walkie":                      # the walkie-talkie: say TEXT, open, close, talk, message, look
             rest = (words[1] if len(words) > 1 else "").split(None, 1)
             got, done_it = [], threading.Event()
 
@@ -359,9 +359,9 @@ try:
                     elif what in ("open", "close"):
                         m.tab, m.view = m.tab_index("walkie"), "list" if what == "open" else "home"
                         m.dirty = True
-                    elif what in ("talk", "done"):     # (pressed, and let go of at once: it goes on till the next)
-                        m.press("a")
-                        m.release("a")
+                    elif what in ("talk", "done", "message"):   # (pressed, and let go of at once: till the next)
+                        m.press("x" if what == "message" else "a")
+                        m.release("x" if what == "message" else "a")
                     elif what == "look":
                         w, h = m.walkie, m.walkie.coming[0] if m.walkie.coming else None
                         got.append(json.dumps(dict(

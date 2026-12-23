@@ -13,7 +13,7 @@ the controller's HOME (a game's menu, say), while Home under the screen goes to 
 button you hold on the remote (or your keyboard's arrows) stays held till you let go, as on a controller. It's
 the same on a camera's picture: hold the d-pad to turn a camera that turns, click it to turn a little, and hold
 X or Y to zoom. In Apps > Fish Tank, hold the d-pad to swim your fish. In Home > Walkie-talkie, hold A and talk
-into the Pi's microphone. While the Pi is controlling a computer
+into the Pi's microphone, or X for a voice message. While the Pi is controlling a computer
 or a TV ([A computer or a TV](controllers.md#a-computer-or-a-tv)), the remote's buttons are that computer's or
 TV's, and Home under the screen lets go of it. For a computer, a Pointer speed slider under the remote sets how
 fast its pointer goes. When the Pi has a box to type in, one comes up under the screen too, so you can type on
@@ -55,7 +55,7 @@ If Sound here or Mic here says to run setup.sh again, run `sudo bash setup.sh` o
 the sound card they use.
 
 **Library** puts cartoons, films, news, sports, radio or a camera on the Pi, and you can talk to your
-bot there, or type a message for the bot's voice to read on your other Pietatos
+bot there, type a message for the bot's voice to read on your other Pietatos, and hear what's been said on them
 ([Walkie-talkie](apps.md#walkie-talkie)). All it has is listed down its left. On a phone it's a page of buttons
 instead: tap one to open it, and Library again to come back to them.
 

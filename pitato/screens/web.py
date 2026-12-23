@@ -383,6 +383,12 @@ class WebScreen:
                 self.www["focus"] = args[0]
                 return ["a"]
             return []
+        if kind == "walkie" and self.walkie_page():    # (something said on the walkie-talkie: played again)
+            line = next((ln for ln in self.walkie_open().lines if ln["n"] == args[0] and ln["sound"]), None)
+            if line is not None:
+                self.walkie_again(0, line)
+                self.dirty = True
+            return []
         if kind == "bt" and self.view == "list" and self.tab_type() == "settings" and self.set_page == "bluetooth":
             rows = self.bt_rows()
             k = args[0]

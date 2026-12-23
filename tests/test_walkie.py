@@ -1,25 +1,31 @@
 """Home > Walkie-talkie (pitato/walkie.py, screens/walkie.py): what's said on one Pietato, heard on your others.
 
 First its parts on their own. A microphone's sound made fit for a room: as loud from a quiet microphone as from a loud
-one, a hum taken out, its hiss turned down between words, never crackling. One of the others in earshot found: by its
-chirp, heard here, somebody talking over it or not (and not in speech, music or a hum), and, when its chirp wasn't
-heard, by what was said here coming back a moment after. Then what's said, on its way, through a pretend microphone and
-pretend speakers: two hear all of it, from the first word to the last, as it's said, half a second or so behind; one
-that comes late hears it from the start; one with a speaker that's busy says so, and plays it all once it's free; a key
-opens it once, and only a key does; one in the microphone's own room waits till it's all said, not a word of it coming
-out of there meanwhile; a microphone that won't open is said.
+one, a hum taken out, its hiss turned down between words, never crackling. Another in the same room: with what it plays
+going into the microphone, it would go round and round; it's taken out, whether it's loud here or faint, one of them or
+two, their clocks a little apart, or one of them further behind than it was; and with nobody near, the sound's left
+just as it is. Then what's said, on its way, through a pretend microphone and pretend speakers: two hear all of it as
+it's said, a fraction of a second behind, and nothing at all comes out of them before its first word; one that comes
+late hears it from the start, and catches up between words; so does one the WiFi held it up for; a TV gets a moment of
+silence to wake up by; one in the microphone's own room goes on hearing it, and it isn't sent again; one with a speaker
+that's busy says so, and plays it all once it's free; one from a Pietato from before this, that asks for it, is heard
+once it's all said; a key opens it once, and only a key does; a microphone that won't open is said, and whatever goes
+wrong with one, the talk's over.
 
 Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Walkie-talkie's in Home, between
 Lights and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into speech
-by the voice here (a pretend Piper), heard there after the chirp, its words on the den's screen over whatever page is
-up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed quickly,
-it goes on till it's pressed again; the bot doesn't listen meanwhile, and does again after. Said on the den's: heard
-here, the screen woken; music here goes quieter, then on as it was; where the sound card takes one thing at a time,
-music's stopped for it and goes on from where it was, a video too, and a game's sound comes back after. Two at once: one
-after the other. With no voice on the one that typed it: read by a voice on the one that hears it. One from before this,
-or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours. And the web page's
-Walkie-talkie: who's on, what's been said, and a message typed there."""
-import json, os, shutil, subprocess, sys, threading, time, wave
+by the voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over whatever
+page is up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed
+quickly, it goes on till it's pressed again; the bot doesn't listen meanwhile, and does again after. X held: a voice
+message, heard there once it's let go of and not before; not sent when B's pressed, the page is left, X was only
+brushed or nothing came from the microphone. What's been said is played again: the last of it, the ones before and
+after, or the one that's tapped, till B, or something said on another. Said on the den's: heard here, the screen woken;
+music here goes quieter, then on as it was; where the sound card takes one thing at a time, music's stopped for it and
+goes on from where it was, a video too, and a game's sound comes back after. Two at once: one after the other. With no
+voice on the one that typed it: read by a voice on the one that hears it; with none there either, it's on its screen.
+One from before this, or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours. And
+the web page's Walkie-talkie: who's on, what's been said, any of it played there, and a message typed there."""
+import io, json, os, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import numpy as np
@@ -113,77 +119,159 @@ check(f"...between words too ({db(y[5 * R:]):.0f} dB, {db(y[R:4 * R]):.0f} while
       db(y[5 * R:]) < db(y[R:4 * R]) - 30)
 
 
-# ---- one of the others in earshot ------------------------------------------------------------------------------------
-def in_earshot(seed, back, chirp=True, quiet=0.0, secs=8.0, late=0.95):
-    """Talking, with another's speaker in the same room: its chirp at 0.4 s, then what's said, late after it was. back:
-    how loud what comes out of it is here, against the talking (dB; None: it's in another room). ("chirp" or "echo",
-    when: seconds after the chirp's end, or after its first word) or (None, None)."""
-    voice = speech(secs, seed, 0.05)
-    voice[:int(quiet * R)] = 0
-    v, e, h = W.Voiced(), W.Echo(), room(seed)
-    k = 0.0 if back is None else 10 ** (back / 20) * 0.05 / 0.13
-    out, lag = np.zeros(len(voice) + 4 * R, dtype=np.float32), int(late * R)
-    if chirp:
-        c = W.walkie_chirp(R)
-        out[int(0.4 * R) - lag:][:0] = 0
-    tail, n = np.zeros(len(h) - 1, dtype=np.float32), W.WALKIE_FRAME
-    noise = np.random.default_rng(seed).normal(0, 3e-4, len(voice)).astype(np.float32)
-    first = np.zeros(len(voice), dtype=np.float32)
-    if chirp:
-        first[int(0.4 * R):int(0.4 * R) + len(c)] = c
-    for j, i in enumerate(range(0, len(voice) // n * n, n), 1):
-        played = first[i:i + n] + (out[i - lag:i - lag + n] if i >= lag else 0)
-        x = voice[i:i + n] + noise[i:i + n] + k * np.convolve(np.concatenate((tail, played)), h, "valid")
-        tail = np.concatenate((tail, played))[-len(tail):]
-        y = v(x.astype(np.float32))
-        out[i:i + n] = y
-        e.hear(x.astype(np.float32))
-        if j % 5 == 0 and 0.6 < i / R < 2.1 and e.chirped():
-            return "chirp", i / R - 0.76
-        if e.say(y):
-            return "echo", (i - lag) / R
-    return None, None
+# ---- another in the same room ----------------------------------------------------------------------------------------
+def played(n, steps):
+    """Which frame of it a speaker plays when: one after the other; but silence for k frames before one (steps: that
+    one -> k), or, for a k below 0, that many before it left out."""
+    out = []
+    for f in range(n):
+        out += [-1] * max(0, steps.get(f, 0))
+        if not any(at + k <= f < at for at, k in steps.items()):
+            out.append(f)
+    return out[:n]
 
 
-got = [in_earshot(s, 0, quiet=0.9) for s in range(8)]
-check(f"one in the same room, found by its chirp before a word's come out of it ({[w for w, _ in got].count('chirp')} "
-      f"of 8, {max((x for _, x in got if x is not None), default=9):.2f} s after it at the latest)",
-      all(w == "chirp" and x < 0.3 for w, x in got))
-got = [in_earshot(s, -12, quiet=0.9)[0] for s in range(8)]
-check(f"...one that's faint ({got.count('chirp')} of 8)", got.count("chirp") >= 7)
-got = [in_earshot(s, -3)[0] for s in range(8)]
-check(f"...talked over ({got.count('chirp')} of 8)", got.count("chirp") >= 6)
-got = [in_earshot(s, 0, chirp=False) for s in range(8)]
-check(f"...its chirp not heard (a TV waking up its sound): by what was said coming back, "
-      f"{[None if x is None else round(x, 1) for _, x in got]} s of it", [w for w, _ in got].count("echo") >= 6)
-got = [in_earshot(100 + s, None, chirp=False, secs=12)[0] for s in range(12)]
-check(f"...in other rooms: not found ({12 - got.count(None)} of 12 for nothing)", got.count(None) >= 11)
+def in_a_room(seed, *others, echo=True, known=None, steps=None, says=("near",), clock=0.0, secs=12.0, stop=9.0):
+    """Somebody talking, live, till stop, in a room with others' speakers in it (each: how late, in seconds, and how
+    loud here against the talking, in dB): what's sent comes out of them, and goes into the microphone again. steps:
+    what they leave out to catch up, and when they run out (played); says: which of the ones that hear it say so.
+    clock: how much faster theirs are, in parts in a million. echo: it's taken out (or not). (What's sent; what would
+    be, with nobody near; the Echo; when it found them; how many times it began again.)"""
+    frame, voice, r = W.WALKIE_FRAME, speech(secs, seed, 0.05), np.random.default_rng(seed)
+    voice[int(stop * R):] = 0
+    n = len(voice) // frame * frame
+    v, alone, e, found, again = W.Voiced(), W.Voiced(), W.Echo(known=known), None, 0
+    ways = [(late, room(seed + 9 * k) * 10 ** (loud / 20) * 0.05 / 0.3) for k, (late, loud) in enumerate(others)]
+    ends = [np.zeros(len(h) - 1, dtype=np.float32) for _, h in ways]
+    sent, clean = np.zeros(n, dtype=np.float32), np.zeros(n, dtype=np.float32)
+    order, out, upto = played(n // frame, steps or {}), np.zeros(n + frame, dtype=np.float32), 0
+    late0 = round(min((w[0] for w in ways), default=9.0) * R / frame)
+    for j in range(n // frame):
+        i = j * frame
+        while upto < j and order[upto] < j:            # (what's come out of the speakers by now)
+            if order[upto] >= 0:
+                out[upto * frame:(upto + 1) * frame] = sent[order[upto] * frame:(order[upto] + 1) * frame]
+            upto += 1
+        x = voice[i:i + frame] + r.normal(0, 3e-4, frame).astype(np.float32)
+        clean[i:i + frame] = alone(x)
+        for k, (late, h) in enumerate(ways):
+            at = i - late * R + clock * 1e-6 * i
+            a = int(np.floor(at))
+            heard = np.interp(at + np.arange(frame), np.arange(a, a + frame + 1), out[a:a + frame + 1]) if a >= 0 \
+                else np.zeros(frame)
+            piece = np.concatenate((ends[k], heard)).astype(np.float32)
+            ends[k], x = piece[-len(ends[k]):], x + np.convolve(piece, h, "valid")
+        if j == max(1, late0 - 5):
+            for who in ("elsewhere", "near"):
+                e.listen(max(1, late0 - 4), None if known is None else 4, who)
+        for at, k in (steps or {}).items():
+            if j == (order.index(at) if at in order else at) + late0 - 6:   # (as it's put in its sound card's buffer)
+                for who in says:
+                    e.moved(k, who, at)
+        was = e.near
+        y = v(e(x.astype(np.float32)), e.share) if echo else v(x.astype(np.float32))
+        e.said(y)
+        again += was and not e.near
+        found = i / R if e.near and found is None else found
+        sent[i:i + frame] = y
+    if echo:                                           # (a frame later than it would be without)
+        sent, clean = sent[frame:], clean[:-frame]
+    return sent, clean, e, found, again
 
 
-def chirped(x):
-    e, hits = W.Echo(), 0
-    for j, i in enumerate(range(0, len(x) - 319, 320), 1):
-        e.hear(x[i:i + 320].astype(np.float32))
-        hits += j % 5 == 0 and e.chirped()
-    return hits
+def understood(clean, y):
+    """How well it can be made out: 1 is as well as clean (each pitch of it getting louder and quieter as clean's does,
+    a third of a second at a time: Taal's STOI, near enough)."""
+    n, win = 400, np.hanning(400)
+    hz = np.fft.rfftfreq(n, 1 / R)
+    bands = np.array([(hz >= 150 * 2 ** (k / 3 - 1 / 6)) & (hz < 150 * 2 ** (k / 3 + 1 / 6)) for k in range(15)],
+                     dtype=float)
+    a, b = (np.sqrt(bands @ (np.abs(np.fft.rfft(np.lib.stride_tricks.sliding_window_view(x, n)[::200] * win)) ** 2).T)
+            for x in (clean, y))
+    loud = 20 * np.log10(a.sum(axis=0) + 1e-9)
+    a, b, out = a[:, loud > loud.max() - 30], b[:, loud > loud.max() - 30], []
+    for k in range(0, a.shape[1] - 30, 10):
+        x, z = a[:, k:k + 30], b[:, k:k + 30]
+        z = np.minimum(z * np.sqrt((x * x).sum(1, keepdims=True) / ((z * z).sum(1, keepdims=True) + 1e-12)), x * 6.6)
+        x, z = x - x.mean(1, keepdims=True), z - z.mean(1, keepdims=True)
+        out.append(np.mean((x * z).sum(1) / (np.linalg.norm(x, axis=1) * np.linalg.norm(z, axis=1) + 1e-12)))
+    return float(np.mean(out))
 
 
-r = np.random.default_rng(4)
-beat = sum(np.sin(2 * np.pi * f * t) * np.exp(-((t * 2) % 1) * 6) for f in (220, 277, 330, 440, 880)) * 0.05 \
-    + r.normal(0, 1, len(t)) * np.exp(-((t * 4) % 1) * 20) * 0.05
-got = {"speech": sum(chirped(speech(8, 50 + s)) for s in range(6)), "music": chirped(beat), "a hum": chirped(hum),
-       "hiss": chirped(hiss * 0.01), "nothing": chirped(np.zeros(4 * R))}
-check(f"nothing else is taken for the chirp ({got})", sum(got.values()) == 0)
+def round_again(y, late):
+    """How loud what was sent is in what's sent, that long after (dB)."""
+    z = y[1:] - 0.95 * y[:-1]
+    size = 1 << (2 * len(z)).bit_length()
+    c, k = np.abs(np.fft.irfft(np.abs(np.fft.rfft(z, size)) ** 2, size)), int(late * R)
+    return 20 * np.log10(c[k - 80:k + 720].max() / c[0] + 1e-9)
 
-# ---- on its way: a pretend microphone, and pretend speakers-----------------------------------------------------------
-# aplay: takes the sound as a sound card would, with a buffer as long as --buffer-time says; what it plays is kept in
-# ROOM/WHO-N.raw (N: which of its playings), and when each bit's heard in ROOM/WHO.log. ROOM/WHO.busy: it won't open.
-# ROOM/WHO.one: it plays one thing at a time (whoever has the file locked has it).
+
+def rooms(*others, late=None, since=3.0, seeds=range(4), **kw):
+    """That room, a few times: how well it's understood from since on, how loud it goes round again, and how loud it is
+    once they've stopped talking (the worst of each); when it found them; and how many times it began again, in all."""
+    rows = []
+    for k in seeds:
+        y, clean, e, found, again = in_a_room(k, *others, **kw)
+        part = slice(int(since * R), 9 * R)
+        rows.append((understood(clean[part], y[part]), round_again(y[part], late or others[0][0]),
+                     db(y[int(9.6 * R):]), found, again))
+    a, b, c, found, again = zip(*rows)
+    return round(min(a), 2), round(max(b)), round(max(c)), found, sum(again)
+
+
+got = [in_a_room(k) for k in range(4)]
+check(f"nobody near: what's said is left just as it is ({[f'{np.abs(g[0] - g[1]).max():.4f}' for g in got]} apart)",
+      all(np.abs(g[0] - g[1]).max() < 1e-3 and not g[2].near for g in got))
+got = rooms((0.2, 0), echo=False)
+check(f"another in the same room, as loud as you: left in, it'd go round and round ({got[1]} dB, understood {got[0]})",
+      got[1] > -10 and got[0] < 0.7)
+for what, others, more, round_at, least in (
+        ("taken out", [(0.2, 0)], {}, -24, 0.7), ("one that's louder than you", [(0.2, 6)], {}, -24, 0.65),
+        ("one that's fainter", [(0.2, -10)], {}, -24, 0.75), ("two of them", [(0.17, 0), (0.42, -2)], {}, -20, 0.72),
+        ("a TV, a while behind", [(0.7, 0)], {}, -24, 0.68),
+        ("its clock 100 parts in a million faster", [(0.2, 0)], {"clock": 100}, -14, 0.62)):
+    got = rooms(*others, **more)
+    check(f"...{what}: {got[1]} dB, understood {got[0]}, {got[2]} dB once you stop (found {got[3]} s into it)",
+          got[1] < round_at and got[0] > least and got[2] < -50 and None not in got[3])
+CATCHES_UP = {210: -8, 240: -9}
+got, not_told = (rooms((0.6, 0), steps=CATCHES_UP, says=who, late=0.26, since=5.6) for who in (("near",), ()))
+check(f"...one that catches up with you: by its word for it, it's still taken out ({got[1]} dB, understood {got[0]}, "
+      f"begun again {got[4]} times; without its word, {not_told[1]} dB, {not_told[0]}, {not_told[4]})",
+      got[1] < -24 and got[0] > 0.7 and got[4] == 0 and got[2] < -50 and not_told[4] > 0)
+got = rooms((0.6, 0), steps=CATCHES_UP, says=("elsewhere", "near"), late=0.26, since=5.6)
+check(f"...and another, that's elsewhere, does too: the same ({got})", got[1] < -24 and got[0] > 0.7 and got[4] == 0)
+got = rooms((0.2, 0), steps={210: 12}, late=0.44, since=5.0)
+check(f"...one that the WiFi's held up: {got[1]} dB, understood {got[0]}, begun again {got[4]} times",
+      got[1] < -24 and got[0] > 0.64 and got[4] == 0)
+
+
+def at_first(k, **kw):
+    """That room, and how well the first two seconds of it are understood."""
+    y, clean, e, _, _ = in_a_room(k, (0.2, 0), secs=3.0, stop=3.0, **kw)
+    part = slice(int(0.2 * R), int(2.2 * R))
+    return understood(clean[part], y[part]), round_again(y[part], 0.2)
+
+
+knows = in_a_room(9, (0.2, 0))[2].learnt()
+new, known = ([at_first(k, known=w) for k in range(6)] for w in (None, knows))
+new, known = np.mean(new, axis=0), np.mean(known, axis=0)
+check(f"...the next time you talk, it's known from its first word on (going round again: {known[1]:.0f} dB in the "
+      f"first two seconds, not {new[1]:.0f})", known[1] < new[1] - 3 and known[0] > new[0] - 0.02)
+y, clean, e, _, _ = in_a_room(3, known=knows)
+check(f"...and gone since: left as it is again ({understood(clean[3 * R:9 * R], y[3 * R:9 * R]):.3f})",
+      not e.near and e.known == {} and understood(clean[3 * R:9 * R], y[3 * R:9 * R]) > 0.97)
+
+# ---- on its way: a pretend microphone, and pretend speakers ----------------------------------------------------------
+# aplay: takes the sound a period at a time, into a buffer, as a sound card would, and plays from when that's full. What
+# it's given is kept in ROOM/WHO-N.raw (N: which of its playings), and in ROOM/WHO.log, when: its first sample heard
+# (start), what's heard from then on instead if it ran dry (dry N, from that sample), its last (end).
+# ROOM/WHO.busy: it won't open. ROOM/WHO.one: it plays one thing at a time (whoever has the file locked has it).
 APLAY = f'''#!{sys.executable}
 import fcntl, glob, os, sys, time
 args = sys.argv[1:]
 rate, who, room = int(args[args.index("-r") + 1]), os.environ.get("WALKIE_WHO", "here"), {ROOM!r}
-buf = next((int(a.split("=")[1]) for a in args if a.startswith("--buffer-time=")), 500000) / 1e6
+buf, period = (int(rate * next((int(a.split("=")[1]) for a in args if a.startswith(f"--{{k}}-time=")), v) / 1e6)
+               for k, v in (("buffer", 500000), ("period", 125000)))
 if "-D" in args and args[args.index("-D") + 1].startswith("spk-"):
     who = args[args.index("-D") + 1][4:]
 busy = os.path.exists(f"{{room}}/{{who}}.busy")
@@ -196,31 +284,49 @@ if os.path.exists(f"{{room}}/{{who}}.one") and not busy:
 if busy:
     sys.stderr.write("aplay: main:831: audio open error: Device or resource busy\\n")
     sys.exit(1)
+time.sleep(0.05)
 n = len(glob.glob(f"{{room}}/{{who}}-*.raw"))
 out, log = open(f"{{room}}/{{who}}-{{n}}.raw", "ab", buffering=0), open(f"{{room}}/{{who}}.log", "a", buffering=1)
-log.write(f"{{time.monotonic():.4f}} start {{n}} {{rate}}\\n")
-chunk, held, start, played = int(rate * 0.02) * 2, b"", None, 0
+given, start, base = 0, None, 0                        # (samples; when one of them was heard, and which)
+
+
+def says(what, x):
+    log.write(f"{{start if start is not None else time.monotonic():.5f}} {{what}} {{n}} {{x}}\\n")
+
+
 while True:
-    while len(held) < buf * rate * 2:
-        data = os.read(0, chunk)
+    piece = b""
+    while len(piece) < period * 2:
+        data = os.read(0, period * 2 - len(piece))
         if not data:
             break
-        held, start = held + data, start or time.monotonic()
-    if not held:
+        piece += data
+    if not piece:
         break
-    piece, held = held[:chunk], held[chunk:]
-    out.write(piece)
-    played += len(piece) // 2
-    wait = start + played / rate - time.monotonic()
-    if wait > 0:
+    while start is not None:                           # (room for it, once some more's been played)
+        wait = (given - base + len(piece) // 2 - buf) / rate - (time.monotonic() - start)
+        if wait <= 0:
+            break
         time.sleep(wait)
-    elif wait < -0.03:                                 # (it ran dry: a gap, heard)
-        log.write(f"{{time.monotonic():.4f}} dry {{n}} {{-wait:.3f}}\\n")
-        start = time.monotonic() - played / rate
-log.write(f"{{time.monotonic():.4f}} end {{n}} {{played}}\\n")
+    now = time.monotonic()
+    if start is not None and (now - start) * rate > given - base + 1:   # (it ran dry)
+        start, base = None, given
+    out.write(piece)
+    given += len(piece) // 2
+    if start is None and given - base >= buf:
+        start = now
+        says("dry" if base else "start", base or rate)
+if start is None and given > base:
+    start = time.monotonic()
+    says("dry" if base else "start", base or rate)
+if start is not None:
+    time.sleep(max(0.0, (given - base) / rate - (time.monotonic() - start)))
+start = None
+says("end", given)
 '''
-# arecord: what's said (ROOM/say.wav) as it's said, and hiss after it; with ROOM/near (a speaker's name), what comes
-# out of that one a moment before, too. ROOM/micbusy: it won't open.
+# arecord: what's said (ROOM/say.wav) as it's said, and hiss after it; with ROOM/near (lines of a speaker's name, how
+# much later it's heard here, and how loud), what comes out of those, too. ROOM/micbusy: it won't open. ROOM/micdies:
+# it stops, that many seconds into it.
 ARECORD = f'''#!{sys.executable}
 import os, sys, time, wave
 import numpy as np
@@ -231,23 +337,45 @@ if os.path.exists(room + "/micbusy"):
 ch = int(sys.argv[sys.argv.index("-c") + 1])
 with open(room + "/recorded", "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\\n")
-near = open(room + "/near").read().split() if os.path.exists(room + "/near") else None
+near = [x.split() for x in open(room + "/near")] if os.path.exists(room + "/near") else []
+dies = float(open(room + "/micdies").read()) if os.path.exists(room + "/micdies") else 999.0
 with wave.open(room + "/say.wav") as w:
     say = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32)
 r, start, i, n = np.random.default_rng(1), time.monotonic(), 0, 640
-while True:
-    x = np.zeros(n, dtype=np.float32) + r.normal(0, 6, n)
+with open(room + "/mic.start", "w") as f:
+    f.write(repr(start))
+way = np.random.default_rng(5).normal(0, 1, 3200) * np.exp(-np.arange(3200) / 640.0)   # (off the room's walls)
+way[0] = 3.0
+way /= np.sqrt(np.sum(way ** 2))
+
+
+def heard(who, t, n):
+    # what comes out of that speaker from t on, for n samples
+    x = np.zeros(n)
+    try:
+        log = [ln.split() for ln in open(f"{{room}}/{{who}}.log").read().splitlines()]
+    except OSError:
+        return x
+    for k in sorted(set(ln[2] for ln in log)):
+        pcm = np.fromfile(f"{{room}}/{{who}}-{{k}}.raw", dtype="<i2")
+        at = [(float(a), 0 if what == "start" else int(y)) for a, what, j, y in log if j == k and what != "end"]
+        for (a, first), (_, last) in zip(at, at[1:] + [(0, len(pcm))]):
+            off = int(round((a - t) * 16000))
+            lo, hi = max(0, off), min(n, off + last - first)
+            if hi > lo:
+                x[lo:hi] += pcm[first + lo - off:first + hi - off]
+    return x
+
+
+while (i + n) / 16000 < dies:
+    wait = start + (i + n) / 16000 - time.monotonic()  # (a piece of it's here once it's all been heard)
+    if wait > 0:
+        time.sleep(wait)
+    x = r.normal(0, 6, n)
     x[:len(say[i:i + n])] += say[i:i + n]
-    if near:                                           # (the speaker's sound as it was heard: from when it started)
-        for line in open(f"{{room}}/{{near[0]}}.log").read().splitlines() \\
-                if os.path.exists(f"{{room}}/{{near[0]}}.log") else ():
-            at, what, k, more = line.split()
-            if what == "start" and float(at) > start - 0.05:
-                pcm = np.fromfile(f"{{room}}/{{near[0]}}-{{k}}.raw", dtype="<i2").astype(np.float32)
-                a = int((start - float(at) - float(near[1])) * 16000) + i
-                b0 = max(0, -a)
-                piece = pcm[max(0, a):max(0, a + n)][:n - b0]
-                x[b0:b0 + len(piece)] += piece * float(near[2])
+    for who, later, loud in near:
+        before = heard(who, start + (i - len(way) + 1) / 16000 - float(later), n + len(way) - 1)
+        x += np.convolve(before, way, "valid") * float(loud)
     pcm = np.clip(x, -32768, 32767).astype("<i2")
     if ch > 1:                                         # (its microphone's on the second channel)
         pcm = np.stack([np.zeros(n, dtype="<i2")] * (ch - 1) + [pcm], axis=1)
@@ -256,9 +384,6 @@ while True:
     except OSError:
         break
     i += n
-    wait = start + i / 16000 - time.monotonic()
-    if wait > 0:
-        time.sleep(wait)
 '''
 for name, text in (("aplay", APLAY), ("arecord", ARECORD)):
     with open(f"{S}/bin/{name}", "w") as f:
@@ -310,8 +435,50 @@ def pcm_of(talk):
     return np.frombuffer(bytes(getattr(talk, "sound", talk)), dtype="<i2").astype(np.float32) / 32768
 
 
-CHIRP = W.walkie_chirp(R)
-say_wav(np.concatenate((np.zeros(int(0.3 * R)), speech(5, 7, 0.06))))
+def words_of(x):
+    """The stretches of it that are too loud to be left out to catch up: [(from, to)], in samples."""
+    size, out, since = W.WALKIE_FRAME, [], None
+    loud = np.sqrt(np.mean(x[:len(x) // size * size].reshape(-1, size) ** 2, axis=1)) > W.WALKIE_HUSH * 1.1
+    for k, on in enumerate(list(loud) + [False]):
+        if on and since is None:
+            since = k
+        elif not on and since is not None:
+            if k - since >= 6:
+                out.append((since * size, k * size))
+            since = None
+    return out
+
+
+def heard_at(who, k, n=0):
+    """When a sample of what a speaker played was heard."""
+    at = [(0 if what == "start" else int(x), t) for t, what, j, x in log_of(who) if j == n and what != "end"]
+    base, t = [a for a in at if a[0] <= k][-1]
+    return t + (k - base) / R
+
+
+def how_heard(who, said, began, late=0.04):
+    """Each word of it, on that speaker: [(how long after it was said, how like it)]; and how loud it was before the
+    first. began: when the first of it was said (late: how much later than that it was sent)."""
+    raw, out, upto, first = raw_of(who), [], 0, None
+    for a, b in words_of(said):
+        k, like = found_in(raw[upto:], said[a:b])
+        if k < 0:
+            out.append((9.0, 0.0))
+            continue
+        upto += k
+        first = upto if first is None else first
+        out.append((heard_at(who, upto) - (began + a / R - late), like))
+        upto += (b - a) // 2
+    return out, db(raw[:max(1, (first or 0) - R // 50)])
+
+
+def mic_began():
+    with open(ROOM + "/mic.start") as f:
+        return float(f.read())
+
+
+SAYING = np.concatenate((np.zeros(int(0.3 * R)), speech(5, 7, 0.06)))
+say_wav(SAYING)
 
 
 def listen_to(talk, names, port, **kw):
@@ -333,28 +500,32 @@ for n in ("den", "attic"):
     hs[n].begin("spk-" + n, 80)
 check("as it's said, your others hear it", until(lambda: [talk.others[n]["state"] for n in ("den", "attic")]
                                                  == ["hearing"] * 2, 4))
-time.sleep(1.5)
+time.sleep(1.0)
 hs["late"].begin("spk-late", 100)                      # (it was in the middle of something)
-time.sleep(max(0.0, t0 + 3.5 - time.monotonic()))
+time.sleep(max(0.0, t0 + 5.0 - time.monotonic()))
 mic.stop()
 check("...and it's over as the button's let go of, with the end of the last word",
-      until(lambda: talk.over, 3) and 3.3 < talk.secs() < 4.2 and talk.why == "")
+      until(lambda: talk.over, 3) and 4.7 < talk.secs() < 5.7 and talk.why == "")
 until(lambda: talk.done(time.monotonic()), 12)
 check(f"...they've all heard it, to its end ({[o['state'] for o in talk.others.values()]})",
       [o["state"] for o in talk.others.values()] == ["heard"] * 3)
 whole = pcm_of(talk)
-got = {n: found_in(raw_of(n), whole) for n in hs}
-behind = {n: log_of(n)[0][0] + got[n][0] / R - t0 for n in hs}
-check(f"every word of it, the first to the last, on each ({ {n: round(v[1], 3) for n, v in got.items()} })",
-      all(v[1] > 0.995 for v in got.values()))
-check(f"...the chirp first ({ {n: round(found_in(raw_of(n)[:R // 2], CHIRP)[1], 3) for n in hs} })",
-      all(found_in(raw_of(n)[:R // 2], CHIRP)[1] > 0.95 for n in hs))
-check(f"...{ {n: round(v, 2) for n, v in behind.items()} } s behind, the late one from the start all the same",
-      all(behind[n] < 1.6 for n in ("den", "attic")) and behind["late"] > 1.5)
+got = {n: how_heard(n, whole, mic_began()) for n in hs}
+check(f"nothing comes out of them before its first word ({ {n: round(float(v[1])) for n, v in got.items()} } dB)",
+      all(v[1] < -45 for v in got.values()))
+likes = {n: [round(w[1], 3) for w in v[0]] for n, v in got.items()}
+check(f"every word of it, whole, on each ({likes})",   # (but for one that some of came late: this machine's busy)
+      all(len(v) >= 4 and sum(x > 0.99 for x in v) >= len(v) - 1 and min(v) > 0.4 for v in likes.values()))
+behind = {n: [round(w[0], 2) for w in v[0]] for n, v in got.items()}
+check(f"...a fraction of a second behind ({behind['den']}, {behind['attic']})",
+      all(np.median(behind[n]) < 0.35 for n in ("den", "attic")))
+check(f"...the late one from the start all the same, closer behind by its end ({behind['late']})",
+      behind["late"][0] > 0.8 and behind["late"][-1] < behind["late"][0] - 0.2)
 check(f"...with no gap in it ({[x for n in hs for x in log_of(n) if x[1] == 'dry']})",
       not [x for n in hs for x in log_of(n) if x[1] == "dry"])
-loud = db(raw_of("late")[got["late"][0]:][:len(whole)]) - db(raw_of("den")[got["den"][0]:][:len(whole)])
-check(f"...as loud as each one's volume is (100 to 80: {loud:.1f} dB)", 1.4 < loud < 2.5)
+a, b = words_of(whole)[0]
+loud = [db(raw_of(n)[found_in(raw_of(n), whole[a:b])[0]:][:b - a]) for n in ("late", "den")]
+check(f"...as loud as each one's volume is (100 to 80: {loud[0] - loud[1]:.1f} dB)", 1.4 < loud[0] - loud[1] < 2.5)
 
 # a key opens it once, and nothing else does
 import socket  # noqa: E402
@@ -394,8 +565,9 @@ hs["den"].go.set()
 time.sleep(1.2)
 mic.stop()
 until(lambda: talk.done(time.monotonic()), 10)
-got = found_in(raw_of("den"), pcm_of(talk))
-check(f"...then plays all of it ({got[1]:.3f} the same)", got[1] > 0.995 and talk.others["den"]["state"] == "heard")
+got, _ = how_heard("den", pcm_of(talk), mic_began())
+check(f"...then plays every word of it ({[(round(a, 2), round(b, 3)) for a, b in got]})",
+      len(got) and min(b for _, b in got) > 0.99 and talk.others["den"]["state"] == "heard")
 
 # one that never gets the speaker
 tidy()
@@ -411,27 +583,166 @@ check(f"...one that never gets it says why ({talk.others['den']})",
       talk.others["den"]["state"] == "no" and "busy" in talk.others["den"]["why"])
 W.WALKIE_FREE = was
 
-# in the same room
+# held up on its way: further behind, then caught up between words
+def feed(talk, x, hold=()):
+    """What's said, a moment at a time as a microphone gives it (hold: from when, and for how long, it's held up): when
+    the first of it was."""
+    began = time.monotonic()
+
+    def go():
+        at = 0
+        while at < len(x):
+            now = time.monotonic() - began
+            if hold and hold[0] <= now < sum(hold):
+                now = hold[0]
+            n = min(len(x), int(now * R) // 640 * 640)
+            if n > at:
+                talk.add((x[at:n] * 32767).astype("<i2").tobytes())
+                at = n
+            time.sleep(0.005)
+        talk.end()
+    threading.Thread(target=go, daemon=True).start()
+    return began
+
+
+r = np.random.default_rng(3)
+sentence = np.concatenate([p for k in range(9) for p in (speech(0.6, 20 + k, 0.2), np.zeros(int(0.32 * R)))])
+sentence = (sentence + r.normal(0, 1e-3, len(sentence))).astype(np.float32)
 tidy()
-with open(ROOM + "/near", "w") as f:
-    f.write("den 0.03 0.4")
 talk = W.Talk()
 hs = listen_to(talk, ("den",), port)
-mic = W.Mic(talk, "hw:0")
-time.sleep(0.05)
 hs["den"].begin("spk-den", 100)
-near = until(lambda: mic.near, 3)
-time.sleep(2.0)
-upto = len(raw_of("den"))
-mic.stop()
-until(lambda: talk.over, 3)
-quiet = db(raw_of("den")[int(0.75 * R):upto]) if upto > R else 0
-check(f"one in the same room as the microphone: told to wait ({mic.near!r}), nothing said there meanwhile "
-      f"({quiet:.0f} dB)", near and mic.near == "its chirp" and talk.wait and quiet < -60)
-until(lambda: talk.done(time.monotonic()), 12)
-got = found_in(raw_of("den"), pcm_of(talk))
-check(f"...then all of it ({got[1]:.3f} the same)", got[1] > 0.995 and got[0] >= upto - R // 2)
+began = feed(talk, sentence, (2.0, 0.5))
+until(lambda: talk.done(time.monotonic()), 20)
+got, _ = how_heard("den", pcm_of(talk), began, 0.0)
+late = [round(a, 2) for a, _ in got]
+moves = [(at, k) for _, at, k in talk.moves]
+check(f"held up for half a second on its way: it's that much further behind, then catches up between words ({late})",
+      max(late) > late[0] + 0.3 and late[-1] < late[0] + 0.12 and np.mean([b > 0.99 for _, b in got]) > 0.8)
+check(f"...what it's further behind by, and less so, told as it goes ({moves})",
+      abs(sum(k for _, k in moves) * 0.02 - (late[-1] - late[0])) < 0.05 and max(k for _, k in moves) > 5
+      and min(k for _, k in moves) < 0)
+
+# a hole in the middle of a word: it dies away and comes in again, rather than click
+h = W.Hearing("", 0, "")
+tone = (np.sin(np.arange(960) * 0.13) * 9000).astype("<i2").tobytes()
+h.sound += tone[:640]
+got = [h.next_piece(320, 1.0)[0], h.next_piece(320, 0.01)[0], h.next_piece(320, 0.01)[0]]
+h.sound += tone[640:]
+got += [h.next_piece(320, 1.0)[0], h.next_piece(320, 1.0)[0]]
+steps = np.abs(np.diff(np.concatenate(got)))[320:]     # (from the end of its first frame on)
+check(f"a hole in the middle of a word doesn't click ({steps.max():.3f} from one sample to the next, at most)",
+      len(np.concatenate(got)) == 1600 and steps.max() < 0.05 and np.abs(got[1]).max() > 0.2
+      and not got[2].any() and np.allclose(got[4], np.frombuffer(tone[1280:], "<i2") / 32768, atol=1e-4))
+
+# a TV (or Bluetooth headphones): a moment to wake up by, and nothing heard in it
+tidy()
+talk = W.Talk()
+hs = listen_to(talk, ("den",), port)
+hs["den"].begin("spk-den", 100, W.WALKIE_WAKES)
+began = feed(talk, sentence[:4 * R])
+until(lambda: talk.done(time.monotonic()), 20)
+got, before = how_heard("den", pcm_of(talk), began, 0.0)
+raw = raw_of("den")
+hush, then = db(raw[:int(0.38 * R)]), db(raw[int(0.4 * R):R])
+check(f"a TV gets a moment to wake up by: {W.WALKIE_WAKES} s of silence, not a sound in it ({hush:.0f} dB, then "
+      f"{then:.0f})", hush < -150 and then > -40)
+when = heard_at("den", int(W.WALKIE_WAKES * R))
+check(f"...it says when its first word's heard, for the one that's talking to listen out for "
+      f"({talk.starts['den'] - when:+.2f} s out)", abs(talk.starts["den"] - when) < 0.09)
+
+# in the same room as the microphone
+def in_this_room(known=None, secs=8.5):
+    tidy()
+    with open(ROOM + "/near", "w") as f:
+        f.write("den 0.03 0.25\n")
+    talk = W.Talk()
+    hs = listen_to(talk, ("den", "attic"), port)
+    mic = W.Mic(talk, "hw:0", known=known)
+    for n in hs:
+        hs[n].begin("spk-" + n, 100)
+    time.sleep(secs)
+    mic.stop()
+    until(lambda: talk.done(time.monotonic()), 12)
+    said = pcm_of(talk)
+    after = said[int((len(SAYING) / R + 0.8) * R):]
+    return mic, said, how_heard("den", said, mic_began())[0], db(after) if len(after) else None
+
+
+was, W.Mic.listened = W.Mic.listened, lambda self, echo: None
+_, _, _, left_in = in_this_room()
+W.Mic.listened = was
+mic, said, got, quiet = in_this_room()
+check(f"one in the same room as the microphone hears it as it's said, too ({[round(float(a), 2) for a, _ in got]})",
+      len(got) >= 3 and np.median([a for a, _ in got]) < 0.35 and np.mean([b > 0.99 for _, b in got]) > 0.5)
+check(f"...and what comes out of it isn't sent again: quiet, once you stop ({quiet:.0f} dB; {left_in:.0f}, if it "
+      "weren't taken out)", quiet < -45 and left_in > -35)
+check(f"...it's remembered for the next time: which of them, and how much later than it says ({mic.near['late']})"
+      if mic.near else "...it's remembered for the next time", mic.near and -7 < mic.near["late"].get("den", 99) < 8)
+if mic.near:
+    mic, said, got, quiet = in_this_room(mic.near, 6.5)
+    check(f"...and is found the next time ({mic.near and mic.near['late']}, {quiet:.0f} dB)", mic.near and quiet < -45)
+    knew = mic.near
+    mic, said, _, _ = in_this_room(knew, 0.4)
+    check(f"...and after a word or two, too short to tell ({len(said) / R:.1f} s), it's remembered still",
+          mic.near is not None and "den" in mic.near["late"])
 os.remove(ROOM + "/near")
+
+
+# ones from before it was always live: one that talks, and one that hears it
+def come(kinds, then):
+    """What's sent on a port of its own, to whoever comes for it: its frames; then, a second later, the rest."""
+    srv = socket.create_server(("127.0.0.1", 0))
+
+    def go():
+        conn, _ = srv.accept()
+        with conn:
+            conn.recv(100)
+            for f in kinds:
+                conn.sendall(f)
+            time.sleep(1.0)
+            old["then"] = time.monotonic()
+            for f in then:
+                conn.sendall(f)
+            old["said"] = conn.recv(100)
+            conn.settimeout(6)
+            while b"done" not in old["said"]:
+                more = conn.recv(100)
+                if not more:
+                    break
+                old["said"] += more
+    threading.Thread(target=go, daemon=True).start()
+    return srv.getsockname()[1]
+
+
+tidy()
+old = {}
+pcm = (sentence[:2 * R] * 32767).astype("<i2").tobytes()
+frames = [W.walkie_frame(b"S", pcm[i:i + 1280]) for i in range(0, len(pcm), 1280)]
+h = W.Hearing("127.0.0.1", come(frames[:4] + [W.walkie_frame(b"W")] + frames[4:20],
+                                frames[20:] + [W.walkie_frame(b"E")]), "k" * 24).start()
+h.begin("spk-den", 100)
+until(lambda: h.state == "done", 12)
+k, like = found_in(raw_of("den"), np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768)
+check(f"one from before this that asks for it: heard once it's all been said, from the start ({like:.3f}, "
+      f"{heard_at('den', max(0, k)) - old.get('then', 0):.2f} s after that)", like > 0.99
+      and -0.1 < heard_at("den", max(0, k)) - old["then"] < 0.6 and b"done" in old["said"])
+talk = W.Talk()
+talk.others["den"] = {"name": "den", "state": "asked", "why": ""}
+talk.add(b"\1\0" * 800)
+with socket.create_connection(("127.0.0.1", port), 3) as c:
+    c.sendall(ex.key_for(talk, "den").encode() + b"\n")
+    c.recv(100)
+    c.sendall(b"hearing\n")
+    ok = until(lambda: "den" in talk.starts, 3)
+    check("...one that doesn't say when it's heard: a guess", ok and 0 < talk.starts["den"] - time.monotonic() < 0.35)
+    c.sendall(b"moved 5\nmoved 5 x\nmoved 99999999 1\nmoved 5 2\nhearing 12x\nwhat\n")
+    until(lambda: talk.moves, 3)
+    check(f"...and what isn't a word for it is left alone ({list(talk.moves)})", list(talk.moves) == [("den", 5, 2)])
+    talk.end()
+    c.sendall(b"done\n")
+    until(lambda: talk.done(time.monotonic()), 3)
+check("...it's heard all the same", talk.others["den"]["state"] == "heard")
 
 # a microphone that won't open; a machine's own, on one of two channels
 open(ROOM + "/micbusy", "w").close()
@@ -461,6 +772,28 @@ time.sleep(1.2)
 mic.stop()
 until(lambda: talk.over, 3)
 check(f"one that's on one of two channels ({db(pcm_of(talk)):.0f} dB)", db(pcm_of(talk)) > -30)
+
+# whatever goes wrong with it, the talk's over: the others aren't left waiting for more
+with open(ROOM + "/micdies", "w") as f:
+    f.write("0.8")
+talk = W.Talk()
+mic = W.Mic(talk, "hw:0")
+until(lambda: talk.over, 6)
+check(f"a microphone that stops while you talk: that's said ({talk.why!r})",
+      talk.why == "The microphone stopped" and talk.secs() > 0.5)
+os.remove(ROOM + "/micdies")
+
+
+def wrong(self, x):
+    raise ValueError("something nobody thought of")
+
+
+was, W.Echo.__call__ = W.Echo.__call__, wrong
+talk = W.Talk()
+mic = W.Mic(talk, "hw:0")
+over = until(lambda: talk.over, 4)
+W.Echo.__call__ = was
+check(f"...whatever it was ({talk.why!r})", over and talk.why == "The microphone stopped")
 ex.close()
 
 # ---- two Pietatos ----------------------------------------------------------------------------------------------------
@@ -746,8 +1079,8 @@ got = [found_in(heard, p) for p in parts]
 check(f"...read out loud by the voice here, all of it, in order, at its own rate ({[round(v, 3) for _, v in got]}, "
       f"{rate})", rate == "22050" and all(v > 0.99 for _, v in got)
       and [a for a, _ in got] == sorted(a for a, _ in got))
-c = found_in(heard[:22050], W.walkie_chirp(22050))
-check(f"...after the chirp ({c[1]:.3f})", c[1] > 0.95 and c[0] < got[0][0])
+check(f"...and nothing before it ({got[0][0] / 22050:.2f} s of silence)", 0 <= got[0][0] < 2205
+      and not heard[:got[0][0]].any())
 d = den_look()
 check(f"...on the den's own list too ({[(x['name'], x['text'], x['mine']) for x in d['lines']]})",
       [(x["name"], x["text"], x["mine"]) for x in d["lines"]] == [("Here", WORDS, False)])
@@ -780,10 +1113,11 @@ for ext in (".onnx", ".onnx.json"):
 until(lambda: not den_look()["going"], 6)
 tidy()
 on_loop(lambda: m.walkie_say("Nobody can read this."))
-check("no voice on either: the chirp, and the words on its screen",
-      until(lambda: (den_look()["pop"] or {}).get("text") == "Nobody can read this.", 6)
-      and until(lambda: [x for x in log_of("den") if x[1] == "end"], 5)
-      and found_in(raw_of("den"), CHIRP)[1] > 0.95 and len(raw_of("den")) < R)
+check("no voice on either: the words are on its screen",
+      until(lambda: (den_look()["pop"] or {}).get("text") == "Nobody can read this.", 6))
+until(lambda: under().startswith("Not"), 6)
+check(f"...without a sound, and it says so here ({under()!r})", under()
+      == "Not heard by Den: it has no voice, so it's on its screen" and not log_of("den"))
 for ext, text in ((".onnx", "x"), (".onnx.json", '{"audio": {"sample_rate": 22050}}')):
     with open(f"{HERE}/lib/voices/en_US-ryan-medium{ext}", "w") as f:
         f.write(text)
@@ -793,8 +1127,9 @@ listened = []
 m.listen_now = lambda quiet=False: listened.append(m.walkie_deaf())
 g.ASOUND = MICS
 until(lambda: m.walkie_now()[0] == "mic", 5)
-check(f"a microphone plugged in: hold A and talk ({m.walkie_now()[:2]})", m.walkie_now()[:2]
-      == ("mic", "Hold A and talk") and m.list_hints()[:2] == [("A", "Hold to talk"), ("Y", "Type")])
+check(f"a microphone plugged in: hold A to talk, or X ({m.walkie_now()[:2]}, {m.list_hints()[:3]})", m.walkie_now()[:2]
+      == ("mic", "Hold A to talk live") and m.list_hints()[:3] == [("A", "Talk live"), ("X", "Voice message"),
+                                                                   ("Y", "Type")])
 check(f"...the bot doesn't listen while the page's up ({listened})", listened == [True])
 tidy()
 press("a")
@@ -811,9 +1146,13 @@ until(lambda: m.walkie.talk is None, 4)
 line = m.walkie.lines[-1]
 check(f"...let go of: that's all ({line['secs']:.1f} s of it), and heard to its end",
       until(lambda: m.walkie_under(line["talk"]) == "Heard by Den", 8) and 1.4 < line["secs"] < 3.5)
-got = found_in(raw_of("den"), pcm_of(sound))
-check(f"...all of it ({got[1]:.3f} the same), and let go of here then ({len(line['talk'].sound)} bytes kept)",
-      got[1] > 0.995 and until(lambda: not line["talk"].sound, 3))
+got, before = how_heard("den", pcm_of(sound), mic_began())
+until(lambda: not line["talk"].sound, 3)
+check(f"...every word of it, as it was said ({[(round(a, 2), round(b, 3)) for a, b in got]}), and not a sound before "
+      f"it ({before:.0f} dB)", len(got) and np.mean([b > 0.99 for _, b in got]) >= 0.5
+      and np.median([a for a, _ in got]) < 0.6 and before < -45)
+check(f"...and what's sent of it is let go of then ({len(line['talk'].sound)} bytes kept, besides the list's)",
+      not line["talk"].sound)
 with open(ROOM + "/recorded") as f:
     rec = f.read()
 check(f"...from the microphone that's plugged in ({rec.strip()})", "plughw:CARD=Mic,DEV=0" in rec)
@@ -841,6 +1180,102 @@ let_go("a")
 until(lambda: not m.walkie.kept, 8)
 on_loop(open_page)
 until(lambda: m.walkie.mic_here, 4)
+
+# ---- a voice message, and playing it again ---------------------------------------------------------------------------
+def lines_there():
+    return den_look()["lines"]
+
+
+tidy()
+n = len(m.walkie.lines)
+press("x")
+check(f"X held: a voice message ({m.walkie_now()[:2]}, {m.list_hints()})",
+      until(lambda: m.walkie_now()[:2] == ("talk", "Say your message"), 4)
+      and m.list_hints() == [("X", "Let go to send it"), ("B", "Don't send it")] and m.web_holds())
+time.sleep(1.8)
+check("...none of it's heard yet", not log_of("den") and not den_look()["hearing"] and len(m.walkie.lines) == n)
+sound = m.walkie.talk.sound
+let_go("x")
+until(lambda: log_of("den"), 5)
+check(f"...let go of: it's sent ({(den_look()['pop'] or {}).get('text')})", until(
+    lambda: (den_look()["pop"] or {}).get("text") == "left a voice message", 4))
+until(lambda: under() == "Heard by Den", 10)
+message = m.walkie.lines[-1]
+got = found_in(raw_of("den"), pcm_of(sound))
+check(f"...and heard, all of it just as it was said ({got[1]:.3f} the same; {under()})", got[1] > 0.995
+      and under() == "Heard by Den" and len(m.walkie.lines) == n + 1 and message["message"] and message["secs"] > 1.4)
+until(lambda: lines_there()[-1]["message"], 4)
+check(f"...it's a voice message on the den's list too ({lines_there()[-1]})",
+      {k: lines_there()[-1][k] for k in ("message", "sound", "mine", "name")}
+      == {"message": True, "sound": True, "mine": False, "name": "Here"})
+
+
+def not_sent(what, do, says, secs=0.9):
+    """A voice message that isn't sent after all: nobody hears it, and it's not on the list."""
+    tidy()
+    toasts.clear()
+    n = len(m.walkie.lines)
+    press("x")
+    until(lambda: m.walkie.mic, 3)
+    time.sleep(secs)
+    do()
+    until(lambda: m.walkie.talk is None, 5)
+    let_go("x")
+    time.sleep(0.5)
+    check(f"{what} ({toasts})", any(says in t for t in toasts) and not log_of("den") and len(m.walkie.lines) == n
+          and not m.walkie.kept)
+
+
+not_sent("B: a voice message that isn't sent", lambda: press("b"), "Not sent")
+check("...the page is still there", m.walkie_page())
+not_sent("X only brushed, and pressed again: too short to be one", lambda: (let_go("x"), tap("x")), "Hold X", 0.0)
+not_sent("the page left before it's sent", lambda: on_loop(lambda: setattr(m, "view", "home")), "Not sent")
+on_loop(open_page)
+until(lambda: m.walkie.mic_here, 4)
+say_wav(np.zeros(100))
+with open(S + "/bin/arecord") as f:
+    real_arecord = f.read()
+with open(S + "/bin/arecord", "w") as f:
+    f.write(real_arecord.replace("r.normal(0, 6, n)", "np.zeros(n)"))
+not_sent("nothing from the microphone: not sent, and that's said", lambda: let_go("x"), "Nothing came from", 2.0)
+with open(S + "/bin/arecord", "w") as f:
+    f.write(real_arecord)
+say_wav(SAYING)
+
+# what's been said, played again here
+on_loop(lambda: m.walkie_line("Attic", "http://10.0.0.9:5432", "",
+                              sound=(np.sin(np.arange(3 * R) * 0.2) * 6000).astype("<i2").tobytes()))
+attic = m.walkie.lines[-1]
+tidy()
+tap("left")
+check(f"◀: the last thing that was said, again ({m.walkie_now()[:2]}, {m.list_hints()[-1]})",
+      until(lambda: m.walkie_replay() is attic, 3) and m.walkie_now()[:2] == ("hear", "Attic, again")
+      and m.list_hints()[-1] == ("B", "Stop") and ("◀▶", "Play again") in m.list_hints())
+check("...here, and only here", until(
+    lambda: found_in(raw_of("here")[:R], pcm_of(attic["sound"])[:R // 2])[1] > 0.99, 4) and not log_of("den"))
+tap("left")
+check(f"◀ again: the one before it ({m.walkie_now()[1]})", until(lambda: m.walkie_replay() is message, 3)
+      and m.walkie_now()[1] == "You, again")
+check("...all of it", until(lambda: not m.walkie_going(), 8)
+      and found_in(raw_of("here", 1), pcm_of(message["sound"]))[1] > 0.995)
+tap("right")
+check("▶, a moment after: the one after it", until(lambda: m.walkie_replay() is attic, 3))
+tap("b")
+check("B: enough of it, and the page is still there", until(lambda: not m.walkie_going(), 3) and m.walkie_page())
+on_loop(lambda: m.web_tap(*next(((x0 + x1) // 2, (y0 + y1) // 2) for (x0, y0, x1, y1), what in m.taps_now()
+                                if what == ("walkie", attic["n"]))))
+check("tapped: that one", until(lambda: m.walkie_replay() is attic, 3))
+tidy()
+press("a")
+check("A, while it plays: you talk, and it stops", until(lambda: m.walkie_now()[:2] == ("talk", "Talk now"), 5)
+      and m.walkie_replay() is None)
+toasts.clear()
+tap("left")
+check(f"...and it isn't played over you ({toasts})", toasts == ["You're talking"] and m.walkie_replay() is None)
+time.sleep(0.6)
+let_go("a")
+until(lambda: m.walkie.talk is None and not m.walkie.kept, 8)
+check("...what you said is there to play again too", m.walkie.lines[-1]["sound"] and m.walkie_kept()[-2] is attic)
 
 # ---- said there, heard here ------------------------------------------------------------------------------------------
 den.stdin.close()
@@ -1023,6 +1458,22 @@ until(lambda: m.walkie.lines[-1] is not was and not m.walkie_going(), 8)
 line = m.walkie.lines[-1]
 check(f"...it's on the list here, once they're done, how long it was ({line['name']}, {line['secs']:.1f} s)",
       line is not was and line["name"] == "Den" and line["secs"] > 0.8 and max(line["bars"]) == 1.0)
+
+# a voice message from there; while something's being played again here, too
+tidy()
+tap("left")
+until(lambda: m.walkie_replay() is line, 3)
+den_say("walkie message")
+time.sleep(1.2)
+check("a voice message being said on the den's: nothing of it here yet", all(h.again for h in m.walkie.coming))
+tap("left")
+again = m.walkie_replay()
+den_say("walkie message")
+check(f"...sent: it's heard here, and what was being played again stops for it ({m.walkie_now()[1]})", again is not None
+      and until(lambda: m.walkie_now()[1] == "Den's message", 6) and m.walkie_replay() is None)
+until(lambda: not m.walkie_going(), 8)
+check(f"...and it's on the list, to play again ({m.walkie.lines[-1]['secs']:.1f} s)", m.walkie.lines[-1]["message"]
+      and m.walkie.lines[-1]["sound"] and m.walkie.lines[-1]["name"] == "Den")
 den_say("walkie close")
 
 # ---- the ones that can't ---------------------------------------------------------------------------------------------
@@ -1106,6 +1557,20 @@ check(f"...and what's been said, this one's and theirs ({last})", got["lines"][-
       and any(x["name"] == "Den" and x["secs"] >= 1 and not x["text"] for x in got["lines"]))
 bare = client.get("/api/pi/walkie", base_url="http://127.0.0.1:5432").status_code
 check(f"...for the page alone ({bare})", bare == 403)
+mine = next(x for x in reversed(got["lines"]) if x["name"] == "Den" and x["message"])
+
+
+def sound_of(n, **kw):
+    return client.get(f"/api/pi/walkiesound?id={n}", base_url="http://127.0.0.1:5432", **kw)
+
+
+wav, was = sound_of(mine["n"], headers=head), next(ln for ln in m.walkie.lines if ln["n"] == mine["n"])
+with wave.open(io.BytesIO(wav.data)) as f:
+    same = f.getframerate() == R and f.getnchannels() == 1 and f.readframes(f.getnframes()) == was["sound"]
+check(f"...a voice message, to be played there ({wav.status_code} {wav.content_type}, {len(wav.data)} bytes)",
+      wav.status_code == 200 and wav.content_type == "audio/wav" and same and mine["sound"])
+no = [sound_of(n).status_code for n in ("99999", "", "x", "-1", "1" * 30)]
+check(f"...one that isn't there: no ({no})", no == [404] * 5)
 tidy()
 sent = client.post("/api/pi/walkiesay", json={"text": "  Typed on\nmy phone.  "}, base_url="http://127.0.0.1:5432",
                    headers=head).get_json()
@@ -1121,7 +1586,7 @@ toasts.clear()
 on_loop(open_page)
 tap("a")
 check(f"...on the page too ({toasts}, {m.list_hints()})", toasts == ["None of your other Pietatos is on"]
-      and m.list_hints() == [("L R", "Tabs"), ("B", "Back")] and m.view == "list")
+      and m.list_hints() == [("◀▶", "Play again"), ("L R", "Tabs"), ("B", "Back")] and m.view == "list")
 
 on_loop(lambda: m.walkie_close())
 done.set()

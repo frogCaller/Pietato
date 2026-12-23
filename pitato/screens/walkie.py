@@ -1,16 +1,19 @@
 """Home > Walkie-talkie (pitato/walkie.py has how it gets there): something said on this Pietato, heard on your others.
-With a microphone, hold A and talk (or press it, and press it again when you're done). With or without one, type it: the
-bot's voice reads it on them, and its words are on their screens. The page has who's on, how each is getting on with
-it, and what's been said lately.
+With a microphone, hold A and talk: it's live, they hear it as you say it. Or hold X and leave a voice message: they
+hear it once you let go. (Or press either, and press it again when you're done.) With or without a microphone, type it:
+the bot's voice reads it on them, and its words are on their screens. The page has who's on, how each is getting on with
+it, and what's been said lately, and plays any of that again (◀ the last, and the ones before; or tap it).
 
 And the other side: something said on another of yours comes out here whatever this one's doing, with who it is on the
 screen: what's playing goes quieter meanwhile. Where the sound card takes one thing at a time (HDMI's, Bluetooth
 headphones), what has it is put by, and goes on after from where it was: music, a video, a game's sound. Two at once are
 heard one after the other."""
 import collections
+import io
 import threading
 import time
 import urllib.error
+import wave
 
 import numpy as np
 
@@ -18,10 +21,10 @@ from .. import savesync
 from ..library import VOLUME_STEP
 from ..listen import mic_device, WEB_MIC, WEB_MIC_DEVICE
 from ..party import PartyProc
-from ..screen import aplay_device
+from ..screen import aplay_device, sound_cards, sound_on_hdmi, sound_route
 from ..theme import ACCENT, BG, BODY, MUTED, ROW, TEXT
 from ..voice import BOT_VOICES, VOICE_MB, voices_here
-from ..walkie import Exchange, Hearing, Mic, Talk
+from ..walkie import Exchange, Hearing, Mic, Talk, WALKIE_RATE, WALKIE_WAKES
 
 WALKIE_HOLD = 0.4            # A held this long: you talk while it's held; let go of sooner: till it's pressed again
 WALKIE_LETTERS = 200         # a typed message's, at most
@@ -29,9 +32,11 @@ WALKIE_LOOK = 2.0            # seconds between looks at the microphone, and at w
 WALKIE_DRAW = 0.15           # ...between drawings of its button's ring, as loud as it is
 WALKIE_QUEUE = 4             # things said on the others that wait to be heard here, at most
 WALKIE_CARD = (4.0, 10.0)    # seconds what's been heard stays on the screen after: said, and typed (there to read)
-WALKIE_NEAR = 600.0          # seconds one that was in earshot (its chirp not heard, its echo was) is taken to be still
 WALKIE_QUIET = 2.0           # seconds the Sequencer and the Band stay off the sound card for it, each time it's said
 WALKIE_LINES = 12            # what's been said lately, kept
+WALKIE_SOUNDS = 6 << 20      # ...and the sound of it, to play again: bytes, in all (three minutes or so)
+WALKIE_AGAIN = 4.0           # seconds after one's been played again that ◀ ▶ go on from it
+WALKIE_SHORT = 0.4           # a voice message shorter than this isn't one: X was only brushed
 WALKIE_BARS = 24             # bars in a spoken one's picture
 WALKIE_VOICE = BOT_VOICES[0][0]   # the voice fetched, for next time, when there's none here
 WALKIE_OLD = (400, 401, 403, 404, 405)   # what a Pietato from before this says: it doesn't know it
@@ -70,7 +75,8 @@ class Walkie:
     def __init__(self):
         self.exchange = Exchange()
         self.talk = self.mic = None                    # being said here (its microphone, unless it's typed)
-        self.began, self.held = 0.0, False             # when A went down for it, and that it's still down
+        self.began, self.held = 0.0, ""                # when A (or X) went down for it; and which, while it still is
+        self.scrap = False                             # a voice message that's not to be sent after all
         self.typed = collections.deque()               # typed (their lines), and not made into speech yet
         self.making = False                            # ...one's being made
         self.kept = []                                 # said, and still to be heard to the end by some of them
@@ -82,8 +88,9 @@ class Walkie:
         self.eased = False                             # what's playing, or the game, is quieter for it
         self.page = False                              # its page is up
         self.mic_here, self.on, self.looked = None, [], -1e9   # ...the microphone, and who's on, as last looked at
-        self.near_till = -1e9                          # one of the others is in earshot, likely, till then
-        self.n, self.drawn_at = 0, 0.0
+        self.near = None                               # what the last talk learnt of any that are in earshot (Mic)
+        self.picked, self.picked_at = None, -1e9       # the line played again last, and when that was over
+        self.n, self.count, self.drawn_at = 0, 0, 0.0
 
 
 class WalkieScreen:
@@ -140,24 +147,36 @@ class WalkieScreen:
             self.set_volume(VOLUME_STEP if name == "up" else -VOLUME_STEP)
             self.toast(f"Volume {self.volume}", 1.5)
             return None
-        if name not in ("a", "y"):
+        if name == "b" and w.mic is not None and w.talk.message:
+            w.scrap = True                             # (a voice message you'd rather not send)
+            self.walkie_stop()
+            return None
+        if name == "b" and self.walkie_replay() is not None:   # (enough of what's being played again)
+            self.walkie_hush()
+            return None
+        if name not in ("a", "x", "y", "left", "right"):
             return "pass"
         if repeat:
             return None
-        if name == "a" and w.mic is not None:          # (it was pressed and let go of: done, this time)
+        if name in ("left", "right"):
+            self.walkie_again(-1 if name == "left" else 1)
+        elif name != "y" and w.mic is not None:        # (it was pressed and let go of: done, this time)
             self.walkie_stop()
-        elif name == "a" and self.walkie_mic() is not None:
-            self.walkie_talk()
+        elif name != "y" and self.walkie_mic() is not None:
+            self.walkie_talk(name)
+        elif name == "x":
+            self.toast("A voice message needs a microphone. Press A to type one", 4)
         else:
             self.walkie_type()
         self.dirty = True
         return None
 
-    def walkie_talk(self):
-        """A down: the microphone's open, and your others hear it, till it's let go of."""
+    def walkie_talk(self, name="a"):
+        """A down: the microphone's open, and your others hear it, till it's let go of. X: they hear it after that."""
         w, on, mic = self.walkie_open(), self.saves_peers(), self.walkie_mic()
         if w.talk is not None or mic is None:
             return
+        self.walkie_hush()
         if w.coming or not on:                         # (one at a time, as on any)
             self.toast(f"{w.coming[0].name} is talking" if w.coming else self.pilot_empty()[0], 3)
             return
@@ -170,17 +189,17 @@ class WalkieScreen:
             w.eased = True
         else:
             self.hold_music(must=True)
-        talk = Talk(wait=now < w.near_till, on_change=self.walkie_changed)
-        if self.walkie_call(talk, on):
-            w.talk, w.began, w.held = talk, now, True
-            w.mic = Mic(talk, mic["device"], mic["channels"])
+        talk = Talk(message=name == "x", on_change=self.walkie_changed)
+        if talk.message or self.walkie_call(talk, on):
+            w.talk, w.began, w.held, w.scrap = talk, now, name, False
+            w.mic = Mic(talk, mic["device"], mic["channels"], w.near)
 
     def walkie_let_go(self, name):
-        """(A button let go of, whatever page is up.) A, held while you talked: that's all. Only pressed: it goes on
-        till it's pressed again."""
+        """(A button let go of, whatever page is up.) A, or X, held while you talked: that's all. Only pressed: it goes
+        on till it's pressed again."""
         w = self.walkie
-        if name == "a" and w is not None and w.held:
-            w.held = False
+        if w is not None and w.held and name == w.held:
+            w.held = ""
             if w.mic is not None and time.monotonic() - w.began >= WALKIE_HOLD:
                 self.walkie_stop()
             self.dirty = True
@@ -261,6 +280,9 @@ class WalkieScreen:
                 self.soon(lambda: self.walkie_made(line, talk))
             if not pcm:
                 talk.end()
+                if talk.sound:                         # (to play again)
+                    sound = bytes(talk.sound)
+                    self.soon(lambda: self.walkie_sound(line, sound, talk.rate))
         w.making = True
         if vid is None or not self.voice.make(text, vid, give)[0]:
             give(None, 0)
@@ -296,15 +318,18 @@ class WalkieScreen:
         w = self.walkie_open()
         if len(w.coming) >= WALKIE_QUEUE:
             return {"ok": False, "error": "It has others to hear first"}
+        message = cmd.get("message") is True
         h = Hearing(addr, port, key, rate, " ".join(text.split()), cmd.get("read") is True, self.walkie_read,
-                    self.walkie_changed)
+                    self.walkie_changed, live=not message)
         h.url, h.name = peers[0]
-        h.line = None
+        h.line, h.message = None, message
+        self.walkie_hush()
         w.coming.append(h)
         h.start()
         waits = w.talk is not None or w.coming[0] is not h
         self.walkie_next()
-        print(f"walkie-talkie: {h.name} is talking" + (" (it waits its turn)" if waits else ""), flush=True)
+        print(f"walkie-talkie: {h.name} " + ("has a voice message" if h.message else "is talking")
+              + (" (it waits its turn)" if waits else ""), flush=True)
         return {"ok": True, "queued": waits, "quiet": self.volume <= 0}
 
     def walkie_read(self, text, give):
@@ -322,20 +347,91 @@ class WalkieScreen:
         if self.voice.speaking:                        # (the bot, talking: it stops)
             self.voice.stop()
         self.walkie_ease(True)
-        h.begin(aplay_device(self.setting("sound")), self.volume)
+        h.begin(aplay_device(self.setting("sound")), self.volume, self.walkie_wakes())
+        if h.again is not None:                        # (played again: it's on the page already)
+            self.dirty = True
+            return
         if h.text:
             h.line = self.walkie_line(h.name, h.url, h.text)
         self.walkie_show(h)
+
+    def walkie_wakes(self):
+        """Seconds what it's heard through takes to wake up: a TV's sound (HDMI's; or ALSA's own choice, with an HDMI
+        card here for it to be), or Bluetooth's."""
+        route = sound_route(self.setting("sound"))
+        slow = route in ("bluetooth", "web") or sound_on_hdmi(route) if route else \
+            any("HDMI" in name for _, name in sound_cards())
+        return WALKIE_WAKES if slow else 0.0
+
+    # -- played again --------------------------------------------------------------------------------------------------
+    def walkie_replay(self):
+        """The line that's being played again, or None."""
+        w = self.walkie
+        return w.coming[0].again if w is not None and w.coming else None
+
+    def walkie_kept(self):
+        """What's been said lately that can be played again, the newest last."""
+        return [ln for ln in self.walkie_open().lines if ln["sound"]]
+
+    def walkie_again(self, way, line=None):
+        """◀ (-1): the last of it played again; and again while that's on (or just was): the one before. ▶ (1): the one
+        after. Or a line of it, tapped: it (or, if that's the one that's on, enough of it)."""
+        w, kept = self.walkie_open(), self.walkie_kept()
+        now = w.coming[0] if w.coming else None
+        if w.talk is not None or (now is not None and now.again is None):
+            self.toast(f"{now.name} is talking" if now is not None else "You're talking", 2)
+            return
+        if not kept:
+            self.toast("Nothing to play again yet", 2)
+            return
+        on = now is not None or time.monotonic() - w.picked_at < WALKIE_AGAIN
+        at = next((k for k, ln in enumerate(kept) if ln is w.picked), None) if on else None
+        if line is not None:
+            if self.walkie_replay() is line:
+                self.walkie_hush()
+                return
+            at = next((k for k, ln in enumerate(kept) if ln is line), len(kept) - 1)
+        else:
+            at = len(kept) - 1 if at is None else max(0, min(len(kept) - 1, at + way))
+        self.walkie_hush()
+        w.picked = ln = kept[at]
+        h = Hearing("", 0, "", ln["rate"], on_change=self.walkie_changed, again=ln)
+        h.url, h.name, h.line, h.message = ln["url"], ln["name"], ln, False
+        w.coming.append(h)
+        self.walkie_next()
+
+    def walkie_hush(self):
+        """What's being played again: enough of it."""
+        w = self.walkie
+        for h in [h for h in w.coming if h.again is not None]:
+            w.coming.remove(h)
+            h.close()
+            w.picked_at = time.monotonic()
+            self.dirty = True
+
+    def web_walkie_sound(self, n):
+        """(The web page's thread: it only reads.) A line's sound, for the page to play: a .wav, or None."""
+        ln = next((ln for ln in self.walkie_kept() if ln["n"] == n), None)
+        if ln is None:
+            return None
+        out = io.BytesIO()
+        with wave.open(out, "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(ln["rate"])
+            f.writeframes(bytes(ln["sound"]))
+        return out.getvalue()
 
     def walkie_show(self, h):
         """Who's talking, or what they typed, on the screen, whatever's on it: a card at the foot of a page, a notice
         over a game, the player's own words over a video."""
         w = self.walkie
         w.n += 1
-        w.pop = {"msg": {"id": f"walkie{w.n}", "kind": "walkie", "name": h.name, "text": h.text or "is talking",
+        does = "left a voice message" if h.message else "is talking"
+        w.pop = {"msg": {"id": f"walkie{w.n}", "kind": "walkie", "name": h.name, "text": h.text or does,
                          "colour": self.peer_colour(h.url)}, "until": None, "heard": h}
         self.msg = None
-        words = f"{h.name}: {h.text}" if h.text else f"{h.name} is talking"
+        words = f"{h.name}: {h.text}" if h.text else f"{h.name} {does}"
         if self.game is not None:
             self.game.send("notice " + words)
         elif self.proc_owns_screen():
@@ -408,7 +504,9 @@ class WalkieScreen:
         if page != w.page:
             w.page, w.looked = page, -1e9
             if not page:                               # (left: what's being said is over, and the bot listens again)
+                w.scrap = w.talk is not None and w.talk.message
                 self.walkie_stop()
+                self.walkie_hush()
         if page and now - w.looked >= WALKIE_LOOK:
             w.looked = now
             seen, had = (self.walkie_mic(), self.saves_peers()), w.mic_here is not None
@@ -446,21 +544,31 @@ class WalkieScreen:
             self.walkie_step = True                    # (its button's ring: flush draws it)
 
     def walkie_said(self, w, now):
-        """What's said here: over, once the microphone's shut; and gone, once they've all heard it."""
+        """What's said here: over, once the microphone's shut (a voice message goes to the others then); and gone, once
+        they've all heard it."""
         t = w.talk
         if t is not None and t.over:
-            if w.mic.near == "an echo":                # (its chirp wasn't heard: the next one waits from its start)
-                w.near_till = now + WALKIE_NEAR
-            if w.mic.silent():
+            silent = w.mic.silent()
+            if silent:
                 self.toast("Nothing came from the microphone. Is it switched off, or turned down?", 6)
+            if not t.message and t.starts:             # (some of them heard it: any in earshot of this one, or none)
+                w.near = w.mic.near
             w.talk = w.mic = None
-            w.held = False
-            w.kept.append(t)
+            w.held = ""
             if t.why:
                 self.toast(t.why, 5)
                 print(f"walkie-talkie: {t.why}", flush=True)
-            if t.secs() >= 0.3:
-                self.walkie_line("", "", "", talk=t, sound=t.sound, secs=t.secs())
+            if t.message:
+                brushed = t.secs() < WALKIE_SHORT
+                sent = not (w.scrap or brushed or silent) and self.walkie_call(t, self.saves_peers())
+                if w.scrap or brushed and not t.why:
+                    self.toast("Not sent" if w.scrap else "Hold X while you say it, or press it again after", 3)
+            else:
+                sent = t.secs() >= 0.3
+            if sent or not t.message:
+                w.kept.append(t)
+            if sent:
+                self.walkie_line("", "", "", talk=t, sound=t.sound, rate=t.rate)
             self.walkie_next()                         # (said meanwhile on another)
             self.dirty = True
         for t in [t for t in w.kept if t.done(now)]:
@@ -473,25 +581,44 @@ class WalkieScreen:
     def walkie_heard(self, w, now):
         """One of the others', heard to its end (or not: why, in the log); the next, if there is one."""
         h = w.coming.popleft()
-        if h.why:
+        if h.again is not None:
+            w.picked_at = now
+        elif h.why:
             print(f"walkie-talkie: {h.name} wasn't heard to the end ({h.why})", flush=True)
-        if h.line is None and h.sound:
-            self.walkie_line(h.name, h.url, "", sound=h.sound, secs=h.secs())
+        if h.again is None and h.sound:
+            if h.line is None:
+                self.walkie_line(h.name, h.url, "", sound=h.sound, rate=h.rate, message=h.message)
+            else:
+                self.walkie_sound(h.line, h.sound, h.rate)
         if w.pop is not None and w.pop["heard"] is h:
             w.pop["until"] = now + WALKIE_CARD[bool(h.text)]
-            if not h.text:
+            if not h.text and not h.message:
                 w.pop["msg"] = dict(w.pop["msg"], id=w.pop["msg"]["id"] + "over",
                                     text="was talking" if h.sound else "wanted to talk")
         self.walkie_next()
         self.dirty = True
 
-    def walkie_line(self, name, url, text, talk=None, sound=b"", secs=0.0):
+    def walkie_line(self, name, url, text, talk=None, sound=b"", rate=WALKIE_RATE, message=False):
         """A line of what's been said lately. name: whose ("": this one's; talk: how the others got on with it)."""
-        line = {"name": name, "url": url, "text": text, "talk": talk, "t": time.time(), "secs": secs,
-                "bars": sound_bars(sound) if sound else None}
-        self.walkie.lines.append(line)
+        w = self.walkie
+        w.count += 1
+        line = {"n": w.count, "name": name, "url": url, "text": text, "talk": talk, "t": time.time(), "sound": None,
+                "rate": rate, "secs": 0.0, "bars": None, "message": message or (talk is not None and talk.message)}
+        w.lines.append(line)
+        if sound:
+            self.walkie_sound(line, sound, rate)
         self.dirty = self.dirty or self.walkie_page()
         return line
+
+    def walkie_sound(self, line, sound, rate):
+        """A line's sound, kept to be played again: with the older ones', as much as there's room for."""
+        line.update(sound=bytes(sound), rate=rate, secs=len(sound) / 2 / rate, bars=sound_bars(sound))
+        room = WALKIE_SOUNDS
+        for ln in reversed(self.walkie.lines):
+            room -= len(ln["sound"] or b"")
+            if room < 0 and ln is not line:
+                ln["sound"] = None
+        self.dirty = self.dirty or self.walkie_page()
 
     def web_walkie_look(self):
         """(The web page's thread: it only reads.) Its Walkie-talkie page: who's on, and how they're getting on with the
@@ -504,7 +631,8 @@ class WalkieScreen:
                        for url, name, how, bad in self.walkie_states(on)],
                 "none": None if on else self.pilot_empty(),
                 "now": self.walkie_now()[1] if self.walkie_going() or w.typed or w.making else "",
-                "lines": [{"mine": not ln["name"], "name": ln["name"], "text": ln["text"], "secs": round(ln["secs"]),
+                "lines": [{"n": ln["n"], "mine": not ln["name"], "name": ln["name"], "text": ln["text"],
+                           "secs": round(ln["secs"]), "sound": bool(ln["sound"]), "message": ln["message"],
                            "at": self.clock_text(time.localtime(ln["t"])), "colour": hue(ln["url"]),
                            "under": self.walkie_under(ln["talk"]) if ln["talk"] is not None else ""}
                           for ln in list(w.lines)]}
@@ -526,26 +654,34 @@ class WalkieScreen:
         if t is not None:
             states = [o["state"] for o in t.others.values()]
             words = ("The microphone's silent" if w.mic is not None and w.mic.silent() else
-                     "They hear it after" if t.wait and "hearing" in states else
+                     "Say your message" if t.message else
                      "Talk now" if "hearing" in states else "Calling…" if "asked" in states or "queued" in states else
                      "Nobody hears you")
             return "talk", words, t.level, ACCENT
         if h is not None:
-            return "hear", f"{h.name} is talking", h.level, self.peer_colour(h.url) or ACCENT
+            words = (f"{h.name or 'You'}, again" if h.again is not None else
+                     f"{h.name}'s message" if h.message or h.text else f"{h.name} is talking")
+            return "hear", words, h.level, self.peer_colour(h.url) or ACCENT
         if w.typed or w.making:
             return "make", "Getting it ready…", 0.0, ACCENT
         if not w.on:
             return "off", "", 0.0, MUTED
-        return ("mic", "Hold A and talk", 0.0, ACCENT) if w.mic_here else ("type", "Press A and type", 0.0, ACCENT)
+        return ("mic", "Hold A to talk live", 0.0, ACCENT) if w.mic_here else \
+            ("type", "Press A and type", 0.0, ACCENT)
 
     def walkie_hints(self):
         w = self.walkie_open()
         if w.mic is not None:
-            return [("A", "Let go when you're done" if w.held else "Done")]
+            message = w.talk is not None and w.talk.message
+            return [((w.held or ("x" if message else "a")).upper(), ("Let go to send it" if message else
+                     "Let go when you're done") if w.held else "Send it" if message else "Done")] \
+                + ([("B", "Don't send it")] if message else [])
+        again = [("◀▶", "Play again")] if any(ln["sound"] for ln in list(w.lines)) else []
+        back = ("B", "Back" if self.walkie_replay() is None else "Stop")
         if not w.on:
-            return [("L R", "Tabs"), ("B", "Back")]
-        return ([("A", "Hold to talk"), ("Y", "Type")] if w.mic_here else [("A", "Type a message")]) \
-            + [("▲▼", "Volume"), ("L R", "Tabs"), ("B", "Back")]
+            return again + [("L R", "Tabs"), back]
+        return ([("A", "Talk live"), ("X", "Voice message"), ("Y", "Type")] if w.mic_here else
+                [("A", "Type a message")]) + again + [("▲▼", "Volume"), ("L R", "Tabs"), back]
 
     def walkie_states(self, on=None):
         """Each of the others that's on (or those given): (url, name, how it's getting on with the last thing said
@@ -558,8 +694,6 @@ class WalkieScreen:
             o = t.others.get(url) if t is not None else None
             words = {"asked": "calling…", "queued": "in a moment", "hearing": "hears you", "heard": "heard it",
                      "no": o["why"]}.get(o["state"], "") if o else ""
-            if o and o["state"] == "hearing" and (t.wait and not t.over):
-                words = "waits"
             out.append((url, name, words, bool(o) and o["state"] == "no"))
         return out
 
@@ -583,9 +717,15 @@ class WalkieScreen:
         if ring:
             self.fb.show_part(img, box)
             return
-        self.tappable(box, "keys", "a")
+        self.tappable(box, "keys", "x" if w.talk is not None and w.talk.message else "a")
         y = cy + r + 34
         d.text((cx, y), self.fit(d, words, F["small_b"], cx1 - cx0 - 20), font=F["small_b"], fill=TEXT, anchor="mm")
+        if what == "mic":                              # (the other way to say something, in as many words as fit)
+            y += 20
+            also = next((t for t in ("Hold X for a voice message", "Hold X for a message")
+                         if d.textlength(t, font=F["small"]) <= cx1 - cx0 - 16), "Hold X: message")
+            d.text((cx, y), also, font=F["small"], fill=BODY, anchor="mm")
+            self.tappable((cx0, y - 11, cx1, y + 11), "keys", "x")
         y += 20
         rows = self.walkie_states()
         for k, (url, name, how, bad) in enumerate(rows):
@@ -605,9 +745,9 @@ class WalkieScreen:
         x0, x1 = cx1 + 14, W - 16
         ph = bottom - top - (44 if self.msg else 0)
         panel = Image.new("RGB", (x1 - x0, ph), BG)
-        self.walkie_lines(ImageDraw.Draw(panel), x1 - x0, ph)
+        self.walkie_lines(ImageDraw.Draw(panel), x1 - x0, ph, (x0, top))
         img.paste(panel, (x0, top))
-        self.footer(d, self.hints_room(self.walkie_hints(), keep=("A", "Y", "B")))
+        self.footer(d, self.hints_room(self.walkie_hints(), keep=("A", "X", "Y", "◀▶", "B")))
         self.fb.show(img)
 
     def walkie_button(self, d, cx, cy, r, what, level, colour):
@@ -638,16 +778,18 @@ class WalkieScreen:
             d.line((cx, cy + 16, cx, cy + 27), fill=ink, width=4)
             d.line((cx - 10, cy + 27, cx + 10, cy + 27), fill=ink, width=4)
 
-    def walkie_lines(self, pd, pw, ph):
+    def walkie_lines(self, pd, pw, ph, at):
         """What's been said lately, the newest at the bottom: this one's on the right, with who heard it under it; the
-        others' on the left, in their colours. Typed: its words. Said: how long, and how loud all through."""
-        F, w = self.fonts, self.walkie
+        others' on the left, in their colours. Typed: its words. Said: how long, and how loud all through. One that can
+        be played again has a ▶ by its time (tapped, it is); the one that's being, a line round it. at: where on the
+        page it goes."""
+        F, w, again = self.fonts, self.walkie, self.walkie_replay()
         if not w.lines:
             big, small = "Nothing said yet", "Type something, and the bot's voice says it on your others"
             if not w.on:
                 big, small = self.pilot_empty()
             elif w.mic_here:
-                small = "Your others hear what you say as you say it, or the bot's voice reads what you type"
+                small = "Talk live, leave a voice message, or type one for the bot's voice to read"
             y = ph / 2 - 30
             for font, fill, step, rows in ((F["big"], TEXT, 28, self.wrap(pd, big, F["big"], pw - 12, 3)),
                                            (F["small"], MUTED, 21, self.wrap(pd, small, F["small"], pw - 24, 4))):
@@ -660,10 +802,11 @@ class WalkieScreen:
         for ln in reversed(w.lines):
             mine = not ln["name"]
             under = self.walkie_under(ln["talk"]) if ln["talk"] is not None else ""
-            at = self.clock_text(time.localtime(ln["t"]))
+            when = self.clock_text(time.localtime(ln["t"]))
             rows = self.wrap(pd, ln["text"], F["chat"], most - 28, lines=5) if ln["text"] else []
             label = ("You" if mine else ln["name"])
-            lw = pd.textlength(label, font=F["small_b"]) + 12 + pd.textlength(at, font=F["label"])
+            tw = pd.textlength(when, font=F["label"])
+            lw = pd.textlength(label, font=F["small_b"]) + 12 + tw + (14 if ln["sound"] else 0)
             bw = int(min(most, 28 + max([pd.textlength(r, font=F["chat"]) for r in rows]
                                         + [lw, 0 if rows else WALKIE_BARS * 5 + 52])))
             bh = 34 + (24 * len(rows) if rows else 28)
@@ -673,11 +816,18 @@ class WalkieScreen:
             x0 = pw - bw if mine else 0
             colour = ACCENT if mine else self.peer_colour(ln["url"]) or ACCENT
             fill = tuple(int(a * 0.32 + b * 0.68) for a, b in zip(ACCENT, ROW)) if mine else ROW
-            pd.rounded_rectangle((x0, y, x0 + bw, y + bh), radius=14, fill=fill)
+            on = ln is again
+            pd.rounded_rectangle((x0, y, x0 + bw, y + bh), radius=14, fill=fill, outline=colour if on else None,
+                                 width=2)
+            if ln["sound"]:
+                self.tappable((at[0] + x0, at[1] + y, at[0] + x0 + bw, at[1] + y + bh), "walkie", ln["n"])
             pd.text((x0 + 14, y + 17), self.fit(pd, label, F["small_b"], bw - 28), font=F["small_b"],
                     fill=BODY if mine else colour, anchor="lm")
             if lw <= bw - 28:
-                pd.text((x0 + bw - 14, y + 17), at, font=F["label"], fill=MUTED, anchor="rm")
+                pd.text((x0 + bw - 14, y + 17), when, font=F["label"], fill=MUTED, anchor="rm")
+                if ln["sound"]:
+                    x = x0 + bw - 14 - tw - 13
+                    pd.polygon([(x, y + 12.5), (x + 7, y + 17), (x, y + 21.5)], fill=colour if on else MUTED)
             for k, row in enumerate(rows):
                 pd.text((x0 + 14, y + 39 + 24 * k), row, font=F["chat"], fill=TEXT, anchor="lm")
             if not rows:

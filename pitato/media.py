@@ -713,7 +713,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
         throws while A is), Apps > Fish Tank (your fish swims the way the d-pad's held), a computer or a TV
         this one's controlling (Home > Control another Pietato: held there as long), and Home > Walkie-talkie (you talk
-        while A is). Anywhere else it's pressed once, and again and again while it's held, as the menus want."""
+        while A or X is). Anywhere else it's pressed once, and again and again while it's held, as the menus want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
                                 or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
                                 or (self.on_fish_page() and self.sim_opts is None) or bool(self.pilot_sticks())
@@ -2176,7 +2176,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
     def release(self, name):
         """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
         dancer stops walking that way, or throwing (A); your fish stops swimming that way (Apps > Fish Tank); that's all
-        you say on the walkie-talkie (A)."""
+        you say on the walkie-talkie (A or X)."""
         self.fish_hold(name, False)                    # (wherever it's let go of: it never swims on, held by nothing)
         self.walkie_let_go(name)                       # (...nor does the microphone stay open)
         if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):

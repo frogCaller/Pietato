@@ -654,6 +654,10 @@
   .wk-who { display: flex; justify-content: space-between; gap: 14px; font-size: 12.5px; margin-bottom: 3px; }
   .wk-who span { font-weight: 400; opacity: .75; color: var(--body); }
   .bub.you .wk-who span { color: inherit; }
+  .wk-play { display: inline-grid; place-items: center; width: 30px; height: 30px; margin: -3px -6px -5px 10px;
+    padding: 0; border: 0; border-radius: 50%; color: inherit; vertical-align: middle;
+    background: color-mix(in srgb, currentColor 14%, transparent); }
+  .wk-play svg { width: 15px; height: 15px; }
   .wk-under { align-self: flex-end; margin-top: -5px; font-size: 12.5px; color: var(--muted); }
   .fr-say { display: flex; gap: 8px; }
   .fr-say .ib { width: 40px; height: 40px; flex: none; border: 1px solid var(--line-2); border-radius: 11px; }
@@ -3214,7 +3218,7 @@ function drawLibrary() {
 }
 
 // ---- the walkie-talkie: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py) ------------
-const WK = { data: null, timer: 0, sig: "" };
+const WK = { data: null, timer: 0, sig: "", audio: null, on: 0 };
 function drawWalkie() {
   const token = ++libToken, box = $("#content");
   box.textContent = "";
@@ -3246,11 +3250,26 @@ function drawWalkie() {
   if (WK.data) renderWalkie();
   walkiePoll(token, 0);
 }
+function walkiePlay(n) {                               // what was said, played on this page (0, or it again: stopped)
+  const again = n && WK.on !== n;
+  if (WK.audio) WK.audio.pause();
+  WK.audio = null;
+  WK.on = again ? n : 0;
+  if (again) {
+    const a = WK.audio = new Audio("/api/pi/walkiesound?" + qs({ id: n }));
+    a.onended = () => { if (WK.audio === a) walkiePlay(0); };
+    a.play().catch(() => { if (WK.audio === a) { walkiePlay(0); toast("Couldn't play it"); } });
+  }
+  WK.sig = "";
+  renderWalkie();
+}
 function walkiePoll(token, ms) {
   clearTimeout(WK.timer);
   WK.timer = setTimeout(async () => {
-    if (token !== libToken || L.tab !== "walkie") return;
-    if (document.hidden) return walkiePoll(token, 2000);
+    const here = token === libToken && L.tab === "walkie";
+    if (WK.on && (!here || S.view !== "library")) walkiePlay(0);    // (you've gone elsewhere)
+    if (!here) return;
+    if (document.hidden || S.view !== "library") return walkiePoll(token, 2000);
     try { WK.data = await api("/api/pi/walkie"); }
     catch (e) {
       if (token === libToken && !WK.data) {
@@ -3267,10 +3286,9 @@ function walkiePoll(token, ms) {
   }, ms);
 }
 function renderWalkie() {
-  const d = WK.data, wrap = $("#content .fr-view"), sig = JSON.stringify(d);
-  if (!d || !wrap || sig === WK.sig) return;
+  const d = WK.data, on = $("#content .wk-on"), log = $("#content .fr-log"), sig = JSON.stringify(d);
+  if (!d || !on || sig === WK.sig) return;
   WK.sig = sig;
-  const on = wrap.querySelector(".wk-on"), log = wrap.querySelector(".fr-log");
   on.textContent = "";
   on.append(el("h4", "", d.now || (d.none ? d.none[0] : "Who's on")));
   if (d.none) on.append(el("p", "", d.none[1]));
@@ -3280,12 +3298,14 @@ function renderWalkie() {
     r.append(dot, el("b", "", p.name), el("span", "", p.how));
     on.append(r);
   }
-  const first = !log.childElementCount, atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const at = log.scrollTop, picked = document.activeElement && document.activeElement.dataset.line;
+  const end = !log.childElementCount || log.scrollHeight - at - log.clientHeight < 60;
   log.textContent = "";
   if (!d.lines.length) {
     const e = el("div", "fr-empty");
     e.append(el("b", "", "Nothing said yet"),
-      document.createTextNode("Type below, or hold A on a Pietato's Home > Walkie-talkie and talk."));
+      document.createTextNode("Type below. Or on a Pietato, in Home > Walkie-talkie, hold A to talk live, or X for a "
+        + "voice message."));
     log.append(e);
   }
   for (const x of d.lines) {
@@ -3293,11 +3313,20 @@ function renderWalkie() {
     if (x.colour) who.style.color = x.colour;
     who.append(el("b", "", x.mine ? "This one" : x.name), el("span", "", x.at));
     const time = Math.floor(x.secs / 60) + ":" + String(x.secs % 60).padStart(2, "0");
-    b.append(who, document.createTextNode(x.text || "Talked, " + time));
+    b.append(who, document.createTextNode(x.text || (x.message ? "Voice message, " : "Talked, ") + time));
+    if (x.sound) {
+      const p = button("wk-play", "");
+      p.innerHTML = WK.on === x.n ? ICONS.stop : ICONS.play;
+      p.setAttribute("aria-label", WK.on === x.n ? "Stop" : "Play it here");
+      p.dataset.line = x.n;
+      p.onclick = () => walkiePlay(x.n);
+      b.append(p);
+    }
     log.append(b);
     if (x.under) log.append(el("div", "wk-under", x.under));
+    if (x.sound && picked === String(x.n)) b.lastChild.focus({ preventScroll: true });
   }
-  if (first || atEnd) log.scrollTop = log.scrollHeight;
+  log.scrollTop = end ? log.scrollHeight : at;
 }
 
 // ---- Housewalk: its house editor (housewalk/editor.html, the Pi's own copy), here: its Save puts the game in the

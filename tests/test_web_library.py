@@ -1,15 +1,16 @@
 """The web page's Library in a real browser, and what's playing on its bar. All the library has is listed down its
 left in two lots (what there is to watch and listen to, then the rest), each by its name; on a phone it's a page of
 buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. Its
-Walkie-talkie says who's on, and what's typed there is said on them (here, one that isn't there: that's said). While
-something plays on the Pi (a stand-in says so), its name is on the page's bar wherever you are but at the screen,
-with Pause and Stop: the Pi is asked for each, and the name tapped is the screen. In Settings, the part picked in its
-index is the one lit (the last ones too, that can't reach the top of the page), and then whichever you scroll to. The
-page's own letters come from
-the Pi (Fredoka for its headings, Atkinson Hyperlegible for the rest) and nothing else in its fonts folder does;
-nothing's wider than a phone, and nothing goes wrong on the page. Media mode's main loop, its control server and
-the web page, as a Pi has them."""
+Walkie-talkie says who's on, and what's typed there is said on them (here, one that isn't there: that's said); what's
+been said is played on the page, till it's stopped, or you go elsewhere. While something plays on the Pi (a stand-in
+says so), its name is on the page's bar wherever you are but at the screen, with Pause and Stop: the Pi is asked for
+each, and the name tapped is the screen. In Settings, the part picked in its index is the one lit (the last ones too,
+that can't reach the top of the page), and then whichever you scroll to. The page's own letters come from the Pi
+(Fredoka for its headings, Atkinson Hyperlegible for the rest) and nothing else in its fonts folder does; nothing's
+wider than a phone, and nothing goes wrong on the page. Media mode's main loop, its control server and the web page,
+as a Pi has them."""
 import asyncio, os, shutil, socket, sys, threading, time
+import numpy as np
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, SP); sys.path.insert(0, TESTS); sys.path.insert(0, ROOT)
 import pietato_all as g
@@ -178,6 +179,24 @@ async def web():
         check(f"...one that's on, in its colour, and what's typed said on it: how that went ({said})", said == [
             "Attic", "rgb(%d, %d, %d)" % tuple(dict(g.ACCENTS)["Green"]), "Not answering", "Is <b>anybody</b> there?",
             "Not heard by Attic: not answering", ""])
+        m.walkie_line("Attic", "http://127.0.0.1:9", "", message=True,
+                      sound=(np.sin(np.arange(16000 * 9) * 0.2) * 6000).astype("<i2").tobytes())
+        await pg.wait_for_selector(".wk-play", timeout=6000)
+        words = await pg.evaluate("""document.querySelector(".wk-play").parentNode.textContent""")
+        did, state = [], """[document.querySelector(".wk-play").getAttribute("aria-label"),
+          WK.audio ? Math.round(WK.audio.duration) : 0]"""
+        for step in ("play", "stop", "play", "leave"):
+            if step == "leave":
+                await pg.evaluate("location.hash = '#settings'")
+                await pg.wait_for_function("WK.audio === null", timeout=6000)
+                await pg.evaluate("location.hash = '#library'")
+            else:
+                await pg.click(".wk-play")
+                if step == "play":
+                    await pg.wait_for_function("WK.audio && WK.audio.currentTime > 0.1", timeout=6000)
+            did.append(await pg.evaluate(state))
+        check(f"...a voice message, played on the page, till it's pressed again, or you go elsewhere ({words!r}, "
+              f"{did})", "Voice message, 0:09" in words and did == [["Stop", 9], ["Play it here", 0]] * 2)
         if os.environ.get("WALKIE_SHOTS"):
             await pg.screenshot(path=os.environ["WALKIE_SHOTS"] + "/web_walkie.png")
         m.pie.heard.clear()

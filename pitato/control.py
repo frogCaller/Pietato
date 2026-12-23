@@ -150,6 +150,10 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, media.web_glow())
                 if u.path == "/walkie":                # (the web page's Walkie-talkie: who's on, what's been said)
                     return self.reply(200, media.web_walkie_look())
+                if u.path == "/walkiesound":           # (...and any of it, to play there)
+                    n = q.get("id", "")
+                    wav = media.web_walkie_sound(int(n)) if n.isdigit() and len(n) < 10 else None
+                    return self.reply(200, wav, "audio/wav") if wav else self.reply(404, {"error": "It's gone"})
                 if u.path == "/dualeye":               # (the web page's Eyes: whether they're lit, and their settings)
                     return self.reply(200, media.web_dual())
                 if u.path == "/dualpic":               # (...and its picture of them, as they are now)
