@@ -10,7 +10,7 @@ menu, turned off spruce's way. Its sound chip's outputs (TrimUI's kernel starts 
 system to turn on): on a card of Debian's own, where nothing else does, the headphones' and the speaker's are turned
 on as Pietato starts, once, and said in its log; a kernel without those switches, ones that won't turn on, or no
 amixer there: Pietato starts all the same; where spruce runs the Brick, they're left to it. Its own microphone's ways
-in, shut as it starts too, opened for Home > Walkie-talkie the first time it's asked for. Set up again while
+in, shut as it starts too, opened for Home > Intercom the first time it's asked for. Set up again while
 Pietato's on (an update does that): the runner put in takes over from the one that's on when Pietato's next started
 again, as the same process; none newer, and the one that's on carries on. System > Update software there, with no
 systemd: its update's run as a job of its own by a systemd-run setup.sh puts in, started as systemd would start it
@@ -891,7 +891,7 @@ check(f"one that's at its fastest anyway: left alone, and nothing to put back ({
 seen, said, ticks = a_video("none")
 check(f"one whose CPU's speed isn't to be seen: nothing done, and no harm ({seen.get('says')!r}; {ticks} ticks)",
       seen.get("says") == "its speed isn't to be seen here" and ticks == 8 and said.count("\n") == 1)
-# its own microphone, for the walkie-talkie: its chip's ways in, over a pretend card and amixer
+# its own microphone, for the intercom: its chip's ways in, over a pretend card and amixer
 a = named.index("CARDS_HERE") if "CARDS_HERE" in named else None
 b = next((k for k, ln in enumerate(lines) if ln.startswith("if hasattr(media.Media, 'own_mic')")), None)
 check(f"the Brick's helper has a part for its own microphone ({a} to {b})", a is not None and b is not None and a < b)

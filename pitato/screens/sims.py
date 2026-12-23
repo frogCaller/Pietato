@@ -14,9 +14,10 @@ from ..fortune import Fortune
 from ..snake import Snake, SNAKE_STOPPED
 from ..soundboard import Soundboard
 from ..bandstage import BandStage
+from ..rottenpage import Rotten
 
 
-SIMS = {s.key: s for s in (Clock, Notes, Fortune, FishTank, Backlight, Soundboard, BandStage, Snake)}
+SIMS = {s.key: s for s in (Clock, Notes, Fortune, FishTank, Backlight, Soundboard, BandStage, Snake, Rotten)}
 CLOCK_KEYS = {"a": "look", "up": "colour", "down": "colour", "left": "font", "right": "font",
               "x": "background", "y": "date"}    # the Clock's buttons: the option each changes (its seconds: START's)
 
@@ -133,6 +134,8 @@ class SimScreen:
             self.board_page(s)                                 # (its bank and buttons, as they are: screens/soundboard.py)
         if kind is BandStage:
             self.band_page(s)                                  # (who's on what, the chord, your buttons: screens/band.py)
+        if kind is Rotten:
+            self.rotten_page(s)                                # (who's playing, or its part in it: screens/rotten.py)
         return s
 
     def sim_set_full(self, on):
@@ -158,10 +161,14 @@ class SimScreen:
     def sim_home(self):
         """HOME on the Sequencer's pages or the Band's, where B is a button of theirs: back to Apps, as START's card
         and B go elsewhere. From any of the Sequencer's pages (the Sequencer, Bounce, the Soundboard's buttons): the
-        one it's left on is the one it opens on the next time. False: not on either."""
-        if not (self.on_sim_page() and (self.board_tab() or self.band_tab())):
+        one it's left on is the one it opens on the next time. In a game of Rotten: its card first (START's). False: not
+        on any of them."""
+        if not (self.on_sim_page() and (self.board_tab() or self.band_tab() or self.rotten_tab())):
             return False
-        if self.board_tab():
+        if self.rotten_tab():
+            if self.rotten_home():
+                return True
+        elif self.board_tab():
             self.board_open().card = None
         else:
             self.band_open().card = None
@@ -192,6 +199,8 @@ class SimScreen:
             return self.press_board(s, name, repeat)
         if s.key == "band":                            # (the Band: the same, screens/band.py)
             return self.press_band(s, name, repeat)
+        if s.key == "rotten":                          # (Rotten: the same, screens/rotten.py)
+            return self.press_rotten(s, name, repeat)
         if s.key in ("notes", "fortune"):              # (Notes, the Fortune Cookie: their own buttons, screens/)
             got = (self.press_notes if s.key == "notes" else self.press_fortune)(s, name, repeat)
             if got is not False:
@@ -664,8 +673,9 @@ class SimScreen:
             self.bored_bubble(ImageDraw.Draw(img), low=low)
             return None
         if not self.msg:
-            if self.group_shown():                     # (a line said in the group chat, popped up)
-                self.group_bubble(ImageDraw.Draw(img), low=low)
+            if self.group_shown() and (not self.rotten_on() or self.walkie_pop()):   # (a line said in the group chat,
+                self.group_bubble(ImageDraw.Draw(img), low=low)   # popped up: not over a game of Rotten; or on the
+                                                       # intercom)
             return None
         W, H = self.fb.w, self.fb.h
         tile = self.sim_tile(self.msg, "small", PILL_TEXT, PILL)

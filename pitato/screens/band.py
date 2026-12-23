@@ -798,6 +798,8 @@ class BandScreen:
             return why
         if self.party_on():
             return "It's in a party"
+        if self.rotten_on():
+            return "It's playing Rotten"
         if self.prog is not None or self.chromium_shown() or self.view not in ("home", "list", "now", "bored"):
             return "It's busy"
         return None

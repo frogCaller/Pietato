@@ -2071,7 +2071,7 @@ def tick_speed(self):
 
 media.Media.tick = tick_speed
 
-# its own microphone (there's one in the Brick), for Home > Walkie-talkie. Its sound chip starts with the microphones'
+# its own microphone (there's one in the Brick), for Home > Intercom. Its sound chip starts with the microphones'
 # ways in shut, as it does with its outputs, for TrimUI's own system to open: they're opened the first time it's asked
 # for. It's on one of the chip's two ways in: both are recorded, and taken together. (Pietato's bot leaves it alone: by
 # itself, that listens only with a microphone that's been plugged in.)
@@ -2106,7 +2106,7 @@ def own_mic_here(self):
                           "channels": 2} if ins else None)
         ways = [mic_open(name) for name in re.findall(r"name='([^']+)'", card_control("controls"))
                 if MIC_SWITCH.search(name) or MIC_GAIN.search(name)] if ins else []
-        print("microphone: " + ("the Brick's own, for the walkie-talkie. Its ways in: " + ("; ".join(ways) or
+        print("microphone: " + ("the Brick's own, for the intercom. Its ways in: " + ("; ".join(ways) or
                                 "none that amixer lists") if ins else "the Brick's card doesn't record"), flush=True)
     return mic_known[0]
 

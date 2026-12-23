@@ -1,4 +1,4 @@
-"""Home > Walkie-talkie (pitato/walkie.py, screens/walkie.py): what's said on one Pietato, heard on your others.
+"""Home > Intercom (pitato/walkie.py, screens/walkie.py): what's said on one Pietato, heard on your others.
 
 First its parts on their own. A microphone's sound made fit for a room: as loud from a quiet microphone as from a loud
 one, a hum taken out, its hiss turned down between words, never crackling. Another in the same room: with what it plays
@@ -12,7 +12,7 @@ that's busy says so, and plays it all once it's free; one from a Pietato from be
 once it's all said; a key opens it once, and only a key does; a microphone that won't open is said, and whatever goes
 wrong with one, the talk's over.
 
-Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Walkie-talkie's in Home, between
+Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Intercom's in Home, between
 Lights and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into speech
 by the voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over whatever
 page is up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed
@@ -24,7 +24,7 @@ music here goes quieter, then on as it was; where the sound card takes one thing
 goes on from where it was, a video too, and a game's sound comes back after. Two at once: one after the other. With no
 voice on the one that typed it: read by a voice on the one that hears it; with none there either, it's on its screen.
 One from before this, or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours. And
-the web page's Walkie-talkie: who's on, what's been said, any of it played there, and a message typed there."""
+the web page's Intercom: who's on, what's been said, any of it played there, and a message typed there."""
 import io, json, os, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -1033,9 +1033,9 @@ def typed(text):
 
 names = [t["name"] for t in g.LIBRARY]
 kids = next(t for t in g.LIBRARY if t["name"] == "Home")["children"]
-k = kids.index("Walkie-talkie") if "Walkie-talkie" in kids else -1
-check(f"Home has Walkie-talkie, between Lights and Pi-hole ({kids})", kids[k - 1:k + 2]
-      == ["Lights", "Walkie-talkie", "Pi-hole"])
+k = kids.index("Intercom") if "Intercom" in kids else -1
+check(f"Home has Intercom, between Lights and Pi-hole ({kids})", kids[k - 1:k + 2]
+      == ["Lights", "Intercom", "Pi-hole"])
 
 
 def open_page():

@@ -787,7 +787,7 @@ class DrawScreen:
             return self.render_pihole()
         if ttype == "pilot" and self.pilot_on():
             return self.render_pilot()
-        if ttype == "walkie":                          # (Home > Walkie-talkie: screens/walkie.py)
+        if ttype == "walkie":                          # (Home > Intercom: screens/walkie.py)
             return self.render_walkie()
         if ttype == "konami" and self.konami_rec is not None:
             return self.render_konami_rec()
@@ -1035,7 +1035,7 @@ class DrawScreen:
             ]
         elif self.help_from == "list" and self.tab_type() == "walkie":
             cols = [
-                ("Walkie-talkie", [("A", "Hold: talk live"), ("X", "Hold: a voice message"), ("Y", "Type it instead"),
+                ("Intercom", [("A", "Hold: talk live"), ("X", "Hold: a voice message"), ("Y", "Type it instead"),
                                    ("◀▶", "Play them again"), ("▲▼", "Volume, here"), ("L R", "Switch tab"),
                                    ("B", "Back")]),
                 ("Your others", [("", "Live, they hear you as you"), ("", "talk. A voice message, once"),

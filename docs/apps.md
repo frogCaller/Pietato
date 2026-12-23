@@ -2,8 +2,8 @@
 
 Pietato starts on a home screen of apps:
 
-- **Home**: a remote for your TVs and your lights (through Home Assistant), a
-  [walkie-talkie](#walkie-talkie) to talk to your other Pietatos, a dashboard of your
+- **Home**: a remote for your TVs and your lights (through Home Assistant), an
+  [intercom](#intercom) to talk to your other Pietatos, a dashboard of your
   Pi-hole's stats (from the Pi-hole itself: add it by its address), and Control another Pietato, to work
   another of yours with this one's buttons ([Another Pietato](controllers.md#another-pietato)), or a computer
   or a TV with an ESP32 board in it ([A computer or a TV](controllers.md#a-computer-or-a-tv)). The first time
@@ -55,11 +55,12 @@ Pietato starts on a home screen of apps:
   and B stops any of them. Konami code saves button codes of your own: hold Home and press Right, then put
   in ▲▲▼◀▼▶A, say, to turn the TV on. A code can also turn the lights on or off, open an app, play a random song
   or your last game, or turn the screen off
-- **Games**: Snake (press X and a decision model on your bot's computer plays it for you), and your own
-  Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear, Neo Geo, Neo Geo Pocket and
-  PlayStation games, N64, PSP, DS and Dreamcast games on a Pi 4 or 5 or a PC, and PlayStation 2, GameCube
-  and Wii games on a PC. Two can play on two controllers. Its icon on the home screen shows one of the
-  consoles you have games for, a different one each time you come back to the home screen
+- **Games**: Snake (press X and a decision model on your bot's computer plays it for you),
+  [Rotten](games.md#rotten), to play with your other Pietatos, and your own Game Boy, Game Boy Advance, NES,
+  SNES, Genesis, Master System, Game Gear, Neo Geo, Neo Geo Pocket and PlayStation games, N64, PSP, DS and
+  Dreamcast games on a Pi 4 or 5 or a PC, and PlayStation 2, GameCube and Wii games on a PC. Two can play on
+  two controllers. Its icon on the home screen shows one of the consoles you have games for, a different one
+  each time you come back to the home screen
 - **System**: a dashboard of the Pi's temperature, how busy it is, its memory, storage and network. SELECT
   shows it as a list instead, with Update software, Reboot and Shut down
 - **Settings**: WiFi (with a [Hotspot](#hotspot) for away from home), Bluetooth, the clock, battery saver, sound
@@ -116,9 +117,9 @@ Settings > Bot chat is the same switch as Y, and so is Bot chat under Other Piet
 Off on one is off on all of them: they stop talking among themselves and nothing pops up, and they still answer
 you in Group chat. One that was turned off at the time, or a new one, takes it from the others as it comes on.
 
-## Walkie-talkie
+## Intercom
 
-With two or more Pietatos on the same network, Home > Walkie-talkie says something on all of your others at once.
+With two or more Pietatos on the same network, Home > Intercom says something on all of your others at once.
 
 - **Talk live**: on one with a microphone, hold A and talk. Your others play it as you say it, a fraction of a
   second behind. Or press A, talk, and press it again when you're done. It can go on for a minute.
@@ -144,7 +145,7 @@ Bot > Listens to On. The bot doesn't listen while the page is open.
 
 What you type is read in the bot's voice, or another voice that's on the Pietato you type it on. If there's none, the
 others read it in their own voices, and a voice is fetched for next time (63 MB). All of them need Settings > Share
-with other Pietatos on, and a version of Pietato with the walkie-talkie in it.
+with other Pietatos on, and a version of Pietato with the intercom in it.
 
 ## Party mode
 

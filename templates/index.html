@@ -3080,7 +3080,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) btKi
 const TABS = [                  // (the Pi's apps are on its screen: tapped there)
   ["cartoons", "Cartoons"], ["films", "Films"], ["news", "News"],
   ["sports", "Sports"], ["radio", "Radio"], ["streams", "Your streams"], ["cameras", "Cameras"], ["friend", "Bot"],
-  ["walkie", "Walkie-talkie"],
+  ["walkie", "Intercom"],
   ["draw", "Draw"], ["fish", "Fish Tank"], ["glow", "LED backlight"], ["dual", "Eyes"], ["sound", "Soundboard"],
   ["house", "Housewalk"],
 ];
@@ -3217,12 +3217,12 @@ function drawLibrary() {
   drawRows();
 }
 
-// ---- the walkie-talkie: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py) ------------
+// ---- the intercom: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py) ------------
 const WK = { data: null, timer: 0, sig: "", audio: null, on: 0 };
 function drawWalkie() {
   const token = ++libToken, box = $("#content");
   box.textContent = "";
-  box.append(head("Walkie-talkie", "The bot reads it out"));
+  box.append(head("Intercom", "The bot reads it out"));
   const wrap = el("div", "fr-view");
   const on = el("aside", "fr-face wk-on"), chat = el("div", "fr-chat"), log = el("div", "fr-log");
   log.setAttribute("role", "log");
@@ -3275,7 +3275,7 @@ function walkiePoll(token, ms) {
       if (token === libToken && !WK.data) {
         const c = $("#content");
         c.textContent = "";
-        c.append(head("Walkie-talkie", ""));
+        c.append(head("Intercom", ""));
         noteInto(c, "Can't reach the Pi", e.message);
       }
       return walkiePoll(token, 5000);
@@ -3304,7 +3304,7 @@ function renderWalkie() {
   if (!d.lines.length) {
     const e = el("div", "fr-empty");
     e.append(el("b", "", "Nothing said yet"),
-      document.createTextNode("Type below. Or on a Pietato, in Home > Walkie-talkie, hold A to talk live, or X for a "
+      document.createTextNode("Type below. Or on a Pietato, in Home > Intercom, hold A to talk live, or X for a "
         + "voice message."));
     log.append(e);
   }

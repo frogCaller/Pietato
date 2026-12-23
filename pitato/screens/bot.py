@@ -197,7 +197,7 @@ class BotScreen:
         """Nothing's in the way of its talking out loud. A player has the sound card, even paused, so: nothing's
         playing; or it's music or the radio that's paused, or that it pauses (Pauses music): put by while it talks
         (hold_music), and back as it was after. Not a video, and not a party's music, which is the others' too. Nor
-        over the walkie-talkie."""
+        over the intercom."""
         return not self.walkie_going() and (not self.proc or (
             self.kind in LISTEN_KINDS and self.party is None and (self.paused or self.bot_pauses_music())))
 
@@ -266,7 +266,7 @@ class BotScreen:
         (music_hold_tick): paused, as you'd pause it, while you talk to it; stopped while it talks (a player, paused,
         keeps the sound card), to start again where it was. Music you'd paused yourself is stopped for its talking
         too, Pauses music on or off, and is back paused after. must: whatever Pauses music says (for the
-        walkie-talkie). True when it's held (or nothing's playing)."""
+        intercom). True when it's held (or nothing's playing)."""
         h = self.music_held
         if h is not None and (h["proc"] is not self.proc or not self.paused if h.get("proc") is not None
                               else self.proc is not None):
@@ -433,7 +433,7 @@ class BotScreen:
 
     def listen_now(self, quiet=False):
         """Listening as Settings > Bot has it, while Pietato's on screen: started (afresh, for a new phrase or
-        microphone), or stopped (while the microphone's the walkie-talkie's, too). Vosk is fetched the first time it's
+        microphone), or stopped (while the microphone's the intercom's, too). Vosk is fetched the first time it's
         needed (quiet: without saying so)."""
         ear = self.bot_ear() if self.active and not self.walkie_deaf() else None
         if ear is not None and not have_vosk():
@@ -518,7 +518,7 @@ class BotScreen:
             self.toast(self.talk_how(), 4)
 
     def ears_busy(self):
-        """Not now: the bot is speaking, or the walkie-talkie is, a game or a program has the screen (it would hear that
+        """Not now: the bot is speaking, or the intercom is, a game or a program has the screen (it would hear that
         instead), or a video's playing on a slower Pi (a Zero, 1, 2 or 3: listening too, it would stutter). Music, the
         radio, anything paused, and a video on a Pi 4 or 5: it listens, and what's playing goes quieter while you talk
         to it. (From the ears' thread.)"""

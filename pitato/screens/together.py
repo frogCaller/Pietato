@@ -334,6 +334,8 @@ class TogetherScreen:
             return {"ok": False, "error": "It's playing a video"}
         if getattr(self, "invite", None) is not None:
             return {"ok": False, "error": "It's been asked already"}
+        if self.rotten_on():
+            return {"ok": False, "error": "It's playing Rotten"}
         mine, games = None, []
         if link:
             if not link_core():
@@ -427,7 +429,7 @@ class TogetherScreen:
     def invite_answer(self, yes, back=True, why="no"):
         """The answer: told to the one that asked (on a thread of its own); yes, and its game's opened (copied from it
         first, if this one hasn't got it). A band's ask: screens/band.py's band_answer (why: "no", B; "late", no answer
-        in time)."""
+        in time); a game of Rotten's: screens/rotten.py's rotten_answer."""
         inv, self.invite = self.invite, None
         if inv is None:
             return
@@ -436,6 +438,9 @@ class TogetherScreen:
         self.dirty = True
         if inv.get("band"):                            # (screens/band.py's)
             self.band_answer(inv, yes, why)
+            return
+        if inv.get("rotten"):                          # (screens/rotten.py's)
+            self.rotten_answer(inv, yes, why)
             return
         threading.Thread(target=together_post, args=(inv["url"], {"kind": "answer", "yes": yes}, HANDOFF_ASK),
                          daemon=True, name="together-answer").start()
@@ -471,7 +476,7 @@ class TogetherScreen:
 
     def render_invite(self):
         """Another Pietato asks to play: its game (a link cable: and which of yours), and A or B. Or to join its
-        band."""
+        band, or its game of Rotten."""
         inv = getattr(self, "invite", None) or {}
         F = self.fonts
         img, d = self.canvas()
@@ -485,6 +490,10 @@ class TogetherScreen:
             rows = [(f"{host} asks you to join", F["small"], MUTED),
                     (f"{host}'s band", F["big"], TEXT),
                     ("Each Pietato plays its own instrument, through its own speaker", F["small"], BODY)]
+        elif inv.get("rotten"):
+            rows = [(f"{host} asks you to play", F["small"], MUTED),
+                    ("Rotten", F["big"], TEXT),
+                    ("One or two of you are rotten, and nobody knows who", F["small"], BODY)]
         elif inv.get("link"):
             games = inv.get("games") or []
             yours = games[inv.get("pick", 0)]["title"] if games else ""

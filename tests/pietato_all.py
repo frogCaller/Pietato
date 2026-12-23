@@ -33,6 +33,7 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
           "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.band",
+          "screens.rotten",
           "walkie", "screens.walkie", "hotspot", "screens.hotspot",
           "media", "app",
           "assist", "face", "screens.assist"]   # (last: their names never hide another module's, as computers' parse)

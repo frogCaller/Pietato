@@ -159,6 +159,8 @@ class GroupScreen:
                     return "in the group chat"
                 if ttype == "friend":
                     return "chatting with its Bot"
+                if ttype == "sim" and tab.get("sim") == "rotten":
+                    return "playing Rotten"
                 if ttype == "sim":
                     return f"showing {tab['name']}"
                 return f"on {tab['name']}"
@@ -420,7 +422,7 @@ class GroupScreen:
                 return
 
     def group_popped(self):
-        """What's popped up now: something said on the walkie-talkie (screens/walkie.py) before a line of the chat's."""
+        """What's popped up now: something said on the intercom (screens/walkie.py) before a line of the chat's."""
         return self.walkie_pop() or getattr(self, "group_pop", None)
 
     def group_shown(self):

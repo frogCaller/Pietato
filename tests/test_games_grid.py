@@ -84,7 +84,7 @@ GI = m.tab
 items = m.tab_items()
 kinds = [(it["kind"], it.get("src")) for it in items]
 check(f"thirteen games: a folder for each console, as a grid ({[t['title'] for t in items]})",
-      m.games_grid() and [k for k, _ in kinds] == ["child", "gamedir", "gamedir", "gamedir", "gamedir"])
+      m.games_grid() and [k for k, _ in kinds] == ["child", "child", "gamedir", "gamedir", "gamedir", "gamedir"])
 top = shot("grid")
 cols = m.games_cols()
 check(f"four to a row on the GPi Case's screen ({cols})", cols == 4)
@@ -101,27 +101,26 @@ def cell(i):
     return x, y, x + tile, y + tile
 
 
-for i, key in ((1, "gb"), (2, "gba"), (3, "nes")):
+for i, key in ((2, "gb"), (3, "gba"), (4, "nes")):
     colour = C.CONSOLE_LOOKS[key][0]
     check(f"...{key}'s icon in its place, in its colour", has(top, C.mix(colour, (255, 255, 255), 0.06), cell(i), tol=24))
-check("...All games' too, on the next row", has(top, C.mix(C.CONSOLE_LOOKS["all"][0], (255, 255, 255), 0.06), cell(4),
+check("...All games' too, on the next row", has(top, C.mix(C.CONSOLE_LOOKS["all"][0], (255, 255, 255), 0.06), cell(5),
                                                  tol=24))
 sel = m.sels.get(GI, 0)
 check(f"Snake first, picked ({sel})", sel == 0)
 m.press("right")
-check(f"right: the next one, Game Boy ({m.sels[GI]})", m.sels[GI] == 1)
+check(f"right: the next one, Rotten ({m.sels[GI]})", m.sels[GI] == 1)
 m.press("down")
 check(f"down: the one under it, All games ({m.sels[GI]}, {m.tab_items()[m.sels[GI]]['title']})",
       m.sels[GI] == 4 + 1 if len(m.tab_items()) > 5 else m.sels[GI] == 4)
 m.press("up")
-check(f"up: the one above it, the first ({m.sels[GI]})", m.sels[GI] == 0)
-m.press("right")
+check(f"up: the one above it ({m.sels[GI]})", m.sels[GI] == 1)
 m.press("left"); m.press("left")
 check(f"left, at the first: stays ({m.sels[GI]})", m.sels[GI] == 0)
 lit = shot("grid-picked")
-m.sels[GI] = 2
+m.sels[GI] = 3
 lit = shot("grid-gba")
-x0_, y0_, x1_, y1_ = cell(2)
+x0_, y0_, x1_, y1_ = cell(3)
 ring = np.asarray(lit.crop((x0_ - 7, y0_ - 7, x1_ + 7, y0_ - 3)).convert("RGB")).astype(int)
 check("the picked one: a ring round it in the accent colour",
       int((np.abs(ring - np.array(g.ACCENT)).max(axis=2) <= 30).sum()) > 60)
@@ -136,12 +135,12 @@ px0 = 640 - 212 - 16
 check("...and big beside the list", has(inside, C.mix(C.CONSOLE_LOOKS["gba"][0], (255, 255, 255), 0.06),
                                         (px0, m.list_top(), 640, m.list_top() + 180), tol=24, least=2000))
 m.press("b")
-check(f"B: the grid again, Game Boy Advance picked ({m.sels[GI]})", m.games_grid() and m.sels[GI] == 2
-      and m.tab_items()[2]["src"] == "sys:gba")
+check(f"B: the grid again, Game Boy Advance picked ({m.sels[GI]})", m.games_grid() and m.sels[GI] == 3
+      and m.tab_items()[3]["src"] == "sys:gba")
 
 # a tap on a tile, on the web page's copy of the screen: picked and opened
 shot("grid-again")
-x0_, y0_, x1_, y1_ = cell(3)
+x0_, y0_, x1_, y1_ = cell(4)
 btns, out = m.web_touch({"cmd": "tap", "x": (x0_ + x1_) / 2 / 640, "y": (y0_ + y1_) / 2 / 480})
 for b in btns:
     m.press(b)
@@ -189,10 +188,10 @@ for t in ("Tetris", "Kirby"):
     put(f"gb/{t}.gb")
 m.load_tab(GI)
 check(f"two games: the list as it was, no grid ({[it['title'] for it in m.tab_items()]})", not m.games_grid()
-      and [it["kind"] for it in m.tab_items()] == ["child", "game", "game"])
+      and [it["kind"] for it in m.tab_items()] == ["child", "child", "game", "game"])
 few = shot("few")
 check("...their console's icon on their rows", has(few, C.mix(C.CONSOLE_LOOKS["gb"][0], (255, 255, 255), 0.06),
-                                                  (28, m.list_top() + m.ROW_H, 68, m.list_top() + 3 * m.ROW_H),
+                                                  (28, m.list_top() + 2 * m.ROW_H, 68, m.list_top() + 4 * m.ROW_H),
                                                   tol=24, least=60))
 
 # every console has an icon of its own: its colour, and a picture of its kind

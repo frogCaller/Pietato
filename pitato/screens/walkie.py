@@ -1,4 +1,4 @@
-"""Home > Walkie-talkie (pitato/walkie.py has how it gets there): something said on this Pietato, heard on your others.
+"""Home > Intercom (pitato/walkie.py has how it gets there): something said on this Pietato, heard on your others.
 With a microphone, hold A and talk: it's live, they hear it as you say it. Or hold X and leave a voice message: they
 hear it once you let go. (Or press either, and press it again when you're done.) With or without a microphone, type it:
 the bot's voice reads it on them, and its words are on their screens. The page has who's on, how each is getting on with
@@ -94,7 +94,7 @@ class Walkie:
 
 
 class WalkieScreen:
-    """Home > Walkie-talkie, and what's said on your others, heard here."""
+    """Home > Intercom, and what's said on your others, heard here."""
     walkie = None
 
     def walkie_open(self):
@@ -103,7 +103,7 @@ class WalkieScreen:
         return self.walkie
 
     def walkie_page(self):
-        """Home > Walkie-talkie is on the screen."""
+        """Home > Intercom is on the screen."""
         return bool(self.active and self.view == "list" and self.tab_type() == "walkie")
 
     def walkie_going(self):
@@ -112,7 +112,7 @@ class WalkieScreen:
         return w is not None and (w.talk is not None or bool(w.coming))
 
     def walkie_deaf(self):
-        """The bot doesn't listen now: the microphone's the walkie-talkie's, while its page is up."""
+        """The bot doesn't listen now: the microphone's the intercom's, while its page is up."""
         w = self.walkie
         return w is not None and (w.mic is not None or (w.page and w.mic_here is not None))
 
@@ -216,8 +216,8 @@ class WalkieScreen:
         try:
             port = w.exchange.port()
         except OSError as ex:
-            print(f"walkie-talkie: no port for it ({ex})", flush=True)
-            self.toast("Couldn't start the walkie-talkie", 4)
+            print(f"intercom: no port for it ({ex})", flush=True)
+            self.toast("Couldn't start the intercom", 4)
             return False
         talk.others = {url: {"name": name, "state": "asked", "why": ""} for url, name in on}
 
@@ -225,7 +225,7 @@ class WalkieScreen:
             got, why = walkie_post(url, talk.asks(w.exchange.key_for(talk, url), port))
             if got is None or not got.get("ok"):
                 talk.mark(url, "no", why or str(got.get("error") or "It said no")[:80])
-                print(f"walkie-talkie: not {talk.others[url]['name']} ({talk.others[url]['why']})", flush=True)
+                print(f"intercom: not {talk.others[url]['name']} ({talk.others[url]['why']})", flush=True)
             elif got.get("quiet"):                     # (its words are on its screen, if they were typed)
                 talk.mark(url, "no", "Its volume is at 0")
             elif got.get("queued") and talk.others[url]["state"] == "asked":
@@ -328,7 +328,7 @@ class WalkieScreen:
         h.start()
         waits = w.talk is not None or w.coming[0] is not h
         self.walkie_next()
-        print(f"walkie-talkie: {h.name} " + ("has a voice message" if h.message else "is talking")
+        print(f"intercom: {h.name} " + ("has a voice message" if h.message else "is talking")
               + (" (it waits its turn)" if waits else ""), flush=True)
         return {"ok": True, "queued": waits, "quiet": self.volume <= 0}
 
@@ -440,7 +440,7 @@ class WalkieScreen:
 
     def walkie_pop(self):
         """The card for what's being heard (or just was), as the group chat's lines are popped up: not on the
-        walkie-talkie's own page, which has it all."""
+        intercom's own page, which has it all."""
         w = self.walkie
         return w.pop if w is not None and not self.walkie_page() else None
 
@@ -557,7 +557,7 @@ class WalkieScreen:
             w.held = ""
             if t.why:
                 self.toast(t.why, 5)
-                print(f"walkie-talkie: {t.why}", flush=True)
+                print(f"intercom: {t.why}", flush=True)
             if t.message:
                 brushed = t.secs() < WALKIE_SHORT
                 sent = not (w.scrap or brushed or silent) and self.walkie_call(t, self.saves_peers())
@@ -584,7 +584,7 @@ class WalkieScreen:
         if h.again is not None:
             w.picked_at = now
         elif h.why:
-            print(f"walkie-talkie: {h.name} wasn't heard to the end ({h.why})", flush=True)
+            print(f"intercom: {h.name} wasn't heard to the end ({h.why})", flush=True)
         if h.again is None and h.sound:
             if h.line is None:
                 self.walkie_line(h.name, h.url, "", sound=h.sound, rate=h.rate, message=h.message)
@@ -621,7 +621,7 @@ class WalkieScreen:
         self.dirty = self.dirty or self.walkie_page()
 
     def web_walkie_look(self):
-        """(The web page's thread: it only reads.) Its Walkie-talkie page: who's on, and how they're getting on with the
+        """(The web page's thread: it only reads.) Its Intercom page: who's on, and how they're getting on with the
         last thing said; what's been said lately; and what's going on now."""
         def hue(url):
             colour = self.peer_colour(url)

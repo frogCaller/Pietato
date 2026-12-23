@@ -112,13 +112,13 @@ check(f"a tile: round corners (nothing there), its colour in it (Music: {top[:3]
       and top[3] == 255 and top[0] > top[1] and top[2] > top[1])
 check("...on a card of its own for the web page", g.draw_icon("Music", 64, card=True).getpixel((32, 4))[3] == 255)
 m.home_sel = 0; m.dirty = True; m.flush()
-check("its line at the bottom", m.home_sel == 0 and any("Your TV remote, lights, walkie-talkie and Pi-hole" == t
+check("its line at the bottom", m.home_sel == 0 and any("Your TV remote, lights, intercom and Pi-hole" == t
                                                         for t in labels))
 m.press("a")
 ha = m.tab
 check(f"A: the Home Assistant menu ({[x['title'] for x in m.tab_items()]})", m.tab_type() == "group"
       and g.LIBRARY[ha]["name"] == "Home"
-      and [x["title"] for x in m.tab_items()] == ["TV Remote", "Lights", "Walkie-talkie", "Pi-hole",
+      and [x["title"] for x in m.tab_items()] == ["TV Remote", "Lights", "Intercom", "Pi-hole",
                                                   "Control another Pietato"])
 check("where the web page says", m.where_text() == "Home")
 m.press("a")

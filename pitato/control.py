@@ -148,7 +148,7 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, media.web_fish())
                 if u.path == "/glow":                  # (the web page's LED backlight: its LEDs, and its settings)
                     return self.reply(200, media.web_glow())
-                if u.path == "/walkie":                # (the web page's Walkie-talkie: who's on, what's been said)
+                if u.path == "/walkie":                # (the web page's Intercom: who's on, what's been said)
                     return self.reply(200, media.web_walkie_look())
                 if u.path == "/walkiesound":           # (...and any of it, to play there)
                     n = q.get("id", "")

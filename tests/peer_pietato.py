@@ -20,8 +20,10 @@ expire (another's asking to play together, not answered in time),
 peer URL NAME [too] (the other one; too: another, as well), deaf SECONDS (its web page says nothing of a party that
 long: a message that never gets there), set KEY VALUE (a setting), pilots (the controllers another Pietato's working
 it with, as JSON), group say TEXT / log / quiet on|off / answer Yes|No (the group chat: what's said in it, as JSON,
-for log), walkie say TEXT / open / close / talk / done / message / look (the walkie-talkie: typed; its page up, or not
-any more; A pressed, and pressed again; X, for a voice message, as well; what it's at, as JSON), hear BEACON (another's
+for log), walkie say TEXT / open / close / talk / done / message / look (the intercom: typed; its page up, or not
+any more; A pressed, and pressed again; X, for a voice message, as well; what it's at, as JSON), release BUTTON (let go
+of, on its main loop: press leaves it down), rotten (the game of Rotten it's in, or has the table of, as JSON; with
+PITATO_SAYS, what it's told to say out loud goes in the log instead), hear BEACON (another's
 beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address;
 heard BEACON: all media mode does with one, Bot chat's word in it too),
 quit. Its emulator,
@@ -221,6 +223,9 @@ if PRESSES:                                      # (what's pressed in media mode
         return was_release(name)
     m.press, m.release = press, release
 m.pie.heard[PEER_URL] = {"host": PEER_NAME, "seen": time.time() + 3600, "peer": True}
+if os.environ.get("PITATO_SAYS"):
+    m.walkie_voice = lambda: "a voice"
+    m.voice.say = lambda text, vid, device="", volume=100: (log(said=text), (True, ""))[1]
 control = g.Control()
 server = g.serve_control(m, control, port=0, key="k" * 32)
 open(S + "/control-key", "w").write("k" * 32)
@@ -293,7 +298,7 @@ def state_now():
                        "send": m.game_value("send") if run else "",
                        "note": m.together_note() if run else "",
                        "invite": {"host": inv.get("host"), "band": inv.get("band"),
-                                  "title": (inv.get("ident") or {}).get("title"),
+                                  "title": (inv.get("ident") or {}).get("title"), "rotten": inv.get("rotten"),
                                   "link": inv.get("link"), "pick": inv.get("pick"),
                                   "games": [x["title"] for x in inv.get("games") or []]} if inv else None})
 
@@ -348,7 +353,7 @@ try:
             m.wake()
             done_it.wait(10)
             print(got[0] if got else "ok", file=SAY, flush=True)
-        elif words[0] == "walkie":                      # the walkie-talkie: say TEXT, open, close, talk, message, look
+        elif words[0] == "walkie":                      # the intercom: say TEXT, open, close, talk, message, look
             rest = (words[1] if len(words) > 1 else "").split(None, 1)
             got, done_it = [], threading.Event()
 
@@ -376,6 +381,28 @@ try:
             m.wake()
             done_it.wait(10)
             print(got[0] if got else "ok", file=SAY, flush=True)
+        elif words[0] == "rotten":                      # Games > Rotten: the game it's in, as it has it
+            got, done_it = [], threading.Event()
+
+            def job():
+                try:
+                    r = m.spuds
+                    p = r.part if r else None
+                    got.append(json.dumps(None if r is None else {
+                        "lead": r.guest is None, "leader": r.leader, "lobby": r.guest.lobby if r.guest else None,
+                        "lost": bool(r.guest and r.guest.wire is None), "n": p.n if p else 0,
+                        "phase": p.phase() if p else "", "view": p.v if p else None,
+                        "at": [p.x, p.y, p.put] if p else None, "cast": {k: list(v) for k, v in p.cast.items()} if p
+                                                                  else {},
+                        "does": {k: list(v) for k, v in p.does(time.monotonic()).items()} if p else {},
+                        "rows": m.sims["rotten"].rows if "rotten" in m.sims else [],
+                        "words": m.sims["rotten"].words if "rotten" in m.sims else ""}))
+                finally:
+                    done_it.set()
+            m.soon_jobs.append(job)
+            m.wake()
+            done_it.wait(10)
+            print(got[0] if got else "null", file=SAY, flush=True)
         elif words[0] == "hear":                        # another's beacon, as if heard (from this machine's address)
             m.pie.hear("127.0.0.1", json.loads(words[1]))
             print("ok", file=SAY, flush=True)
@@ -417,7 +444,8 @@ try:
             if not done_it.wait(10):
                 got.append(state_now())
             print(got[0], file=SAY, flush=True)
-        elif words[0] in ("press", "news", "gamenews", "game", "expire", "home", "mediahome", "simhome", "send",
+        elif words[0] in ("press", "release", "news", "gamenews", "game", "expire", "home", "mediahome", "simhome",
+                          "send",
                           "endgame", "play", "pilot", "pilotpress"):   # (on its main loop, as a button would be)
             done_it = threading.Event()
             rest = words[1].split() if len(words) > 1 else []
@@ -426,6 +454,8 @@ try:
                 try:
                     if what == "press":
                         m.press(rest[0])
+                    elif what == "release":
+                        m.release(rest[0])
                     elif what == "home":
                         m.file_home()
                     elif what == "mediahome":           # (HOME on a video or Now playing: its menu)

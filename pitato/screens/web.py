@@ -370,6 +370,8 @@ class WebScreen:
                 self.switch_tab(step)
                 self.dirty = True
             return []
+        if kind == "rotten":                           # (Rotten: a row, one of them in a meeting, something to say)
+            return self.rotten_tap(*args)
         if kind == "seq" and self.board_shown() and self.sim_opts is None:   # a cell of the Soundboard's Sequencer
             return self.seq_tap(*args)
         if kind == "mouse":                            # a computer's or a TV's pages (Home > Control another Pietato)
@@ -383,7 +385,7 @@ class WebScreen:
                 self.www["focus"] = args[0]
                 return ["a"]
             return []
-        if kind == "walkie" and self.walkie_page():    # (something said on the walkie-talkie: played again)
+        if kind == "walkie" and self.walkie_page():    # (something said on the intercom: played again)
             line = next((ln for ln in self.walkie_open().lines if ln["n"] == args[0] and ln["sound"]), None)
             if line is not None:
                 self.walkie_again(0, line)
@@ -875,7 +877,7 @@ class WebScreen:
             return self.web_together(cmd)
         if c == "party":                               # (party mode: what its leader says, or another of it asks)
             return self.web_party(cmd)
-        if c == "walkie":                              # (the walkie-talkie: another's about to say something)
+        if c == "walkie":                              # (the intercom: another's about to say something)
             return self.web_walkie(cmd)
         if c == "walkiesay":                           # (...or typed on the web page's: said on your others)
             why = self.walkie_say(cmd.get("text"))
@@ -888,6 +890,8 @@ class WebScreen:
             return self.board_web(cmd)
         if c == "band":                                # (the Band: what another of yours in it says, or asks)
             return self.web_band(cmd)
+        if c == "rotten":                              # (Rotten: another of yours asks this one to play, or says)
+            return self.web_rotten(cmd)
         if c == "open":
             app = str(cmd.get("app") or "")
             app = RENAMED.get(app, app)                # (by what it was called before)

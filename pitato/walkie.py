@@ -1,4 +1,4 @@
-"""The walkie-talkie (Home > Walkie-talkie: screens/walkie.py has its page): what you say into one Pietato's microphone
+"""The intercom (Home > Intercom: screens/walkie.py has its page): what you say into one Pietato's microphone
 comes out of your others' speakers as you say it; or you leave a voice message, played on them once it's all said; or
 you type it, and the bot's voice reads it on them.
 
@@ -143,7 +143,7 @@ class Talk:
         try:
             self.on_change()
         except Exception as ex:                        # (its threads go on, whatever happens)
-            print(f"walkie-talkie: {ex!r}", flush=True)
+            print(f"intercom: {ex!r}", flush=True)
 
     def send_to(self, conn, url):
         """(A thread for each of the others.) All of it sent to the one that's come for it, as it's said; what it says
@@ -271,7 +271,7 @@ class Exchange:
         except (OSError, ValueError) as ex:
             if got is not None:
                 got[0].mark(got[1], "no", "It stopped listening")
-                print(f"walkie-talkie: {got[0].others[got[1]]['name']} stopped listening ({ex})", flush=True)
+                print(f"intercom: {got[0].others[got[1]]['name']} stopped listening ({ex})", flush=True)
 
     def close(self):
         with self.lock:
@@ -703,7 +703,7 @@ class Mic(threading.Thread):
         try:
             why = self.hear()
         except Exception as ex:                        # (whatever happens, the others aren't left waiting for more)
-            print(f"walkie-talkie: {ex!r}", flush=True)
+            print(f"intercom: {ex!r}", flush=True)
             why = "The microphone stopped"
         self.talk.end(why)
 
@@ -746,7 +746,7 @@ class Mic(threading.Thread):
         if got is None:
             return self.known if echo.known else None
         behind = got["behind"] * WALKIE_FRAME / WALKIE_RATE
-        print(f"walkie-talkie: another Pietato's in earshot, {behind:.2f} s behind: taken out of the microphone (their "
+        print(f"intercom: another Pietato's in earshot, {behind:.2f} s behind: taken out of the microphone (their "
               f"clocks: {got['clock']:.0f} parts in a million apart)", flush=True)
         late = {}
         for url, (_, first) in self.starts.items():
@@ -887,7 +887,7 @@ class Hearing:
         try:
             self.on_change()
         except Exception as ex:
-            print(f"walkie-talkie: {ex!r}", flush=True)
+            print(f"intercom: {ex!r}", flush=True)
 
     def set(self, state):
         if state != self.state and self.state != "done":
@@ -997,7 +997,7 @@ class Hearing:
                 return
             low = said.lower()
             if n == 0:
-                print(f"walkie-talkie: the speaker isn't free ({said or 'aplay stopped'})", flush=True)
+                print(f"intercom: the speaker isn't free ({said or 'aplay stopped'})", flush=True)
             if "busy" in low or "in use" in low:       # (what's playing here has it: put on hold, then)
                 self.busy = True
                 self.go.clear()

@@ -442,7 +442,7 @@ class PartyPlayer:
         self.volume = max(0, min(100, v))
 
     def rest(self, on):
-        """Silent here a while, its aplay let go of (something else needs the sound card: the walkie-talkie); then on
+        """Silent here a while, its aplay let go of (something else needs the sound card: the intercom); then on
         again, in step with the others, wherever they've got to."""
         self.resting = on
         a = self.aplay

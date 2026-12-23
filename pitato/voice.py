@@ -295,7 +295,7 @@ class Voice:
         return None if self.have_piper() else "Piper isn't on the Pi: pick the voice again"
 
     def make(self, text, vid, give):
-        """Something said in a voice, but handed over, not played here (the walkie-talkie's, for your other Pietatos):
+        """Something said in a voice, but handed over, not played here (the intercom's, for your other Pietatos):
         give(16-bit mono samples, their rate), a piece at a time as each is made, then give(None, 0): that's all, or
         it couldn't be made, or something said here since has cut it off. (True, "") or (False, why not)."""
         text = speech_text(text)

@@ -41,6 +41,34 @@ have the Pi start in the game you played last, right where you were, set Setting
 - Other than that, a BIOS isn't needed, but if you have one from your own console, put it in `Games/BIOS`
   and more PlayStation games work (for a Dreamcast, that's `dc_boot.bin`; a few games need it).
 
+## Rotten
+
+Rotten is a game for your Pietatos together, in the Games tab. Everyone's a potato in an old farmhouse at night, and
+two of you are rotten (one, with fewer than seven playing). Nobody else knows who.
+
+- **The good ones** have jobs to do around the house. Walk with the d-pad, and A does whatever's there: a job (the
+  yellow marks show you where), a barrel or a cupboard to hide in for up to 20 seconds, the bell. SELECT is the
+  map. They win when the sun comes up, and every job they finish brings that closer.
+- **The rotten ones** mash the others: X, when one's close enough, and not again for a while. A goes down a tunnel
+  to another room (◀ ▶ picks which) or looks in a hiding place, and Y cuts the lights until somebody gets to the
+  fuse box in the workshop. They win when there are as many of them left as good ones.
+- **Meetings**: when you find somebody who's been mashed, A rings the bell. So does A at the dining table, once each.
+  Everyone says where they were and who they saw, then votes on who goes on the compost heap. A mashed potato is a
+  ghost: it can still do its jobs, but it can't talk or vote.
+
+Start plays at once, with bots. Your other Pietatos are listed below it. A asks one to play, and whoever's there
+presses A to join. ◀ ▶ makes it a bot instead: its potato plays by itself, and it says its lines in the meetings out
+loud, through its own speaker. One with no screen can only be a bot. It takes 4 to play, and up to 12 can.
+
+You can set how many are rotten, how long the night is and how good the bots are. With Meetings off it's hide and
+seek, and everyone can see who's rotten. START, in the game, has the volume, its sounds, and the way out.
+
+The Pietato that starts the game runs it, so it's over for everyone when that one leaves. When another one leaves,
+its potato plays on by itself. All of them need Settings > Share with other Pietatos on, and a version of Pietato
+with Rotten in it.
+
+## With another Pietato
+
 If you have two Pietatos, with Settings > Share with other Pietatos on, a game's menu has two more:
 
 - **Play on another Pietato** carries the game on there from the same moment (◀▶ picks which one), and

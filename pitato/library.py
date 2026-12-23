@@ -8,10 +8,11 @@ from .tv import ia_best
 
 # ---- media mode: what's in each tab -----------------------------------------
 RENAMED = {"Simulator": "Apps",  # what an app was called before: asked for by that name (a code kept from then, the
-           "Soundboard": "Sequencer"}     # web page's address for it), it opens as it's called now
+           "Soundboard": "Sequencer",     # web page's address for it), it opens as it's called now
+           "Walkie-talkie": "Intercom"}
 LIBRARY = [
     {"name": "Home", "type": "group", "empty": "",
-     "children": ["TV Remote", "Lights", "Walkie-talkie", "Pi-hole", "Control another Pietato"]},   # (not Web, any
+     "children": ["TV Remote", "Lights", "Intercom", "Pi-hole", "Control another Pietato"]},   # (not Web, any
                                                                                                     # more)
     {"name": "TV", "type": "group", "empty": "",
      "children": ["Plex", "Jellyfin", "Cartoons", "Free Movies", "News", "Sports", "Streams"]},
@@ -59,7 +60,7 @@ LIBRARY = [
     {"name": "Lights", "type": "lights", "parent": "Home", "badge": "LIGHT",
      "about": "Your lights through Home Assistant", "files": [settings_glob("homeassistant.txt")],
      "empty": ""},
-    {"name": "Walkie-talkie", "type": "walkie", "parent": "Home", "badge": "TALK",   # (pitato/walkie.py)
+    {"name": "Intercom", "type": "walkie", "parent": "Home", "badge": "TALK",   # (pitato/walkie.py)
      "about": "Talk to your other Pietatos", "empty": ""},
     {"name": "Pi-hole", "type": "pihole", "parent": "Home", "badge": "DNS",   # (from Pi-hole itself)
      "about": "Your Pi-hole's numbers", "files": [settings_glob("pihole.txt")], "empty": ""},
@@ -70,6 +71,9 @@ LIBRARY = [
     # inside the Games tab
     {"name": "Snake", "type": "sim", "sim": "snake", "parent": "Games", "badge": "EAT", "title": "Snake",
      "about": "Eat the apples, don't crash", "empty": ""},
+    {"name": "Rotten", "type": "sim", "sim": "rotten", "parent": "Games", "badge": "SPUD",
+     # (rotten.py, rottenpage.py)
+     "about": "Find the rotten one, together", "empty": ""},
     # inside Apps
     {"name": "Clock", "type": "sim", "sim": "clock", "parent": "Apps", "badge": "TIME",
      "about": "The time and the date", "empty": ""},

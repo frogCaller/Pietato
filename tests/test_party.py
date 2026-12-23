@@ -6,7 +6,7 @@ sound cards (aplay here logs when each bit is heard): two started for the same t
 moment, one told late or whose sound card's clock runs fast or slow too, they pause and play on together, and a
 song's end is known; and kept in step without a click (a tone through it, a sound card taking it a period at a time
 as ALSA does, one running fast and kept waiting a moment, a pause faded out and in; a jump into silence at a piece's
-end, its fade out going on into the next piece); one that's silent a while for the walkie-talkie, its sound card let go
+end, its fade out going on into the next piece); one that's silent a while for the intercom, its sound card let go
 of, is in step again after. Then two Pietatos: this one
 ("gpi") and the TV's in a process of its own (peer_pietato.py, "tv"). A song plays here; HOME's menu has Party mode;
 the TV's asked, sets its clock against this one's, and from then on plays what this one plays, in step (taken from
@@ -186,7 +186,7 @@ check(f"...on again together, from where they were ({on[0][1] if on else None:.3
 for pl in (a, b, c):
     pl.close()
 at = time.monotonic() + 1.0
-a, b = player("r1", at), player("r2", at)              # (the second's sound card, wanted for the walkie-talkie)
+a, b = player("r1", at), player("r2", at)              # (the second's sound card, wanted for the intercom)
 time.sleep(1.0 + 1.5)
 if hasattr(b, "rest"):
     b.rest(True)
@@ -200,7 +200,7 @@ back_at = time.monotonic()
 time.sleep(3.0)
 quiet = [h for h in heard(f"{S}/r2.log") if rest_at + 0.3 < h[0] < back_at]
 after = apart(f"{S}/r1.log", f"{S}/r2.log", back_at, after=1.2)
-check(f"one that's silent a while (the walkie-talkie's heard there): its sound card let go of ({let_go}, {len(quiet)} "
+check(f"one that's silent a while (the intercom's heard there): its sound card let go of ({let_go}, {len(quiet)} "
       f"bits meanwhile), then on again, in step with the others ({after})",
       let_go and not quiet and after[0] is not None and abs(after[0]) < NEAR)
 for pl in (a, b):

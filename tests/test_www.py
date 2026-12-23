@@ -227,8 +227,8 @@ home = next(i for i, t in enumerate(g.LIBRARY) if t["name"] == "Home")
 m.tab, m.view = home, "list"
 m.load_tab(home)
 rows = [r["title"] for r in m.tab_items()]
-check(rows == ["TV Remote", "Lights", "Walkie-talkie", "Pi-hole", "Control another Pietato"],
-      f"the Home tab: the TV Remote, Lights, Walkie-talkie, Pi-hole and Control another Pietato, no Web ({rows})")
+check(rows == ["TV Remote", "Lights", "Intercom", "Pi-hole", "Control another Pietato"],
+      f"the Home tab: the TV Remote, Lights, Intercom, Pi-hole and Control another Pietato, no Web ({rows})")
 draw("home_tab")
 wi = m.tab_index("www")
 m.web_tab("Web")

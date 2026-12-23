@@ -351,7 +351,8 @@ m.home_sel = apps.index("Games")
 m.press("a")
 rows = m.tab_items()
 check(f"Games: a list, Snake first ({[r['title'] for r in rows[:3]]}...)", m.tab_type() == "games" and m.view == "list"
-      and rows[0]["title"] == "Snake" and rows[0]["kind"] == "child" and len(rows) == 11)
+      and [r["title"] for r in rows[:2]] == ["Snake", "Rotten"] and rows[1]["kind"] == "child"
+      and len(rows) == 12)
 gr = {r["title"]: r for r in rows}
 check(f"...each game with its kind ({gr['arm']['icon']} {gr['arm']['sub']!r}, {gr['nestest']['icon']}, "
       f"{gr['Twinkle']['icon']}, {gr['cgb-acid2']['icon']})", (gr["arm"]["icon"], gr["arm"]["sub"]) == ("GBA", "Game Boy Advance")

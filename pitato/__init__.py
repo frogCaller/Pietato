@@ -62,6 +62,11 @@
   band.py           ...the music: the songs, each instrument's parts, the song's shape, the dice
   bandplay.py       ...its player (soundplay.py's, and more): each note heard at its moment; the instruments, made
   snake.py          Snake, and its AI's thread
+  rotten.py         Rotten, a game for your Pietatos together: the farmhouse, the rules, and how its bots think
+  rottenplay.py     ...one Pietato's part in it: walking, what its buttons do, the jobs, what it says and votes
+  rottenlook.py     ...its pictures: the farmhouse, the potatoes, what one can see by its lantern
+  rottenpage.py     ...its page: who's playing, the night, a meeting, who won (screens/rotten.py: its buttons)
+  rottenlink.py     ...what goes between the Pietatos in it
   games.py          your own games: finding them and their emulators, one while it runs
   consoles.py       ...the Games tab's icon for each console: RetroArch's picture of it (icons/consoles), on a tile
   discs.py          disc games: PlayStation and PSP ones, and their game codes
@@ -75,7 +80,7 @@
   housewalk.py      Housewalk, a game of your own house: linked to it while it plays (Home Assistant, your Pietatos)
   inputs.py         controllers, keys, the power switch (a GPi Case's buttons looked for again if they don't come on)
   pilot.py          one of your Pietatos controlling another: its buttons as a controller plugged into the other one
-  walkie.py         the walkie-talkie: what's said into one Pietato's microphone, or typed, heard on your others
+  walkie.py         the intercom: what's said into one Pietato's microphone, or typed, heard on your others
   control.py        the web page's requests
   term.py           the Pi's terminal on the web page: its console as it is, typed into, after your Pi password
   media.py          media mode: class Media
