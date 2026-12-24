@@ -733,8 +733,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             return REST_TICK                           # (resting: a look around once a second)
         if self.pilot_on():                            # (controlling another of yours: HOME's ring, as it's held)
             return self.pilot_tick_limit()
-        if self.walkie_page() and self.walkie_going():   # (its button's ring, as loud as it is)
-            return 0.05
+        if self.walkie_page() and (self.walkie_going() or self.walkie_down()):   # (its button's ring, as loud as it
+            return 0.05                                # is; or A's down there, and may be held)
         if self.plex_pending is not None and self.proc:    # (on or back in a Plex video, once you've stopped pressing)
             return max(0.02, min(0.1, self.plex_pending_t - time.monotonic()))
         if self.view == "update":

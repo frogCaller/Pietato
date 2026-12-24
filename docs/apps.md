@@ -130,14 +130,15 @@ just one of them.
 - **Just one of them**: with more than one of your others on, ▲▼ picks who hears you: Everyone, or one of them. What
   you say from then on, live, as a message or typed, goes to that one alone, and its screen says it's to you. If it's
   turned off, nothing is sent. On the web page, tap a name, then type.
-- **Play it again**: ◀ plays the last thing that was said, on this one or the others. ◀ ▶ then go to the ones before
-  and after it, and B stops. Or tap one. The web page's Library has a play button by each, to hear it there. The last
-  12 are kept, up to about three minutes of sound, till Pietato is turned off.
+- **Play it again**: ◀ or ▶ plays the last thing that was said, on this one or the others. ▲▼ then go up and down the
+  messages, A plays the one with the outline, or stops it, and B goes back. Or tap one. The web page's Library has a
+  play button by each, to hear it there. The last 12 are kept, up to about three minutes of sound, till Pietato is
+  turned off.
 
 It's heard whatever the others are doing, with who it's from on the screen. What they're playing goes quieter, then
 back as it was. Where the sound goes to a TV or to Bluetooth headphones, which take one thing at a time, music or a
 video stops for it and goes on after from where it was. The page says which of them heard it. While one of them is
-heard, or something is played again, ▲▼ there is the volume.
+heard, ▲▼ there is the volume.
 
 With one of them in the same room as you, what it plays is taken back out of your microphone, so your voice doesn't
 go round and round. It takes a second or so to learn the room the first time. If you still hear yourself come round

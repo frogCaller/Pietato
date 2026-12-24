@@ -386,9 +386,12 @@ class WebScreen:
                 return ["a"]
             return []
         if kind == "walkie" and self.walkie_page():    # (something said on the intercom: played again)
-            line = next((ln for ln in self.walkie_open().lines if ln["n"] == args[0] and ln["sound"]), None)
+            w = self.walkie_open()
+            line = next((ln for ln in w.lines if ln["n"] == args[0] and ln["sound"]), None)
             if line is not None:
-                self.walkie_again(0, line)
+                if w.mark is not None:                 # (▲▼ go on from there)
+                    w.mark = line
+                self.walkie_again(line)
                 self.dirty = True
             return []
         if kind == "walkieto" and self.walkie_page():  # (...who hears what's said here: everyone, or one of them)

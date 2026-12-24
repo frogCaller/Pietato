@@ -1038,13 +1038,11 @@ class DrawScreen:
             ]
         elif self.help_from == "list" and self.tab_type() == "walkie":
             cols = [
-                ("Intercom", [("A", "Hold: talk live"), ("X", "Hold: a voice message"), ("Y", "Type it instead"),
-                              ("▲▼", "Who hears it"), ("◀▶", "Play them again"), ("L R", "Switch tab"),
-                              ("B", "Back")]),
-                ("Your others", [("", "Live, they hear you as you"), ("", "talk. A voice message, once"),
-                                 ("", "you let go. What you type,"), ("", "the bot's voice reads"),
-                                 ("", "(A or X only pressed: press"), ("", "it again when you're done)"),
-                                 ("", "While heard, ▲▼: volume")]),
+                ("Intercom", [("A", "Hold: talk live"), ("X", "Hold: voice message"), ("Y", "Type it instead"),
+                              ("▲▼", "Who hears it"), ("◀▶", "To the messages"), ("L R", "Switch tab"),
+                              ("B", "Back"), ("", "(A or X only pressed: press"), ("", "it again when you're done)")]),
+                ("The messages", [("▲▼", "Up and down"), ("A", "Play, or stop"), ("", "(Hold it: talk live)"),
+                                  ("B", "Back to the names")]),
             ]
         elif self.help_from == "list" and self.tab_type() == "pihole":
             cols = [

@@ -12,23 +12,24 @@ with a speaker that's busy says so, and plays it all once it's free; one from a 
 for it, is heard once it's all said; a key opens it once, and only a key does; a microphone that won't open is said,
 and whatever goes wrong with one, the talk's over.
 
-Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Intercom's in Home, between Lights
-and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into speech by the
-voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over whatever page is
-up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed
-quickly, it goes on till it's pressed again; the bot doesn't listen meanwhile, and does again after. X held: a voice
-message, heard there once it's let go of and not before; not sent when B's pressed, the page is left, X was only
-brushed or nothing came from the microphone. What's been said is played again: the last of it, the ones before and
-after, or the one that's tapped, till B, or something said on another. Said on the den's: heard here, the screen
-woken; music here goes quieter, then on as it was; where the sound card takes one thing at a time, music's stopped for
-it and goes on from where it was, a video too, and a game's sound comes back after. Two at once: one after the other.
-With no voice on the one that typed it: read by a voice on the one that hears it; with none there either, it's on its
-screen.
+Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Intercom's in Home, between
+Lights and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into
+speech by the voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over
+whatever page is up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go
+of; pressed quickly, it goes on till it's pressed again; the bot doesn't listen meanwhile, and does again after. X
+held: a voice message, heard there once it's let go of and not before; not sent when B's pressed, the page is left,
+X was only brushed or nothing came from the microphone. What's been said is played again: the last of it with ◀ or
+▶, or the one that's tapped; ▲▼ go up and down it then, and never change the volume, or who hears you: the one
+that's picked out shows, however many there are, and A plays it, or stops it, or, held, you talk; till B, or
+something said on another. Said on the den's: heard here, the screen woken; music here goes quieter, then on as it
+was; where the sound card takes one thing at a time, music's stopped for it and goes on from where it was, a video
+too, and a game's sound comes back after. Two at once: one after the other. With no voice on the one that typed it:
+read by a voice on the one that hears it; with none there either, it's on its screen.
 
 Then just one of them, with another on as well (the attic's): ▲▼, or a tap, picks who hears it, everyone or one of
 them. Typed, live and a voice message each go to the one that's picked, which says it's just to it, and the other one
 hears nothing of it and isn't asked. While that one isn't on, nobody hears anything, everyone least of all; it's found
-again by its name, and never taken for another that has its address by now. ▲▼ are the volume while something's heard.
+again by its name, and never taken for another that has its address by now. ▲▼ are the volume while one of them talks.
 
 One from before this, or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours.
 And the web page's Intercom: who's on, what's been said, any of it played there, and a message typed there, for
@@ -1107,6 +1108,16 @@ until(lambda: [m.walkie_under(ln["talk"]) if ln["talk"] else "" for ln in m.walk
 check(f"two typed, one after the other: both heard, in order ({[(x[1], x[2]) for x in log_of('den')]})",
       found_in(raw_of("den", 0), read_aloud("The first of them."))[1] > 0.99
       and found_in(raw_of("den", 1), read_aloud("And the second one, after it."))[1] > 0.99)
+until(lambda: not m.walkie_going() and all(ln["sound"] for ln in list(m.walkie.lines)[-2:]), 6)
+tap("left")
+until(lambda: m.walkie_replay() is m.walkie.lines[-1], 3)
+tap("up")
+press("a")
+check("...the first of them again: A, as it's pressed (there's no holding it to talk, with no microphone)",
+      m.walkie_replay() is m.walkie.lines[-2])
+let_go("a")
+check("...and letting go of it changes nothing", m.walkie_replay() is m.walkie.lines[-2])
+tap("b")
 
 # no voice here: read by one there
 for ext in (".onnx", ".onnx.json"):
@@ -1259,24 +1270,66 @@ on_loop(lambda: m.walkie_line("Attic", "http://10.0.0.9:5432", "",
                               sound=(np.sin(np.arange(3 * R) * 0.2) * 6000).astype("<i2").tobytes()))
 attic = m.walkie.lines[-1]
 tidy()
+volume = m.volume
 tap("left")
-check(f"◀: the last thing that was said, again ({m.walkie_now()[:2]}, {m.list_hints()[-1]})",
+check(f"◀: the last thing that was said, again ({m.walkie_now()[:2]}, {m.list_hints()})",
       until(lambda: m.walkie_replay() is attic, 3) and m.walkie_now()[:2] == ("hear", "Attic, again")
-      and m.list_hints()[-1] == ("B", "Stop") and ("◀▶", "Play again") in m.list_hints())
+      and m.list_hints()[:2] == [("A", "Stop"), ("▲▼", "Messages")] and m.list_hints()[-1] == ("B", "Back"))
 check("...here, and only here", until(
     lambda: found_in(raw_of("here")[:R], pcm_of(attic["sound"])[:R // 2])[1] > 0.99, 4) and not log_of("den"))
-tap("left")
-check(f"◀ again: the one before it ({m.walkie_now()[1]})", until(lambda: m.walkie_replay() is message, 3)
-      and m.walkie_now()[1] == "You, again")
+tap("up")
+check(f"▲, while it plays: the one above it's picked out, and that's enough of this one ({m.walkie_now()[:2]}); the "
+      f"volume's as it was ({volume}, {m.volume})", m.walkie.mark is message and m.walkie_replay() is None
+      and m.volume == volume and m.walkie_now()[:2] == ("again", "Press A to play it"))
+time.sleep(0.6)
+check("...not played till A's pressed, however long it's picked out", not m.walkie_going()
+      and m.list_hints()[0] == ("A", "Play"))
+tidy()
+tap("a")
+check(f"A: it's played ({m.walkie_now()[1]}), and it's not you talking", until(
+    lambda: m.walkie_replay() is message, 3) and m.walkie_now()[1] == "You, again" and m.walkie.talk is None)
 check("...all of it", until(lambda: not m.walkie_going(), 8)
-      and found_in(raw_of("here", 1), pcm_of(message["sound"]))[1] > 0.995)
+      and found_in(raw_of("here"), pcm_of(message["sound"]))[1] > 0.995 and not log_of("den"))
 tap("right")
-check("▶, a moment after: the one after it", until(lambda: m.walkie_replay() is attic, 3))
+check("...▶ there plays that one, too, not the last", until(lambda: m.walkie_replay() is message, 3)
+      and m.walkie.mark is message)
+tap("down")
+check(f"▼: the one below ({m.volume})", m.walkie.mark is attic and m.volume == volume and not m.walkie_going())
+tap("a")
+check("...A: played", until(lambda: m.walkie_replay() is attic, 3))
+tap("a")
+check("...A again: enough of it, and it's still picked out", until(lambda: not m.walkie_going(), 3)
+      and m.walkie.mark is attic)
+tap("a")
 tap("b")
-check("B: enough of it, and the page is still there", until(lambda: not m.walkie_going(), 3) and m.walkie_page())
+check("B: enough of it, and back to who hears you, the page still there", until(lambda: not m.walkie_going(), 3)
+      and m.walkie.mark is None and m.walkie_page() and m.walkie_now()[:2] == ("mic", "Hold A to talk live"))
+tap("right")
+check("▶: the last of it, too", until(lambda: m.walkie_replay() is attic, 3) and m.walkie.mark is attic)
+tap("left")
+check("...◀ is back as well, and enough of it", until(lambda: not m.walkie_going(), 3) and m.walkie.mark is None)
+tap("right")
+until(lambda: m.walkie_replay() is attic, 3)
+tidy()
+n = len(m.walkie.lines)
+press("a")
+check("A held on one of them: you talk, live", until(lambda: m.walkie_now()[:2] == ("talk", "Talk now"), 5)
+      and m.walkie_replay() is None and m.walkie.mark is None)
+time.sleep(0.5)
+let_go("a")
+check("...till it's let go of", until(lambda: m.walkie.talk is None and len(m.walkie.lines) == n + 1, 5)
+      and until(lambda: under() == "Heard by Den" and not m.walkie.kept, 10) and bool(log_of("den")))
+m.walkie.lines.pop()
+tidy()
 on_loop(lambda: m.web_tap(*next(((x0 + x1) // 2, (y0 + y1) // 2) for (x0, y0, x1, y1), what in m.taps_now()
                                 if what == ("walkie", attic["n"]))))
 check("tapped: that one", until(lambda: m.walkie_replay() is attic, 3))
+tap("up")
+check(f"...▲: the one above that ({m.volume})", m.walkie.mark is message and m.walkie_replay() is None
+      and m.volume == volume)
+tap("b")
+on_loop(lambda: m.walkie_again(attic))
+until(lambda: m.walkie_replay() is attic, 3)
 tidy()
 press("a")
 check("A, while it plays: you talk, and it stops", until(lambda: m.walkie_now()[:2] == ("talk", "Talk now"), 5)
@@ -1463,6 +1516,11 @@ check("somebody talking on the den's: it's their name on the page here",
 toasts.clear()
 tap("a")
 check(f"...and A waits for them ({toasts})", toasts == ["Den is talking"] and m.walkie.talk is None)
+volume = m.volume
+tap("down")
+check(f"...▲▼ are how loud they are here, meanwhile ({volume}, then {m.volume}; {m.list_hints()})",
+      m.volume == volume - g.VOLUME_STEP and ("▲▼", "Volume") in m.list_hints() and m.walkie.mark is None)
+tap("up")
 time.sleep(1.0)
 was = m.walkie.lines[-1]
 den_say("walkie done")
@@ -1478,24 +1536,49 @@ until(lambda: m.walkie_replay() is line, 3)
 den_say("walkie message")
 time.sleep(1.2)
 check("a voice message being said on the den's: nothing of it here yet", all(h.again for h in m.walkie.coming))
-tap("left")
+until(lambda: not m.walkie_going(), 8)
+tap("a")
 again = m.walkie_replay()
 den_say("walkie message")
 check(f"...sent: it's heard here, and what was being played again stops for it ({m.walkie_now()[1]})", again is not None
       and until(lambda: m.walkie_now()[1] == "Den's message", 6) and m.walkie_replay() is None)
+volume = m.volume
+toasts.clear()
+tap("a")
+check(f"...A waits for it ({toasts})", toasts == ["Den is talking"] and m.walkie.down is None)
+tap("up")
+at = [ln is m.walkie.mark for ln in m.walkie.lines].index(True) - len(m.walkie.lines)
+check(f"...and ▲ is still the one above, not how loud it is ({at}, {m.volume}; {m.walkie_foot()})", at == -2
+      and m.volume == volume and ("▲▼", "Messages") in m.walkie_foot() and m.walkie_now()[1] == "Den's message")
+tap("down")
 until(lambda: not m.walkie_going(), 8)
 check(f"...and it's on the list, to play again ({m.walkie.lines[-1]['secs']:.1f} s)", m.walkie.lines[-1]["message"]
       and m.walkie.lines[-1]["sound"] and m.walkie.lines[-1]["name"] == "Den")
+check("...and the one that was picked out still is", m.walkie.mark is again)
+tap("b")
 den_say("walkie close")
 
 # ---- just one of them ------------------------------------------------------------------------------------------------
 on_loop(open_page)
 until(lambda: m.walkie.mic_here and not m.walkie_going(), 6)
 volume = m.volume
-tap("down")
-check(f"one other on: ▲▼ are how loud it is here ({volume}, then {m.volume}; {m.list_hints()})",
-      m.volume == volume - g.VOLUME_STEP and m.walkie.to is None and ("▲▼", "Volume") in m.list_hints())
+hints = m.list_hints()
 tap("up")
+check(f"one other on, nobody to pick between: ▲▼ go to the messages, the last of them, and nothing's played ({hints})",
+      m.walkie.mark is m.walkie.lines[-1] and m.volume == volume and not m.walkie_going()
+      and ("▲▼", "Messages") in hints)
+tap("b")
+lines, m.walkie.lines = m.walkie.lines, type(m.walkie.lines)(maxlen=m.walkie.lines.maxlen)
+hints = m.list_hints()
+toasts.clear()
+tap("down")
+check(f"...with nothing said yet: how loud it is here ({volume}, then {m.volume}; {hints}, {toasts})",
+      m.volume == volume - g.VOLUME_STEP and ("▲▼", "Volume") in hints and m.walkie.mark is None)
+tap("up")
+toasts.clear()
+tap("left")
+check(f"...and nothing to play again ({toasts})", toasts == ["Nothing to play again yet"] and m.walkie.mark is None)
+m.walkie.lines = lines
 ATTIC = S + "/attic"
 for d in ("Music", "Videos", "Pictures", "Documents"):
     os.makedirs(f"{ATTIC}/{d}")
@@ -1575,15 +1658,23 @@ until(lambda: under() == "Heard by Den" and not m.walkie.kept, 10)
 check(f"a voice message: the den's has it ({d and d['text']}), the attic's hasn't ({attic_heard()})",
       d and d["text"] == "left you a voice message" and under() == "Heard by Den" and not attic_heard())
 
-# while something's heard: ▲▼ are how loud that is
+# up and down what's been said, with others to pick between: not the volume, and not who hears it
 tap("left")
 until(lambda: m.walkie_replay() is not None, 3)
-hints = m.list_hints()
-tap("up")
-check(f"while something's heard, ▲▼ are the volume ({m.volume}, {hints})", m.volume == volume + g.VOLUME_STEP
-      and m.walkie.to == D_ and ("▲▼", "Volume") in hints and "▲▼" in [h[0] for h in m.walkie_foot()])
-tap("down")
+marks = [m.walkie.mark]
+for name in ("up", "up", "down"):
+    tap(name)
+    marks.append(m.walkie.mark)
+at = [next(k for k, ln in enumerate(m.walkie.lines) if ln is x) - len(m.walkie.lines) for x in marks]
+foot = m.walkie_foot()
+check(f"in the messages, ▲▼ go up and down them ({at}; the volume {volume}, then {m.volume}; {foot})",
+      at == [-1, -2, -3, -2] and m.volume == volume and m.walkie.to == D_
+      and [h[0] for h in foot][:2] == ["A", "▲▼"] and foot[-1][0] == "B")
+check(f"...who hears it is still said ({m.walkie_now()[:2]})", m.walkie_now()[:2] == ("again", "Press A to play it"))
 tap("b")
+tap("up")
+check(f"...B, and they pick who hears it again ({m.walkie.to and m.walkie.to[1]})", m.walkie.to == A_)
+tap("down")
 until(lambda: not m.walkie_going(), 3)
 
 
@@ -1631,6 +1722,62 @@ line = m.walkie_line("", "", "Hi", to=D_)
 words = drawn(lambda d: m.walkie_lines(d, 366, 343, (0, 0)))
 check(f"what's said to one of them: who to, and when, beside it ({words})", words
       == ["You to Den", m.clock_text(time.localtime(line["t"])), "Hi"])
+m.walkie.lines = type(lines)(maxlen=lines.maxlen)
+for k in range(1, 13):
+    m.walkie_line("Attic", ATTIC_URL, f"Number {k}", sound=b"\1\0" * 4000)
+drawing = m.walkie_lines
+
+
+def shows():
+    """What's on the page of it: the words, from the top; and what walkie_lines says of it."""
+    out = []
+    words = [w for w in drawn(lambda d: out.append(drawing(d, 366, 343, (0, 0)))) if w.startswith("Number")]
+    return words[::-1], out[0]
+
+
+def numbers(a, b):
+    return [f"Number {k}" for k in range(a, b + 1)]
+
+
+at_rest = shows()
+check(f"more messages than there's room for: the newest ({at_rest})", at_rest[0][-5:] == numbers(8, 12)
+      and at_rest[1][0] + at_rest[1][1] == 12)
+tap("left")
+until(lambda: m.walkie_replay() is not None, 3)
+seen = []
+for name in ["up"] * 13 + ["down"] * 13:
+    tap(name)
+    seen.append((m.walkie.mark["text"], shows()))
+check(f"...up through them all, and down again: the one that's picked out is always there, whole "
+      f"({[(x[0][7:], x[1][0][0][7:], x[1][0][-1][7:]) for x in seen]})",
+      [x[0] for x in seen] == numbers(1, 11)[::-1] + ["Number 1"] * 2 + numbers(2, 12) + ["Number 12"] * 2
+      and all(name in words and first < int(name[7:]) <= first + high for name, (words, (first, high)) in seen))
+check(f"...and going down, the page stays put till it has to move ({seen[12][1][1]}, {seen[14][1][1]})",
+      seen[12][1][1][0] == 0 and seen[14][1][1] == seen[12][1][1])
+for _ in range(3):
+    tap("up")
+mark = m.walkie.mark
+on_loop(lambda: m.walkie_line("Den", DEN_URL, "Number 13"))
+words = shows()[0]
+check(f"...something said meanwhile: it's still the one that's picked out ({mark['text']}), and both show ({words})",
+      m.walkie.mark is mark and mark["text"] in words and words[-1] == "Number 13")
+for _ in range(4):
+    tap("up")
+on_loop(lambda: m.walkie_line("Den", DEN_URL, "Number 14"))
+words = shows()[0]
+check(f"...further up than that: the one that's picked out does ({m.walkie.mark['text']}: {words})",
+      m.walkie.mark["text"] == words[0] == "Number 5")
+for k in range(12):
+    on_loop(lambda: m.walkie_line("Den", DEN_URL, "And more"))
+check("...till it's gone, with the oldest: the oldest there is, then", m.walkie.mark is m.walkie.lines[0])
+toasts.clear()
+tap("a")
+check(f"...one there's no sound of: said ({toasts}, {m.walkie_now()[1]})",
+      toasts == ["There's nothing to play in that one"] and m.walkie_now()[1] == "Nothing to play in it"
+      and m.list_hints()[0] == ("▲▼", "Messages"))
+on_loop(lambda: setattr(m, "view", "home"))
+on_loop(open_page)
+check("the page left, and opened again: it's back to who hears it", until(lambda: m.walkie.mark is None, 3))
 m.walkie.lines = lines
 
 
@@ -1742,7 +1889,7 @@ attic.stdin.close()
 attic.wait(10)
 until(lambda: m.walkie.on == [D_], 4)
 check(f"one other on again, and not picked: nobody to pick between ({m.walkie_rows()})", m.walkie_rows() == [D_]
-      and ("▲▼", "Volume") in m.list_hints())
+      and ("▲▼", "Messages") in m.list_hints())
 
 # ---- the ones that can't ---------------------------------------------------------------------------------------------
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
