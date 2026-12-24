@@ -1702,9 +1702,10 @@ def sound_state(B, banks, off, files, **more):
                  "starters_off": len(B.starters_off(banks, starters))}, **more)
 
 
-def sound_told():
-    """Media mode told something's changed: its Soundboard, if it's open, looks now (and in a second anyway)."""
-    ask_pi("POST", "/soundboard", {"changed": True}, timeout=2)
+def sound_told(renamed=None):
+    """Media mode told something's changed: its Soundboard, if it's open, looks now (and in a second anyway). renamed:
+    a sound of yours and its new name (None: it's deleted), for the Sequencer's rows that have it."""
+    ask_pi("POST", "/soundboard", {"changed": True, **({"renamed": renamed} if renamed else {})}, timeout=2)
 
 
 def sound_loop(got, part="loop"):
@@ -1947,7 +1948,7 @@ def soundboard_do():
             sound_keep(B, banks, off)
     except OSError as ex:
         return jsonify(error=f"It couldn't be done ({ex.strerror or ex})"), 500
-    sound_told()
+    sound_told([sid, more.get("id")] if do in ("rename", "delete") else None)
     return jsonify(sound_state(B, banks, off, files, **more))
 
 

@@ -26,6 +26,9 @@ was; where the sound card takes one thing at a time, music's stopped for it and 
 too, and a game's sound comes back after. Two at once: one after the other. With no voice on the one that typed it:
 read by a voice on the one that hears it; with none there either, it's on its screen.
 
+X on something that's been said sends it again: to one of them or to everyone, picked then, and none but that one
+hears it; a voice as the very same sound, what was typed with its words.
+
 Then just one of them, with another on as well (the attic's): ▲▼, or a tap, picks who hears it, everyone or one of
 them. Typed, live and a voice message each go to the one that's picked, which says it's just to it, and the other one
 hears nothing of it and isn't asked. While that one isn't on, nobody hears anything, everyone least of all; it's found
@@ -1274,7 +1277,8 @@ volume = m.volume
 tap("left")
 check(f"◀: the last thing that was said, again ({m.walkie_now()[:2]}, {m.list_hints()})",
       until(lambda: m.walkie_replay() is attic, 3) and m.walkie_now()[:2] == ("hear", "Attic, again")
-      and m.list_hints()[:2] == [("A", "Stop"), ("▲▼", "Messages")] and m.list_hints()[-1] == ("B", "Back"))
+      and m.list_hints()[:3] == [("A", "Stop"), ("X", "Send again"), ("▲▼", "Messages")]
+      and m.list_hints()[-1] == ("B", "Back"))
 check("...here, and only here", until(
     lambda: found_in(raw_of("here")[:R], pcm_of(attic["sound"])[:R // 2])[1] > 0.99, 4) and not log_of("den"))
 tap("up")
@@ -1669,7 +1673,8 @@ at = [next(k for k, ln in enumerate(m.walkie.lines) if ln is x) - len(m.walkie.l
 foot = m.walkie_foot()
 check(f"in the messages, ▲▼ go up and down them ({at}; the volume {volume}, then {m.volume}; {foot})",
       at == [-1, -2, -3, -2] and m.volume == volume and m.walkie.to == D_
-      and [h[0] for h in foot][:2] == ["A", "▲▼"] and foot[-1][0] == "B")
+      and [h[0] for h in foot][:3] == ["A", "X", "▲▼"] and foot[1][1] in ("Send again", "Resend") and foot[-1][0]
+      == "B")
 check(f"...who hears it is still said ({m.walkie_now()[:2]})", m.walkie_now()[:2] == ("again", "Press A to play it"))
 tap("b")
 tap("up")
@@ -1693,6 +1698,133 @@ until(lambda: np.any(np.all(np.asarray(FB.last.convert("RGB"))[100:200, 60:210] 
 check(f"tapped: everyone, then the attic's, its button in its colour ({one}, {m.walkie.to and m.walkie.to[1]})",
       one is None and m.walkie.to == A_
       and np.any(np.all(np.asarray(FB.last.convert("RGB"))[100:200, 60:210] == PINK, axis=-1)))
+
+# something said before, sent again: X on it in the messages, who to, A
+tidy()
+before = list(m.walkie.lines)
+said = next(ln for ln in reversed(before) if ln["message"] and not ln["name"])
+
+
+def on_line(line):
+    """In the messages, that one picked out."""
+    on_loop(lambda: (m.walkie_out(), setattr(m.walkie, "mark", line)))
+
+
+on_line(said)
+hints = m.list_hints()
+n = len(m.walkie.lines)
+tap("x")
+asks = (m.walkie_now()[:2], m.list_hints(), m.walkie.send and m.walkie.send["to"])
+how = {name: words for _, name, words, _ in m.walkie_states()}
+picks = []
+for name in ("down", "down", "up"):
+    tap(name)
+    picks.append((m.walkie.send["to"], m.walkie_now()[1]))
+tap("b")
+check(f"the messages, X on one ({hints[1]}): sent again, who to asked first, on the left ({asks}; who's heard it "
+      f"already: {how}); ▲▼ pick ({picks}); B: not sent, and back on it, and who hears you's as it was",
+      hints[:2] == [("A", "Play"), ("X", "Send again")] and asks == (("send", "Send it to Attic"), [
+          ("▲▼", "Who hears it"), ("A", "Send it"), ("B", "Cancel")], A_) and how == {"Attic": "", "Den": "heard it"}
+      and picks == [(D_, "Send it to Den"), (None, "Send it to everyone"), (D_, "Send it to Den")]
+      and m.walkie.send is None and m.walkie.mark is said and m.walkie.to == A_ and len(m.walkie.lines) == n
+      and not m.walkie.kept)
+toasts.clear()
+tap("x")
+tap("a")
+until(lambda: (den_look(attic)["pop"] or {}).get("text") == "left you a voice message", 5)
+d = den_look(attic)["pop"]
+until(lambda: under() == "Heard by Attic" and not m.walkie.kept, 10)
+got = found_in(raw_of("attic"), pcm_of(said["sound"]))
+new = m.walkie.lines[-1]
+check(f"...A: the attic's hears it, the very same ({got[1]:.3f}), as a voice message for it alone ({d and d['text']}), "
+      f"and the den's nothing; it's in the messages ({under()}, {toasts}), the one that was picked out still is",
+      got[1] > 0.995 and d["text"] == "left you a voice message" and not log_of("den") and new is not said
+      and (new["to"], new["message"], new["name"], new["sound"] == said["sound"]) == (A_, True, "", True)
+      and under() == "Heard by Attic" and toasts == ["Sent to Attic"] and m.walkie.mark is said and m.walkie.to == A_)
+tidy()
+tap("x")
+tap("up")
+tap("x")
+until(lambda: under() == "Heard by Attic and Den" and not m.walkie.kept, 12)
+check(f"...to everyone (X sends it, too): both hear it ({under()})", under() == "Heard by Attic and Den"
+      and m.walkie.lines[-1]["to"] is None and found_in(raw_of("den"), pcm_of(said["sound"]))[1] > 0.995
+      and found_in(raw_of("attic"), pcm_of(said["sound"]))[1] > 0.995 and m.walkie.to == A_)
+tidy()
+on_line(next(ln for ln in before if ln["text"] == "Just between us."))
+tap("x")
+tap("a")
+until(lambda: (den_look(attic)["pop"] or {}).get("text") == "Just between us.", 8)
+until(lambda: under() == "Heard by Attic" and not m.walkie.kept, 12)
+check(f"...one that was typed: read there, and its words on the screen ({m.walkie.lines[-1]['text']!r}, {under()})",
+      (den_look(attic)["pop"] or {}).get("text") == "Just between us." and m.walkie.lines[-1]["to"] == A_
+      and found_in(raw_of("attic"), read_aloud("Just between us."))[1] > 0.99 and not log_of("den"))
+tidy()
+theirs = on_loop(lambda: m.walkie_line("Den", DEN_URL, "", sound=said["sound"][:2 * R]))
+on_line(theirs)
+tap("x")
+tap("a")
+until(lambda: under() == "Heard by Attic" and not m.walkie.kept, 10)
+check(f"...one from another of yours: passed on ({under()})", under() == "Heard by Attic" and not log_of("den")
+      and found_in(raw_of("attic"), pcm_of(theirs["sound"]))[1] > 0.99)
+tidy()
+toasts.clear()
+on_line(said)
+n = len(m.walkie.lines)
+press("x")
+held = until(lambda: m.walkie_now()[:2] == ("talk", "Say your message"), 4) and m.walkie.talk.to == A_
+press("b")
+let_go("x")
+until(lambda: m.walkie.talk is None, 5)
+check(f"...X held there: a voice message, as ever ({held}, {toasts})", held and toasts == ["Not sent"]
+      and len(m.walkie.lines) == n and m.walkie.send is None)
+on_line(said)
+real_mic, m.walkie_mic = m.walkie_mic, lambda: None
+toasts.clear()
+press("x")
+no_mic = m.walkie.send is not None
+let_go("x")
+tap("b")
+bare = on_loop(lambda: m.walkie_line("Den", DEN_URL, ""))
+on_line(bare)
+none_there = ("X", "Send again") in m.list_hints()
+tap("x")
+nothing = list(toasts)
+on_line(said)
+tap("x")
+m.pie.heard.pop(ATTIC_URL)
+until(lambda: m.walkie.on == [D_], 4)
+gone = (m.walkie.send["to"], m.walkie_rows())
+toasts.clear()
+n = len(m.walkie.lines)
+tap("a")
+check(f"...with no microphone, just the same ({no_mic}); one with nothing in it: said ({nothing}, {none_there}); the "
+      f"one "
+      f"that's picked not on any more: nobody gets it ({gone}, {toasts})", no_mic and not none_there
+      and nothing == ["There's nothing to send in that one"] and gone == (A_, [None, A_, D_])
+      and toasts == ["Attic isn't on now"] and len(m.walkie.lines) == n and not log_of("den") and not m.walkie.kept)
+to, m.walkie.to = m.walkie.to, None
+tidy()
+on_line(said)
+toasts.clear()
+tap("x")
+until(lambda: under() == "Heard by Den" and not m.walkie.kept, 10)
+check(f"...one other on, nobody to pick between: it goes at once ({under()}, {toasts})", under() == "Heard by Den"
+      and toasts == ["Sent to Den"] and m.walkie.send is None
+      and found_in(raw_of("den"), pcm_of(said["sound"]))[1] > 0.995)
+m.walkie.to, m.walkie_mic = to, real_mic
+attic_on()
+until(lambda: len(m.walkie.on) == 2 and m.walkie.mic_here, 6)
+on_line(said)
+on_loop(lambda: m.tap_do(("keys", "x")) and None)
+tap("x")
+tap_name("")
+to_all = (m.walkie.send["to"], m.walkie.to)
+on_loop(lambda: m.tap_do(("walkie", said["n"])))
+check(f"...tapped: a name picks who it goes to, no more than that ({to_all}); a message, that's played instead",
+      to_all == (None, A_) and m.walkie.send is None and until(lambda: m.walkie_replay() is said, 3))
+on_loop(m.walkie_out)
+on_loop(lambda: (m.walkie.lines.clear(), m.walkie.lines.extend(before)))
+until(lambda: not m.walkie_going() and not m.walkie.kept, 6)
 
 
 
@@ -1774,7 +1906,7 @@ toasts.clear()
 tap("a")
 check(f"...one there's no sound of: said ({toasts}, {m.walkie_now()[1]})",
       toasts == ["There's nothing to play in that one"] and m.walkie_now()[1] == "Nothing to play in it"
-      and m.list_hints()[0] == ("▲▼", "Messages"))
+      and m.list_hints()[:2] == [("X", "Send again"), ("▲▼", "Messages")])   # (its words can be)
 on_loop(lambda: setattr(m, "view", "home"))
 on_loop(open_page)
 check("the page left, and opened again: it's back to who hears it", until(lambda: m.walkie.mark is None, 3))
@@ -1874,6 +2006,16 @@ check(f"...typed there for the attic's: it hears it, and the den's doesn't ({sen
       and until(lambda: found_in(raw_of("attic"), read_aloud("From my phone, to you."))[1] > 0.99, 8)
       and until(lambda: under() == "Heard by Attic", 8) and not log_of("den")
       and den_look(attic)["lines"][-1]["to"] == "you" and m.walkie.to is None)
+tidy()
+again = m.walkie.lines[-1]
+kept = list(m.walkie.lines)
+sent = [typed_there(again=again["n"], to=DEN_URL, name="Den"), typed_there(again=99999), typed_there(again="x")]
+check(f"...and what's been said, sent again from there, to the den's ({sent})", sent == [{"ok": True}] + [
+    {"error": "That one's gone"}] * 2 and until(lambda: under() == "Heard by Den", 10)
+      and found_in(raw_of("den"), read_aloud("From my phone, to you."))[1] > 0.99 and not log_of("attic"))
+until(lambda: not m.walkie.kept, 8)
+on_loop(lambda: (m.walkie.lines.clear(), m.walkie.lines.extend(kept)))
+tidy()
 m.pie.heard.pop(ATTIC_URL)
 n = len(m.walkie.lines)
 got = [typed_there(text="Hello?", to=ATTIC_URL, name="Attic"), typed_there(text="Hello?", to=DEN_URL),

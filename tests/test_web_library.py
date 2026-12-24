@@ -174,7 +174,7 @@ async def web():
                                    timeout=12000)
         said = await pg.evaluate("""[document.querySelector(".wk-one b").textContent,
           document.querySelector(".wk-one i").style.backgroundColor, document.querySelector(".wk-one span").textContent,
-          document.querySelector(".bub.you").lastChild.textContent, document.querySelector(".wk-under").textContent,
+          document.querySelector(".bub.you").childNodes[1].textContent, document.querySelector(".wk-under").textContent,
           document.querySelector(".fr-say .in").value]""")
         check(f"...one that's on, in its colour, and what's typed said on it: how that went ({said})", said == [
             "Attic", "rgb(%d, %d, %d)" % tuple(dict(g.ACCENTS)["Green"]), "Not answering", "Is <b>anybody</b> there?",
@@ -218,9 +218,9 @@ async def web():
               == [None, 0, "Who's on"])
         m.walkie_line("Attic", "http://127.0.0.1:9", "", message=True,
                       sound=(np.sin(np.arange(16000 * 9) * 0.2) * 6000).astype("<i2").tobytes())
-        await pg.wait_for_selector(".wk-play", timeout=6000)
-        words = await pg.evaluate("""document.querySelector(".wk-play").parentNode.textContent""")
-        did, state = [], """[document.querySelector(".wk-play").getAttribute("aria-label"),
+        await pg.wait_for_selector("[data-line]", timeout=6000)
+        words = await pg.evaluate("""document.querySelector("[data-line]").parentNode.textContent""")
+        did, state = [], """[document.querySelector("[data-line]").getAttribute("aria-label"),
           WK.audio ? Math.round(WK.audio.duration) : 0]"""
         for step in ("play", "stop", "play", "leave"):
             if step == "leave":
@@ -228,12 +228,31 @@ async def web():
                 await pg.wait_for_function("WK.audio === null", timeout=6000)
                 await pg.evaluate("location.hash = '#library'")
             else:
-                await pg.click(".wk-play")
+                await pg.click("[data-line]")
                 if step == "play":
                     await pg.wait_for_function("WK.audio && WK.audio.currentTime > 0.1", timeout=6000)
             did.append(await pg.evaluate(state))
         check(f"...a voice message, played on the page, till it's pressed again, or you go elsewhere ({words!r}, "
               f"{did})", "Voice message, 0:09" in words and did == [["Stop", 9], ["Play it here", 0]] * 2)
+        n, theirs = len(m.walkie.lines), m.walkie.lines[-1]
+        m.pie.heard["http://127.0.0.1:10"] = {"host": "Den", "seen": time.time() + 3600, "peer": True}
+        await pg.wait_for_selector("button.wk-one", timeout=6000)
+        label = """document.querySelector(".bub:has([data-line]) .wk-send").getAttribute("aria-label")"""
+        to = [await pg.evaluate(label)]
+        await pg.click('button.wk-one:has-text("Den")')
+        to.append(await pg.evaluate(label))
+        await pg.click(".bub:has([data-line]) .wk-send")
+        await pg.wait_for_function("""document.querySelector("#toast").textContent === "Sent to Den" """, timeout=6000)
+        new = m.walkie.lines[-1]
+        texts = await pg.evaluate("""Array.from(document.querySelectorAll(".bub"), (b) => [
+          b.querySelectorAll(".wk-send").length, b.querySelectorAll("[data-line]").length])""")
+        check(f"...and sent again from there, to whoever's picked ({to}): the very same sound, to that one alone "
+              f"({new['to']}, {list(new['talk'].others) if new['talk'] else None}); every message has a button for it "
+              f"({texts})", to == ["Send it again, to everyone", "Send it again, to Den"] and len(m.walkie.lines) == n
+              + 1
+              and new["sound"] == theirs["sound"] and new["message"] and new["to"] == ("http://127.0.0.1:10", "Den")
+              and list(new["talk"].others) == ["http://127.0.0.1:10"] and all(t[0] == 1 for t in texts)
+              and sum(t[1] for t in texts) >= 1)
         if os.environ.get("WALKIE_SHOTS"):
             await pg.screenshot(path=os.environ["WALKIE_SHOTS"] + "/web_walkie.png")
         m.pie.heard.clear()

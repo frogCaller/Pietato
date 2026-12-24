@@ -1027,25 +1027,35 @@ if not ONLY or "app" in ONLY:
     page = flush()
     still = drawn(0.5)
     tap("down")
-    one_on = (m.sim_opts, said("play", t1))
+    one_on = m.sim_opts
     m.press("down"); m.press("down", repeat=True); m.press("down", repeat=True); m.release("down")
-    held = (m.sim_opts, len(said("play", t1)))
+    held = m.sim_opts
+    tap("right"); tap("left")
+    going = (m.sim_opts, said("play", t1))
+    m.sim_opts = held
     tap("x")
-    again = said("play", t1)[-1:]
+    again = said("play", t1)
     tap("right")
     bank_on = m.sim_opts
     tap("left"); tap("left")
     bank_back = m.sim_opts
+    horns = [f"Starter/{n}.wav" for n in ("Air horn", "Rimshot", "Ta-da", "Sad horn", "Applause", "Crickets", "Ding",
+                                          "Buzzer")]
     check(f"X on a drum's row ({x_hint}): the sounds there are, a card of them ({len(choices)}: the Soundboard's "
-          f"buttons', bank by bank, {sorted(set(banks_of))}), on the one it has ({up}); its buttons {hints}; ▼ the "
-          f"next, heard as loud as that row is ({one_on}), held: on past them, not each one heard ({held}); X hears it "
-          f"again; ▶ the next bank's first ({bank_on}: {banks_of[bank_on]}), ◀ the one before ({bank_back}); the row "
-          f"as it was till A", x_hint == ("X", "Sound") and up == ("sounds", 2, hat_at, (HAT, "Hi-hat"), HAT)
-          and len(choices) >= 32 and set(SQ.DRUMS) <= set(ids) and len(set(ids)) == len(ids)
-          and all(b_ in ("Starter", "Drums", "Arcade", "Calm") for b_ in banks_of)
+          f"buttons', bank by bank, {sorted(set(banks_of))}, without the Starter bank's), on the one it has ({up}); "
+          f"its "
+          f"buttons {hints}; ▼ the next ({one_on}), held: on past them ({held}), ▶ and ◀ from bank to bank, and "
+          f"nothing "
+          f"heard of any of it ({going[1]}) till X: the one it's on, as loud as that row is ({again}); ▶ the next "
+          f"bank's "
+          f"first ({bank_on}: {banks_of[bank_on]}), ◀ the one before ({bank_back}); the row as it was till A",
+          x_hint == ("X", "Sound") and up == ("sounds", 2, hat_at, (HAT, "Hi-hat"), HAT)
+          and len(choices) == 24 and set(SQ.DRUMS) <= set(ids) and len(set(ids)) == len(ids)
+          and not set(horns) & set(ids) and set(horns) <= set(b.banks[0]["pads"].values())
+          and set(banks_of) == {"Drums", "Arcade", "Calm"}
           and hints == [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"), ("B", "Back")]
-          and still <= 2 and one_on == (hat_at + 1, [{"do": "play", "id": ids[hat_at + 1], "gain": SQ.GAINS[2]}])
-          and held == (hat_at + 4, 2) and again == [{"do": "play", "id": ids[hat_at + 4], "gain": SQ.GAINS[2]}]
+          and still <= 2 and one_on == hat_at + 1 and held == hat_at + 4 and going[1] == []
+          and again == [{"do": "play", "id": ids[hat_at + 4], "gain": SQ.GAINS[2]}]
           and (bank_on == 0 or banks_of[bank_on] != banks_of[bank_on - 1]) and m.seq_sounds()[2] == HAT)
     tap("b")
     left_it = (b.card, m.sim_opts, m.seq_sounds()[2])
@@ -1059,6 +1069,17 @@ if not ONLY or "app" in ONLY:
           f"the settings", left_it == left_too == (None, None, HAT) and b.card is None and m.sim_opts is None
           and new == ids[hat_at + 1] and name == SSQ.B.title(new) and said("play", t1) == []
           and m.setting("seq_sounds").split("|")[2] == new and b.seq_at == (2, 12))
+    m.seq_set_sound(2, horns[0])                       # (put there before the Starter bank was left out)
+    b.seq[0][2][4] = True
+    tap("b")
+    spin(0.2)
+    tap("x")
+    has = (m.sim_game().seq["rows"][2], horns[0] in [h[1] for h in loops()[-1]["hits"]], m.board_rows()[m.sim_opts][0])
+    tap("b")
+    tap("b")
+    check(f"...a row that has one of the Starter bank's from before: it keeps it, and plays it; X there, on the first "
+          f"that no row has ({has}); B leaves it be", has == ("Air horn", True, next(
+              sid for sid in ids if sid not in (KICK, SNARE))) and m.seq_sounds()[2] == horns[0] and not b.seq_on)
     m.seq_set_sound(2, HAT)
     pads_was = [dict(bank["pads"]) for bank in b.banks]
     for bank in b.banks:
@@ -1332,17 +1353,20 @@ if not ONLY or "app" in ONLY:
     said_there = words()
     tap("down")
     crash = m.board_rows()[m.sim_opts][0]
+    unasked = said("play", t1)
+    tap("x")
     first_heard = said("play", t1)
     tap("a")
     page, lit, heads, lay = look()
     now = (len(b.seq[0]), b.seq_at, m.seq_sounds(), m.setting("seq_sounds").split("|"))
     check(f"Add a row, A: the sounds there are, for a new row ({[w for w in said_there if w == 'A new row']}), on the "
-          f"first that no row has ({asked}); ▼ the next, heard ({first_heard}); A: a row more, over the lead, nothing "
+          f"first that no row has ({asked}); ▼ the next, X heard ({first_heard}); A: a row more, over the lead, "
+          f"nothing "
           f"on in it, ◀▶▲▼ on it ({now}); drawn so ({len(lit)} rows), and kept in the settings, the tune with it",
           asked == ("sounds", None, free, [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"),
                                            ("B", "Back")]) and "A new row" in said_there and SSQ.SEQ_PICK in said_there
           and not any(r[0] in ("rec", "over") for r in rows)
-          and first_heard == [{"do": "play", "id": crash, "gain": SQ.MORE_GAIN}] and b.card is None
+          and unasked == [] and first_heard == [{"do": "play", "id": crash, "gain": SQ.MORE_GAIN}] and b.card is None
           and now == (5, (3, 0), [KICK, SNARE, HAT, crash, GLASS], [KICK, SNARE, HAT, crash, GLASS])
           and b.seq == [was[0][:3] + [[False] * 16] + was[0][3:], was[1]] and lit == b.seq[0]
           and SQ.loads(m.setting("seq_tune")) == (b.seq[0], b.seq[1])
@@ -1558,6 +1582,52 @@ if not ONLY or "app" in ONLY:
           and "Recording 3.wav" not in m.seq_sounds() and os.path.isfile(os.path.join(MINE, "Recording 3.wav"))
           and toasts[-1:] == ["Recording 3 is kept. X on a row picks it"] and m.seq_choices()[0] == ("Recording 3.wav",
                   "Yours"))
+    m.seq_set_sound(3, "Recording 1.wav")
+    m.seq_set_sound(4, "Recording 1.wav")
+    b.seq_at = (3, 0)
+    tap("x")
+    keys = [r[0] for r in m.board_rows()]
+    on = (keys[m.sim_opts], m.sim_hints(m.sim_game()))
+    n_toasts = len(toasts)
+    tap("y")
+    asked = (toasts[n_toasts:], os.path.exists(os.path.join(MINE, "Recording 1.wav")))
+    tap("down"); tap("up"); tap("y")
+    asks_again = toasts[n_toasts + 1:]
+    tap("y")
+    spin(0.2)
+    after = ([r[0] for r in m.board_rows()], m.board_rows()[m.sim_opts][0], m.board_rows()[0][0])
+    row_now = m.seq_sounds()[3:5]
+    m.sim_opts = after[0].index(KICK)
+    n_toasts = len(toasts)
+    tap("y"); tap("y")
+    pack = (toasts[n_toasts:], m.sim_hints(m.sim_game()), KICK in [r[0] for r in m.board_rows()])
+    tap("b")
+    check(f"Y on one of yours, in the list ({on}): asks first ({asked}), moved off it and back it asks again "
+          f"({asks_again}); pressed again, it's deleted ({toasts[n_toasts - 1:n_toasts]}), the list still up, on the "
+          f"one "
+          f"after it ({after[1]}); the rows that had it have the sound they start with ({row_now}); on one of the "
+          f"pack's, Y does nothing ({pack[0]})", on == ("Recording 1.wav", [
+              ("▲▼", "Choose"), ("A", "Use it"), ("X", "Hear it"), ("Y", "Delete"), ("B", "Back")])
+          and asked == (["Press Y again to delete Recording 1"], True) and asks_again == asked[0]
+          and toasts[n_toasts - 1:n_toasts] == ["Recording 1 is deleted"]
+          and sorted(n for n in os.listdir(MINE) if n.endswith(".wav")) == ["Recording 2.wav", "Recording 3.wav"]
+          and "Recording 1.wav" not in after[0] and after[1] == keys[keys.index("Recording 1.wav") + 1]
+          and after[2] == "rec" and row_now == [SQ.MORE_SOUND] * 2 and pack[0] == [] and pack[2]
+          and pack[1][1] == ("◀▶", "Bank") and m.setting("seq_sounds").split("|")[3:5] == ["", ""])
+    b.seq_at = (SQ.FOOT_ROW, 0)
+    tap("a")
+    keep(secs=0.9)
+    check(f"...the next one recorded has its name, and those rows don't take it ({m.seq_sounds()[3:5]})",
+          os.path.isfile(os.path.join(MINE, "Recording 1.wav")) and m.seq_sounds()[3:5] == [SQ.MORE_SOUND] * 2)
+    m.seq_set_sound(3, "Recording 2.wav")
+    m.board_web({"changed": True, "renamed": ["Recording 2.wav", "Dog.wav"]})
+    os.rename(os.path.join(MINE, "Recording 2.wav"), os.path.join(MINE, "Dog.wav"))
+    m.board_look(time.monotonic(), force=True)
+    named = (m.seq_sounds()[3], m.sim_game().seq["rows"][3])
+    odd = [m.board_web({"changed": True, "renamed": r}).get("ok") for r in ("x", [1, 2], ["Dog.wav", "../x.wav"],
+                                                                            ["Dog.wav"], ["Dog.wav", 5], None)]
+    check(f"...one renamed on the web page: the row that has it has it by its new name ({named}); nonsense: nothing "
+          f"({odd})", named == ("Dog.wav", "Dog") and odd == [True] * 6 and m.seq_sounds()[3] == "Dog.wav")
     del m.walkie_mic
     shutil.rmtree(AS + "/card1")
     open(AS + "/cards", "w").write(" 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n")
@@ -1568,9 +1638,24 @@ if not ONLY or "app" in ONLY:
     flush()
     tap("b")
     b.seq_at = (SQ.FOOT_ROW, 0)
+    left_there = sorted(n for n in os.listdir(MINE) if n.endswith(".wav"))
+    tap("l"); tap("start")
+    m.sim_opts = [r[0] for r in m.board_rows()].index("erase")
+    tap("a")
+    for _ in range(len(left_there)):
+        tap("a"); tap("a")
+    spin(0.2)
+    all_gone = (b.card, m.sim_opts, m.board_mode(), [n for n in os.listdir(MINE) if n.endswith(".wav")])
+    tap("start")
+    all_gone += ("erase" in [r[0] for r in m.board_rows()],)
+    tap("start"); tap("r")
+    check(f"...the Soundboard's Delete a sound, till there's none of yours left ({left_there}): its list shuts by "
+          f"itself, "
+          f"and there's no such row on START's card any more ({all_gone})", len(left_there) == 3
+          and all_gone == (None, None, "pads", [], False) and m.board_mode() == "seq")
     check(f"...unplugged: nothing about recording, on the card that's up ({unplugged}) or under the grid (◀▶▲▼, there: "
           f"on "
-          f"the last row, {m.seq_here()})", unplugged == ("Recording 3.wav", ("A", "Use it"), ())
+          f"the last row, {m.seq_here()})", unplugged[0].endswith(".wav") and unplugged[1:] == (("X", "Hear it"), ())
           and m.seq_here() == (7, 0) and look()[1] == b.seq[0])
     m.set_setting("seq_sounds", "|".join([KICK, SNARE, HAT, GLASS]))
     b.seq = [[list(r) for r in was[0]], list(was[1])]

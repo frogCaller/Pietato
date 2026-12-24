@@ -133,6 +133,9 @@ just one of them.
   messages, A plays the one with the outline, or stops it, and B goes back. Or tap one. The web page's Library has a
   play button by each, to hear it there. The last 12 are kept, up to about three minutes of sound, till Pietato is
   turned off.
+- **Send it again**: X on a message there sends it again, so you don't have to repeat yourself. ▲▼ pick who gets it,
+  Everyone or one of them, and A sends it. It can be yours or one you got. On the web page, the arrow by each message
+  sends it to whoever's picked there.
 
 It's heard whatever the others are doing, with who it's from on the screen. What they're playing goes quieter, then
 back as it was. Where the sound goes to a TV or to Bluetooth headphones, which take one thing at a time, music or a
@@ -484,8 +487,9 @@ you're on is at the top left. HOME goes back to Apps from any of them, and it op
 The Sequencer is a grid of sounds across the sixteen steps of a bar. It starts with four: a kick, a snare, a hi-hat
 and a lead. A cell that's on plays its row's sound as the bar comes round to it, at its tempo. The d-pad moves from
 cell to cell, A turns one on or off, and B starts the tune and stops it. Each of the lead's cells has a note, shown
-on it, and X changes it. On any other row, X lists the sounds it can have, your own first: ▲▼ play each as you come
-to it, ◀▶ go from bank to bank, and A puts one on the row. Y changes the tune a little, a few cells and a few notes,
+on it, and X changes it. On any other row, X lists the sounds it can have, your own first. There, ▲▼ go through
+them, ◀▶ go from bank to bank, X plays one, A puts it on the row, and Y, pressed twice, deletes one of your own. The
+Soundboard's Starter bank isn't in the list. On the grid, Y changes the tune a little, a few cells and a few notes,
 as often as you like, and SELECT changes the scale. The cells that are on are lit in your accent colour, the steps
 are numbered over the grid, and the column that's playing is lit. Along the top are four buttons: Tempo, Key, Scale
 and Lead (the lead's sound). A narrow screen shows just what each is set to. Press ▲ from the top row to reach them,
@@ -555,7 +559,7 @@ With a microphone (any the [Intercom](#intercom) can use), START's card starts w
 you're done, and the silence before and after is trimmed. Then press the button it should go on: L and R pick
 another bank first, SELECT plays it back, and START can record it again or delete it. On a button that has a
 recording of yours, the new one replaces it and keeps its name, so the Sequencer's rows that use it have the new one
-too.
+too. Delete a sound, on the same card, lists your own sounds: press A twice to delete one.
 
 The web page's Library has a Soundboard tab that adds, records, re-records, renames and deletes sounds, adds banks,
 and puts sounds on buttons: drag one onto a button or a bank, or on a phone tap the sound, then the button.

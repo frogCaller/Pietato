@@ -389,6 +389,7 @@ class WebScreen:
             w = self.walkie_open()
             line = next((ln for ln in w.lines if ln["n"] == args[0] and ln["sound"]), None)
             if line is not None:
+                w.send = None
                 if w.mark is not None:                 # (▲▼ go on from there)
                     w.mark = line
                 self.walkie_again(line)
@@ -885,11 +886,15 @@ class WebScreen:
             return self.web_party(cmd)
         if c == "walkie":                              # (the intercom: another's about to say something)
             return self.web_walkie(cmd)
-        if c == "walkiesay":                           # (...or typed on the web page's: said on your others, or one)
-            to = (cmd.get("to"), cmd.get("name")) if cmd.get("to") else None
+        if c == "walkiesay":                           # (...or typed on the web page's: said on your others, or one;
+            to = (cmd.get("to"), cmd.get("name")) if cmd.get("to") else None   # or something said before, again)
             if to is not None and not all(isinstance(x, str) for x in to):
                 return {"error": "Who's that?"}
-            why = self.walkie_say(cmd.get("text"), to)
+            if "again" in cmd:
+                line = next((ln for ln in self.walkie_open().lines if ln["n"] == cmd["again"]), None)
+                why = self.walkie_resend(line, to) if line is not None else "That one's gone"
+            else:
+                why = self.walkie_say(cmd.get("text"), to)
             return {"error": why} if why else {"ok": True}
         if c == "soundboard":                          # (the web page's Soundboard changed something: looked at now)
             return self.board_web(cmd)

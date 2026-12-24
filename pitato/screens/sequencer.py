@@ -6,7 +6,7 @@ board_cycle): B on its page starts it and stops it. It goes on playing when you 
 (or Bounce), so they can be played over it, and START held there (which clears the loop) stops it too.
 
 Its rows: a sound each, the lead last. X on one has the sounds there are, to pick from (a card: yours first, the ones
-recorded last first; each heard as it's come to). Under the grid, Add a row does the same for a new one, and Record a
+recorded last first; none heard till X there). Under the grid, Add a row does the same for a new one, and Record a
 sound, where there's a microphone, records one and gives it a row of its own (from X's card: gives it to that row; or,
 on a row with a recording of yours, records over that one). START's card has them too, and takes a row out."""
 import random
@@ -23,6 +23,8 @@ SEQ_HOW = ("A: a cell on or off. X: its note (a drum's: its sound). Y changes th
 SEQ_PICK = "Yours come first, the newest at the top."
 SEQ_ALWAYS = -1e12               # the beat a cell's heard from: any (a loop's layer waits for its next time round)
 DPAD = ("up", "down", "left", "right")
+# the Soundboard's Starter bank (an air horn, applause...): not among the sounds a row can have
+SEQ_LEFT_OUT = frozenset(f"{B.STARTER}{name}.wav" for name in dict(B.STARTER_BANKS)["Starter"].values())
 
 
 class SequencerScreen:
@@ -88,19 +90,13 @@ class SequencerScreen:
 
     def seq_choices(self):
         """The sounds a row can have, and where each is from: [(sound, "Yours" or its bank's name)]. Yours first, the
-        newest of them first; then the rest of what's on the Soundboard's buttons, bank by bank, and the Sequencer's
-        own three, if they're on none."""
-        b = self.board
-        when = {name: at for name, at, _ in b.seen[0]} if b.seen is not None else {}
-        mine, rest = [], []
-        for bank in b.banks:
-            for pad in B.PADS:
-                sid = bank["pads"].get(pad)
-                if sid:
-                    (rest if B.is_starter(sid) else mine).append((sid, bank["name"]))
-        mine.sort(key=lambda s: -when.get(s[0], 0))
+        newest of them first; then the rest of what's on the Soundboard's buttons, bank by bank (SEQ_LEFT_OUT left
+        out), and the Sequencer's own three, if they're on none."""
+        theirs = [(bank["pads"].get(pad), bank["name"]) for bank in self.board.banks for pad in B.PADS]
+        rest = [(sid, name) for sid, name in theirs if sid and B.is_starter(sid) and sid not in SEQ_LEFT_OUT]
         on = {sid for sid, _ in rest}
-        return [(sid, "Yours") for sid, _ in mine] + rest + [(sid, "Drums") for sid in SQ.DRUMS if sid not in on]
+        return ([(sid, "Yours") for sid in self.board_mine()] + rest
+                + [(sid, "Drums") for sid in SQ.DRUMS if sid not in on])
 
     # -- more rows, and one out ----------------------------------------------------------------------------------------
     def seq_feet(self):
@@ -371,7 +367,8 @@ class SequencerScreen:
         rows = self.seq_sound_rows()
         have = [k for k, (key, _, _) in enumerate(rows) if key == (sounds[row] if row is not None else None)]
         free = [k for k, (key, _, where) in enumerate(rows) if where is not None and key not in sounds]
-        self.sim_opts = (have or free or [len(rows) - 1])[0]
+        self.sim_opts, self.confirm = (have or free or [len(rows) - 1])[0], (None, 0.0)
+        self.board_load()
         self.dirty = True
 
     def seq_sound_rows(self):
@@ -393,8 +390,9 @@ class SequencerScreen:
             self.board_sound(key, gain=SQ.MORE_GAIN if b.seq_for is None else SQ.gain_of(b.seq_for, rows))
 
     def press_seq_sounds(self, name, repeat):
-        """The sounds' card: ▲▼ go through them, each heard; ◀▶ to the bank before, or the next; X hears it again; A
-        takes it (or records a new one); B or START, back as it was."""
+        """The sounds' card: ▲▼ go through them, ◀▶ to the bank before, or the next (nothing's heard as they do); X
+        hears one; Y deletes one of yours (pressed twice); A takes it (or records a new one); B or START, back as it
+        was."""
         b = self.board
         rows = self.seq_sound_rows()
         sel = self.sim_opts % len(rows)
@@ -420,19 +418,29 @@ class SequencerScreen:
         elif name in ("b", "start"):
             self.seq_card_shut()
             return None
-        elif name != "x":
-            return None
-        self.sim_opts = sel
-        if not repeat:                                 # (held, going past them: not each one)
+        elif name == "x":
             self.seq_sound_hear(rows[sel][0])
+        elif name == "y" and rows[sel][2] == "Yours":
+            after = rows[(sel + 1) % len(rows)][0]     # (then on the one after it)
+            if self.board_erase(rows[sel][0], "Y"):
+                keys = [key for key, _, _ in self.seq_sound_rows()]
+                self.sim_opts = keys.index(after) if after in keys else min(sel, len(keys) - 1)
+            self.dirty = True
+            return None
+        else:
+            return None
+        self.sim_opts, self.confirm = sel, (None, 0.0)
         self.dirty = True
         return None
 
     def seq_sounds_hints(self):
         rows = self.seq_sound_rows()
-        rec = rows[self.sim_opts % len(rows)][0] in ("rec", "over")
-        return [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Record" if rec else "Use it")] + (
-            [] if rec else [("X", "Hear it")]) + [("B", "Back")]
+        key, _, where = rows[self.sim_opts % len(rows)]
+        if key in ("rec", "over"):
+            return [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Record"), ("B", "Back")]
+        if where == "Yours":
+            return [("▲▼", "Choose"), ("A", "Use it"), ("X", "Hear it"), ("Y", "Delete"), ("B", "Back")]
+        return [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"), ("B", "Back")]
 
     def seq_card_shut(self):
         self.board.card = None

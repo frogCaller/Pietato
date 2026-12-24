@@ -810,6 +810,19 @@ async def browse():
         ask(do="bounce", shape="Hexagon", sound="Tones/Bell", space=4)
         await ctx.close()
 
+        # a sound of yours that a row of the Pi's Sequencer has (and Bounce): renamed here, then deleted
+        open(FOLDER + "/Chirp.wav", "wb").write(wav(0.3))
+        m.set_setting("seq_sounds", "Starter/Kick.wav|Chirp.wav|Starter/Hi-hat.wav|Tones/Pluck")
+        m.set_setting("bounce_sound", "Chirp.wav")
+        ask(do="rename", id="Chirp.wav", name="Tweet")
+        named = until(lambda: m.setting("bounce_sound") == "Tweet.wav", 3) and m.setting("seq_sounds").split("|")[1]
+        ask(do="delete", id="Tweet.wav")
+        gone = until(lambda: m.setting("bounce_sound") == "Tones/Bell", 3) and m.setting("seq_sounds").split("|")[1]
+        check(f"a sound that a row of the Pi's Sequencer has, renamed here: the row has it by that name ({named!r}), "
+              f"Bounce "
+              f"too; deleted: neither has it, for good ({gone!r})", named == "Tweet.wav" and gone == ""
+              and not os.path.exists(FOLDER + "/Tweet.wav"))
+
         # a phone
         ctx = await br.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         pg = await ctx.new_page()

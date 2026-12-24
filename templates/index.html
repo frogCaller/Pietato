@@ -665,6 +665,7 @@
     padding: 0; border: 0; border-radius: 50%; color: inherit; vertical-align: middle;
     background: color-mix(in srgb, currentColor 14%, transparent); }
   .wk-play svg { width: 15px; height: 15px; }
+  .wk-play + .wk-send { margin-left: 12px; }
   .wk-under { align-self: flex-end; margin-top: -5px; font-size: 12.5px; color: var(--muted); }
   .fr-say { display: flex; gap: 8px; }
   .fr-say .ib { width: 40px; height: 40px; flex: none; border: 1px solid var(--line-2); border-radius: 11px; }
@@ -3212,7 +3213,9 @@ function drawLibrary() {
 }
 
 // ---- the intercom: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py): on all of them,
-// or on the one that's picked
+// or on the one that's picked. What's been said is played here, or sent to them again
+const WK_SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.2 21 12 4 18.8 7 12z" '
+  + 'fill="currentColor"/></svg>';
 const WK = { data: null, timer: 0, sig: "", audio: null, on: 0, to: null };   // (to: that one, {id, name}; null: all)
 function drawWalkie() {
   const token = ++libToken, box = $("#content");
@@ -3268,6 +3271,16 @@ function walkiePlay(n) {                               // what was said, played 
   }
   WK.sig = "";
   renderWalkie();
+}
+async function walkieAgain(n, b) {                     // ...or sent again, to whoever's picked now
+  const to = WK.to;
+  b.disabled = true;
+  try {
+    await pi("walkiesay", to ? { again: n, to: to.id, name: to.name } : { again: n });
+    toast("Sent to " + (to ? to.name : "everyone"));
+  } catch (err) { toast(err.message); }
+  b.disabled = false;
+  walkiePoll(libToken, 150);
 }
 function walkiePoll(token, ms) {
   clearTimeout(WK.timer);
@@ -3353,9 +3366,17 @@ function renderWalkie() {
       p.onclick = () => walkiePlay(x.n);
       b.append(p);
     }
+    if ((x.sound || x.text) && d.on.length) {
+      const s = button("wk-play wk-send", "");
+      s.innerHTML = WK_SEND;
+      s.title = "Send it again, to " + (WK.to ? WK.to.name : "everyone");
+      s.setAttribute("aria-label", s.title);
+      s.onclick = () => walkieAgain(x.n, s);
+      b.append(s);
+    }
     log.append(b);
     if (x.under) log.append(el("div", "wk-under", x.under));
-    if (x.sound && picked === String(x.n)) b.lastChild.focus({ preventScroll: true });
+    if (x.sound && picked === String(x.n)) b.querySelector("[data-line]").focus({ preventScroll: true });
   }
   log.scrollTop = end ? log.scrollHeight : at;
 }

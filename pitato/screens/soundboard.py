@@ -9,12 +9,12 @@ board: screens/glow.py) are lit by its sounds as they are by music: a pulse in t
 and that colour while it plays.
 
 Its buttons: the d-pad's four, A, B, X and Y play what's on them; SELECT goes on to the next bank; START, tapped, has
-its card (Record a sound, Record a loop, the bank, the volume, the loop's tempo and length, snapping to the beat, the
-click, the notes' scale, its reverb), where A, B or START goes on; HOME goes back to Apps from anywhere on it
-(screens/sims.py's sim_home). Recording a sound: A keeps it, B drops it; kept (its silence trimmed, a file in your
-Soundboard folder), the next button pressed is the one it goes on (L and R: in another bank; SELECT: hear it first;
-START: leave it where it is, record it again, or delete it). One that has a recording of yours on it: this one's in
-its place, by its name (board_over).
+its card (Record a sound, Record a loop, Delete a sound, the bank, the volume, the loop's tempo and length, snapping
+to the beat, the click, the notes' scale, its reverb), where A, B or START goes on; HOME goes back to Apps from
+anywhere on it (screens/sims.py's sim_home). Recording a sound: A keeps it, B drops it; kept (its silence trimmed, a
+file in your Soundboard folder), the next button pressed is the one it goes on (L and R: in another bank; SELECT: hear
+it first; START: leave it where it is, record it again, or delete it). One that has a recording of yours on it: this
+one's in its place, by its name (board_over).
 
 Its three pages: L and R go round them (board_cycle): the Sequencer (screens/sequencer.py: it opens on it, the first
 time), Bounce (screens/bounce.py) and these buttons, each of those two on this page in place of the buttons, with this
@@ -111,8 +111,8 @@ class Board:
                                        # the row it's for, or None: a new one
         self.ears = False              # the Bot was listening before it (and will again after)
         self.placing = None            # a sound just recorded, waiting for the button it goes on
-        self.card = None               # START's card: "more", or "kept" (a recording's); Bounce's ("bounce"), the
-                                       # Sequencer's ("seq"), or its sounds to pick from ("sounds"),
+        self.card = None               # START's card: "more", "kept" (a recording's), "mine" (yours, to delete one);
+                                       # Bounce's ("bounce"), the Sequencer's ("seq"), its sounds to pick ("sounds"),
         self.seq_for = None            # ...for that row of it (None: a new one)
         self.rested = False            # the sound card's let go of (the Bot's talking)
         self.rest_till = 0.0
@@ -461,6 +461,8 @@ class SoundboardScreen:
             if at is not None:
                 b.at = at[0]
                 self.toast(f"{B.title(new[-1])} is on {PAD_SAY[at[1]]} in {banks[at[0]]['name']}", 3)
+        if b.card == "mine" and not files:             # (none of yours left to delete)
+            self.board_card_shut()
         self.board_load()
         self.board_loop_tell()                         # (the Sequencer's rows: one whose sound's gone has the one it
         self.dirty = True                              #  starts with again)
@@ -480,6 +482,11 @@ class SoundboardScreen:
         if b.seen is not None:
             b.seen = (b.seen[0], text)
         return True
+
+    def board_mine(self):
+        """Every sound of yours, on a button or not: [its file's name], the newest first."""
+        b = self.board
+        return [name for name, _, _ in sorted(b.seen[0], key=lambda f: -f[1])] if b.seen is not None else []
 
     def board_load(self):
         """Its player told which sounds there are: this bank's first, then the banks either side, and so on out."""
@@ -501,6 +508,8 @@ class SoundboardScreen:
                 if path:
                     sounds.append([sid, path])
         extra = [self.bounce_sound_id()] if b.bounce is not None else []
+        if b.card in ("sounds", "mine"):               # (a list with every one of yours up: X there hears any of them)
+            extra += self.board_mine()
         for sid in extra + self.seq_extra():           # (Bounce's sound, and the Sequencer's drums: one that's on no
             if not sid.startswith("Tones/") and sid not in {s for s, _ in sounds}:   # button is wanted first)
                 path = B.path_of(sid, folder)
@@ -598,8 +607,9 @@ class SoundboardScreen:
             self.board_tell(do="rest")
 
     def board_web(self, cmd):
-        """The web page's Soundboard changed something: looked at now, not at the next look. Or the loop's tempo, its
-        length, snapping or the click ("loop": {"bpm", "bars", "snap", "click"}, any of them), and how the loop is."""
+        """The web page's Soundboard changed something: looked at now, not at the next look ("renamed": a sound of
+        yours, and its new name; or None: it's deleted). Or the loop's tempo, its length, snapping or the click
+        ("loop": {"bpm", "bars", "snap", "click"}, any of them), and how the loop is."""
         if isinstance(cmd.get("loop"), dict) or isinstance(cmd.get("bounce"), dict):   # (its Bounce: screens/bounce.py)
             if isinstance(cmd.get("loop"), dict):
                 why = self.board_web_set(cmd["loop"])
@@ -608,6 +618,10 @@ class SoundboardScreen:
             if why:
                 return {"error": why}
             return {"ok": True, "loop": self.board_web_loop(), "bounce": self.bounce_web_state()}
+        both = cmd.get("renamed")
+        if isinstance(both, list) and len(both) == 2 and isinstance(both[0], str) and (
+                both[1] is None or B.sound_name(str(both[1])) is not None):
+            self.board_renamed(*both)
         b = getattr(self, "board", None)
         if b is not None:
             b.look_at = b.deep_at = 0.0
@@ -1062,6 +1076,9 @@ class SoundboardScreen:
             return self.seq_rows()
         if b.card == "sounds":
             return self.seq_sound_rows()
+        if b.card == "mine":
+            at = {sid: bank["name"] for bank in b.banks for sid in bank["pads"].values() if sid}
+            return [(sid, B.title(sid), at.get(sid, "On no button")) for sid in self.board_mine()]
         if b.card == "kept":
             at = B.where(b.banks, b.placing) if b.placing else None
             stay = f"Leave it on {PAD_SAY[at[1]]} in {b.banks[at[0]]['name']}" if at else "Leave it off the buttons"
@@ -1072,6 +1089,8 @@ class SoundboardScreen:
         rows = [("loop", loop, None), ("bank", "Bank", bank["name"] if bank is not None else "")]
         if b.mic is not None and b.proc is not None:   # (first; but a layer being recorded: START, then A, stops it)
             rows.insert(0 if b.take is None else 1, ("rec", "Record a sound", None))
+        if b.seen is not None and b.seen[0]:           # (...and once there's one of yours)
+            rows.insert(len(rows) - 1, ("erase", "Delete a sound", None))
         rows += [("volume", "Volume", str(self.volume)),
                  ("tempo", "Tempo", f"{round(self.board_clock().bpm)} BPM"),
                  ("bars", "Loop", f"{bars} bar" + ("s" if bars > 1 else "")),
@@ -1089,8 +1108,8 @@ class SoundboardScreen:
 
     def press_board_card(self, s, name, repeat):
         """START's card: ▲▼ pick a row, ◀▶ change it, A does one that does something (Record a sound, Record a loop,
-        Drop the last layer); A, B or START goes on with the Soundboard (HOME goes back to Apps). A recording's card:
-        A does the row, B or START shuts it."""
+        Delete a sound, Drop the last layer); A, B or START goes on with the Soundboard (HOME goes back to Apps). A
+        recording's card: A does the row, B or START shuts it."""
         b = self.board_open()
         b.held.pop("start", None)                      # (anything pressed on the card: START wasn't being held)
         if b.card == "bounce":
@@ -1099,6 +1118,8 @@ class SoundboardScreen:
             return self.press_seq_card(name, repeat)
         if b.card == "sounds":
             return self.press_seq_sounds(name, repeat)
+        if b.card == "mine":
+            return self.press_board_mine(name, repeat)
         rows = self.board_rows()
         sel = self.sim_opts % len(rows)
         key = rows[sel][0]
@@ -1134,6 +1155,9 @@ class SoundboardScreen:
         elif name == "a" and key == "rec":
             self.board_card_shut()
             self.board_rec_start()
+        elif name == "a" and key == "erase":
+            b.card, self.sim_opts, self.confirm = "mine", 0, (None, 0.0)
+            self.board_load()
         elif name in ("a", "b", "start"):              # (B too: HOME's the way back to Apps, not B)
             self.board_card_shut()
         elif name == "select":
@@ -1177,8 +1201,11 @@ class SoundboardScreen:
             return self.seq_card_hints()
         if b.card == "sounds":
             return self.seq_sounds_hints()
+        if b.card == "mine":
+            return [("▲▼", "Choose"), ("A", "Delete"), ("X", "Hear it"), ("B", "Back")]
         if value is None:
-            does = "Stop" if key == "loop" and b.take is not None else "Drop it" if key == "drop" else "Record"
+            does = "Stop" if key == "loop" and b.take is not None else {"drop": "Drop it", "erase": "Which one"}.get(
+                key, "Record")
             return [("▲▼", "Choose"), ("A", does), ("START", "Done"), ("HOME", "Back to Apps")]
         return [("▲▼", "Choose"), ("◀▶", "Change"), ("A", "Done"), ("HOME", "Back to Apps")]
 
@@ -1206,6 +1233,8 @@ class SoundboardScreen:
         if b.card == "sounds":
             name = "A new row" if b.seq_for is None else f"The {self.seq_sound_name(self.seq_sounds()[b.seq_for])} row"
             return self.rows_card(name, SEQ_PICK, rows, plain=True)
+        if b.card == "mine":
+            return self.rows_card("Delete a sound", "Yours, the newest at the top.", rows, plain=True)
         return self.rows_card(PAGE_NAME, BOARD_HOW, rows)
 
     def rows_card(self, title, lede, rows, press_a=True, plain=False):
@@ -1370,6 +1399,69 @@ class SoundboardScreen:
         self.toast(f"{B.title(sid)} is on {PAD_SAY[pad]} in {b.banks[b.at]['name']}", 3)
         self.dirty = True
 
+    def board_renamed(self, was, now):
+        """A sound of yours has another name now, or (None) it's gone: the Sequencer's rows and Bounce that had it
+        have it by that; or what they start with, from now on (a recording made later may have its name, and isn't
+        theirs)."""
+        text = str(self.setting("seq_sounds") or "")
+        new = "|".join((now or "") if sid == was else sid for sid in text.split("|"))
+        if new != text:
+            self.set_setting("seq_sounds", new)
+        if self.setting("bounce_sound") == was:
+            self.set_setting("bounce_sound", now or "Tones/Bell")
+
+    def board_delete(self, sid):
+        """One of yours deleted: its file; it's off its button, and nothing else has it. False: it can't be (said)."""
+        b = self.board
+        try:
+            if B.sound_name(sid) and not B.is_starter(sid):
+                os.remove(os.path.join(home_dir(), B.FOLDER, sid))
+        except FileNotFoundError:
+            pass                                       # (it's gone already)
+        except OSError as ex:
+            self.toast(f"It couldn't be deleted ({ex.strerror or ex})", 3)
+            return False
+        B.forget(b.banks, b.off, sid)
+        self.board_renamed(sid, None)
+        self.board_look(time.monotonic(), force=True)
+        return True
+
+    def board_erase(self, sid, button):
+        """A press of that button that deletes one of yours: the first asks, a second within a few seconds does it."""
+        what = "sound:" + sid
+        if self.confirm[0] != what or time.monotonic() > self.confirm[1]:
+            self.confirm = (what, time.monotonic() + 4)
+            self.toast(f"Press {button} again to delete {B.title(sid)}", 4)
+            return False
+        self.confirm = (None, 0.0)
+        if not self.board_delete(sid):
+            return False
+        self.toast(f"{B.title(sid)} is deleted", 2)
+        return True
+
+    def press_board_mine(self, name, repeat):
+        """Delete a sound's card: ▲▼ go through yours; X hears one, A deletes it (pressed twice); B or START, back."""
+        rows = self.board_rows()
+        sel = self.sim_opts % len(rows)
+        if name in ("up", "down"):
+            self.sim_opts = (sel + (1 if name == "down" else -1)) % len(rows)
+        elif repeat:
+            return None
+        elif name == "a":
+            if self.board_erase(rows[sel][0], "A") and len(rows) > 1:   # (then on the one after it; the last: shut)
+                self.sim_opts = min(sel, len(rows) - 2)
+            self.dirty = True
+            return None
+        elif name == "x":
+            self.board_sound(rows[sel][0])
+        elif name in ("b", "start"):
+            self.board_card_shut()
+        else:
+            return None
+        self.confirm = (None, 0.0)
+        self.dirty = True
+        return None
+
     def board_kept_do(self, key):
         """A recording's card: left where it is, recorded again, or deleted."""
         b = self.board
@@ -1379,15 +1471,9 @@ class SoundboardScreen:
             b.placing = None
             return
         self.board_tell(do="stop")
-        try:
-            if B.sound_name(sid) and not B.is_starter(sid):
-                os.remove(os.path.join(home_dir(), B.FOLDER, sid))
-        except OSError as ex:
-            self.toast(f"It couldn't be deleted ({ex.strerror or ex})", 3)
+        if not self.board_delete(sid):
             return
         b.placing = None
-        B.forget(b.banks, b.off, sid)
-        self.board_look(time.monotonic(), force=True)
         if key == "again":
             self.board_rec_start()
         else:

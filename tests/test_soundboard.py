@@ -1511,15 +1511,15 @@ flush()
 to_bank("My sounds")
 m.press("start")
 m.release("start")
-check("still no Record a sound on START's card", [r[0] for r in m.board_rows()] == ["loop", "bank"] + LOOP_ROWS)
+check("still no Record a sound on START's card (Delete a sound is: there are some of yours)",
+      [r[0] for r in m.board_rows()] == ["loop", "erase", "bank"] + LOOP_ROWS)
 os.makedirs(A + "/card1/pcm0c")
 open(A + "/card1/usbid", "w").write("0c76:161f\n")
 open(A + "/cards", "w").write(HDMI + MIC)
 spin(3.5, lambda: b.mic is not None)
 check(f"a USB microphone plugged in: Record a sound is there, first, then Record a loop "
-      f"({[r[1] for r in m.board_rows()]}, {b.mic})", [r[0] for r in m.board_rows()] == ["rec", "loop", "bank"]
-      + LOOP_ROWS
-      and [r[1] for r in m.board_rows()[:2]] == ["Record a sound", "Record a loop"]
+      f"({[r[1] for r in m.board_rows()]}, {b.mic})", [r[0] for r in m.board_rows()] == ["rec", "loop", "erase", "bank"]
+      + LOOP_ROWS and [r[1] for r in m.board_rows()[:3]] == ["Record a sound", "Record a loop", "Delete a sound"]
       and b.mic == "plughw:CARD=Device,DEV=0")
 for name in ("start", "start", "down", "a"):           # (its card's up: shut, and up again)
     m.press(name)
@@ -1535,14 +1535,16 @@ m.release("a")
 spin(0.2)
 check(f"...START, ▼, A: a loop's being recorded ({taking}); while it is, Stop recording first ({first}), so START, "
       f"then "
-      f"A, stops it", taking and first == [("loop", "Stop recording"), ("rec", "Record a sound"), ("bank", "Bank")]
+      f"A, stops it", taking and first == [("loop", "Stop recording"), ("rec", "Record a sound"),
+                                            ("erase", "Delete a sound")]
       and hints[1] == ("A", "Stop") and b.take is None and b.rec is None and m.sim_opts is None)
 m.press("start")
 m.release("start")
 shutil.rmtree(A + "/card1")
 open(A + "/cards", "w").write(HDMI)
 spin(3.5, lambda: b.mic is None)
-check("...taken out: gone again, with nothing said", [r[0] for r in m.board_rows()] == ["loop", "bank"] + LOOP_ROWS)
+check("...taken out: gone again, with nothing said",
+      [r[0] for r in m.board_rows()] == ["loop", "erase", "bank"] + LOOP_ROWS)
 os.makedirs(A + "/card1/pcm0c")
 open(A + "/card1/usbid", "w").write("0c76:161f\n")
 open(A + "/cards", "w").write(HDMI + MIC)
@@ -1771,6 +1773,79 @@ check(f"a machine's own microphone, of two channels ({asked[-48:]}): asked for a
       and both[1:3] == (48000, 1) and 0.6 < both[0] < 0.9 and abs(how_high - 990) < 5
       and np.abs(both[4]).max() > 8000 and b.mic == "plughw:CARD=Device,DEV=0"
       and not os.path.exists(mine + "Recording 3.wav"))
+
+# ---- one of yours deleted, from START's card -------------------------------------------------------------------------
+tone(mine + "Old horn.wav", secs=0.3)
+tone(mine + "Spare.wav", secs=0.3)
+m.board_look(time.monotonic(), force=True)
+spin(3, lambda: {"Old horn.wav", "Spare.wav"} <= set(b.ready))
+B.lift(b.banks, b.off, *B.where(b.banks, "Spare.wav"))   # (one that's on no button)
+m.board_keep()
+m.board_look(time.monotonic(), force=True)
+m.set_setting("seq_sounds", "Starter/Kick.wav|Old horn.wav|Spare.wav|Tones/Bell")   # (rows of the Sequencer's have
+m.set_setting("bounce_sound", "Old horn.wav")                                       #  them; Bounce, one)
+was_ready = "Spare.wav" in b.ready
+m.press("start"); m.release("start")
+m.sim_opts = [r[0] for r in m.board_rows()].index("erase")
+to_it = m.sim_hints(m.sim_game())[1]
+m.press("a"); m.release("a")
+rows, hints = m.board_rows(), m.sim_hints(m.sim_game())
+yours = sorted(n for n in os.listdir(mine) if n.endswith((".wav", ".mp3", ".ogg")))
+loaded = spin(3, lambda: "Spare.wav" in b.ready)
+flush()
+m.sim_opts = [r[0] for r in rows].index("Spare.wav")
+told, n_toasts = [], len(toasts)
+m.board_tell = lambda **what: (told.append(what), real_tell(**what))[1]
+m.press("x"); m.release("x")
+m.board_tell = real_tell
+heard = [t["id"] for t in told if t.get("do") == "play"]
+check(f"START's card, Delete a sound ({to_it}): every sound of yours, the newest first, and the bank it's in "
+      f"({[r[1:] for r in rows]}); its buttons {hints}; one that's on no button is there too, and X hears it "
+      f"({loaded}, {heard})", to_it == ("A", "Which one") and b.card == "mine" and sorted(r[0] for r in rows) == yours
+      and dict((r[0], r[2]) for r in rows)["Spare.wav"] == "On no button"
+      and {r[0] for r in rows[:2]} == {"Old horn.wav", "Spare.wav"} and not was_ready and loaded
+      and heard == ["Spare.wav"] and hints == [("▲▼", "Choose"), ("A", "Delete"), ("X", "Hear it"), ("B", "Back")])
+m.press("a"); m.release("a")
+asked, there = toasts[n_toasts:], os.path.exists(mine + "Spare.wav")
+m.press("down"); m.press("up")
+m.press("a"); m.release("a")
+again = toasts[n_toasts + 1:]
+m.press("a"); m.release("a")
+spin(0.3)
+check(f"...A asks first ({asked}); ▼ and ▲, and A asks again ({again}); A once more: deleted, the list still up "
+      f"({toasts[-1:]}, {len(m.board_rows())} left)", asked == again == ["Press A again to delete Spare"] and there
+      and not os.path.exists(mine + "Spare.wav") and toasts[-1:] == ["Spare is deleted"] and b.card == "mine"
+      and len(m.board_rows()) == len(rows) - 1 and "Spare.wav" not in b.off
+      and m.setting("seq_sounds") == "Starter/Kick.wav|Old horn.wav||Tones/Bell")
+real_remove = os.remove
+
+
+def no_remove(p, **k):
+    raise OSError(30, "Read-only file system")
+
+
+os.remove = no_remove
+m.sim_opts = [r[0] for r in m.board_rows()].index("Old horn.wav")
+m.press("a"); m.press("a")
+os.remove = real_remove
+cant = (toasts[-1:], os.path.exists(mine + "Old horn.wav"), B.where(b.banks, "Old horn.wav") is not None)
+m.press("a"); m.press("a")
+spin(0.3)
+gone = (os.path.exists(mine + "Old horn.wav"), B.where(b.banks, "Old horn.wav"))
+m.press("b"); m.release("b")
+check(f"...one that can't be deleted: said, and still there ({cant}); then gone, and off its button ({gone}): Bounce "
+      f"has a sound of its own again ({m.setting('bounce_sound')}), the Sequencer's row the one it starts with "
+      f"({m.seq_sounds()}); B: back to the buttons",
+      cant == (["It couldn't be deleted (Read-only file system)"], True, True) and gone == (False, None)
+      and m.setting("bounce_sound") == m.bounce_sound_id() == "Tones/Bell"
+      and m.seq_sounds() == ["Starter/Kick.wav", "Starter/Snare.wav", "Starter/Hi-hat.wav", "Tones/Bell"]
+      and b.card is None and m.sim_opts is None and "Old horn.wav" not in b.ready)
+tone(mine + "Old horn.wav", secs=0.3)
+m.board_look(time.monotonic(), force=True)
+later = m.seq_sounds()[1]
+os.remove(mine + "Old horn.wav")
+m.board_look(time.monotonic(), force=True)
+check(f"...another sound by that name, later, isn't that row's ({later})", later == "Starter/Snare.wav")
 open(AREC, "w").write("busy")
 m.press("start")
 n_toasts = len(toasts)
