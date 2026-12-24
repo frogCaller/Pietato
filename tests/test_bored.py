@@ -2,9 +2,9 @@
 nothing going on (not on a list, not with music playing), its face comes up on the whole screen, awake and looking
 round the room, with nothing else on it; any button goes back to the home screen. On its battery that's all it does
 (the screen rests after, and it's over). Plugged in, a minute of its face, then something to do, each once a round, in
-any order: the Band (on its own: none of your others is asked), the Sequencer (your tune, playing, changed a little
-every so often, and put back as it was after), a party (your songs on Now playing; your others asked to play along
-only if they're left alone too: one that's being used says no), one of Linux's own (those installed); then a game;
+any order: the Sequencer (your tune, playing, changed a little every so often, and put back as it was after), a party
+(your songs on Now playing; your others asked to play along only if they're left alone too: one that's being used says
+no), one of Linux's own (those installed); then a game;
 then its face again. Each with a line of its own on the screen at once, then its model's words (asked by itself: never
 kept in the conversation), out loud too. A or START: what it's showing is yours, as it is; any other button: back to
 the home screen, what it was doing over. Something else on the screen: it's left as it is. No Attract mode, any
@@ -64,7 +64,6 @@ def ollama(server, model, system, prompt, images=None, timeout=0):
 
 g.ollama_generate = ollama
 import pitato.screens.attract as AM
-import pitato.screens.band as BS
 import pitato.screens.party as PS
 import pitato.sequencer as SQ
 AM.BORED_TALK = (0, 24)                              # (it talks, whatever the time the test runs at)
@@ -80,7 +79,6 @@ class Quiet:                                          # (a clock or a relay for 
         self.closed = True
 
 
-BS.ClockServer = Quiet
 PS.ClockServer = PS.RelayServer = Quiet
 
 
@@ -108,8 +106,7 @@ said = []
 m.bot_voice = lambda: "en_US-amy-low"
 m.bot_speaks = lambda: True
 m.say_aloud = lambda text=None: (said.append(text), (True, ""))[1]
-m.band_start = lambda now: None                       # (the Band's player, and the Sequencer's: none, here)
-m.board_start = lambda now: None
+m.board_start = lambda now: None                      # (the Sequencer's player: none, here)
 
 
 class Toy:                                            # (one of Linux's own, pretended: on till it's stopped)
@@ -179,7 +176,7 @@ def party_end(say=False, play_on=True):
 
 m.party_start, m.party_end = party_start, party_end
 picks = []
-want = ["band"]
+want = ["sequencer"]
 
 
 def pick(things):
@@ -280,38 +277,27 @@ check(f"...till the screen rests: then it's over, the home screen behind ({m.res
 m.set_setting("battery", "Off")
 m.tick()
 
-# ---- plugged in: a minute of its face, then the Band -----------------------------------------------------------------
+# ---- plugged in: a minute of its face, then the Sequencer: your tune, changed as it goes, put back after -------------
+yours = m.setting("seq_tune")
 idle()
 m.tick()
 later(AM.BORED_FACE + 1)
 m.tick()
-G = m.gig
-kinds = sorted(k for k, _ in picks[0]) if picks else []
-check(f"plugged in, its minute up: something to do, from what it can do here but play a game ({kinds})",
-      kinds == ["band", "party", "sequencer", "toy"])
-check(f"the Band: its page up, playing (a bar counted in), and none of your others asked ({G and G.invites})",
-      m.attract["kind"] == "band" and m.band_shown() and G is not None and G.plan["on"] and G.lead
-      and not G.invites and not G.members)
-check(f"...a line of its own at once, along the foot of the page ({m.bored_said()!r})",
-      m.bored_said() in AM.BORED_LINES["band"] and m.bored_said() in drawn())
-settle()
-check(f"...then its model's words, asked about the band ({asked[-1:]}, {m.bored_said()!r})",
-      asked and asked[-1] == AM.BORED_ASKS["band"].format(song=m.band_song()["name"])
-      and m.bored_said() == "What a sight, 1." and said[-1:] == ["What a sight, 1."])
-check("...and none of it kept in your conversation", len(m.friend.log) == log_before)
-FB.last.save(SP + "/bored_band.png")
-
-# ---- the Sequencer: your tune, changed as it goes, put back after ----------------------------------------------------
-yours = m.setting("seq_tune")
-want[0] = "sequencer"
-later(AM.BORED_FOR["band"] + 1)
-m.tick()
 b = m.board
 tune = SQ.dumps(*m.seq_tune())
-check(f"a while on: the Band over ({m.gig}), and the Sequencer: its page, your tune playing",
-      m.gig is None and m.attract["kind"] == "sequencer" and m.board_shown() and b.seq_up and b.seq_on
-      and m.attract["tune"] == tune and ("band", None) not in picks[-1])
-settle()                                              # (its model's word on it in: it's asked about the next)
+kinds = sorted(k for k, _ in picks[0]) if picks else []
+check(f"plugged in, its minute up: something to do, from what it can do here but play a game ({kinds})",
+      kinds == ["party", "sequencer", "toy"] and sorted(AM.BORED_THINGS) == kinds)
+check("the Sequencer: its page, your tune playing", m.attract["kind"] == "sequencer" and m.board_shown() and b.seq_up
+      and b.seq_on and m.attract["tune"] == tune)
+check(f"...a line of its own at once, along the foot of the page ({m.bored_said()!r})",
+      m.bored_said() in AM.BORED_LINES["sequencer"] and m.bored_said() in drawn())
+settle()
+check(f"...then its model's words, asked about it ({asked[-1:]}, {m.bored_said()!r})",
+      asked and asked[-1] == AM.BORED_ASKS["sequencer"]
+      and m.bored_said() == "What a sight, 1." and said[-1:] == ["What a sight, 1."])
+check("...and none of it kept in your conversation", len(m.friend.log) == log_before)
+FB.last.save(SP + "/bored_sequencer.png")
 m.attract["tune_at"] = 0
 m.tick()
 check("...every so often, a little of it changed", SQ.dumps(*m.seq_tune()) != tune)
@@ -324,7 +310,7 @@ check(f"...over: it stops, and your tune's as it was ({m.setting('seq_tune') == 
 # ---- a party ---------------------------------------------------------------------------------------------------------
 check(f"a party: your songs on Now playing ({played}), Party mode with your others that are left alone ({parties})",
       m.attract["kind"] == "party" and m.view == "now" and len(played) == 1 and parties == [True]
-      and m.bored_said() in AM.BORED_LINES["party"])
+      and m.bored_said() in AM.BORED_LINES["party"] and ("sequencer", None) not in picks[-1])
 settle()
 check(f"...its model asked about it, kitchen named ({asked[-1][:80]!r})", "kitchen" in asked[-1]
       and played[0] in asked[-1])
@@ -353,19 +339,17 @@ check(f"...and its face again, round again from there ({m.view})", m.attract["ki
 m.press("b")
 
 # ---- A or START: yours; any other button: back home, what it was doing over ------------------------------------------
-want[0] = "band"
+want[0] = "sequencer"
 idle()
 m.tick()
 later(AM.BORED_FACE + 1)
 m.tick()
-G = m.gig
 m.press("start")
 m.tick()
-check("the Band, and START: it's yours, as it is (still playing)", m.attract is None and m.band_shown()
-      and m.gig is G and G.plan["on"])
+check("the Sequencer, and START: it's yours, as it is (still playing)", m.attract is None and m.board_shown()
+      and m.board.seq_up and m.board.seq_on)
 m.go_home()
 m.tick()
-want[0] = "sequencer"
 idle()
 m.tick()
 later(AM.BORED_FACE + 1)

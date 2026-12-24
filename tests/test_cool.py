@@ -1,5 +1,5 @@
 """'Show me something cool': one of Linux's programs in Apps put on at random (htop aside), the ones that are
-installed; with none of them, Apps' Sequencer or its Band. Never the same one twice in a row nor the one already on;
+installed; with none of them, Apps' Sequencer. Never the same one twice in a row nor the one already on;
 what it is, said back; one of Linux's on already: off first. Typed on the Bot's page, said to it, or asked for by its
 model. Pictures saved."""
 import os, random, shutil, sys
@@ -64,7 +64,7 @@ def stop():
 
 
 m.prog_stop = stop
-REST = ["Sequencer", "Band"]
+REST = ["Sequencer"]
 PROGS = ["cmatrix", "hollywood", "nyancat", "cacafire"]
 
 
@@ -78,7 +78,7 @@ def showing():
 # none of Linux's programs installed: Apps' own
 SA.prog_path = lambda name: None
 names = [t["name"] for t in m.cool_choices()]
-check(f"none of Linux's programs here: Apps' Sequencer and its Band ({names})", names == REST)
+check(f"none of Linux's programs here: Apps' Sequencer ({names})", names == REST)
 SA.prog_path = lambda name: "/usr/bin/" + name if name == "nyancat" else None
 names = [t["name"] for t in m.cool_choices()]
 check(f"...one of them: that one ({names})", names == ["nyancat"])
@@ -113,15 +113,13 @@ for _ in range(60):
 check(f"asked 60 more times: never the same one twice in a row ({again})", again)
 check(f"...all four in turn, never the Clock or htop ({sorted(set(seen))})", set(seen) == set(PROGS))
 
-# with none of them: one on already isn't the one put on
+# with none of them: the Sequencer, on already or not (there's nothing else)
 SA.prog_path = lambda name: None
-again = set()
-for _ in range(20):
-    started.append(None)
-    m.web_tab("Band"); m.cool_last = None
-    m.assist_heard("show us something neat")
-    again.add(showing())
-check(f"none of Linux's here, and the Band on: never the Band again ({sorted(again)})", again == {"Sequencer"})
+started.append(None)
+m.web_tab("Sequencer"); m.cool_last = None
+done = m.assist_heard("show us something neat")
+check(f"none of Linux's here, and the Sequencer on: that's what there is ({showing()}, {done})",
+      done is True and showing() == "Sequencer")
 SA.prog_path = lambda name: "/usr/bin/" + name
 
 # one of Linux's on: it's stopped first, and it's not the one put on
@@ -149,12 +147,12 @@ def pick(name):
 check(f"...said as: {pick('cmatrix')!r}", spoken[-1] == "Here's cmatrix: linux's falling code."
       or spoken[-1] == "Here's cmatrix: Linux's falling code.")
 SA.prog_path = lambda name: None
-check(f"...or: {pick('Band')!r}", spoken[-1] == "Here's the Band: your Pietatos play together.")
+check(f"...or: {pick('Sequencer')!r}", spoken[-1] == "Here's the Sequencer: make a beat with your sounds.")
 m.dirty = True
 m.flush()
-m.fb.last.save(S + "/band.png")
-check(f"...on the screen: the Band's page ({g.LIBRARY[m.tab]['name']}, {m.view})",
-      g.LIBRARY[m.tab]["name"] == "Band" and m.view == "list")
+m.fb.last.save(S + "/sequencer.png")
+check(f"...on the screen: the Sequencer's page ({g.LIBRARY[m.tab]['name']}, {m.view})",
+      g.LIBRARY[m.tab]["name"] == "Sequencer" and m.view == "list")
 
 # its model asking for it ("[[show me something cool]]"), in its own words
 started.append(None); m.cool_last = None; m.web_tab("Weather")

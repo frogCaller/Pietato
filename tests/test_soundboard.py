@@ -921,10 +921,11 @@ def players():
 apps = next(t for t in g.LIBRARY if t["name"] == "Apps")
 si = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Sequencer")
 ai = g.LIBRARY.index(apps)
-check("Apps has the Sequencer (after Group chat, before the Band), its Soundboard one of its pages, and it's "
+check("Apps has the Sequencer (after Group chat, before Konami code), its Soundboard one of its pages, and it's "
       "one of the Bot's \"something cool\" only when none of Linux's programs is here; asked for by its name, or as "
       "the Soundboard (what it was called before: a Konami code kept from then, the web page)",
-      apps["children"][apps["children"].index("Group chat"):][:3] == ["Group chat", "Sequencer", "Band"]
+      apps["children"][apps["children"].index("Group chat"):][:3] == ["Group chat", "Sequencer",
+                                                                               "Konami code"]
       and g.LIBRARY[si]["sim"] == "sound"
       and "Sequencer" in g.COOL_ELSE and g.app_named("the sequencer") == "Sequencer"
       and g.app_named("the soundboard") == "Sequencer" and g.RENAMED.get("Soundboard") == "Sequencer")
@@ -1048,12 +1049,6 @@ check(f"...on other screens (a button's width and height, the gap, the room left
           for w_, h_, gap_, left, right, above, below in sizes.values())
       and sizes[(720, 586)][5] > 40 and sizes[(1920, 946)][3] > 250
       and sizes[(720, 586)][0] > tw and sizes[(1280, 586)][0] > sizes[(720, 586)][0])
-import pitato.bandstage as BST  # noqa: E402
-check(f"...the Band's page, which has less room for them: close together, as ever ({BST.BandStage(640, 346).boxes()})",
-      BST.BandStage(640, 346).boxes() == {"up": (88, 112, 144, 70), "left": (12, 190, 144, 70),
-                                          "right": (164, 190, 144, 70), "down": (88, 268, 144, 70),
-                                          "x": (408, 112, 144, 70), "y": (332, 190, 144, 70),
-                                          "a": (484, 190, 144, 70), "b": (408, 268, 144, 70)})
 hints = m.sim_hints(s)
 check(f"...its buttons along the bottom: {hints}", hints == [("L", "Bounce"), ("R", "Sequencer"), ("SELECT", "Bank"),
                                                              ("START", "More"), ("HOME", "Back")])

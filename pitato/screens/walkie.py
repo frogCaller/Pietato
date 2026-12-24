@@ -42,7 +42,7 @@ WALKIE_LOOK = 2.0            # seconds between looks at the microphone, and at w
 WALKIE_DRAW = 0.15           # ...between drawings of its button's ring, as loud as it is
 WALKIE_QUEUE = 4             # things said on the others that wait to be heard here, at most
 WALKIE_CARD = (4.0, 10.0)    # seconds what's been heard stays on the screen after: said, and typed (there to read)
-WALKIE_QUIET = 2.0           # seconds the Sequencer and the Band stay off the sound card for it, each time it's said
+WALKIE_QUIET = 2.0           # seconds the Sequencer stays off the sound card for it, each time it's said
 WALKIE_LINES = 12            # what's been said lately, kept
 WALKIE_SOUNDS = 6 << 20      # ...and the sound of it, to play again: bytes, in all (three minutes or so)
 WALKIE_SHORT = 0.4           # a voice message shorter than this isn't one: X was only brushed
@@ -763,9 +763,8 @@ class WalkieScreen:
             if w.put_by is not None:
                 self.walkie_back()
             self.walkie_ease(False)
-        elif w.freed:                                  # (the Sequencer and the Band: off the sound card for as long as
-            self.board_quiet(WALKIE_QUIET)             #  it takes)
-            self.band_quiet(WALKIE_QUIET)
+        elif w.freed:                                  # (the Sequencer: off the sound card for as long as it takes)
+            self.board_quiet(WALKIE_QUIET)
         if w.pop is not None and w.pop["until"] is not None and now >= w.pop["until"]:
             w.pop = None
             self.dirty = True

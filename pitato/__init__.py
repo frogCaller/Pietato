@@ -57,10 +57,6 @@
   soundplay.py      ...its player, a process of its own, as you: the sounds mixed for aplay, and recording
   bounce.py         ...its Bounce: balls in a shape, a note off each wall (screens/bounce.py: its buttons)
   sequencer.py      ...its Sequencer: a tune of sixteen steps, drawn as a grid (screens/sequencer.py: its buttons)
-  bandstage.py      Apps' Band: your Pietatos play together, each its own instrument (screens/band.py: the others in
-                    it, its buttons, who decides)
-  band.py           ...the music: the songs, each instrument's parts, the song's shape, the dice
-  bandplay.py       ...its player (soundplay.py's, and more): each note heard at its moment; the instruments, made
   snake.py          Snake, and its AI's thread
   rotten.py         Rotten, a game for your Pietatos together: the farmhouse, the rules, and how its bots think
   rottenplay.py     ...one Pietato's part in it: walking, what its buttons do, the jobs, what it says and votes

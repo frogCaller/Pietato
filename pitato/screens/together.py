@@ -399,8 +399,7 @@ class TogetherScreen:
                                             g["title"].lower()))
 
     def invite_tick(self, now):
-        """Asked to play (or to join a band), and not answered in time (or something else is on the screen now): no
-        thanks."""
+        """Asked to play, and not answered in time (or something else is on the screen now): no thanks."""
         inv = getattr(self, "invite", None)
         if inv is None:
             return
@@ -428,17 +427,14 @@ class TogetherScreen:
 
     def invite_answer(self, yes, back=True, why="no"):
         """The answer: told to the one that asked (on a thread of its own); yes, and its game's opened (copied from it
-        first, if this one hasn't got it). A band's ask: screens/band.py's band_answer (why: "no", B; "late", no answer
-        in time); a game of Rotten's: screens/rotten.py's rotten_answer."""
+        first, if this one hasn't got it). A game of Rotten's ask: screens/rotten.py's rotten_answer (why: "no", B;
+        "late", no answer in time)."""
         inv, self.invite = self.invite, None
         if inv is None:
             return
         if back:
             self.view = inv["from"]
         self.dirty = True
-        if inv.get("band"):                            # (screens/band.py's)
-            self.band_answer(inv, yes, why)
-            return
         if inv.get("rotten"):                          # (screens/rotten.py's)
             self.rotten_answer(inv, yes, why)
             return
@@ -475,8 +471,8 @@ class TogetherScreen:
         threading.Thread(target=copy, daemon=True, name="together-game").start()
 
     def render_invite(self):
-        """Another Pietato asks to play: its game (a link cable: and which of yours), and A or B. Or to join its
-        band, or its game of Rotten."""
+        """Another Pietato asks to play: its game (a link cable: and which of yours), and A or B. Or to join its game of
+        Rotten."""
         inv = getattr(self, "invite", None) or {}
         F = self.fonts
         img, d = self.canvas()
@@ -486,11 +482,7 @@ class TogetherScreen:
         host = inv.get("host", "")
         left = max(0, int(inv.get("until", 0) - time.monotonic()))
         inv["shown"] = left
-        if inv.get("band"):
-            rows = [(f"{host} asks you to join", F["small"], MUTED),
-                    (f"{host}'s band", F["big"], TEXT),
-                    ("Each Pietato plays its own instrument, through its own speaker", F["small"], BODY)]
-        elif inv.get("rotten"):
+        if inv.get("rotten"):
             rows = [(f"{host} asks you to play", F["small"], MUTED),
                     ("Rotten", F["big"], TEXT),
                     ("One or two of you are rotten, and nobody knows who", F["small"], BODY)]
@@ -525,7 +517,7 @@ class TogetherScreen:
             else:
                 d.text((W / 2, y + h / 2), shown, font=font, fill=colour, anchor="mm")
             y += h
-        hints = [("A", "Join" if inv.get("band") else "Play")] + (
+        hints = [("A", "Play")] + (
             [("◀▶", "Your game")] if inv.get("link") and len(inv.get("games") or []) > 1 else []) + [("B", "No thanks")]
         self.footer(d, hints, always=True)
         self.fb.show(img)

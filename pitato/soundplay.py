@@ -313,8 +313,6 @@ class Out:
     later. The pipe is a page long, which for the kernel is one piece: full with one chunk in it, and ready to be
     written to again once aplay has taken that chunk (paced: select says so, and nothing has to keep looking).
     Where it can't be made that short, how full it is is looked at every few ms instead."""
-    more = ()                                          # (what else aplay's asked: bandplay.py's asks what it was given)
-
     def __init__(self, device, level=0):
         self.device, self.level = device, level
         self.breaks = []                               # when the sound broke up (aplay says: it ran dry)
@@ -323,7 +321,7 @@ class Out:
         self.gone = False                              # a write failed for good: aplay's stopped
         buffer, period = BUFFERS[level]
         cmd = ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", str(RATE), f"--buffer-time={buffer}",
-               f"--period-time={period}"] + list(self.more) + (["-D", device] if device else [])
+               f"--period-time={period}"] + (["-D", device] if device else [])
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                   bufsize=0, env=PLAIN)
         self.fd, self.err = self.p.stdin.fileno(), self.p.stderr.fileno()
@@ -653,7 +651,7 @@ class Player:
                 self.lock.notify_all()
 
     def read(self, path):
-        """(The reader's.) A sound's samples, from what it was told is its file (bandplay.py: or what it's made of)."""
+        """(The reader's.) A sound's samples, from what it was told is its file."""
         return read_sound(path, self.cache)
 
     def poke(self):
@@ -740,7 +738,6 @@ class Player:
             self.wrote = True
             now = time.monotonic()
             self.heard_from(now, out)
-            self.took(out)
             if self.bars_on:
                 self.bars_take(data, now)
 
@@ -784,9 +781,6 @@ class Player:
     def bars_clear(self):
         self.bars_tail[:] = 0
         self.bars_left, self.bars_said, self.bars_none = 0, 0.0, True
-
-    def took(self, out):
-        """A chunk's been written (bandplay.py keeps count: how fast aplay takes them is how it keeps time)."""
 
     def heard_from(self, now, out):
         """A chunk's been written: when aplay's first frame is heard, from the quickest of the writes lately that

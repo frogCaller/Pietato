@@ -451,7 +451,7 @@ APPS = {   # what you might call each app: its name in the library
     "the clock": "Clock", "time": "Clock",
     "group chat": "Group chat",
     "konami code": "Konami code", "konami codes": "Konami code", "konami": "Konami code",
-    "sequencer": "Sequencer", "soundboard": "Sequencer", "sound board": "Sequencer", "band": "Band",
+    "sequencer": "Sequencer", "soundboard": "Sequencer", "sound board": "Sequencer",
     "today": "Today", "to do list": "Today", "my list": "Today", "list": "Today", "tasks": "Today",
     "notes": "Today", "reminders": "Today", "timer": "Today", "timers": "Today",
 }

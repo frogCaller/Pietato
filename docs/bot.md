@@ -46,15 +46,15 @@ to send one from your phone. Press X on the Camera tab (hold START on a camera t
 on the web page's Cameras, and it says what that camera sees. It looks with the model you picked; if that model can't see
 pictures, it tells you.
 
-Left on the home screen for two minutes with nothing going on, its face comes up on the whole screen,
-looking around the room as Just its face does. On the battery that's all, till the screen goes dark.
-Plugged in, a minute later it finds something to do, something else every minute or two: one of Apps'
-terminal toys that's installed (cmatrix, hollywood, nyancat, cacafire, htop), a party (your songs on Now
-playing, with your other Pietatos that are left alone too playing along; one that's being used isn't
-asked), the Band on its own, or the Sequencer (your tune, changed a little as it plays, and put back as
-it was after). When it has been through those, it plays one of your games, then its face comes back and
-it starts round again. A game keeps your bot's computer busiest, because the AI player decides every move
-there, so it comes last.
+Left on the home screen for two minutes with nothing going on, its face comes up on the whole
+screen, looking around the room as Just its face does. On the battery that's all, till the screen
+goes dark. Plugged in, a minute later it finds something to do, something else every minute or two:
+one of Apps' terminal toys that's installed (cmatrix, hollywood, nyancat, cacafire, htop), a party
+(your songs on Now playing, with your other Pietatos that are left alone too playing along; one
+that's being used isn't asked), or the Sequencer (your tune, changed a little as it plays, and put
+back as it was after). When it has been through those, it plays one of your games, then its face
+comes back and it starts round again. A game keeps your bot's computer busiest, because the AI
+player decides every move there, so it comes last.
 
 Each time, it says something about it, on the screen and out loud between 8 in the morning and 10 at
 night. For the terminal toys that's a line of its own, so its model isn't asked. A or START keeps what

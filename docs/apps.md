@@ -45,7 +45,7 @@ Pietato starts on a home screen of apps:
 - **Bot**: does what you ask, like setting a timer, adding to your list or playing some music, and chats
   through Ollama on another computer. It sees through your camera and takes pictures, and talks out loud if
   you give it a voice
-- **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer), a [Band](#band) and a
+- **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer) and a
   Clock with the time and the date (A switches between a dial and big
   figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, SELECT
   is full screen, and START has its seconds and [Set the time](#setting-the-time)).
@@ -304,7 +304,7 @@ LEDs work alongside it.
 
 About the bars:
 
-- They follow songs and radio stations. Videos, games, the Sequencer app and the Band don't move them.
+- They follow songs and radio stations. Videos, games and the Sequencer app don't move them.
 - When its own Pi isn't playing, they follow whichever of your other Pietatos is, as an LED backlight does. Both
   need Settings > Share with other Pietatos on. A song that was already playing when the OLED's Pi came on may
   not show: the next one does.
@@ -569,28 +569,6 @@ on which button is kept in `static/soundboard.txt`.
 
 The starter sounds are made by a script, `pitato/sounds/make.py`, and are in the public domain (CC0): see
 `pitato/sounds/CREDITS.txt`.
-
-## Band
-
-Apps > Band makes a band of your Pietatos: drums, bass, guitar and keys. Open it on one and it plays on its own:
-the one it's open on plays whatever nobody has taken, so a Pietato on its own is the whole band. To bring your
-others in, press START and pick Ask your other Pietatos (above Song). Each of them that's on shows the ask for 20
-seconds: A joins, taking an instrument and playing it through its own speaker, in step; B, or no answer, is no
-thanks, and the one asking says who joined and who didn't. Others can be asked only with Settings > Share with
-other Pietatos on, and not while they're in a game, a video or the terminal.
-
-SELECT starts the band, with a bar counted in, and stops it. The d-pad's four and A, B, X and Y play the
-instrument marked on the page, and L and R pick another. A, B, X and Y follow the bar's chord, so they always
-fit; the d-pad's four are notes of the song. While you play an instrument, the Pietato leaves it to you. B is a
-note there, so HOME is the way back (B on START's card just shuts the card). START's card also has the song (Rock,
-Blues, Funk or Chill), the tempo and the volume. With others in the band it has Timing too: a TV or a Bluetooth
-speaker takes a moment with its sound, so if one Pietato sounds behind the rest, ◀ on Timing there plays it a little
-earlier.
-
-Each player decides what to do with its next four bars: play its part, play busier or simpler, sit out, play a
-fill or take a solo. Dice decide that. With a [Bot](bot.md) set up and a decision model on its computer, the
-model decides instead, and START's card has Who decides to pick the model or go back to dice. The model is asked
-four bars ahead, and the band never waits for it.
 
 ## Setting the time
 

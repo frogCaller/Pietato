@@ -3,12 +3,12 @@ comes up, on the whole screen (as Settings > Bot > Just its face has it: big, lo
 does on its battery (the battery saver on), till the screen rests. Plugged in, after BORED_FACE it finds something to
 do, something else every minute or two: one of Linux's own (cmatrix, hollywood, nyancat, cacafire, htop: those
 installed), a party (your songs on Now playing, and your others that are left alone too play along: Party mode, as
-screens/party.py has it, with none that's being used), the Band (on its own: it asks nobody in), or the Sequencer (your
-tune, changed a little as it goes, and put back as it was after). When it's been through those, each once, it plays
-one of your games (as an arcade cabinet's does), then its face again, and round again. So a game, whose AI player
-keeps your bot's computer busy all the while, comes last, and seldom. Each time, it says something about it: its
-model's words when it has one (Settings > Bot), else a line of its own; on the screen, and out loud in the day (with a
-voice, and Talks out loud on). Linux's own: only ever a line of its own, said (it has the whole screen).
+screens/party.py has it, with none that's being used), or the Sequencer (your tune, changed a little as it goes, and put
+back as it was after). When it's been through those, each once, it plays one of your games (as an arcade cabinet's
+does), then its face again, and round again. So a game, whose AI player keeps your bot's computer busy all the while,
+comes last, and seldom. Each time, it says something about it: its model's words when it has one (Settings > Bot), else
+a line of its own; on the screen, and out loud in the day (with a voice, and Talks out loud on). Linux's own: only ever
+a line of its own, said (it has the whole screen).
 
 A game: the AI player plays it (the decision model you last picked for it, on your bot's computer), from where you were
 in it; or, without one, the game's own demo plays, from its start. Its saves are kept apart (your own never change), its
@@ -23,7 +23,6 @@ import shutil
 import time
 
 from .. import sequencer as SQ
-from .. import band as BAND
 from ..bot import friend_face, FRIEND_TIMEOUT
 from ..config import CACHE_DIR
 from ..games import FAST_PI_ONLY, find_core, find_games, GameRun, games_dir, plain_title, save_name, SAVES_FOLDER
@@ -32,6 +31,7 @@ from ..library import LIBRARY
 from ..screen import aplay_device, sound_place
 from ..theme import ACCENT, BG, LINE, MUTED, TEXT
 from .progs import prog_path
+from .walkie import names_said
 
 BORED_AFTER = 120.0           # seconds on the home screen with nothing happening before the Bot's face comes up
 BORED_FACE = 60.0             # seconds of just its face before it finds something to do (plugged in)
@@ -41,8 +41,8 @@ ATTRACT_FACE = 1.5            # seconds between the Bot's face's looks (it blink
 ATTRACT_RECENT = 3            # the games played last aren't played again straight away
 BADGE = (128, 112)            # the badge in the corner: the Bot's face, and what START does
 SAVE_EXTS = (".srm", ".rtc", ".state.auto", ".disc")   # (yours, copied: where the AI player carries on from)
-BORED_FOR = {"toy": 60.0, "party": 180.0, "band": 120.0, "sequencer": 90.0}   # seconds each thing goes on
-BORED_THINGS = ("toy", "party", "band", "sequencer")   # what it does, games aside (a round: each once, in any order)
+BORED_FOR = {"toy": 60.0, "party": 180.0, "sequencer": 90.0}   # seconds each thing goes on
+BORED_THINGS = ("toy", "party", "sequencer")   # what it does, games aside (a round: each once, in any order)
 BORED_TOYS = ("cmatrix", "hollywood", "nyancat", "cacafire", "htop")   # Linux's own it puts on (Apps': those installed)
 BORED_TOY_SOON = 5.0          # seconds: one of Linux's own that stops by itself sooner didn't really start (not again)
 BORED_TUNE_EVERY = 8.0        # seconds between its changes to the Sequencer's tune (a little at a time: Y's)
@@ -56,7 +56,6 @@ BORED_NOTICE = 80             # characters of it that go over a game, at most
 BORED_LINES = {
     "game": ("I'm bored. Time for some {title}!", "My turn on {title}.", "Let's see how far I get in {title}."),
     "party": ("Party time!", "Let's get this party started.", "Time for some music."),
-    "band": ("Let's jam.", "Band practice!", "One, two, three, four!"),
     "sequencer": ("Let me make a beat.", "Beat time!", "Let's see what this tune can do."),
 }
 BORED_TOY_LINES = {"cmatrix": "Following the white rabbit.", "hollywood": "Time to look busy.",
@@ -68,8 +67,6 @@ BORED_ASKS = {
             "it, in a sentence.",
     "party": "You're bored, so you just started a party: {title}, one of their songs, is playing{with_}. Say something "
              "about it, in a sentence.",
-    "band": "You're bored, so you just started their band (drums, bass, guitar and keys, all played by you), playing "
-            "{song}. Say something about it, in a sentence.",
     "sequencer": "You're bored, so you're playing with their beat on the Sequencer, changing it a little as it "
                  "goes. Say something about it, in a sentence.",
 }
@@ -100,8 +97,7 @@ class AttractScreen:
         return (self.active and self.fb is not None and not self.resting and not self.no_screen()
                 and self.view == "home" and self.proc is None and self.game is None and self.prog is None
                 and not self.chromium_up() and not self.learn and getattr(self, "invite", None) is None
-                and not self.party_on() and getattr(self, "gig", None) is None
-                and now - self.stirred >= BORED_AFTER and not self.worth_watching(now))
+                and not self.party_on() and now - self.stirred >= BORED_AFTER and not self.worth_watching(now))
 
     def attract_games(self, bad=()):
         """The games it can play by itself here: your own, drawn in 2D (a 3D one's too much for a game nobody's
@@ -112,15 +108,13 @@ class AttractScreen:
     # -- what there is to do --------------------------------------------------------------------------------------
     def bored_things(self):
         """What it can do here, now, games aside, each (its kind, None): one of Linux's own (when one's installed), a
-        party (when there are songs of yours), the Band, the Sequencer."""
+        party (when there are songs of yours), the Sequencer."""
         names = {t["name"] for t in LIBRARY}
         out = []
         if [t for t in self.bored_toys() if t not in self.attract["bad"]]:
             out.append(("toy", None))
         if self.bored_songs():
             out.append(("party", None))
-        if "Band" in names:
-            out.append(("band", None))
         if "Sequencer" in names:
             out.append(("sequencer", None))
         return out
@@ -227,8 +221,6 @@ class AttractScreen:
             return True
         if kind == "party":
             return self.bored_party()
-        if kind == "band":
-            return self.bored_band()
         if kind == "sequencer":
             return self.bored_sequencer(now)
         return False
@@ -252,18 +244,8 @@ class AttractScreen:
         a["party"] = p if p.get("lead") else None
         names = list((p.get("members") or {}).values()) if p.get("lead") else []
         title = (self.cur or {}).get("title") or "a song"
-        with_ = f", on {self.band_and(names)} too" if names else ""
+        with_ = f", on {names_said(names)} too" if names else ""
         self.bored_remark(self.bored_line("party"), BORED_ASKS["party"].format(title=title, with_=with_))
-        return True
-
-    def bored_band(self):
-        """The Band, on its own (it asks none of your others in), started: a bar counted in, and it plays."""
-        if self.web_tab("Band") is None or not self.band_shown():
-            return False
-        g = self.band_open()
-        if not g.plan["on"]:
-            self.band_toggle()
-        self.bored_remark(self.bored_line("band"), BORED_ASKS["band"].format(song=BAND.song(g.plan["song"])["name"]))
         return True
 
     def bored_sequencer(self, now):
@@ -391,8 +373,6 @@ class AttractScreen:
             return self.prog is not None and self.prog is a.get("prog")
         if kind == "party":
             return self.view == "now"
-        if kind == "band":
-            return self.band_shown()
         if kind == "sequencer":
             return self.board_shown() and self.board.seq_up
         return False
@@ -510,8 +490,8 @@ class AttractScreen:
     # -- ending -----------------------------------------------------------------------------------------------------
     def bored_end_one(self):
         """What it's doing, over: the game ends (its saves were never yours: nothing's kept or told), Linux's own
-        stops, the party's over (for your others too) and its music stops, the Band stops, the Sequencer stops with
-        your tune put back as it was."""
+        stops, the party's over (for your others too) and its music stops, the Sequencer stops with your tune put back
+        as it was."""
         a = self.attract
         kind = a["kind"] if a else None
         if kind == "game":
@@ -528,11 +508,6 @@ class AttractScreen:
                 self.party_end(play_on=False)
             if self.proc is not None and self.queue is a.get("queue"):
                 self.stop()
-        elif kind == "band":
-            if getattr(self, "gig", None) is not None:
-                self.band_over()
-            if self.band_shown():
-                self.go_home()
         elif kind == "sequencer":
             self.bored_tune_back()
             if self.board_shown():
@@ -597,7 +572,7 @@ class AttractScreen:
             return None
         if a["kind"] == "party" and a.get("party") is not None and self.party is a["party"]:
             self.party["bored"] = False                # (yours now: your others are asked in as ever)
-        self.attract = None                            # (as it is: the party, the band, the tune...)
+        self.attract = None                            # (as it is: the party, the tune...)
         self.stirred = time.monotonic()
         self.dirty = True
         return None

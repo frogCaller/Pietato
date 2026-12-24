@@ -30,7 +30,7 @@ LIBRARY = [
     {"name": "Finance", "type": "finance", "files": [settings_glob("finance.txt")], "empty": ""},
     {"name": "Bot", "type": "friend", "files": [settings_glob("bot.txt")], "empty": ""},
     {"name": "Apps", "type": "group", "empty": "",
-     "children": ["Clock", "Group chat", "Sequencer", "Band", "Konami code", "cmatrix", "hollywood",
+     "children": ["Clock", "Group chat", "Sequencer", "Konami code", "cmatrix", "hollywood",
                   "nyancat", "cacafire", "htop"]},     # (not the LED backlight: the web page's Library has it. Nor
                                                        # Notes and the Fortune Cookie, any more)
     {"name": "Files", "type": "browser", "empty": "This folder is empty"},
@@ -87,8 +87,6 @@ LIBRARY = [
                                                          # Its page here still, if the web page asks for it by name)
     {"name": "Sequencer", "type": "sim", "sim": "sound", "parent": "Apps", "badge": "BEAT",   # (soundboard.py: the
      "about": "Make a beat with your sounds", "empty": ""},   # Sequencer, Bounce, the Soundboard's buttons)
-    {"name": "Band", "type": "sim", "sim": "band", "parent": "Apps", "badge": "JAM",           # (bandstage.py)
-     "about": "Your Pietatos play together", "empty": ""},
     {"name": "Konami code", "type": "konami", "parent": "Apps", "badge": "CHEAT",   # (screens/konami.py)
      "about": "Button codes that do things", "empty": ""},
     # (Linux's own cmatrix, hollywood, nyancat, cacafire and htop: A starts one, on the whole screen)

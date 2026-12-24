@@ -185,7 +185,7 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
                 last one again. With a USB microphone plugged in, say the wake phrase ("hey potato")
                 and what you want (Vosk makes it out, on the Pi; X > Talk to it skips the phrase;
                 Settings > Bot > Listens turns it off)
-  Apps        - little worlds to watch, each in a box beside its numbers or full screen (SELECT):
+  Apps        - a clock, a sequencer and more, each on its page or full screen (SELECT):
     Clock       - the time and the date in the middle of the page: a dial (the date under its middle) or big
                 figures (AM or PM and the seconds beside them, the date under them); A switches between
                 them, START has the look, the seconds and the colour (Settings > Clock: 12 or 24 hours)
@@ -215,21 +215,13 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
     Soundboard  - a sound on every button: the d-pad's four and A, B, X and Y each play theirs (as many
                 at once as you like; pressed again, one starts again), SELECT goes through the banks of
                 eight, L and R go round its three pages (these buttons, the Sequencer, Bounce), START has
-                Record a loop, the bank, the volume and (with a USB microphone) Record a sound, and HOME
-                goes back. A starter pack comes with it (pitato/sounds: made
+                Record a sound (with a microphone), Record a loop, Delete a sound (one of yours), the bank
+                and the volume, and HOME goes back. A starter pack comes with it (pitato/sounds: made
                 by a script, public domain); your own are wav, mp3 or ogg files in ~/Soundboard, on a
                 button a moment after they're put there. Each lights your LEDs as it's heard: a pulse in
                 its button's colour, kept while it plays. Its player's a process of its own, as you
                 (pitato/soundplay.py); the web page's Library has it too (add, record, rename, delete,
                 drag onto buttons and banks), and which sound is on which button is static/soundboard.txt
-    Band        - your Pietatos play together, each its own instrument (drums, bass, guitar, keys) through
-                its own speaker, in step: opened on one, the others that are on join it, and it plays
-                whatever nobody's taken (all four, on its own). SELECT starts and stops it; the d-pad's four
-                and A, B, X and Y play your instrument (always in key), L and R pick it; START has the song,
-                the tempo, the volume, and who decides what each player does with its next four bars: dice,
-                or a decision model on your bot's computer (asked four bars ahead, never waited for).
-                pitato/band.py has the music, pitato/bandplay.py plays it (a process of its own, as you)
-                In a world to watch, A pauses, X gives it a poke, Y starts it again, START has its options
     cmatrix     - Linux's own cmatrix, on the whole screen, the buttons its keys: left and right its
                 colour, up and down its speed, A pauses, X bold, Y mixed speeds, SELECT rainbow, and
                 B (or HOME) stops it

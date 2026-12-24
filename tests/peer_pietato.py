@@ -9,7 +9,7 @@ terminal's keys, go in the log too (another Pietato controlling this one: pilot.
 
 It prints READY <its web page's address> once it's answering; then takes a line at a time: state (what's on its
 screen, as JSON), press BUTTON (pressed, on its main loop), home (HOME on a picture, a PDF or some text: its menu),
-mediahome (...on a video or Now playing), simhome (...on the Band's page: back to Apps), play PATH|PATH (songs of
+mediahome (...on a video or Now playing), simhome (...in a game of Rotten: its card), play PATH|PATH (songs of
 its own, the first playing), pilot (Home > Control another Pietato: the other one picked), pilotpress BUTTON (a
 button of its own, while it controls the other one),
 busy SECONDS (its main loop held up that long, as a slow Pi's is: answered at once),
@@ -269,13 +269,8 @@ def state_now():
         shown["first"] = lines[v["top"]] if v.get("top", 0) < len(lines) else ""
     target = m.handoff_target()
     party = m.party or {}
-    gig = getattr(m, "gig", None)
-    band = {"lead": gig.lead, "with": gig.leader_name, "mine": list(gig.mine), "my": gig.my, "plan": gig.plan,
-            "synced": gig.lead or gig.offset is not None, "who": gig.who, "ready": len(gig.ready),
-            "does": {k: list(v) for k, v in gig.does.items()}, "members": sorted(x["name"] for x in gig.members.values()),
-            "playing": gig.proc is not None and gig.sound_ok is True} if gig is not None else None
     return json.dumps({"game": run.game["path"] if run else None, "kind": m.kind, "view": m.view,
-                       "page": g.LIBRARY[m.tab]["name"] if m.view == "list" else m.view, "band": band,
+                       "page": g.LIBRARY[m.tab]["name"] if m.view == "list" else m.view,
                        "watching": (run.watching or {}).get("with") if run and run.watching else None,
                        "together": {k: v for k, v in (run.together or {}).items() if k in ("with", "host", "state")}
                        if run else None, "lobby": [(e["host"], e["title"]) for e in m.lobby_entries()],
@@ -297,9 +292,8 @@ def state_now():
                        "asking": [list(r) for r in m.whose["rows"]] if m.view == "whose" and m.whose else None,
                        "send": m.game_value("send") if run else "",
                        "note": m.together_note() if run else "",
-                       "invite": {"host": inv.get("host"), "band": inv.get("band"),
-                                  "title": (inv.get("ident") or {}).get("title"), "rotten": inv.get("rotten"),
-                                  "link": inv.get("link"), "pick": inv.get("pick"),
+                       "invite": {"host": inv.get("host"), "title": (inv.get("ident") or {}).get("title"),
+                                  "rotten": inv.get("rotten"), "link": inv.get("link"), "pick": inv.get("pick"),
                                   "games": [x["title"] for x in inv.get("games") or []]} if inv else None})
 
 
@@ -460,7 +454,7 @@ try:
                         m.file_home()
                     elif what == "mediahome":           # (HOME on a video or Now playing: its menu)
                         m.media_home()
-                    elif what == "simhome":             # (HOME on the Sequencer's pages or the Band's: back to Apps)
+                    elif what == "simhome":             # (HOME on the Sequencer's pages or Rotten's)
                         m.sim_home()
                     elif what == "news" and m.game is not None:
                         m.game.net_news.append((rest[0], " ".join(rest[1:])))

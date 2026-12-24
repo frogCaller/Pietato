@@ -898,8 +898,6 @@ class WebScreen:
             return {"error": why} if why else {"ok": True}
         if c == "soundboard":                          # (the web page's Soundboard changed something: looked at now)
             return self.board_web(cmd)
-        if c == "band":                                # (the Band: what another of yours in it says, or asks)
-            return self.web_band(cmd)
         if c == "rotten":                              # (Rotten: another of yours asks this one to play, or says)
             return self.web_rotten(cmd)
         if c == "open":

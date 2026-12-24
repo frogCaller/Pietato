@@ -1237,8 +1237,8 @@ class SoundboardScreen:
             return self.rows_card("Delete a sound", "Yours, the newest at the top.", rows, plain=True)
         return self.rows_card(PAGE_NAME, BOARD_HOW, rows)
 
-    def rows_card(self, title, lede, rows, press_a=True, plain=False):
-        """A card of rows over a sim's page (the Soundboard's, the Band's): its title, a line or two (lede: words to
+    def rows_card(self, title, lede, rows, plain=False):
+        """A card of rows over a sim's page (the Soundboard's): its title, a line or two (lede: words to
         wrap, or lines as they are), then each row (key, label, its value or None: A does it), the one picked lit.
         plain: a value's only said (◀▶ don't change it)."""
         from ..fine import Image, ImageDraw
@@ -1283,7 +1283,7 @@ class SoundboardScreen:
                 if on:
                     d.text((x1 - d.textlength(value, font=font) - 10, mid), "◀", font=F["small"], fill=ACCENT,
                            anchor="rm")
-            elif on and press_a:
+            elif on:
                 d.text((x1, mid), "Press A", font=font, fill=ACCENT, anchor="rm")
             y += rh
         cx = W // 2                                    # (rows above or below the ones shown: a mark that says so)

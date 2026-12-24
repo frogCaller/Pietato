@@ -311,7 +311,7 @@ PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "comp
              "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten")
+              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten")
 PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
                                             # password if it has one (another of yours controlling this one can do what
                                             # the page's remote can; or rename it; or pause what it's playing)
@@ -1230,24 +1230,6 @@ def walkie():
     cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read", "message", "only") if k in body}
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/walkie", cmd, timeout=8))
-
-
-BAND_KEYS = ("kind", "token", "port", "want", "plan", "seat", "who", "does", "person", "you", "what", "why")
-
-
-@app.post("/api/band")
-def band():
-    """The Band (Apps > Band: pitato/band.py, screens/band.py): another of your Pietatos that's started one asks this
-    one to join it (it's asked on its screen), then says the plan (the song, when it started, this one's instrument);
-    or, to the one that started it, the answer (join, or no), or another in it says what it's doing, asks for an
-    instrument, or says it's left."""
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body.get("kind") not in ("invite", "join", "no", "plan", "status", "seat", "ask",
-                                                              "leave", "stop"):
-        return jsonify(ok=False, error="What's that?"), 400
-    cmd = {k: body[k] for k in BAND_KEYS if k in body}
-    cmd["from"] = request.remote_addr
-    return pi_reply(ask_pi("POST", "/band", cmd, timeout=8))
 
 
 ROTTEN_KEYS = ("kind", "key", "port", "v", "why", "text")

@@ -365,8 +365,7 @@ class PlayerScreen:
         self.started = time.monotonic()
         if not self.walkie_making():                   # (not in the middle of a message for your others)
             self.voice.stop(unload=True)               # (the player has the sound, and the memory)
-        self.board_quiet()                             # (...and the Soundboard lets go of the sound card for it,
-        self.band_quiet()                              #  as the Band does)
+        self.board_quiet()                             # (...and the Soundboard lets go of the sound card for it)
         args = list(args)
         place = sound_place(self.setting("sound"))     # Settings > Sound (Bluetooth headphones, while they're on)
         if "-ao" in args:

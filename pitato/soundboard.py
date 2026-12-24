@@ -31,7 +31,7 @@ PAD_PLACE = {"up": (0, 0.5, 0), "left": (0, 0, 1), "right": (0, 1, 1), "down": (
              "x": (1, 0.5, 0), "y": (1, 0, 1), "a": (1, 1, 1), "b": (1, 0.5, 2)}                # across it, which row)
 TOP = 40                         # px for its line (the page's name, the bank, the loop)
 PAGE_NAME = "Soundboard"         # its buttons' page, as its line names it (the others: Sequencer, Bounce)
-EDGE, GAP, MIDDLE = 12, 8, 24    # px round the page's own things and between them (the Band's page: its buttons')
+EDGE = 12                        # px round the page's own things
 KNOB_GAP = 8                     # px between the Sequencer's buttons, on its line
 SPACE = (0.15, 1.15, 0.2, 0.05)  # its buttons are square, with room to breathe. Of a button's side: between two of
                                  # them, between the d-pad's and the letters' (about as far as a cross's left button
@@ -52,8 +52,6 @@ class Soundboard(Sim):
     options = ()
     bare = True                         # on the page itself: no box, and nothing beside it
     paced = True                        # drawn again when something changes, not frame by frame
-    top_px = TOP                        # px above its buttons (the Band's page, made from this one, has more there)
-    spaced = True                       # its buttons square and apart, in the page's middle (boxes)
 
     def __init__(self, w, h, rng=None, values=None):
         super().__init__(w, h, rng, values)
@@ -122,27 +120,19 @@ class Soundboard(Sim):
         controller (up, left and right, down), the letters' on the right (X, Y and A, B). They're square, and each
         four a cross: left and right a button apart, up and down between them, so it's as wide as it's tall. They
         don't fill the page: as big as its height or its width lets three rows of them and six across be, with room
-        between them and round them (SPACE), all of them together in its middle. (Wider than tall, close together,
-        left and right side by side, filling it: the Band's page, which has less room for them.)"""
-        room = self.h - self.top_px - EDGE // 2
-        if self.spaced:
-            between, apart, sides, above = SPACE
-            side = max(40, int(min(TILE_MOST, room / (3 + 2 * between + 2 * above),
-                                   self.w / (6 + 4 * between + apart + 2 * sides))))
-            tw = th = side
-            gap, middle = round(side * between), round(side * apart)
-            wide, along = 3 * tw + 2 * gap, 2 * (tw + gap)     # (a cross's width; from its left button to its right)
-            left = (self.w - (2 * wide + middle)) // 2
-            top = self.top_px + max(0, (room - (3 * th + 2 * gap)) // 2)
-        else:
-            gap, middle, left, top = GAP, MIDDLE, EDGE, self.top_px
-            tw = (self.w - 2 * EDGE - MIDDLE - 2 * GAP) // 4
-            th = max(40, (room - 2 * GAP) // 3)
-            wide, along = 2 * tw + gap, tw + gap
+        between them and round them (SPACE), all of them together in its middle."""
+        room = self.h - TOP - EDGE // 2
+        between, apart, sides, above = SPACE
+        size = max(40, int(min(TILE_MOST, room / (3 + 2 * between + 2 * above),
+                               self.w / (6 + 4 * between + apart + 2 * sides))))
+        gap, middle = round(size * between), round(size * apart)
+        wide, along = 3 * size + 2 * gap, 2 * (size + gap)     # (a cross's width; from its left button to its right)
+        left = (self.w - (2 * wide + middle)) // 2
+        top = TOP + max(0, (room - (3 * size + 2 * gap)) // 2)
         out = {}
         for pad, (side, across, row) in PAD_PLACE.items():
             x = left + side * (wide + middle) + round(across * along)
-            out[pad] = (x, top + row * (th + gap), tw, th)
+            out[pad] = (x, top + row * (size + gap), size, size)
         return out
 
     @staticmethod
@@ -687,8 +677,7 @@ class Soundboard(Sim):
         for pad, (x, y, w, h) in boxes.items():
             img.paste(self.tile(pad, w, h), (x0 + x, y0 + y))
             self.taps.append(((x0 + x, y0 + y, x0 + x + w, y0 + y + h), pad))
-        if self.spaced:
-            self.cross_marks(d, x0, y0, boxes)
+        self.cross_marks(d, x0, y0, boxes)
         if self.rec is not None:
             self.taps = []                             # (recording: its buttons are A and B, along the bottom)
             self.rec_card(img, x0, y0)

@@ -1,11 +1,11 @@
 """Apps' list, and what its worlds to watch share, in media mode. The world tried here is one only the tests have
 (toy_world.py), in a box with its numbers beside it: the page any world can have. Apps' icon on the home screen; the
-list as it is: Group chat after the Clock, and no Fish Tank, Game of Life, Mandelbrot Set, Rock Paper Scissors or The
-Cookie any more, in the list or behind it (asked for by name, they're not there; and what a Pietato that still has a
-Fish Tank says of its fish is nothing to this one). Then a world opened from the list: its frames (mostly just its
-box), the box's round corners, A pauses it, X pokes it, Y starts it again, START's options (each changes, and is kept;
-nothing's drawn meanwhile; R and L from there), a notice over it, full screen (kept, its card's buttons, off from the
-card, back at once the next time), for every one of them, each waiting while you're elsewhere, B back, and saved
+list as it is: Group chat after the Clock, and no Band, Fish Tank, Game of Life, Mandelbrot Set, Rock Paper Scissors
+or The Cookie any more, in the list or behind it (asked for by name, they're not there; and what a Pietato that still
+has a Fish Tank says of its fish is nothing to this one). Then a world opened from the list: its frames (mostly just
+its box), the box's round corners, A pauses it, X pokes it, Y starts it again, START's options (each changes, and is
+kept; nothing's drawn meanwhile; R and L from there), a notice over it, full screen (kept, its card's buttons, off from
+the card, back at once the next time), for every one of them, each waiting while you're elsewhere, B back, and saved
 options that are broken."""
 import os, shutil, sys
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -89,22 +89,32 @@ check(f"A opens Apps: its list, all of them ({len(SHOWN) - 1}); no LED backlight
 rows = [(it["title"], it.get("icon")) for it in m.tab_items() if it["title"] != toy]
 check(f"...Group chat after the Clock, each with its badge: {rows[:6]}", rows == [
     ("Clock", "TIME"), ("Group chat", "CHAT"),
-    ("Sequencer", "BEAT"), ("Band", "JAM"), ("Konami code", "CHEAT"), ("cmatrix", "CODE"), ("hollywood", "HACK"),
+    ("Sequencer", "BEAT"), ("Konami code", "CHEAT"), ("cmatrix", "CODE"), ("hollywood", "HACK"),
     ("nyancat", "NYAN"), ("cacafire", "HEAT"), ("htop", "PROC")])
-gone = ("Fish Tank", "Game of Life", "Mandelbrot Set", "Rock Paper Scissors", "The Cookie")
-check(f"...no Fish Tank, Game of Life, Mandelbrot Set, Rock Paper Scissors or The Cookie: not in the list, not among "
-      f"the apps, nothing of theirs behind it ({sorted(g.SIMS)})",
+gone = ("Band", "Fish Tank", "Game of Life", "Mandelbrot Set", "Rock Paper Scissors", "The Cookie")
+check(f"...no Band, Fish Tank, Game of Life, Mandelbrot Set, Rock Paper Scissors or The Cookie: not in the list, not "
+      f"among the apps, nothing of theirs behind it ({sorted(g.SIMS)})",
       not [n for n in gone if n in SHOWN or any(t["name"] == n for t in g.LIBRARY)]
-      and not {"fish", "life", "mandel", "rps", "cookie"} & set(g.SIMS)
-      and not [n for n in ("FishTank", "Aquarium", "FishScreen", "Life", "Mandelbrot", "RockPaperScissors",
-                           "rps_sprite", "CookiePage", "CookieScreen", "cookie_said") if hasattr(g, n)]
-      and not [f for f in ("fishtank.py", "fishlook.py", "screens/fishtank.py", "mandelbrot.py", "cookie.py",
-                           "cookiepage.py", "screens/cookie.py") if os.path.exists(ROOT + "/pitato/" + f)]
-      and "cookie" not in m.state and not [a for a in dir(m) if "cookie" in a or "rps" in a or "fish" in a])
+      and not {"band", "fish", "life", "mandel", "rps", "cookie"} & set(g.SIMS)
+      and not [n for n in ("BandStage", "BandScreen", "BandBrain", "FishTank", "Aquarium", "FishScreen", "Life",
+                           "Mandelbrot", "RockPaperScissors", "rps_sprite", "CookiePage", "CookieScreen",
+                           "cookie_said") if hasattr(g, n)]
+      and not [f for f in ("band.py", "bandplay.py", "bandstage.py", "screens/band.py", "fishtank.py", "fishlook.py",
+                           "screens/fishtank.py", "mandelbrot.py", "cookie.py", "cookiepage.py", "screens/cookie.py")
+               if os.path.exists(ROOT + "/pitato/" + f)]
+      and "cookie" not in m.state and not [a for a in dir(m) if "cookie" in a or "rps" in a or "fish" in a
+                                           or a.startswith("band_") or a in ("gig", "web_band", "press_band")])
 check("...asked for by name, the Bot knows of none of them (the Clock, it does)",
-      not [n for n in ("the fish tank", "fish", "aquarium", "game of life", "life", "the mandelbrot set", "mandelbrot",
-                       "rock paper scissors", "cookie", "the cookie") if g.app_named(n) is not None]
+      not [n for n in ("the band", "band", "the fish tank", "fish", "aquarium", "game of life", "life",
+                       "the mandelbrot set", "mandelbrot", "rock paper scissors", "cookie", "the cookie")
+           if g.app_named(n) is not None]
       and g.app_named("the clock") == "Clock")
+sys.path.append(ROOT + "/pitato")
+import webui  # noqa: E402
+routes = {r.rule for r in webui.app.url_map.iter_rules()}
+check("...and the Band's address on the web page is gone (one of yours that still has it gets no answer there)",
+      "/api/band" not in routes | set(webui.PEER_PATHS) and {"/api/party", "/api/rotten"} <= routes
+      and webui.app.test_client().post("/api/band", json={"kind": "invite"}).status_code in (403, 404, 405))
 FISH = {"fishtank": 1, "id": "aaaaaaaaaaaa", "name": "Kitchen", "accent": "Gold", "w": True, "food": [], "ate": [],
         "decor": {"light": "Day"}, "grid": {"cells": {"Kitchen": [1, 0]}, "t": 1.0, "gap": [0, 0]},
         "fish": {"tank": "Kitchen", "u": 0.5, "v": 0.5, "vx": 0.1, "vy": 0, "face": 1, "kind": "Betta", "ts": 1.0}}

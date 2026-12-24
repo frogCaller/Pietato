@@ -104,7 +104,6 @@ from .screens.party import PartyScreen
 from .screens.soundboard import SoundboardScreen
 from .screens.bounce import BounceScreen
 from .screens.sequencer import SequencerScreen
-from .screens.band import BandScreen, Brain as BandBrain
 from .screens.rotten import RottenScreen
 from .screens.glow import GlowScreen
 from .screens.oled import OledScreen
@@ -131,7 +130,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, MouseScreen, GroupScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
-            SoundboardScreen, BounceScreen, SequencerScreen, BandScreen, RottenScreen, MusicScreen,
+            SoundboardScreen, BounceScreen, SequencerScreen, RottenScreen, MusicScreen,
             WalkieScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
@@ -256,8 +255,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.rest_wifi = None        # ...Wi-Fi's own power saving, turned on while it rests (its name: to turn off after)
         self.sims = {}               # Apps' sims, by key (each made the first time it's opened)
         self.board = None            # the Soundboard, once it's been opened (screens/soundboard.py)
-        self.gig = None              # the Band, while its page is up (screens/band.py)
-        self.band_brain = BandBrain()   # ...and who decides for its players: a decision model on your bot's computer
         self.brain = SnakeBrain()     # Snake's AI: a decision model on your bot's computer (or this Pietato's own)
         self.brain_asked = None       # (game, step, round) it was last asked about
         self.brain_told = None        # ...and (that, what it was told about each move there), for the page
@@ -405,8 +402,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.attract = None                    # left alone: the Bot's face, then what it does (screens/attract.py)
         self.stirs = 0                         # how many times something's happened (a button, the web page)
         self.whose = None                      # a game started that has a guest here: whose game, asked
-        self.invite = None                     # another of your Pietatos asking to play a game together, or to
-                                               # join its band (A or B: screens/together.py)
+        self.invite = None                     # another of your Pietatos asking to play a game together (A or B:
+                                               # screens/together.py)
         self.konami_in = None                  # the box for one of your codes (HOME and a button: screens/konami.py)
         self.konami_rec = self.konami_pick = None   # ...a new one being put in; what one does, being picked
         self.konami_ha = None                  # ...the TV a code turned on or off: (when, asked till when)
@@ -1884,7 +1881,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.dual_tick(now)                            # (the DualEye module's eyes: as the Bot looks, and as set)
         self.lcd_tick(now)                             # (a 1.69 inch LCD: lit a moment after it's picked, kept up)
         self.board_tick(now)                           # (Apps > Soundboard: its player, with its page; its sounds)
-        self.band_tick(now)                            # (Apps > Band: its player, the others in it, each bar ahead)
         self.rotten_tick(now)                          # (Games > Rotten: the game goes on, here or at another's)
         if self.prog is not None:
             self.prog_tick()

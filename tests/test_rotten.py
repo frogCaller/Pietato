@@ -1195,8 +1195,8 @@ check(f"the d-pad there walks it: {t0['at'][0]:.1f} -> {t1['at'][0]:.1f}, and he
       and abs(t1["at"][0] - w.by[2].x) < 0.1 and t1["view"]["bad"] == [])
 busy = m.web_command({"cmd": "together", "kind": "ask", "title": "x", "system": "nes", "size": 1, "name": "x",
                       "sha": "", "from": "127.0.0.1"})
-why = m.band_busy()
-check(f"in a game, this one isn't asked to anything else ({why!r})", why == "It's playing Rotten"
+why = m.rotten_busy()
+check(f"in a game, this one isn't asked to anything else ({why!r})", why == "It's in another game of Rotten"
       and not busy.get("ok"))
 w.up = 60
 w.by[1].place(*H.beside((29, 21)))
@@ -1286,6 +1286,16 @@ check(f"asked while its screen's resting: it wakes, and stays awake while it's a
       f"({twice.get('error')!r}), and not by one with another version of it ({old.get('error')!r})", was and got["ok"]
       and awake and shown and not twice["ok"] and old.get("error") == "Needs updating" and m.view == "home")
 del m.rests
+no = {}
+for name, busy in (("game", type("Game", (), {"attract": False, "ended": False})()), ("party", {"lead": True}),
+                   ("prog", object()), ("view", "photo")):
+    was = getattr(m, name)
+    setattr(m, name, busy)
+    no[name] = m.web_command(ask).get("error")
+    setattr(m, name, was)
+check(f"asked while it's in a game, in a party, or has something else on its screen: no, and why ({no})",
+      no == {"game": "It's playing a game", "party": "It's in a party", "prog": "It's busy", "view": "It's busy"}
+      and m.invite is None and m.view == "home")
 got, m.walkie_voice, m.voice.get = [], lambda: None, lambda vid: got.append(vid) or True
 m.voice.supported = lambda: True
 mute = m.web_command({"cmd": "rotten", "kind": "say", "text": "Hello", "from": "127.0.0.1"})

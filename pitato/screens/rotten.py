@@ -404,7 +404,16 @@ class RottenScreen:
 
     def rotten_busy(self):
         """Why this one can't be asked to play now, or None."""
-        return ("It's in another game of Rotten" if self.rotten_on() else self.band_busy())
+        if self.rotten_on():
+            return "It's in another game of Rotten"
+        why = self.party_busy()
+        if why:
+            return why
+        if self.party_on():
+            return "It's in a party"
+        if self.prog is not None or self.chromium_shown() or self.view not in ("home", "list", "now", "bored"):
+            return "It's busy"
+        return None
 
     def web_rotten(self, cmd):
         """(POST /api/rotten, from another of yours.) Asking this one to play (invite: shown, for A or B), or not any
@@ -494,7 +503,6 @@ class RottenScreen:
         if self.proc:
             self.hold_music(talk=True)
         self.board_quiet()
-        self.band_quiet()
         self.voice.say(text, vid, aplay_device(self.setting("sound")), self.volume)
 
     # -- its sounds ----------------------------------------------------------------------------------------------------

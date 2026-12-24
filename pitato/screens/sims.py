@@ -11,11 +11,10 @@ from ..notes import Notes
 from ..fortune import Fortune
 from ..snake import Snake, SNAKE_STOPPED
 from ..soundboard import Soundboard
-from ..bandstage import BandStage
 from ..rottenpage import Rotten
 
 
-SIMS = {s.key: s for s in (Clock, Notes, Fortune, Backlight, Soundboard, BandStage, Snake, Rotten)}
+SIMS = {s.key: s for s in (Clock, Notes, Fortune, Backlight, Soundboard, Snake, Rotten)}
 CLOCK_KEYS = {"a": "look", "up": "colour", "down": "colour", "left": "font", "right": "font",
               "x": "background", "y": "date"}    # the Clock's buttons: the option each changes (its seconds: START's)
 
@@ -54,7 +53,7 @@ class SimScreen:
         full screen has neither. Nor the Soundboard: its page is the whole of it already, and SELECT there stops the
         sounds."""
         return ((self.setting("sim_full") == "On" or self.sim_whole()) and not self.sim_plain()
-                and not self.board_tab() and not self.band_tab())
+                and not self.board_tab())
 
     def sim_whole(self):
         """The sim on this page is always the whole screen (Rotten): Full screen isn't a choice there."""
@@ -125,8 +124,6 @@ class SimScreen:
             self.glow_page(s)                                  # (the LEDs, as they're lit and set: screens/glow.py)
         if kind is Soundboard:
             self.board_page(s)                                 # (its bank and buttons, as they are: screens/soundboard.py)
-        if kind is BandStage:
-            self.band_page(s)                                  # (who's on what, the chord, your buttons: screens/band.py)
         if kind is Rotten:
             self.rotten_page(s)                                # (who's playing, or its part in it: screens/rotten.py)
         return s
@@ -140,19 +137,16 @@ class SimScreen:
             self.toast("Full screen. SELECT again to leave it", 3)
 
     def sim_home(self):
-        """HOME on the Sequencer's pages or the Band's, where B is a button of theirs: back to Apps, as START's card
-        and B go elsewhere. From any of the Sequencer's pages (the Sequencer, Bounce, the Soundboard's buttons): the
-        one it's left on is the one it opens on the next time. In a game of Rotten: its card first (START's). False: not
-        on any of them."""
-        if not (self.on_sim_page() and (self.board_tab() or self.band_tab() or self.rotten_tab())):
+        """HOME on the Sequencer's pages, where B is a button of theirs: back to Apps, as START's card and B go
+        elsewhere. From any of them (the Sequencer, Bounce, the Soundboard's buttons): the one it's left on is the one
+        it opens on the next time. In a game of Rotten: its card first (START's). False: not on any of them."""
+        if not (self.on_sim_page() and (self.board_tab() or self.rotten_tab())):
             return False
         if self.rotten_tab():
             if self.rotten_home():
                 return True
-        elif self.board_tab():
-            self.board_open().card = None
         else:
-            self.band_open().card = None
+            self.board_open().card = None
         self.sim_close()
         if not self.back_out("sim"):
             self.go_home()
@@ -178,8 +172,6 @@ class SimScreen:
             return self.press_sim_opts(s, name, repeat)
         if s.key == "sound":                           # (the Soundboard: every button's its own, screens/soundboard.py)
             return self.press_board(s, name, repeat)
-        if s.key == "band":                            # (the Band: the same, screens/band.py)
-            return self.press_band(s, name, repeat)
         if s.key == "rotten":                          # (Rotten: the same, screens/rotten.py)
             return self.press_rotten(s, name, repeat)
         if s.key in ("notes", "fortune"):              # (Notes, the Fortune Cookie: their own buttons, screens/)
@@ -256,8 +248,6 @@ class SimScreen:
             return self.press_glow_opts(s, name, repeat)
         if s.key == "sound":                               # (the Soundboard's: screens/soundboard.py)
             return self.press_board_card(s, name, repeat)
-        if s.key == "band":                                # (the Band's: screens/band.py)
-            return self.press_band_card(s, name, repeat)
         rows = self.sim_rows(type(s))
         if name in ("l", "r"):
             return "pass"                                  # (switching apps closes it)
@@ -292,8 +282,6 @@ class SimScreen:
     def sim_hints(self, s):
         if self.sim_opts is not None and s.key == "sound":
             return self.board_card_hints()
-        if self.sim_opts is not None and s.key == "band":
-            return self.band_card_hints()
         if self.sim_opts is not None and self.time_set is not None:
             return self.time_hints()
         if self.sim_opts is not None and s.key != "glow":
@@ -405,8 +393,6 @@ class SimScreen:
             key = self.glow_card_key()
         elif self.sim_opts is not None and s.key == "sound":   # (the Soundboard's: screens/soundboard.py)
             key = self.board_card_key()
-        elif self.sim_opts is not None and s.key == "band":    # (the Band's: screens/band.py)
-            key = self.band_card_key()
         elif self.sim_opts is not None:
             key = ("opts", s.key, self.sim_opts, tuple(self.sim_value(type(s), k) for k, _, _, _ in self.sim_rows(type(s))),
                    self.sim_box(), ACCENT)
@@ -424,7 +410,6 @@ class SimScreen:
             self.sim_card = (key, self.time_card(s) if key[0] == "time" else
                              self.glow_opts_card(s) if key[:2] == ("opts", "glow") else
                              self.board_opts_card(s) if key[:2] == ("opts", "sound") else
-                             self.band_opts_card(s) if key[:2] == ("opts", "band") else
                              self.sim_opts_card(s) if key[0] == "opts" else self.sim_note(s, key))
         return self.sim_card[1]
 

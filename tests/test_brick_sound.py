@@ -1,12 +1,13 @@
-"""A TrimUI Brick Pro's starter for Pietato's own sound players (brick_sound.py, which its setup.sh puts in: Apps'
-Sequencer, Bounce and Soundboard play through one, the Band through another), tried as Pietato starts it (python3 -I,
-then told to warm up the sound card), with Pietato's real players and a pretend aplay that takes only some buffers, as
-a picky sound card would. A card that takes the short buffer Pietato asks for: nothing's different. One that turns it
-down: each longer buffer of Pietato's in turn, then the one aplay picks itself, with Pietato told how long the buffer
-really is (the kernel says) and what was turned down kept in the log. A card that's in use, or that takes nothing:
-said, as Pietato says it. The same for the Band's player, by the starter's other name. And Pietato's own player on
-such a card, which is what this is for: the same buffer asked for again and again, and no sound."""
-import json, os, re, select, shutil, subprocess, sys, time
+"""A TrimUI Brick Pro's starter for Pietato's own sound player (brick_sound.py, which its setup.sh puts in: Apps'
+Sequencer, Bounce and Soundboard play through it), tried as Pietato starts it (python3 -I, then told to warm up the
+sound card), with Pietato's real player and a pretend aplay that takes only some buffers, as a picky sound card would.
+A card that takes the short buffer Pietato asks for: nothing's different. One that turns it down: each longer buffer of
+Pietato's in turn, then the one aplay picks itself, with Pietato told how long the buffer really is (the kernel says)
+and what was turned down kept in the log. A card that's in use, or that takes nothing: said, as Pietato says it. And
+Pietato's own player on such a card, which is what this is for: the same buffer asked for again and again, and no
+sound. Then the Brick's own lines that have Pietato start its player through this, as Pietato is now (they ask after a
+second one too, which is gone: the Band's)."""
+import ast, importlib, json, os, re, select, shutil, subprocess, sys, time
 from paths import SP, ROOT  # noqa: E402  (this test's folder of work; the Pietato folder)
 ROOT = os.environ.get("PITATO_ROOT", ROOT)
 S = SP + "/t_brick_sound"
@@ -51,15 +52,14 @@ exec cat > /dev/null
 os.chmod(BIN + "/aplay", 0o755)
 setup = open(ROOT + "/trimui-brick-pro/setup.sh").read()
 starter = re.search(r"<<'BRICKPLAY'\n(.*?\n)BRICKPLAY\n", setup, re.S)
-check("the Brick's setup.sh has the starter, and puts it in under both its names (brick_sound.py; brick_band.py)",
-      starter is not None and 'ln -sfn brick_sound.py "$BRICK_LIB/brick_band.py"' in setup)
+check("the Brick's setup.sh has the starter", starter is not None)
 if starter is None:
     sys.exit(1)
 open(S + "/brick_sound.py", "w").write(starter.group(1))
 os.symlink("brick_sound.py", S + "/brick_band.py")     # (as its setup.sh puts them: the one file, and its other name)
 
 
-def run(mode, band=False, nocard=False, wait_more=0.0, script=None):
+def run(mode, nocard=False, wait_more=0.0, script=None):
     """The player started and told to warm up: (what it said of the sound, aplay's calls, its notes in the log)."""
     for f in ("aplay.calls", "hw_params"):
         if os.path.exists(f"{S}/{f}"):
@@ -69,7 +69,7 @@ def run(mode, band=False, nocard=False, wait_more=0.0, script=None):
     env.pop("FAKE_NOCARD", None)
     if nocard:
         env["FAKE_NOCARD"] = "1"
-    script = script or f"{S}/{'brick_band.py' if band else 'brick_sound.py'}"
+    script = script or f"{S}/brick_sound.py"
     p = subprocess.Popen([sys.executable, "-I", script, S + "/cache"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, env=env, cwd="/", bufsize=0)
     p.stdin.write(b'{"do": "warm"}\n')
@@ -154,15 +154,23 @@ said, calls, notes = run("never", wait_more=0.5)
 check(f"a card that takes nothing at all: every buffer tried, then said ({asked(calls)[:4]}; {said})",
       asked(calls)[:4] == [32, 64, 120, None] and len(said) == 1 and said[0].get("ok") is False)
 
-# ---- the Band's player, by its other name --------------------------------------------------------------------------
-said, calls, notes = run("min120", band=True, wait_more=0.6)
-check(f"the Band's player (brick_band.py): the same ({asked(calls)}; {said})",
-      asked(calls) == [32, 64, 120] and len(said) == 1 and said[0].get("ok") is True
-      and all(" -v" in c for c in calls) and len(notes) == 2 and notes[0].startswith("band: the sound card won't"))
-
 # ---- Pietato's own player, as it is: what this is for --------------------------------------------------------------
 said, calls, notes = run("min120", wait_more=2.0, script=ROOT + "/pitato/soundplay.py")
 check(f"(Pietato's own player on such a card: the same buffer asked for again and again, {asked(calls)}, no sound: "
       f"{[m.get('ok') for m in said]})", set(asked(calls)) == {32} and said and said[0].get("ok") is False)
+
+# ---- Pietato's told to start it through this (the Brick's brick.py, as Pietato starts there) ------------------------
+brick = re.search(r"<<'BRICK'\n(.*?\n)BRICK\n", setup, re.S)
+tree = ast.parse(brick.group(1))
+at = next(k for k, n in enumerate(tree.body)
+          if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "SOUND_PLAYERS")
+sys.path.insert(0, ROOT)
+import pitato.screens.soundboard as board  # noqa: E402
+own, ns = board.PLAYER, {"importlib": importlib, "os": os, "HERE": S}
+exec(compile(ast.Module(body=tree.body[at:at + 2], type_ignores=[]), "brick.py", "exec"), ns)
+check(f"as Pietato starts on a Brick: its player's started through this ({ns['SOUND_PLAYERS']}, {board.PLAYER}); the "
+      f"Band's, which is gone from Pietato, is nothing to it",
+      ns["SOUND_PLAYERS"] == ["soundboard"] and board.PLAYER == S + "/brick_sound.py"
+      and own.endswith("/pitato/soundplay.py"))
 
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

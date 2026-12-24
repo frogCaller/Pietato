@@ -24,7 +24,7 @@ from .games import fold, game_matches
 from .progs import prog_path
 
 COOL_SKIP = ("Group chat", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
-COOL_ELSE = ("Sequencer", "Band")   # ...and those that are only when none of the rest is here ("Here's the Band")
+COOL_ELSE = ("Sequencer",)   # ...and what is only when none of the rest is here ("Here's the Sequencer")
 MUSIC_WORDS = ("music", "song", "songs", "album", "albums", "playlist", "tunes", "track", "tracks", "artist", "band",
                "radio", "station", "stations", "fm")
 ALL_MUSIC = ("music", "my music", "some music", "songs", "my songs", "some songs", "something", "anything",
@@ -438,7 +438,7 @@ class AssistScreen:
     # -- something cool: one of Apps' -----------------------------------------------------------------------------
     def cool_choices(self):
         """What "show me something cool" picks from: Apps' to watch, Linux's own (cmatrix and the like, not htop), the
-        ones here; its Sequencer and its Band, where there are none of those."""
+        ones here; its Sequencer, where there are none of those."""
         group = next((t for t in LIBRARY if t["name"] == "Apps"), {})
         out, rest = [], []
         for name in group.get("children", []):
