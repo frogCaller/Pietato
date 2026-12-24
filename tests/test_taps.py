@@ -425,14 +425,12 @@ check(f"a link tapped: opened ({names}, {want})", names == ["a"]
 srv.shutdown()
 
 # ---- Apps: its buttons along the bottom, though they're drawn once and kept ------------------------------
-g.FishTank.whole = False             # (a world in a box on its page, as worlds can be: the Fish Tank's own way is
-sim = next((i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "fish"), None)   # the whole screen, no buttons)
-if sim is not None:
-    m.tab, m.view = sim, "list"; m.load_tab(sim)
-    for _ in range(3):
-        draw()
-    feet = [w for _, w in m.taps if w[0] == "keys"]
-    check(f"a sim, its third frame: its buttons still tappable ({feet[:4]})", ("keys", "a") in feet)
-    check("...and the tabs", any(w[0] == "tab" for _, w in m.taps))
+sim = next(i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "clock")
+m.tab, m.view = sim, "list"; m.load_tab(sim)
+for _ in range(3):
+    draw()
+feet = [w for _, w in m.taps if w[0] == "keys"]
+check(f"a sim, its third frame: its buttons still tappable ({feet[:4]})", ("keys", "a") in feet)
+check("...and the tabs", any(w[0] == "tab" for _, w in m.taps))
 
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}", flush=True)

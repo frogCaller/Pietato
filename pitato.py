@@ -189,8 +189,6 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
     Clock       - the time and the date in the middle of the page: a dial (the date under its middle) or big
                 figures (AM or PM and the seconds beside them, the date under them); A switches between
                 them, START has the look, the seconds and the colour (Settings > Clock: 12 or 24 hours)
-    Fish Tank   - a fish of its own; your other Pietatos' tanks join it, and the fish swim from one to the
-                next; A calls it, X feeds it (the web page arranges the tanks)
     LED backlight - (a Pi with its pins free) an 8x8 grid of WS2812B LEDs, or a strip of them round the
                 TV, on GPIO 10 (SPI: the first time, config.txt's lines for it, then a restart), lit with
                 the edges of the game on whichever of your Pietatos it follows (pitato/glow.py: a UDP

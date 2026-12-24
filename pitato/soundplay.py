@@ -46,7 +46,8 @@ Told what to do a line of JSON at a time (stdin), it says what happens the same 
     {"do": "volume", "v": 0 to 100}
     {"do": "device", "device": aplay's -D}         where the sound goes ("": where ALSA would send it)
     {"do": "warm"}, {"do": "rest"}                 the sound card opened ready; let go of
-    {"do": "rec", "mic": arecord's -D, "folder": where a recording's kept}
+    {"do": "rec", "mic": arecord's -D, "folder": where a recording's kept}   ("ways": 2: it has two channels, the
+                                                   one that hears more kept; "rate": 44100: asked for at that)
     {"do": "rec_stop", "keep": true or false}
     {"do": "quit"}                                 (or stdin closed)
 
@@ -1155,11 +1156,13 @@ class Player:
             say(**{"is": "playing", "ids": ids})
 
     # -- recording ------------------------------------------------------------------------------------------------------
-    def rec_start(self, mic, folder, now):
+    def rec_start(self, mic, folder, now, ways=1, rate=RATE):
+        """Recording, from now: with that microphone (ways: its channels), into that folder."""
         if self.rec is not None:
             return
         self.stop_all(now)
-        cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"] + (["-D", mic] if mic else [])
+        cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(rate), "-c", str(ways), "-t", "raw"] \
+            + (["-D", mic] if mic else [])
         err = tempfile.TemporaryFile()                 # (a file, not a pipe: arecord says something at every overrun)
         try:
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, bufsize=0,
@@ -1170,7 +1173,7 @@ class Player:
             return
         os.set_blocking(p.stdout.fileno(), False)
         self.rec = {"p": p, "err": err, "fd": p.stdout.fileno(), "parts": [], "bytes": 0, "odd": b"", "folder": folder,
-                    "t0": now, "peak": 0, "level_at": now}
+                    "ways": ways, "rate": rate, "t0": now, "peak": 0, "level_at": now}
 
     def rec_read(self, now):
         r = self.rec
@@ -1180,12 +1183,14 @@ class Player:
             return
         except OSError:
             data = b""
+        second = 2 * r["rate"] * r["ways"]             # (bytes)
         if not data:                                   # (arecord's stopped: the microphone's gone, or wouldn't open)
-            self.rec_end(r["bytes"] > RATE // 2, now, gone=True)
+            self.rec_end(r["bytes"] > second // 4, now, gone=True)
             return
         data = r["odd"] + data
-        r["odd"] = data[len(data) - len(data) % 2:]
-        data = data[:len(data) - len(data) % 2]
+        whole = len(data) - len(data) % (2 * r["ways"])
+        r["odd"] = data[whole:]
+        data = data[:whole]
         if not data:
             return
         r["parts"].append(data)
@@ -1193,9 +1198,10 @@ class Player:
         x = np.frombuffer(data, dtype="<i2")
         r["peak"] = max(r["peak"], int(x.max()), -int(x.min()))
         if now - r["level_at"] >= LEVEL_EVERY:
-            say(**{"is": "level", "peak": round(min(1.0, r["peak"] / 32768.0), 3), "secs": round(r["bytes"] / (2 * RATE), 2)})
+            say(**{"is": "level", "peak": round(min(1.0, r["peak"] / 32768.0), 3),
+                   "secs": round(r["bytes"] / second, 2)})
             r["peak"], r["level_at"] = 0, now
-        if r["bytes"] >= int(B.REC_MOST * RATE) * 2:
+        if r["bytes"] >= int(B.REC_MOST * second):
             self.rec_end(True, now)
 
     def rec_end(self, keep, now, gone=False):
@@ -1216,10 +1222,15 @@ class Player:
             say(**{"is": "recorded", "name": None, "why": "mic" if gone else "dropped", "said": said})
             return
         x = np.frombuffer(b"".join(r["parts"]), dtype="<i2")
-        y = B.trimmed(x, RATE)
-        if y is None or len(y) < RATE // 10:
+        if r["ways"] > 1:                              # (two channels: the one that hears more, which may be the only
+            x = x.reshape(-1, r["ways"])               #  one with a microphone on it)
+            x = x[:, int(np.argmax(np.abs(x - x.mean(axis=0)).mean(axis=0)))]
+        y = B.trimmed(x, r["rate"])
+        if y is None or len(y) < r["rate"] // 10:
             say(**{"is": "recorded", "name": None, "why": "quiet"})
             return
+        if r["rate"] != RATE:
+            y = at_rate(r["rate"], y.reshape(-1, 1))[:, 0]
         try:
             os.makedirs(r["folder"], exist_ok=True)
             name = B.recording_name(os.listdir(r["folder"]))
@@ -1309,7 +1320,8 @@ class Player:
                 say(**{"is": "bars", "v": [0] * BARS})
         elif do == "rec":
             if isinstance(c.get("folder"), str) and c["folder"]:
-                self.rec_start(c.get("mic") if isinstance(c.get("mic"), str) else "", c["folder"], now)
+                self.rec_start(c.get("mic") if isinstance(c.get("mic"), str) else "", c["folder"], now,
+                               2 if c.get("ways") == 2 else 1, 44100 if c.get("rate") == 44100 else RATE)
         elif do == "rec_stop":
             self.rec_end(c.get("keep") is not False, now)
         elif do == "quit":

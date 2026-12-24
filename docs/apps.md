@@ -45,11 +45,10 @@ Pietato starts on a home screen of apps:
 - **Bot**: does what you ask, like setting a timer, adding to your list or playing some music, and chats
   through Ollama on another computer. It sees through your camera and takes pictures, and talks out loud if
   you give it a voice
-- **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer), a [Band](#band), a
+- **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer), a [Band](#band) and a
   Clock with the time and the date (A switches between a dial and big
-  figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, and
-  START has its seconds and [Set the time](#setting-the-time)) and a [Fish Tank](#fish-tank), which fills the
-  whole screen. Press SELECT to watch the Clock full screen too.
+  figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, SELECT
+  is full screen, and START has its seconds and [Set the time](#setting-the-time)).
   It can also start cmatrix, hollywood, nyancat, cacafire and htop without a keyboard: in cmatrix, ◀▶ change
   its colour and ▲▼ its speed; in htop, ▲▼ move through what's running and X or Y sort it by CPU or memory;
   and B stops any of them. Konami code saves button codes of your own: hold Home and press Right, then put
@@ -176,9 +175,9 @@ chat keeps them quiet, and SELECT there stops the camera looking.
 ## Hotspot
 
 Away from your WiFi (off-road, say), one Pietato can make a WiFi of its own for the others: Settings > WiFi >
-Hotspot, then ◀▶ to turn it on. Your other Pietatos join it by themselves, and Party mode, Group chat, the Fish
-Tank, your cameras and the rest work as they do at home. Your own WiFi comes first, so once you turn the hotspot
-off, they go back to it.
+Hotspot, then ◀▶ to turn it on. Your other Pietatos join it by themselves, and Party mode, Group chat, your
+cameras and the rest work as they do at home. Your own WiFi comes first, so once you turn the hotspot off, they go
+back to it.
 
 Its name and password are on that page, made up the first time you open it. A changes them while it's off.
 They're the same on all your Pietatos, which pass them to each other while they're on your WiFi together, so do
@@ -482,20 +481,25 @@ Apps > Sequencer has three pages: the Sequencer, Bounce and the Soundboard. It o
 to the next (the Sequencer, then Bounce, then the Soundboard, round the three) and L goes back. The name of the page
 you're on is at the top left. HOME goes back to Apps from any of them, and it opens again on the page you left.
 
-The Sequencer is a grid of four sounds, a kick, a snare, a hi-hat and a lead, across the sixteen
-steps of a bar. A cell that's on plays its row's sound as the bar comes round to it, at its tempo. The
-d-pad moves from cell to cell, A turns one on or off, and B starts the tune and stops it. Each of the lead's cells
-has a note, shown on it, and X changes it. On a drum's row, X changes the row's sound to another of your
-Soundboard's. Y changes the tune a little, a few cells and a few notes, as often as you like, and SELECT changes
-the scale. The cells that are on are lit in your accent colour, the steps are numbered over the grid, and the
-column that's playing is lit. Along the top are four buttons: Tempo, Key, Scale and Lead (the lead's sound). A
-narrow screen shows just what each is set to. Press ▲ from the top row to reach them, ◀▶ to go from one to the next, and A to change it;
-tapping one does the same. Under the grid, bars show the sound as it plays, low notes at the left.
+The Sequencer is a grid of sounds across the sixteen steps of a bar. It starts with four: a kick, a snare, a hi-hat
+and a lead. A cell that's on plays its row's sound as the bar comes round to it, at its tempo. The d-pad moves from
+cell to cell, A turns one on or off, and B starts the tune and stops it. Each of the lead's cells has a note, shown
+on it, and X changes it. On any other row, X lists the sounds it can have, your own first: ▲▼ play each as you come
+to it, ◀▶ go from bank to bank, and A puts one on the row. Y changes the tune a little, a few cells and a few notes,
+as often as you like, and SELECT changes the scale. The cells that are on are lit in your accent colour, the steps
+are numbered over the grid, and the column that's playing is lit. Along the top are four buttons: Tempo, Key, Scale
+and Lead (the lead's sound). A narrow screen shows just what each is set to. Press ▲ from the top row to reach them,
+◀▶ to go from one to the next, and A to change it; tapping one does the same. Under the grid, bars show the sound as
+it plays, low notes at the left.
 
-The first tune a Pietato has is made from its name, so each of yours starts with its own. START's card there has
-the tempo, the volume, the key and scale (Bounce's too, so the two sound right together), the lead's sound, A new
-tune and Clear all. The tune plays on under the Soundboard's buttons and under Bounce, in time with a loop you
-record there, and holding START on the buttons' page stops it with the rest. It's kept for next time.
+Press ▼ from the last row for Add a row, up to eight of them, and, with a microphone, Record a sound: make your
+sound, press A, and it has a row of its own. X on a row can record for that row, too: a new sound, or over the
+recording it has. START's card takes out the row you're on.
+
+The first tune a Pietato has is made from its name, so each of yours starts with its own. START's card also has the
+tempo, the volume, the key and scale (Bounce's too, so the two sound right together), the lead's sound, A new tune
+and Clear all. The tune plays on under the Soundboard's buttons and under Bounce, in time with a loop you record
+there, and holding START on the buttons' page stops it with the rest. It's kept for next time.
 
 Bounce is a shape turning slowly, with balls bouncing inside it, both in your accent colour. They're drawn up to
 60 times a second, as often as the machine can manage in about half its time.
@@ -519,13 +523,12 @@ stops them all. B is a button like the others there, so HOME is the way back. On
 the bank is at the top right. START's card also has the bank, the volume, the loop's settings and Reverb, which plays the sounds in a room or a hall. The
 sounds play wherever Settings > Sound sends them.
 
-START's card records a loop. Record a loop is its first row, so it's START, then A. Play some buttons, then
-press START and A again (the row says Stop recording now): what you played goes round and round, each hit moved
-to the nearest sixteenth note. Add to the loop, in the same place, records another layer on top of it. Drop the
-last layer, at the end of the card (START, ▲, A), takes the last one back, and holding START clears the loop.
-While you record, a quiet click counts the beats. The card also has the tempo, the loop's length (1, 2 or 4
-bars), Snap to the beat and Click while recording. The loop plays while the Sequencer app is open, and it's still
-there when you come back to it.
+START's card records a loop. Pick Record a loop and play some buttons, then press START and A (Stop recording is its
+first row now): what you played goes round and round, each hit moved to the nearest sixteenth note. Add to the loop,
+in the same place, records another layer on top of it. Drop the last layer, at the end of the card (START, ▲, A),
+takes the last one back, and holding START clears the loop. While you record, a quiet click counts the beats. The
+card also has the tempo, the loop's length (1, 2 or 4 bars), Snap to the beat and Click while recording. The loop
+plays while the Sequencer app is open, and it's still there when you come back to it.
 
 Hold A, B, X or Y for a moment and the d-pad plays that button's sound as notes: ▲ a note higher, ▼ a note lower,
 ▶ the same note again and ◀ the sound's own. The note shows on the button, and notes go into a loop like any
@@ -548,15 +551,17 @@ sound right together. A bank that comes with an update is added to yours by itse
 so; delete it and it stays away. Your own are wav, mp3 or ogg files in the `Soundboard` folder of your home folder.
 Put one there and a moment later it's on the first free button of a bank called My sounds.
 
-With a USB microphone plugged in, START's card has Record a sound. Press A when you're done, and the silence
-before and after is trimmed. Then press the button it should go on: L and R pick another bank first, SELECT
-plays it back, and START can record it again or delete it.
+With a microphone (any the [Intercom](#intercom) can use), START's card starts with Record a sound. Press A when
+you're done, and the silence before and after is trimmed. Then press the button it should go on: L and R pick
+another bank first, SELECT plays it back, and START can record it again or delete it. On a button that has a
+recording of yours, the new one replaces it and keeps its name, so the Sequencer's rows that use it have the new one
+too.
 
-The web page's Library has a Soundboard tab that adds, records, renames and deletes sounds, adds banks, and puts
-sounds on buttons: drag one onto a button or a bank, or on a phone tap the sound, then the button. Recording there
-uses the phone's or computer's microphone, on the secure page. The tab also shows the loop, with its tempo,
-length, snapping and click to change. What you change is on the Pietato's Soundboard at once. Which sound is on
-which button is kept in `static/soundboard.txt`.
+The web page's Library has a Soundboard tab that adds, records, re-records, renames and deletes sounds, adds banks,
+and puts sounds on buttons: drag one onto a button or a bank, or on a phone tap the sound, then the button.
+Recording there uses the phone's or computer's microphone, on the secure page. The tab also shows the loop, with its
+tempo, length, snapping and click to change. What you change is on the Pietato's Soundboard at once. Which sound is
+on which button is kept in `static/soundboard.txt`.
 
 The starter sounds are made by a script, `pitato/sounds/make.py`, and are in the public domain (CC0): see
 `pitato/sounds/CREDITS.txt`.
@@ -595,24 +600,3 @@ summer time.
 
 With no internet, the Pi's clock is put to the time you set. A Pi has no clock that keeps going while it's off, so
 it wants setting again after that, until it's back on the internet. A TrimUI Brick Pro has one.
-
-## Fish Tank
-
-Each Pietato has a fish of its own in Apps > Fish Tank, and the tank fills the whole screen. With two or more on
-the same network, their tanks join up into one big tank, and the fish swim from one to the next. A calls your fish
-back, X feeds it, START picks the fish and the light, and B goes back to Apps.
-
-Hold the d-pad and your fish swims that way, two ways at once for between them. A controller's left stick swims
-it too, slowly when you push it a little. It eats any food its mouth comes to, and it can swim through a side
-onto the next Pietato's screen. Let go and it stays where you left it for a moment, then swims on by itself.
-
-When you open it, its buttons show along the bottom for a few seconds, then go. So do the names of the tanks next
-door, at the edges they're through.
-
-The web page's Library has a Fish Tank too, with every tank at once. Tap a tank to feed it, or press Arrange and
-drag the tanks into a grid: side by side, one above another, or both. Fish swim between tanks that touch, with the
-water's surface along the top. Settings > Share with other Pietatos needs to be on.
-
-If your screens have frames, or space between them, Arrange's Space between screens sliders set how much, as a
-share of a screen's width (Across) and height (Down). A fish keeps swimming through that space unseen, so it comes
-out on the next screen where it would through real glass.

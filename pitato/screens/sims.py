@@ -5,8 +5,6 @@ import time
 from ..theme import ACCENT, BG, BODY, co_mix, LINE, look, MUTED, PILL, PILL_TEXT, ROW, TEXT
 from ..library import LIBRARY
 from ..sims import SIM_BOX, SIM_FLOOR, SIM_FULL, SIM_IN, SIM_PANEL
-from ..fishtank import FishTank, fish_default
-from .fishtank import FISH_WAYS
 from ..backlight import Backlight
 from ..clock import Clock
 from ..notes import Notes
@@ -17,7 +15,7 @@ from ..bandstage import BandStage
 from ..rottenpage import Rotten
 
 
-SIMS = {s.key: s for s in (Clock, Notes, Fortune, FishTank, Backlight, Soundboard, BandStage, Snake, Rotten)}
+SIMS = {s.key: s for s in (Clock, Notes, Fortune, Backlight, Soundboard, BandStage, Snake, Rotten)}
 CLOCK_KEYS = {"a": "look", "up": "colour", "down": "colour", "left": "font", "right": "font",
               "x": "background", "y": "date"}    # the Clock's buttons: the option each changes (its seconds: START's)
 
@@ -44,8 +42,6 @@ class SimScreen:
                 return None
             if k == key:
                 v = self.setting("sim_full" if k == "full" else f"sim_{kind.key}_{k}")
-                if kind is FishTank and k == "kind" and v not in ways:
-                    default = fish_default(self.own_name())   # (a fish of its own, till you pick one)
                 if (look() == "Light" and kind.pale_defaults.get(k) in ways   # (a light page: Notes' paper and
                         and all(self.setting(f"sim_{kind.key}_{j}") is None for j in kind.pale_defaults)):   # ink,
                     default = kind.pale_defaults[k]                           # till you pick either)
@@ -53,7 +49,7 @@ class SimScreen:
         return None
 
     def sim_full(self):
-        """Full screen: just the sim, on the whole screen (for every sim; the Fish Tank always is). Not the LED
+        """Full screen: just the sim, on the whole screen (for every sim; Rotten always is). Not the LED
         backlight's page on a Pietato with no LEDs of its own: what it says is beside its box and at its foot, and
         full screen has neither. Nor the Soundboard: its page is the whole of it already, and SELECT there stops the
         sounds."""
@@ -61,7 +57,7 @@ class SimScreen:
                 and not self.board_tab() and not self.band_tab())
 
     def sim_whole(self):
-        """The sim on this page is always the whole screen (the Fish Tank): Full screen isn't a choice there."""
+        """The sim on this page is always the whole screen (Rotten): Full screen isn't a choice there."""
         kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
         return bool(getattr(kind, "whole", False))
 
@@ -125,9 +121,6 @@ class SimScreen:
         if kind is Clock:
             s.hours24 = self.setting("clock") == "24-hour"     # (Settings > Clock)
             s.full = self.sim_full()                           # (full screen: its dial a little smaller)
-        if kind is FishTank:
-            s.aq = self.aquarium                               # (the fish live on, here and on your others)
-            s.bits = self.screen_bits()                        # (its water: shaded for the screen's own colours)
         if kind is Backlight:
             self.glow_page(s)                                  # (the LEDs, as they're lit and set: screens/glow.py)
         if kind is Soundboard:
@@ -143,20 +136,8 @@ class SimScreen:
         self.set_setting("sim_full", "On" if on else "Off")
         if self.tab_type() == "sim":
             self.sim_game()                            # (the box grows or shrinks)
-        if on and not self.sim_whole():                # (the Fish Tank: full screen whatever this is)
+        if on and not self.sim_whole():                # (Rotten: full screen whatever this is)
             self.toast("Full screen. SELECT again to leave it", 3)
-
-    def screen_bits(self):
-        """How many bits of red, green and blue one of the screen's pixels has: 5, 6 and 5 on a GPi Case's (too few
-        for a soft change of colour without steps in it, unless it's shaded for them), 8 each otherwise."""
-        fb = self.fb
-        fields = getattr(fb, "fields", None)
-        if getattr(fb, "bpp", 32) != 16 or not fields or len(fields) != 3:
-            return (8, 8, 8)
-        try:
-            return tuple(max(1, min(8, int(length))) for _, length in fields)
-        except (TypeError, ValueError):
-            return (8, 8, 8)
 
     def sim_home(self):
         """HOME on the Sequencer's pages or the Band's, where B is a button of theirs: back to Apps, as START's card
@@ -220,19 +201,9 @@ class SimScreen:
             if not repeat:
                 self.press_clock(s, name)
             return None
-        if s.key == "fish" and name in FISH_WAYS:      # (the Fish Tank: the d-pad swims your fish, for as long as it's
-            if not repeat:                             #  held: screens/fishtank.py's fish_steer; let go: release)
-                self.fish_hold(name, True)
-            return None
         if repeat:
             return None
         full = self.sim_full()
-        if s.key == "fish" and name in ("a", "y"):     # (the Fish Tank: A calls your fish; Y's nothing there)
-            if name == "a":
-                self.aquarium.call()
-                self.toast("Here, fish!", 2)
-                self.dirty = True
-            return None
         if name == "a":
             s.paused = not s.paused
             if full and s.paused:                      # (nothing else on the screen says so)
@@ -242,7 +213,7 @@ class SimScreen:
         elif name == "y":
             s.restart()
             s.paused = False
-        elif name == "select" and not self.sim_whole():   # (the Fish Tank: the whole screen already, always)
+        elif name == "select" and not self.sim_whole():   # (one that's always the whole screen: nothing to change)
             self.sim_set_full(not full)
         elif name == "start":
             self.sim_opts = 0

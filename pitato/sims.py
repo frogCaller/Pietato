@@ -1,11 +1,10 @@
-"""Apps' little worlds: what they share (the Fish Tank: fishtank.py)."""
+"""Apps' little worlds (and Games' Snake and Rotten): what they share."""
 import random
 
 
 # ---- Apps' little worlds to watch ---------------------------------------------------------------------
 # Each sim runs in a box beside its numbers, or on the whole screen (SELECT, or START's Full screen). A
 # pauses, X gives it a poke, Y starts it again, START has its options, B goes back to the list.
-# fishtank.py has the Fish Tank.
 SIM_FLOOR = (21, 27, 33)                      # the box
 SIM_BOX = (12, 78, 452, 424)                  # ...on the GPi Case's screen (a wider one: the box is wider)
 SIM_IN = 2                                    # pieces keep this far in from its wall
@@ -35,7 +34,7 @@ class Sim:
                                     # instead, till you pick any of them: {key: choice}
     bare = False                    # drawn on the page itself, in the middle: no box, no numbers beside it
     beside = True                   # its numbers beside its box (False: the box in the middle, nothing beside it)
-    whole = False                   # always the whole screen: no box, nothing beside it, no bars (the Fish Tank)
+    whole = False                   # always the whole screen: no box, nothing beside it, no bars (Rotten)
     paced = False                   # its picture changes now and then (frame_in says when), not frame by frame
     look_now = False                # what look() says is drawn the moment it changes (the numbers: 4 times a second)
     backdrop = SIM_FLOOR            # what's behind it on the whole screen

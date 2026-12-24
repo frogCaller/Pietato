@@ -11,6 +11,7 @@ by itself; lost for a moment (WiFi), it's yours again as soon as this one's back
 POST /api/rotten (webui.py) carries the asking, the answer if it's no, and a bot's lines; the game itself goes over a
 connection of its own."""
 import collections
+import math
 import os
 import subprocess
 import threading
@@ -39,6 +40,8 @@ ROTTEN_LOOK = 1.0                # seconds between looks at which of your others
 ROTTEN_BOT_SETTLES = 1.2         # seconds a row stays on Bot before that one's told (◀▶ only going past it: it isn't)
 ROTTEN_BOTS = 7                  # bots besides, till you say: with you that's eight, so two are rotten
 ROTTEN_SAYS = 6                  # lines waiting to be said out loud here, at most
+ROTTEN_STICK = (0.25, 0.95)      # a stick: pushed less than this far it's at rest (one never sits quite in the middle),
+                                 # and this far or further it's right over (your potato walks as fast as with the d-pad)
 ROTTEN_ROWS = {                  # the rows ◀▶ change: the setting each is, what it's called, its choices, the usual one
     "rotten": ("rotten_ones", "Rotten ones", ("Auto", "1", "2"), "Auto"),
     "night": ("rotten_night", "Night", ("Short", "Normal", "Long"), "Normal"),
@@ -120,6 +123,27 @@ class RottenScreen:
         r, s = self.spuds, self.rotten_page_now()
         return (r is not None and self.rotten_shown() and s is not None and s.card is None and r.part is not None
                 and r.part.phase() == "night")
+
+    def rotten_stick(self):
+        """A controller's left stick, where it has one besides its d-pad: how far it's pushed, (across, down) each -1
+        to 1, a little way counting as none (ROTTEN_STICK). Of several controllers, the one pushed furthest. (0, 0):
+        none pushed, or no such stick here (a GPi Case's d-pad is its only one)."""
+        best, far = (0.0, 0.0), ROTTEN_STICK[0]
+        pads = getattr(self, "pads", None)
+        for pad in list(pads.by_path.values()) if pads else ():
+            try:
+                if not pad.dpad_apart():
+                    continue
+                at = dict(pad.sticks_now())
+            except (AttributeError, OSError, TypeError, ValueError):   # (another of yours controlling this one: its
+                continue                                               # buttons come, not its sticks; or one just gone)
+            x, y = at.get("lx", 0) / 127, at.get("ly", 0) / 127
+            n = math.hypot(x, y)
+            if n > far:
+                far = n
+                push = min(1.0, (n - ROTTEN_STICK[0]) / (ROTTEN_STICK[1] - ROTTEN_STICK[0]))
+                best = (x / n * push, y / n * push)
+        return best
 
     # -- its table -----------------------------------------------------------------------------------------------------
     def rotten_open(self):
@@ -231,7 +255,7 @@ class RottenScreen:
             if page is not None:
                 page.card, page.notice = None, ""
         if part is not None:
-            part.stick = self.fish_stick() if self.rotten_walks() else (0.0, 0.0)
+            part.stick = self.rotten_stick() if self.rotten_walks() else (0.0, 0.0)
             self.rotten_news(r, part)
 
     def rotten_said(self, text):

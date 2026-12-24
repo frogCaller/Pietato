@@ -449,7 +449,6 @@ APPS = {   # what you might call each app: its name in the library
     "pi-hole": "Pi-hole", "pihole": "Pi-hole", "pi hole": "Pi-hole", "snake": "Snake", "rotten": "Rotten",
     "clock": "Clock",
     "the clock": "Clock", "time": "Clock",
-    "fish tank": "Fish Tank", "fish": "Fish Tank", "the fish": "Fish Tank", "aquarium": "Fish Tank",
     "group chat": "Group chat",
     "konami code": "Konami code", "konami codes": "Konami code", "konami": "Konami code",
     "sequencer": "Sequencer", "soundboard": "Sequencer", "sound board": "Sequencer", "band": "Band",

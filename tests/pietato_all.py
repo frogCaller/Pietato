@@ -29,7 +29,7 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "screens.hasettings", "screens.websettings", "screens.www", "screens.chromium", "screens.handoff",
           "screens.attract", "screens.together", "screens.konami", "screens.notes", "screens.fortune", "screens.pilot",
           "screens.mouse",
-          "screens.group", "fishtank", "screens.fishtank", "timeset", "screens.timeset", "screens.lobby",
+          "screens.group", "timeset", "screens.timeset", "screens.lobby",
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
           "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.band",

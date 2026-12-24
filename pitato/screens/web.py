@@ -891,10 +891,6 @@ class WebScreen:
                 return {"error": "Who's that?"}
             why = self.walkie_say(cmd.get("text"), to)
             return {"error": why} if why else {"ok": True}
-        if c == "fishfeed":                            # (the web page's Fish Tank: food in a tank)
-            return self.web_fish_feed(cmd)
-        if c == "fishgrid":                            # (...or the tanks arranged)
-            return self.web_fish_grid(cmd)
         if c == "soundboard":                          # (the web page's Soundboard changed something: looked at now)
             return self.board_web(cmd)
         if c == "band":                                # (the Band: what another of yours in it says, or asks)

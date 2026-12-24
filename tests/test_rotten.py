@@ -24,6 +24,7 @@ import pitato.rottenpage as RG
 import pitato.rottenplay as RP
 import pitato.screens.rotten as RS
 from PIL import Image
+from types import SimpleNamespace
 
 S = SP + "/t_rotten"
 shutil.rmtree(S, ignore_errors=True)
@@ -944,6 +945,45 @@ check(f"the night: the d-pad held walks it ({x1 - x0:.1f} tiles), let go it stan
       f"too; "
       f"{(FB.frames - f0) / 1.2:.0f} pictures a second", holds == (True, True) and 2.5 < x1 - x0 < 4.4 and part.x == x1
       and FB.frames - f0 >= 15)
+
+
+class Stick:
+    """A controller: its left stick (-127 to 127 each way), and whether its d-pad's apart from it."""
+    def __init__(self, lx=0, ly=0, apart=True, gone=False):
+        self.at, self.apart, self.gone = (lx, ly), apart, gone
+
+    def dpad_apart(self):
+        return self.apart
+
+    def sticks_now(self):
+        if self.gone:
+            raise OSError("unplugged")
+        return [("lx", self.at[0]), ("ly", self.at[1]), ("rx", 0), ("ry", 99)]
+
+
+stick, no_sticks = Stick(), (m.rotten_stick(), getattr(m, "pads", None))
+m.pads = SimpleNamespace(by_path={"a": Stick(127, 0, apart=False), "b": SimpleNamespace(kind="pilot"),
+                                  "c": Stick(gone=True), "d": stick})
+ways = {}
+for name, at in (("at rest (never quite in the middle)", (14, -11)), ("right over", (127, 0)),
+                 ("half way right", (64, 0)), ("up and left, right over", (-127, -127))):
+    stick.at = at
+    ways[name] = tuple(round(v, 2) for v in m.rotten_stick())
+check(f"a controller's left stick, as far as it's pushed: {ways} (a d-pad that is the stick's own axes, a GPi Case's, "
+      f"is the d-pad; another of yours controlling this one sends buttons; one just unplugged: none of them; and with "
+      f"no controllers, nothing: {no_sticks[0]})",
+      ways["at rest (never quite in the middle)"] == (0.0, 0.0) == no_sticks[0] and ways["right over"] == (1.0, 0.0)
+      and 0.25 < ways["half way right"][0] < 0.55 and ways["half way right"][1] == 0.0
+      and ways["up and left, right over"] == (-0.71, -0.71))
+stick.at, x0 = (-127, 0), part.x
+spin(0.6)
+x1, stick.at = part.x, (0, 0)
+spin(0.2)
+x2 = part.x
+spin(0.2)
+check(f"...it walks your potato too ({x1 - x0:.1f} tiles in 0.6 s, pushed left), and let go of, it stands",
+      -3.4 < x1 - x0 < -1.5 and part.x == x2)
+m.pads = no_sticks[1]
 m.press("select")
 spin(0.1)
 m.press("a")

@@ -1,12 +1,15 @@
-"""Apps in the real main loop, in real time: opened with the d-pad from the home screen, the Fish Tank runs at about
-SIM_FPS frames a second, each the whole screen (the tank always is); START's card stops the frames; leaving it stops
-them too; SELECT's nothing there; and it keeps up. A button held down on the web page's remote is one press in Apps'
-worlds."""
+"""Apps in the real main loop, in real time: opened with the d-pad from the home screen, a world in it (one only the
+tests have: toy_world.py) runs at about SIM_FPS frames a second, mostly just its box; START's card stops the frames;
+leaving it stops them too; full screen (SELECT), each frame's the whole screen, and it keeps up. A button held down on
+the web page's remote is one press in Apps' worlds."""
 import os, sys, time, shutil, threading
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
+import toy_world
 from evdev import ecodes as e
+
+toy_world.put_in(g)
 
 S = SP + "/tsimloop"
 shutil.rmtree(S, ignore_errors=True); os.makedirs(S + "/home/u")
@@ -152,28 +155,27 @@ press(e.BTN_SOUTH, 0.3)
 check("A opens it: the list of sims", m.tab_type() == "group" and g.LIBRARY[m.tab]["name"] == "Apps")
 SIMI = m.tab
 apps_rows = [x["title"] for x in m.tab_items()]
-for _ in range(apps_rows.index("Fish Tank")):   # (past the Clock)
+for _ in range(apps_rows.index(toy_world.NAME)):   # (past the Clock)
     press(e.BTN_DPAD_DOWN, 0.2)
 press(e.BTN_SOUTH, 0.3)
-check("A again: the Fish Tank", m.tab_type() == "sim" and g.LIBRARY[m.tab]["sim"] == "fish")
-G = m.sims["fish"]
+check("A again: a world", m.tab_type() == "sim" and g.LIBRARY[m.tab]["sim"] == "bubbles")
+G = m.sims["bubbles"]
 time.sleep(0.5)                                # (its first frames, with its pictures to make: not like the rest)
 t0 = time.monotonic()
 time.sleep(1.2)
 got = since(t0)
 fps = len(got) / 1.2
 check(f"{fps:.1f} frames a second ({len(got)} in 1.2 s)", g.SIM_FPS - 3 <= fps <= g.SIM_FPS + 2)
-check(f"...each the whole screen: the tank is ({got.count('whole')} of {len(got)}), with Full screen "
-      f"{m.setting('sim_full')}", got and all(b == "whole" for b in got) and m.sim_full()
-      and (G.w, G.h) == (640, 480) and m.setting("sim_full") == "Off")
-check(f"...its fish swims: {G.clock:.1f} s of it by now", G.clock > 0.8)
+check(f"...mostly just its box and its numbers ({got.count('whole')} whole, of {len(got)})", got
+      and got.count("whole") <= 0.4 * len(got) and set(got) - {"whole"} <= {g.SIM_BOX, g.SIM_DIRTY})
+check(f"...it moves on: {G.clock:.1f} s of it by now", G.clock > 0.8)
 press(e.BTN_START, 0.3)
 drawn()
 t0 = time.monotonic()
 time.sleep(1.0)
 check(f"START's card: no frames meanwhile ({len(since(t0))})", m.sim_opts == 0 and len(since(t0)) == 0)
 press(e.BTN_DPAD_DOWN); press(e.BTN_DPAD_RIGHT)
-check(f"...Light: {m.setting('sim_fish_light')}", m.setting("sim_fish_light") == "Night"
+check(f"...Light: {m.setting('sim_bubbles_light')}", m.setting("sim_bubbles_light") == "Night"
       and G.values["light"] == "Night")
 press(e.BTN_EAST, 0.3)
 check("B closes it, and on it goes", m.sim_opts is None and len(since(time.monotonic() - 0.25)) >= 2)
@@ -191,22 +193,17 @@ check("L, L: back to Apps' list", m.tab == SIMI)
 press(e.BTN_SOUTH, 0.5)
 check("...A: and on it goes", m.tab_type() == "sim" and G.clock > clock)
 press(e.BTN_SELECT, 0.4)
-check("SELECT: nothing (the whole screen already: Full screen's the other apps' to turn on)",
-      m.sim_full() and (G.w, G.h) == (640, 480) and m.setting("sim_full") == "Off")
+check("SELECT: full screen", m.sim_full() and (G.w, G.h) == (640, 480) and m.setting("sim_full") == "On")
 t0 = time.monotonic()
 time.sleep(2.0)
 got = since(t0)
 fps = len(got) / 2.0
 check(f"...it keeps up: {fps:.1f} frames a second, each the whole screen", g.SIM_FPS - 3 <= fps <= g.SIM_FPS + 2
       and all(b == "whole" for b in got))
-calls = []
-real_call = m.aquarium.call
-m.aquarium.call = lambda: (calls.append(1), real_call())[1]
 ctl.ask({"cmd": "press", "button": "a"})
 for _ in range(3):
     ctl.ask({"cmd": "press", "button": "a", "repeat": True})
-check(f"the web page's remote: A calls your fish; held down there, it's still the one press ({len(calls)})",
-      len(calls) == 1)
+check(f"the web page's remote: A pauses it; held down there, it's still the one press (paused: {G.paused})", G.paused)
 press(e.BTN_MODE, 0.4)
 check("Home on its own: still the app, not the console", m.active and m.view == "list")
 pad.send((e.EV_KEY, e.BTN_MODE, 1)); time.sleep(0.06)

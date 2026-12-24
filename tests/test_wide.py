@@ -6,6 +6,7 @@ import json, math, os, shutil, subprocess, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
+import toy_world
 from PIL import Image, ImageDraw
 
 S = SP + "/twide_test"
@@ -27,8 +28,7 @@ for n in ("Metroid Fusion.gba", "Golden Sun.gba"):
     open(f"{HOME}/Games/gba/{n}", "wb").write(b"\0" * 64)
 open(f"{HOME}/Games/snes/Super Metroid.sfc", "wb").write(b"\0" * 64)
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
-g.FishTank.whole = False             # (a world in a box, for the page worlds share on each size of screen: the tank's
-                                     #  own way is the whole screen, test_fishtank.py's)
+toy_world.put_in(g)                  # (a world in a box: the page worlds share, on each size of screen)
 g.PADS_FILE = S + "/pads.json"; g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"
 g.FRIEND_LOG = S + "/friend.json"; g.FRIEND_PICS = S + "/bot-pictures"
 json.dump({"settings": {"location": {"name": "Portland", "admin1": "Oregon", "country": "US", "lat": 45.5, "lon": -122.6}}},
@@ -227,7 +227,7 @@ def tour(which):
     except Exception as ex:
         problems.append(f"{which} bot menu: {ex!r}")
     # Apps' worlds
-    for name in ("Fish Tank", "Snake", "LED backlight", "LED backlight strip"):
+    for name in (toy_world.NAME, "Snake", "LED backlight", "LED backlight strip"):
         try:
             if name.startswith("LED backlight"):        # (its LEDs lit, as a grid or a strip has them: a rainbow)
                 from types import SimpleNamespace
@@ -254,7 +254,7 @@ def tour(which):
                 m.set_setting("glow_shape", "8x8 grid")
     # full screen (SELECT), one of them
     try:
-        tab("Fish Tank")
+        tab(toy_world.NAME)
         m.press("select")
         for _ in range(5):
             m.tick(); time.sleep(0.02)
@@ -382,9 +382,9 @@ def lit_cols(im, y0, y1, ref=None):
 for which in SIZES:
     w = widths[which]
     h = sizes[which][1]
-    im = shots[which]["sim_fish_tank"]
+    im = shots[which]["sim_bubbles"]
     a = np.asarray(im).astype(int)
-    page = np.array(g.BG)                              # (its water goes up to the box's edge: the page isn't there)
+    page = np.array(g.BG)                              # (its picture goes up to the box's edge: the page isn't there)
     row = np.nonzero((np.abs(a[250 + (h - 480) // 2][:w - 175] - page).sum(axis=1) > 40))[0]   # (left of the numbers)
     check(f"{which}: Apps' box as wide as the screen leaves it ({row.max() if len(row) else 0} of {w})",
           len(row) and w - 200 < row.max() < w - 180)

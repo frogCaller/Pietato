@@ -144,8 +144,6 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, media.web_computers(q.get("addr", "")))
                 if u.path == "/bluetooth":
                     return self.reply(200, media.web_bluetooth())
-                if u.path == "/fish":                  # (the web page's Fish Tank: the whole grid, now)
-                    return self.reply(200, media.web_fish())
                 if u.path == "/glow":                  # (the web page's LED backlight: its LEDs, and its settings)
                     return self.reply(200, media.web_glow())
                 if u.path == "/walkie":                # (the web page's Intercom: who's on, what's been said)
@@ -161,9 +159,6 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                     return self.reply(200, png, "image/png") if png else self.reply(404, {"error": "They're off"})
                 if u.path == "/soundboard":            # (the web page's Soundboard: how its loop is, looked at here)
                     return self.reply(200, {"loop": media.board_web_loop(), "bounce": media.bounce_web_state()})
-                if u.path == "/fishpic":               # (...and a fish's picture, to draw)
-                    png = media.web_fish_pic(q.get("name", ""), q.get("id", "0"), q.get("size", "96"))
-                    return self.reply(200, png, "image/png") if png else self.reply(404, {"error": "No such fish"})
                 if u.path == "/group":                 # (the group chat: what's been said, for another of yours)
                     return self.reply(200, media.web_group_since(q.get("since"), q.get("from")))
                 if u.path == "/peers":                 # (your other Pietatos on now: the web page renames one)

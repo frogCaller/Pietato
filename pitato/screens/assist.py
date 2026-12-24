@@ -23,9 +23,8 @@ from ..tv import channel_row, ia_row, live_pick, SHELVES
 from .games import fold, game_matches
 from .progs import prog_path
 
-COOL_SKIP = ("Group chat", "Sequencer", "Band", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me
-                                                                                   # something cool"
-COOL_THE = ("Fish Tank",)                              # ("Here's the Fish Tank")
+COOL_SKIP = ("Group chat", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
+COOL_ELSE = ("Sequencer", "Band")   # ...and those that are only when none of the rest is here ("Here's the Band")
 MUSIC_WORDS = ("music", "song", "songs", "album", "albums", "playlist", "tunes", "track", "tracks", "artist", "band",
                "radio", "station", "stations", "fm")
 ALL_MUSIC = ("music", "my music", "some music", "songs", "my songs", "some songs", "something", "anything",
@@ -438,16 +437,16 @@ class AssistScreen:
 
     # -- something cool: one of Apps' -----------------------------------------------------------------------------
     def cool_choices(self):
-        """What "show me something cool" picks from: Apps' list (but its Clock, Notes, Fortune Cookie, htop and Konami
-        code), the ones here."""
+        """What "show me something cool" picks from: Apps' to watch, Linux's own (cmatrix and the like, not htop), the
+        ones here; its Sequencer and its Band, where there are none of those."""
         group = next((t for t in LIBRARY if t["name"] == "Apps"), {})
-        out = []
+        out, rest = [], []
         for name in group.get("children", []):
             t = next((t for t in LIBRARY if t["name"] == name), None)
             if t is None or name in COOL_SKIP or (t["type"] == "prog" and not prog_path(t["prog"])):
                 continue
-            out.append(t)
-        return out
+            (rest if name in COOL_ELSE else out).append(t)
+        return out or rest
 
     def assist_cool(self):
         """One of Apps', at random (not the one on now, nor the one shown last time), put on: what it is."""
@@ -462,7 +461,7 @@ class AssistScreen:
         if self.prog is not None:                      # (one of Linux's on now: off first, for the new one)
             self.prog_stop()
         self.web_tab(t["name"])
-        name = ("the " if t["name"] in COOL_THE else "") + t["name"]
+        name = ("the " if t["name"] in COOL_ELSE else "") + t["name"]
         about = t.get("about", "")
         return f"Here's {name}" + (f": {about[:1].lower() + about[1:]}." if about else ".")
 

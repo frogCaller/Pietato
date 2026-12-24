@@ -100,12 +100,11 @@ BAD_CHARS = re.compile(r"[\x00-\x1f\x7f/\\]")
 CONTROL = ("127.0.0.1", 5480)                   # pitato.py's media mode, on this Pi only
 CONTROL_KEY = "/run/pitato/control-key"       # ...and the key it asks for (made at its start)
 PI_GET = {"state", "screen", "catalog", "channels", "radio", "icon", "cameras", "camframe", "friend", "friendpic",
-          "computers", "bluetooth", "settings", "places", "fish", "fishpic", "glow", "wall", "dualeye", "dualpic",
+          "computers", "bluetooth", "settings", "places", "glow", "wall", "dualeye", "dualpic",
           "walkie", "walkiesound"}
 PI_POST = {"press", "open", "play", "show", "here_move", "here_back", "player", "learn", "mode", "reset_pads", "pad_swap",
            "camera", "friend",
-           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "fishfeed",
-           "fishgrid", "walkiesay"}
+           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "walkiesay"}
 PI_ARGS = ("what", "genre", "q", "name", "size", "addr", "id", "after", "wait", "w")
 FRAME_WAIT = 20                                 # seconds the page's request for the screen's next picture waits, at most
 PI_BODY_MOST = 1 << 20                          # bytes a request for media mode can be, at most (all it takes itself)
@@ -309,8 +308,7 @@ def host_ok():
 
 
 PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "computers",
-             "bluetooth", "settings", "places", "fish", "glow", "dualeye", "walkie"}   # (pictures and sounds load
-                                                                                       # without it)
+             "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
               "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten")
@@ -1494,7 +1492,7 @@ def pi_get(what):
         return resp
     slow = what in ("channels", "radio", "camframe", "computers", "places")   # these ask the internet, a camera or
                                                                                # a computer
-    cache = "private, max-age=86400" if what in ("icon", "friendpic", "fishpic") else \
+    cache = "private, max-age=86400" if what in ("icon", "friendpic") else \
         "private, max-age=3600" if what == "wall" else "no-store"   # (those never change; a background's little
                                                                     # picture might, with new software)
     return pi_reply(ask_pi("GET", path, timeout=40 if slow else 10), cache=cache)
@@ -1781,11 +1779,12 @@ def soundboard_sound():
 def soundboard_add():
     """A sound added to your Soundboard folder (the request's body): a wav, mp3 or ogg file (?name=), put on My
     sounds' first free button, or on the one asked for (&bank=2&pad=a). ?rec=1: a recording the page made (a WAV),
-    its silence trimmed, called Recording 1, 2..."""
+    its silence trimmed, called Recording 1, 2... (&over=Recording 1.wav: in the place of that one of yours)"""
     if request.headers.get("X-Pitato-Page") != "1":
         return Response("Only the page asks for that", 403)
     B = soundbank()
     rec = request.args.get("rec") == "1"
+    over = request.args.get("over") if rec else None
     name = "recording.wav" if rec else clean_name(request.args.get("name", ""))
     if B.sound_name(name) is None:
         return jsonify(error="A sound's a wav, mp3 or ogg file"), 415
@@ -1818,10 +1817,15 @@ def soundboard_add():
             return jsonify(error=why), 422
         with SOUND_TURN:
             taken = os.listdir(folder)
-            if sum(1 for n in taken if B.sound_name(n)) >= B.FILES_MOST:
+            if over and not (over in taken and B.replaceable(over)):
+                os.remove(tmp)
+                return jsonify(error="That sound isn't there any more"), 404
+            if not over and sum(1 for n in taken if B.sound_name(n)) >= B.FILES_MOST:
                 os.remove(tmp)
                 return jsonify(error=f"That's as many sounds as it takes ({B.FILES_MOST})"), 409
-            if rec:
+            if over:
+                name = over
+            elif rec:
                 name = B.recording_name(taken)
             elif name.lower() in {n.lower() for n in taken}:
                 name = B.free_name(taken, *os.path.splitext(name))

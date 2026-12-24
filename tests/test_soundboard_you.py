@@ -170,7 +170,7 @@ check(f"the banks' file, written by media mode (root) for the new sound: yours, 
 # recording
 spin(4, lambda: b.mic is not None)
 m.press("l")                                           # (it opens on its Sequencer: L, its buttons)
-m.press("start"); m.press("down"); m.press("down"); m.press("a")
+m.press("start"); m.press("a")
 spin(3, lambda: b.rec is not None and b.rec["secs"] > 1.4)
 w = said(OUT + "/arecord.txt")
 m.press("a")
@@ -184,6 +184,17 @@ m.press("x")
 spin(0.5)
 check(f"...put on a button: the banks' file still yours ({owner(filed)})", owner(filed) == (me.pw_uid, me.pw_gid)
       and "x = Recording 1.wav" in read(filed))
+was = os.stat(rec).st_mtime_ns if os.path.exists(rec) else None
+m.press("start"); m.press("a")
+spin(3, lambda: b.rec is not None and b.rec["secs"] > 1.4)
+m.press("a")
+spin(6, lambda: b.placing is not None)
+m.press("x")
+spin(0.5)
+check(f"...another, on that button: in its place, by its name, and yours too ({owner(rec)}, "
+      f"{sorted(os.listdir(HOME + '/Soundboard'))})", owner(rec) == (me.pw_uid, me.pw_gid) and was is not None
+      and os.stat(rec).st_mtime_ns != was and "Recording 2.wav" not in os.listdir(HOME + "/Soundboard")
+      and "x = Recording 1.wav" in read(filed) and owner(filed) == (me.pw_uid, me.pw_gid))
 left = [n for n in os.listdir(T + "/static") if n != B.FILE]
 check(f"...and nothing else left in the static folder ({left}), nothing of root's in your Soundboard folder",
       not left and all(owner(os.path.join(HOME, "Soundboard", n)) == (me.pw_uid, me.pw_gid)

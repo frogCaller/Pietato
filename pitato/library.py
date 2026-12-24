@@ -30,8 +30,7 @@ LIBRARY = [
     {"name": "Finance", "type": "finance", "files": [settings_glob("finance.txt")], "empty": ""},
     {"name": "Bot", "type": "friend", "files": [settings_glob("bot.txt")], "empty": ""},
     {"name": "Apps", "type": "group", "empty": "",
-     "children": ["Clock", "Fish Tank", "Group chat",
-                  "Sequencer", "Band", "Konami code", "cmatrix", "hollywood",
+     "children": ["Clock", "Group chat", "Sequencer", "Band", "Konami code", "cmatrix", "hollywood",
                   "nyancat", "cacafire", "htop"]},     # (not the LED backlight: the web page's Library has it. Nor
                                                        # Notes and the Fortune Cookie, any more)
     {"name": "Files", "type": "browser", "empty": "This folder is empty"},
@@ -81,8 +80,6 @@ LIBRARY = [
      "about": "Type with a keyboard", "empty": ""},
     {"name": "Fortune Cookie", "type": "sim", "sim": "fortune", "parent": "Apps", "badge": "LUCK",   # (pitato/fortune.py)
      "about": "A new fortune with A", "empty": ""},
-    {"name": "Fish Tank", "type": "sim", "sim": "fish", "parent": "Apps", "badge": "FISH",   # (fishtank.py)
-     "about": "Your fish, and your other Pietatos'", "empty": ""},
     {"name": "Group chat", "type": "chat", "parent": "Apps", "badge": "CHAT",   # (screens/group.py, circle.py)
      "about": "Your Pietatos, talking", "empty": ""},
     {"name": "LED backlight", "type": "sim", "sim": "glow", "parent": "Apps", "badge": "LED",   # (backlight.py,

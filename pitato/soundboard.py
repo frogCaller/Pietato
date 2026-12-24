@@ -1,7 +1,7 @@
 """Apps' Soundboard: a sound on every button. The d-pad's four and A, B, X and Y each play the sound that's on them,
 as many at once as you like (pressed again while it plays, a sound starts again); SELECT goes through the banks of
-eight; L and R go round its three pages (these buttons, the Sequencer, Bounce). START has the rest: a loop recorded,
-the bank, the volume, a new sound recorded with a USB microphone and put on a button. HOME goes back (B is a button
+eight; L and R go round its three pages (these buttons, the Sequencer, Bounce). START has the rest: a new sound
+recorded with a microphone and put on a button, a loop recorded, the bank, the volume. HOME goes back (B is a button
 like the others here).
 
 The sounds: a starter pack that comes with Pietato (pitato/sounds, public domain), and your own, wav, mp3 or ogg files
@@ -61,7 +61,8 @@ class Soundboard(Sim):
         self.pads = {}                  # button -> (its sound's name, "ready", "loading" or "bad"); none: nothing on it
         self.lit = frozenset()          # the buttons whose sounds are playing
         self.trouble = ""               # a few words at the top left when the sound can't be heard
-        self.placing = None             # a sound being put on a button: (its name, the button it's on in this bank)
+        self.placing = None             # a sound being put on a button: (its name, the button it's on in this bank),
+        self.over = frozenset()         # ...and the buttons whose sounds it would take the place of (recordings)
         self.rec = None                 # recording: (seconds so far, how loud just now, 0 to 1)
         self.own_hints = []             # its buttons
         self.loop = None                # the loop: {"rec": recording a layer, "layers", "bar", "beat", "bpm"}, or None
@@ -198,7 +199,8 @@ class Soundboard(Sim):
         here = self.placing is not None and self.placing[1] == pad
         held = self.held_note
         note = held[1] if held is not None and held[0] == pad and got is not None else None
-        key = (pad, got, lit, here, note, w, h, scale(), BG, ACCENT)
+        over = pad in self.over and got is not None
+        key = (pad, got, lit, here, over, note, w, h, scale(), BG, ACCENT)
         tile = self.tiles.get(key)
         if tile is not None:
             return tile
@@ -209,6 +211,8 @@ class Soundboard(Sim):
         r, step = max(13, min(24, round(h * 0.15))), round(size * 1.22)
         edge = max(12, min(22, round(min(w, h) * 0.17)))   # (its corners: round)
         room = w - 2 * max(7, round(w * 0.09))         # (px its name has, across)
+        gap = round(h * 0.07)
+        two = edge - 4 + 2 * r + gap + 2 * step <= h   # (a low tile, on a small screen: one line under its button)
         if got is None:                                # nothing on it
             tile = Image.new("RGB", (w, h), BG)
             d = ImageDraw.Draw(tile)
@@ -229,10 +233,15 @@ class Soundboard(Sim):
                 cap, ink, text = co_mix(ROW, tint, 0.45), co_mix(tint, BG, 0.85), MUTED
             if here:
                 d.rounded_rectangle((0, 0, w - 1, h - 1), radius=edge, width=2, outline=TEXT)
-            words = [(line, text) for line in self.fitted(name, f, room)]
-            if state == "bad" and not lit:
+            short = name if f.getlength(name) <= room else SQ.brief(name)
+            words = [(line, text) for line in self.fitted(name if two else short, f, room, 2 if two else 1)]
+            if over and two:
+                words = [(line, text) for line in self.fitted(short, f, room, 1)] + [("Replace it", text)]
+            elif over:
+                words = [("Replace", text)]
+            elif two and state == "bad" and not lit:
                 words = words[:1] + [("Can't play it", co_mix(WARN, ROW, 0.25))]
-        gap = round(h * 0.07)                          # (its button, a gap, its name: together, in its middle)
+        # its button, a gap, its name: together, in its middle
         top = max(edge - 4, (h - (2 * r + gap + step * len(words))) // 2)
         cx = w // 2
         d.ellipse((cx - r, top, cx + r, top + 2 * r), fill=cap)
@@ -247,7 +256,7 @@ class Soundboard(Sim):
                    fill=text if got is not None else tint, anchor="rm")
         y = top + 2 * r + gap + step // 2
         for k, (line, fill) in enumerate(words):
-            plain = got is None or (k and got[1] == "bad" and not lit)
+            plain = got is None or (over and k == len(words) - 1) or (k and got[1] == "bad" and not lit)
             d.text((cx, y), line, font=small if plain else f, fill=fill, anchor="mm")
             y += step
         if len(self.tiles) > 300:
@@ -412,10 +421,12 @@ class Soundboard(Sim):
             bank.append(("text", f"{i + 1} of {n}", False, MUTED))
         room = W - 2 * EDGE - self.pill_parts(bank, big)[1] - (f.getlength(PAGE_NAME) * 1.6 + 110)
         pills = []
-        if placing:
-            words = f"Press a button for {self.placing[0]}"
-            while len(words) > 8 and f.getlength(words) > room - 30:
-                words = words[:-2].rstrip() + "…"
+        if placing:                                    # (as much of it as there's room for: its line has no ‹ › now)
+            room = (W - EDGE - 2 - self.pill_parts(bank, big)[1] - 8 - 6
+                    - self.head_end(PAGE_NAME, arrows=False))
+            says = [f"Press a button for {self.placing[0]}", f"Press a button for {SQ.brief(self.placing[0])}",
+                    "Press a button"]
+            words = next((w for w in says if self.pill_parts([("text", w, False, TEXT)], big)[1] <= room), says[-1])
             pills.append([("text", words, False, TEXT)])
         elif self.trouble:
             words = self.trouble
@@ -562,6 +573,11 @@ class Soundboard(Sim):
             x -= w + KNOB_GAP
         return boxes, named, gap
 
+    def seq_layout(self):
+        """Where its page's parts go (sequencer.py's layout), as many rows as it has."""
+        v = self.seq
+        return SQ.layout((0, TOP, self.w, self.h), self.w >= 960, len(v["grid"]), bool(v["feet"]))
+
     def seq_cells(self, cw, ch):
         """A cell that's on, as it's drawn (and as it is while the bar's on it), in the accent, every row's: pictures
         kept. [row: {the bar's on it: (picture, shape)}]."""
@@ -571,7 +587,7 @@ class Soundboard(Sim):
         tiles = self.tiles.get(key)
         if tiles is None:
             lit = {head: SQ.lit_tile(cw, ch, colour, head, BG) for head in (False, True)}
-            tiles = self.tiles[key] = [lit] * SQ.ROWS
+            tiles = self.tiles[key] = [lit] * SQ.ROWS_MOST
         return tiles
 
     def seq_still(self, lay, fonts, tiles):
@@ -580,7 +596,7 @@ class Soundboard(Sim):
         from .fine import Image, ImageDraw, scale
         v = self.seq
         key = ("seq", v["grid"], v["names"], v["high"], tuple(v["rows"]), v["cursor"], v["key"], v["scale"],
-               v["bpm"], v["playing"], v["colour"], self.w, self.h, scale(), BG)
+               v["bpm"], v["playing"], v["colour"], v["feet"], self.w, self.h, scale(), BG)
         tile = self.tiles.get(key)
         if tile is None:
             tile = Image.new("RGB", (self.w, self.h), BG)
@@ -589,6 +605,8 @@ class Soundboard(Sim):
             SQ.draw_grid(tile, d, lay, v, fonts, tiles)
             boxes, named, gap = self.seq_knobs(v)
             SQ.draw_knobs(d, boxes, v, fonts, named, gap)
+            big = self.w >= 960
+            SQ.draw_feet(d, SQ.foot_boxes(lay, v, fonts, big), v, fonts, big)
             for k in [k for k in self.tiles if k[0] == "seq"]:
                 del self.tiles[k]                      # (the one before: not wanted again soon)
             self.tiles[key] = tile
@@ -605,11 +623,12 @@ class Soundboard(Sim):
         return self.seq_bars
 
     def draw_seq(self, img, x0, y0):
-        """The Sequencer's page: its line and grid (a picture kept), the column the bar's on, and the sound's bars."""
+        """The Sequencer's page: its line, its grid and its buttons (a picture kept), the column the bar's on, and the
+        sound's bars. While a sound's recorded for it: how that's going, over them."""
         from .fine import ImageDraw
-        v = self.seq
+        v, big = self.seq, self.w >= 960
         fonts = self.seq_fonts()
-        lay = SQ.layout((0, TOP, self.w, self.h), self.w >= 960)
+        lay = self.seq_layout()
         tiles = self.seq_cells(lay["cw"], lay["ch"])
         frame = self.seq_still(lay, fonts, tiles).copy()
         d = ImageDraw.Draw(frame)
@@ -618,14 +637,20 @@ class Soundboard(Sim):
             SQ.draw_head(frame, d, lay, v, fonts, tiles, SQ.step_at(v["clock"], now))
         SQ.draw_bars(d, lay["bars"], self.seq_levels(now), v["colour"])
         img.paste(frame, (x0, y0))
+        if self.rec is not None:                       # (its buttons are A and B then, along the bottom)
+            self.rec_card(img, x0, y0)
+            return
         self.taps.append(((x0, y0, x0 + self.w // 2, y0 + TOP - 4), "l"))
         self.taps.append(((x0 + self.w // 2, y0, x0 + self.w, y0 + TOP - 4), "r"))
         cw, ch = lay["cw"], lay["ch"]
-        for r, y in enumerate(lay["ys"]):              # (a tap on a cell: on or off, as A there)
-            for c, x in enumerate(lay["xs"]):
+        for r, y in enumerate(lay["ys"]):              # (a tap on a cell: on or off, as A there; on a row's name:
+            for c, x in enumerate(lay["xs"]):          #  its sound, as X there)
                 self.taps.append(((x0 + x, y0 + y, x0 + x + cw, y0 + y + ch), ("seq", r, c)))
-        for k, (kx0, ky0, kx1, ky1) in enumerate(self.seq_knobs(v)[0]):   # (on one of its buttons: its next, as
-            self.taps.append(((x0 + kx0, y0 + ky0, x0 + kx1, y0 + ky1), ("seq", SQ.ROWS, 4 * k)))   # A there)
+            self.taps.append(((x0 + lay["left"], y0 + y, x0 + lay["label"], y0 + y + ch), ("seq", r, -1)))
+        feet = SQ.foot_boxes(lay, v, fonts, big)
+        for row, boxes, step in ((SQ.KNOB_ROW, self.seq_knobs(v)[0], 4), (SQ.FOOT_ROW, feet, SQ.STEPS // 2)):
+            for k, (kx0, ky0, kx1, ky1) in enumerate(boxes):   # (on one of its buttons: its next, or it's done, as
+                self.taps.append(((x0 + kx0, y0 + ky0, x0 + kx1, y0 + ky1), ("seq", row, step * k)))   # A there)
 
     @staticmethod
     def cross_marks(d, x0, y0, boxes):

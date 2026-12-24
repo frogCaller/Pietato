@@ -129,7 +129,7 @@ try:
 except ImportError:                                    # (not on the Pi's Python here: the Pi's side is tested)
     async_playwright = None
 WATCH = ["Cartoons", "Films", "News", "Sports", "Radio"]          # (Your streams: once there are some)
-MORE = ["Cameras", "Bot", "Intercom", "Draw", "Fish Tank", "Soundboard"]   # (LED backlight: on a Pi with LEDs)
+MORE = ["Cameras", "Bot", "Intercom", "Draw", "Soundboard"]   # (LED backlight: on a Pi with LEDs)
 
 
 async def web():
@@ -340,8 +340,8 @@ async def web():
               and not await ph.is_visible("#content") and not await ph.is_visible("#libBack"))
         await ph.screenshot(path=S + "/library_phone.png")
         await ph.evaluate("window.scrollTo(0, 400)")
-        await ph.tap('#ltabs .ltab:text-is("Fish Tank")')
-        await ph.wait_for_selector(".ft-stage canvas", timeout=6000)
+        await ph.tap('#ltabs .ltab:text-is("Draw")')
+        await ph.wait_for_selector(".dr-paper canvas", timeout=6000)
         check("...one tapped: its page from the top, the buttons gone, the way back above it",
               not await ph.is_visible("#ltabs .ltab") and await ph.is_visible("#libBack")
               and await ph.evaluate("window.scrollY") == 0)

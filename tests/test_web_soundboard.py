@@ -1,16 +1,16 @@
-"""The web page's Soundboard (pitato/webui.py, templates/index.html; pitato/soundbank.py). First what the page asks
-of the Pi: its banks and sounds; a sound added (a wav, mp3 or ogg and nothing else, by a name that's safe, on My
-sounds' first free button or the one it was dropped on), heard, renamed, deleted; put on a button (what was there
-comes off it, or the two change places), on a bank, taken off; a bank added, renamed, moved, deleted; the starter
-pack's put back; a recording (a WAV from the page), its silence trimmed on the Pi. Only the page asks: not another
-site, not a form. Then the page itself, in a browser, with media mode running and its Soundboard open: the banks'
-buttons laid out as on a controller; sounds added with the button, and dropped on the page and on a button; dragged
-onto a button, from button to button, onto a bank; picked and placed by tapping (a phone); played here; renamed and
-deleted (asked twice); banks added, named, moved and deleted; a sound recorded with the browser's microphone (a
-pretend one), and where a browser won't give a microphone, the way to the secure page. Each change is on the Pi's
-Soundboard at once (it's told: its own look every so often is turned off here), and what changes on the Pi shows on
-the page. And the page's server installed as setup.sh installs it (on its own, pitato's folder beside it): the
-Soundboard there too."""
+"""The web page's Soundboard (pitato/webui.py, templates/index.html; pitato/soundbank.py). First what the page asks of
+the Pi: its banks and sounds; a sound added (a wav, mp3 or ogg and nothing else, by a name that's safe, on My sounds'
+first free button or the one it was dropped on), heard, renamed, deleted; put on a button (what was there comes off
+it, or the two change places), on a bank, taken off; a bank added, renamed, moved, deleted; the starter pack's put
+back; a recording (a WAV from the page), its silence trimmed on the Pi, or one made again, in the first one's place.
+Only the page asks: not another site, not a form. Then the page itself, in a browser, with media mode running and its
+Soundboard open: the banks' buttons laid out as on a controller; sounds added with the button, and dropped on the page
+and on a button; dragged onto a button, from button to button, onto a bank; picked and placed by tapping (a phone);
+played here; renamed and deleted (asked twice); banks added, named, moved and deleted; a sound recorded with the
+browser's microphone (a pretend one), and recorded again, and where a browser won't give a microphone, the way to the
+secure page. Each change is on the Pi's Soundboard at once (it's told: its own look every so often is turned off
+here), and what changes on the Pi shows on the page. And the page's server installed as setup.sh installs it (on its
+own, pitato's folder beside it): the Soundboard there too."""
 import asyncio, io, json, logging, os, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -227,6 +227,27 @@ got = length(rec) if os.path.isfile(rec) else (0, 0, 0, 0)
 check(f"a recording from the page (2.4 s, a second of sound in it): kept as Recording 1, its silence trimmed "
       f"({got[0]:.2f} s), on a button ({at(d, 'Recording 1.wav')})", r.status_code == 200 and d["id"] == "Recording 1.wav"
       and 1.1 < got[0] < 1.3 and got[1:] == (44100, 1, 2) and at(d, "Recording 1.wav") is not None)
+d = ask(do="put", id="Recording 1.wav", bank=1, pad="x").get_json()
+was = open(rec, "rb").read()
+r = c.put("/api/soundboard/sound?rec=1&over=Recording%201.wav", data=wav(0.5, 48000, lead=0.7, f=900.0), headers=H)
+d = r.get_json()
+got = length(rec)
+check(f"...made again (over it): in its place, by its name, on its button ({got[0]:.2f} s now, "
+      f"{at(d, 'Recording 1.wav')})", r.status_code == 200 and d["id"] == "Recording 1.wav" and 0.6 < got[0] < 0.8
+      and got[1:] == (48000, 1, 2) and at(d, "Recording 1.wav") == [1, "x"] and open(rec, "rb").read() != was
+      and sorted(os.listdir(FOLDER)) == ["Drop.ogg", "Laugh.wav", "Recording 1.wav"])
+was = {n: open(f"{FOLDER}/{n}", "rb").read() for n in os.listdir(FOLDER)}
+bad = [c.put("/api/soundboard/sound?rec=1&over=" + n, data=wav(0.5), headers=H).status_code
+       for n in ("Gone.wav", "Drop.ogg", "Starter%2FKick.wav", "..%2F..%2Fstate.json", ".hidden.wav")]
+bad.append(c.put("/api/soundboard/sound?rec=1&over=Laugh.wav", data=wav(0.0, lead=0.5), headers=H).status_code)
+check(f"...over one that's gone, an ogg, one of the pack's, a file that isn't a sound of yours: not done; nor over one "
+      f"of yours, when nothing was heard ({bad})", bad == [404] * 5 + [422]
+      and was == {n: open(f"{FOLDER}/{n}", "rb").read() for n in os.listdir(FOLDER)})
+most, B.FILES_MOST = B.FILES_MOST, 3
+full = [c.put("/api/soundboard/sound?rec=1" + q, data=wav(0.4), headers=H).status_code
+        for q in ("", "&over=Recording%201.wav")]
+B.FILES_MOST = most
+check(f"...with as many sounds as it takes: a new one isn't kept, one made again is ({full})", full == [409, 200])
 r = c.put("/api/soundboard/sound?rec=1", data=wav(0.0, 48000, lead=0.5), headers=H)
 r2 = c.put("/api/soundboard/sound?rec=1", data=b"not a recording at all", headers=H)
 check(f"...silence: nothing kept, and said ({r.status_code}: {r.get_json()['error']}); what isn't a recording: not "
@@ -632,6 +653,29 @@ async def browse():
               f"button ({[r_ for r_ in got['mine'] if r_[0] == 'Recording 1.wav']}), and on the Pi's",
               0.05 < rec[0] <= 3.0 and rec[2:] == (1, 2) and level.endswith("%") and len(os.listdir(FOLDER)) == n_before + 1
               and until(lambda: on_pi("Recording 1.wav") is not None, 1.5) and "Recording 1 is on" in got["toast"])
+        # ...again, in its place
+        row = ".sb-row[data-id='Recording 1.wav']"
+        was, size = open(FOLDER + "/Recording 1.wav", "rb").read(), len(os.listdir(FOLDER))
+        links = await pg.evaluate("[...document.querySelectorAll('.sb-list .sb-row')].map((r) => [r.dataset.id, "
+                                  "[...r.querySelectorAll('.sb-acts .linkbtn')].map((b) => b.textContent).join('|')])")
+        where = on_pi("Recording 1.wav")
+        await pg.click(row + " .linkbtn:has-text('Re-record')")
+        await pg.wait_for_selector(".sb-rec .sb-time", timeout=8000)
+        while_on = await pg.evaluate("[document.querySelector('.sb-list-h h4').textContent, "
+                                     "[...document.querySelectorAll("
+                                     "'.sb-acts .linkbtn')].filter((b) => b.textContent === 'Re-record').every((b) => "
+                                     "b.disabled)]")
+        await pg.wait_for_function("document.querySelector('.sb-rec .sb-time').textContent >= '0:02'", timeout=8000)
+        await pg.click(".sb-rec .btn2:has-text('Stop')")
+        await pg.wait_for_selector(".sb-do .btn2:has-text('Record')", timeout=10000)
+        toast = (await pg.evaluate(LOOK))["toast"]
+        after = await pg.evaluate("document.querySelector('.sb-list-h h4').textContent")
+        check(f"...Re-record, on its row (a wav of yours has it: {links}): recorded again, its name over it meanwhile "
+              f"({while_on}), then in its place ({toast!r}), on the button it was on ({where}), no other file made",
+              while_on == ["Recording 1", True] and after == "Your sounds" and "Recording 1 is replaced" in toast
+              and all(("Re-record" in w) == n.endswith(".wav") and w.endswith("Rename|Delete") for n, w in links)
+              and open(FOLDER + "/Recording 1.wav", "rb").read() != was and len(os.listdir(FOLDER)) == size
+              and until(lambda: on_pi("Recording 1.wav") == where, 1.5) and where is not None)
         await pg.click(".sb-do .btn2:has-text('Record')")
         await pg.wait_for_selector(".sb-rec .sb-time", timeout=8000)
         await pg.wait_for_timeout(600)

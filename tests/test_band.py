@@ -591,9 +591,10 @@ def notes_told(since=0.0, seat=None):
 
 apps = next(t for t in g.LIBRARY if t["name"] == "Apps")
 bi = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Band")
-check("Apps has the Band (after the Sequencer), and it's not one of the Bot's \"something cool\"",
+check("Apps has the Band (after the Sequencer), and it's one of the Bot's \"something cool\" only when none of Linux's "
+      "programs is here",
       apps["children"][apps["children"].index("Sequencer"):][:3] == ["Sequencer", "Band", "Konami code"]
-      and g.LIBRARY[bi]["sim"] == "band" and "Band" in g.COOL_SKIP and g.app_named("the band") == "Band")
+      and g.LIBRARY[bi]["sim"] == "band" and "Band" in g.COOL_ELSE and g.app_named("the band") == "Band")
 m.open_app(g.LIBRARY.index(apps))
 rows = [it["title"] for it in m.tab_items()]
 m.sels[m.tab] = rows.index("Band")

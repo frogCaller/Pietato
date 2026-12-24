@@ -15,7 +15,7 @@ Pietato turns a Raspberry Pi and a game controller into a media center for live 
 
 ### SD card image (easiest)
 
-For a 64-bit Pi: Zero 2 W, 3, 4, 5 or Compute Module 4.
+For a 64-bit Pi (Zero 2 W, 3, 4, 5 or Compute Module 4) or a TrimUI Brick Pro.
 
 1. From the [latest release](https://github.com/frogCaller/Pietato/releases/latest), download the image for your setup:
 
@@ -24,11 +24,12 @@ For a 64-bit Pi: Zero 2 W, 3, 4, 5 or Compute Module 4.
    | TV or monitor | `hdmi.img.xz` |
    | GPi Case 2W | `gpi-case-2w.img.xz` |
    | GPi Case 2, with a Compute Module 4 without eMMC | `gpi-case-2.img.xz` |
+   | TrimUI Brick Pro | `brick-pro.img.xz` |
 
-2. Write it to a microSD card (8 GB or more) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), under **Use custom**. You can add your WiFi, time zone, username and password there.
-3. Put the card in the Pi and turn it on.
+2. Write it to a microSD card (8 GB or more) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), under **Use custom**. For a Pi, you can add your WiFi, time zone, username and password there.
+3. Put the card in the Pi or the Brick Pro and turn it on.
 
-If you skip Imager's settings, add your WiFi in Pietato's Settings. The user is `pi`, with no password until you set one with `sudo passwd pi`.
+If you skip Imager's settings, add your WiFi in Pietato's Settings. On a Pi, the user is `pi`, with no password until you set one with `sudo passwd pi`.
 
 ### On Raspberry Pi OS Lite, Ubuntu or Debian
 
@@ -44,14 +45,7 @@ On a PC, it needs Ubuntu 24.04, or Debian 12 or 13. After that, the PC starts in
 
 ### TrimUI Brick Pro
 
-The Brick Pro has its own setup and needs Debian on it first: [start here](trimui-brick-pro/README.md). Then, in the Brick's terminal:
-
-```
-apt update && apt install -y git ca-certificates
-git clone https://github.com/frogCaller/Pietato.git
-cd Pietato
-bash trimui-brick-pro/setup.sh --without office
-```
+Use the `brick-pro.img.xz` image above. If Imager asks about custom settings, say no. [Its own page](trimui-brick-pro/README.md) has the steps and the password.
 
 ## More
 

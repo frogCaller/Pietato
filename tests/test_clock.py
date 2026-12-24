@@ -453,12 +453,12 @@ check(f"Seconds Off once more: its next frame a while away ({m.sim_next - fake[0
 m.press("b")
 check("B: back to the list, the Clock picked", m.tab == SIMI and m.sels[SIMI] == 0)
 m.press("down")
-check("the next one down is the Fish Tank (no Notes or Fortune Cookie in Apps any more)",
-      m.tab_items()[m.sels[SIMI]]["title"] == "Fish Tank")
+check("the next one down is Group chat (no Notes or Fortune Cookie in Apps any more)",
+      m.tab_items()[m.sels[SIMI]]["title"] == "Group chat")
+m.web_tab("Snake")
 m.press("a")
-check("...and then the Fish Tank, the whole screen its own (as it always is)",
-      m.sim_game().key == "fish" and not m.sim_bare() and m.sim_full()
-      and (m.sim_game().w, m.sim_game().h) == (m.fb.w, m.fb.h) == (640, 480))
+check("...and Snake opened after it, in a box of its own", m.sim_game().key == "snake" and not m.sim_bare()
+      and not m.sim_full())
 n = frames(1)
 check(f"...moving at once, not waiting for the Clock's minute ({n} frames in a second)", n >= 10)
 m.press("b")
