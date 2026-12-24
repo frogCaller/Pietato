@@ -4594,8 +4594,8 @@ brick_how() {      # how to open it, at the end
     echo "Open it on the Brick: Apps > Pietato. Hold MENU and press left to go back to spruce."
     echo "If it goes straight back, $BRICK_APP/pietato.log says why."
   elif ! brick_spruce; then
-    if [ -d /opt/brick ]; then                   # (a Debian card made for the Brick: Pietato's in its menu, now)
-      echo "Open it on the Brick: Pietato, in its menu (START in the terminal opens the menu)."
+    if [ -d /opt/brick ]; then                   # (a Debian card made for the Brick: START opens Pietato in it, now)
+      echo "Open it on the Brick: press START in its terminal."
     else
       echo "Open it on the Brick: type  systemctl start pitato"
     fi

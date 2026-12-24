@@ -119,21 +119,25 @@ you in Group chat. One that was turned off at the time, or a new one, takes it f
 
 ## Intercom
 
-With two or more Pietatos on the same network, Home > Intercom says something on all of your others at once.
+With two or more Pietatos on the same network, Home > Intercom says something on all of your others at once, or on
+just one of them.
 
 - **Talk live**: on one with a microphone, hold A and talk. Your others play it as you say it, a fraction of a
   second behind. Or press A, talk, and press it again when you're done. It can go on for a minute.
 - **Voice message**: hold X and say it. The others play it once you let go. B, before you do, and it isn't sent.
 - **Type**: press Y (A, on one with no microphone) and type a message. The bot's voice reads it on the others, and
   the words are on their screens. The web page has it too, in its Library.
+- **Just one of them**: with more than one of your others on, ▲▼ picks who hears you: Everyone, or one of them. What
+  you say from then on, live, as a message or typed, goes to that one alone, and its screen says it's to you. If it's
+  turned off, nothing is sent. On the web page, tap a name, then type.
 - **Play it again**: ◀ plays the last thing that was said, on this one or the others. ◀ ▶ then go to the ones before
   and after it, and B stops. Or tap one. The web page's Library has a play button by each, to hear it there. The last
   12 are kept, up to about three minutes of sound, till Pietato is turned off.
 
 It's heard whatever the others are doing, with who it's from on the screen. What they're playing goes quieter, then
 back as it was. Where the sound goes to a TV or to Bluetooth headphones, which take one thing at a time, music or a
-video stops for it and goes on after from where it was. The page says which of them heard it. ▲▼ there is how loud
-the others are on this one.
+video stops for it and goes on after from where it was. The page says which of them heard it. While one of them is
+heard, or something is played again, ▲▼ there is the volume.
 
 With one of them in the same room as you, what it plays is taken back out of your microphone, so your voice doesn't
 go round and round. It takes a second or so to learn the room the first time. If you still hear yourself come round

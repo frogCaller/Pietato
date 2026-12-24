@@ -259,8 +259,9 @@ class DrawScreen:
         return sum(22 if len(p) == 1 else max(d.textlength(p, font=key) + 14, 24) for p in parts) \
             + KEY_GAP * (len(parts) - 1)
 
-    def hints_room(self, hints, keep=()):
-        """As many of the hints as fit along the bottom: those not kept left out, the last first, until they do."""
+    def hints_room(self, hints, keep=(), short=None):
+        """As many of the hints as fit along the bottom: those not kept left out, the last first, until they do. short:
+        what to say instead ({words: fewer}) where even those that are kept don't fit."""
         from PIL import Image, ImageDraw
         d = ImageDraw.Draw(Image.new("L", (1, 1)))
         W = self.fb.w if self.fb else 640
@@ -271,6 +272,8 @@ class DrawScreen:
         out = list(hints)
         while width(out) > W - 12 and any(h[0] not in keep for h in out):
             out.pop(max(i for i, h in enumerate(out) if h[0] not in keep))
+        if short and width(out) > W - 12:
+            return self.hints_room([(h[0], short.get(h[1], h[1]), *h[2:]) for h in hints], keep)
         return out
 
     def key(self, d, x, y, label, on=False, fill=None, text=None, dark=False):
@@ -1036,11 +1039,12 @@ class DrawScreen:
         elif self.help_from == "list" and self.tab_type() == "walkie":
             cols = [
                 ("Intercom", [("A", "Hold: talk live"), ("X", "Hold: a voice message"), ("Y", "Type it instead"),
-                                   ("◀▶", "Play them again"), ("▲▼", "Volume, here"), ("L R", "Switch tab"),
-                                   ("B", "Back")]),
+                              ("▲▼", "Who hears it"), ("◀▶", "Play them again"), ("L R", "Switch tab"),
+                              ("B", "Back")]),
                 ("Your others", [("", "Live, they hear you as you"), ("", "talk. A voice message, once"),
                                  ("", "you let go. What you type,"), ("", "the bot's voice reads"),
-                                 ("", "(A or X only pressed: press"), ("", "it again when you're done)")]),
+                                 ("", "(A or X only pressed: press"), ("", "it again when you're done)"),
+                                 ("", "While heard, ▲▼: volume")]),
             ]
         elif self.help_from == "list" and self.tab_type() == "pihole":
             cols = [

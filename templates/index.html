@@ -651,6 +651,13 @@
   .wk-one span { grid-column: 2; font-size: 12.5px; color: var(--body); }
   .wk-one span:empty { display: none; }
   .wk-one.bad span { color: var(--muted); }
+  .wk-one .all { border: 0; }
+  .wk-pick { display: flex; flex-direction: column; gap: 4px; margin: 0 -6px; }
+  button.wk-one { padding: 7px 10px; border: 0; border-radius: 11px; background: none; color: inherit;
+    font-family: inherit; line-height: 1.35; text-align: left; }
+  button.wk-one:hover { background: var(--hover); }
+  button.wk-one[aria-pressed="true"] { background: rgba(var(--accent-rgb), .13);
+    box-shadow: 0 0 0 2px var(--accent) inset; }
   .wk-who { display: flex; justify-content: space-between; gap: 14px; font-size: 12.5px; margin-bottom: 3px; }
   .wk-who span { font-weight: 400; opacity: .75; color: var(--body); }
   .bub.you .wk-who span { color: inherit; }
@@ -1185,7 +1192,8 @@
     .fr-view { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; gap: 14px; }
     .fr-face { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px 14px; padding: 12px 16px; text-align: left; }
     .wk-on { align-items: flex-start; }
-    .wk-on h4, .wk-on p { flex: 1 0 100%; }
+    .wk-on h4, .wk-on p, .wk-pick { flex: 1 0 100%; }
+    .wk-pick { flex-flow: row wrap; align-items: flex-start; }
     .fr-links { flex-direction: row; flex-wrap: wrap; gap: 6px 16px; }
     .fr-today { flex-basis: 100%; }
     .face { font-size: 26px; }
@@ -3217,8 +3225,9 @@ function drawLibrary() {
   drawRows();
 }
 
-// ---- the intercom: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py) ------------
-const WK = { data: null, timer: 0, sig: "", audio: null, on: 0 };
+// ---- the intercom: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py): on all of them,
+// or on the one that's picked
+const WK = { data: null, timer: 0, sig: "", audio: null, on: 0, to: null };   // (to: that one, {id, name}; null: all)
 function drawWalkie() {
   const token = ++libToken, box = $("#content");
   box.textContent = "";
@@ -3227,9 +3236,8 @@ function drawWalkie() {
   const on = el("aside", "fr-face wk-on"), chat = el("div", "fr-chat"), log = el("div", "fr-log");
   log.setAttribute("role", "log");
   const foot = el("div", "fr-foot"), say = el("form", "fr-say");
-  const input = el("input", "in");
-  input.placeholder = "Say on your other Pietatos"; input.maxLength = 200; input.autocomplete = "off";
-  input.enterKeyHint = "send"; input.setAttribute("aria-label", "Say on your other Pietatos");
+  const input = el("input", "in wk-in");
+  input.maxLength = 200; input.autocomplete = "off"; input.enterKeyHint = "send";
   const send = button("btn", "Say it");
   send.type = "submit";
   say.append(input, send);
@@ -3242,13 +3250,25 @@ function drawWalkie() {
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
     send.disabled = true;
-    try { await pi("walkiesay", { text }); input.value = ""; } catch (err) { toast(err.message); }
+    try {
+      await pi("walkiesay", WK.to ? { text, to: WK.to.id, name: WK.to.name } : { text });
+      input.value = "";
+    } catch (err) { toast(err.message); }
     send.disabled = false;
     walkiePoll(token, 150);
   };
   WK.sig = "";
+  walkieWhere();
   if (WK.data) renderWalkie();
   walkiePoll(token, 0);
+}
+function walkieWhere() {                               // the box to type in says who hears it
+  const input = $("#content .wk-in"), words = "Say on " + (WK.to ? WK.to.name : "your other Pietatos");
+  if (input) { input.placeholder = words; input.setAttribute("aria-label", words); }
+}
+function walkieFound(on) {                             // the one that's picked, among those on (as the Pi finds it)
+  const plain = (name) => name.replace(/ \([0-9a-f.:]+\)$/, ""), to = WK.to;
+  return on.find((p) => p.name === to.name) || on.find((p) => p.id === to.id && plain(p.name) === plain(to.name));
 }
 function walkiePlay(n) {                               // what was said, played on this page (0, or it again: stopped)
   const again = n && WK.on !== n;
@@ -3289,15 +3309,39 @@ function renderWalkie() {
   const d = WK.data, on = $("#content .wk-on"), log = $("#content .fr-log"), sig = JSON.stringify(d);
   if (!d || !on || sig === WK.sig) return;
   WK.sig = sig;
+  const focus = document.activeElement && document.activeElement.dataset.who;
+  const here = WK.to && walkieFound(d.on), picks = d.on.length > 1 || (d.on.length && WK.to);
+  if (here) WK.to = { id: here.id, name: here.name };
+  walkieWhere();
   on.textContent = "";
-  on.append(el("h4", "", d.now || (d.none ? d.none[0] : "Who's on")));
+  on.append(el("h4", "", d.now || (d.none ? d.none[0] : picks ? "Who hears it" : "Who's on")));
   if (d.none) on.append(el("p", "", d.none[1]));
-  for (const p of d.on) {
-    const r = el("div", "wk-one" + (p.bad ? " bad" : "")), dot = el("i");
+  const list = el("div", picks ? "wk-pick" : ""), rows = d.on.slice();
+  if (picks) rows.unshift({ id: "", name: "Everyone", how: "" });
+  if (picks && WK.to && !here) rows.push({ id: WK.to.id, name: WK.to.name, how: "not on", off: true });
+  for (const p of rows) {
+    const r = picks ? button("wk-one", "") : el("div", "wk-one"), dot = el("i");
+    r.classList.toggle("bad", !!(p.bad || p.off));
     if (p.colour) dot.style.background = dot.style.borderColor = p.colour;
+    if (picks && !p.id) {                              // (everyone: the first three's colours)
+      const c = [0, 1, 2].map((k) => (d.on[k] && d.on[k].colour) || "var(--muted)");
+      dot.className = "all";
+      dot.style.background = `conic-gradient(${c[0]} 0 33.3%, ${c[1]} 0 66.6%, ${c[2]} 0)`;
+    }
     r.append(dot, el("b", "", p.name), el("span", "", p.how));
-    on.append(r);
+    if (picks) {
+      r.dataset.who = p.id || "all";
+      r.setAttribute("aria-pressed", String((WK.to ? WK.to.id : "") === p.id));
+      r.onclick = () => {
+        WK.to = p.id ? { id: p.id, name: p.name } : null;
+        WK.sig = "";
+        renderWalkie();
+      };
+    }
+    list.append(r);
+    if (picks && focus === r.dataset.who) setTimeout(() => r.focus({ preventScroll: true }));
   }
+  on.append(...(picks ? [list] : list.childNodes));
   const at = log.scrollTop, picked = document.activeElement && document.activeElement.dataset.line;
   const end = !log.childElementCount || log.scrollHeight - at - log.clientHeight < 60;
   log.textContent = "";
@@ -3311,7 +3355,8 @@ function renderWalkie() {
   for (const x of d.lines) {
     const b = el("div", "bub " + (x.mine ? "you" : "bot")), who = el("div", "wk-who");
     if (x.colour) who.style.color = x.colour;
-    who.append(el("b", "", x.mine ? "This one" : x.name), el("span", "", x.at));
+    who.append(el("b", "", (x.mine ? "This one" : x.name) + (x.to ? " to " + (x.mine ? x.to : "this one") : "")),
+      el("span", "", x.at));
     const time = Math.floor(x.secs / 60) + ":" + String(x.secs % 60).padStart(2, "0");
     b.append(who, document.createTextNode(x.text || (x.message ? "Voice message, " : "Talked, ") + time));
     if (x.sound) {

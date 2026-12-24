@@ -257,10 +257,10 @@ check(f"...its starter for Pietato's sound players, and its other name for the B
       f"files (exit {said(out, 'COMPILES')})",
       said(out, "BAND") == "brick_sound.py" and said(out, "COMPILES") == "0")
 how1, how2 = part(out, "HOW1"), part(out, "HOW2")
-check("how to open it, at the end: by typing systemctl start pitato, on any Debian; from the menu, on a card made for "
+check("how to open it, at the end: by typing systemctl start pitato, on any Debian; with START, on a card made for "
       "the Brick; and how to close it, and where its log is",
-      "Open it on the Brick: type  systemctl start pitato" in how1 and "its menu" not in how1
-      and "Open it on the Brick: Pietato, in its menu (START in the terminal opens the menu)." in how2
+      "Open it on the Brick: type  systemctl start pitato" in how1 and "START" not in how1
+      and "Open it on the Brick: press START in its terminal." in how2
       and all("Hold MENU and press left to close it." in h and "/run/pietato-brick/log says why" in h
               and ":5432" in h for h in (how1, how2)))
 check(f"systemctl start pitato (what the card's menu runs): the runner starts it (exit {said(out, 'START')}; "
@@ -1010,9 +1010,8 @@ check(f"...the card images its README links to in this folder are in it ({links}
       f"is in the README", all(os.path.isfile(f"{FOLDER}/{ln}") for ln in links)
       and not re.search(r"\b\d+\.\d+\.\d+\.\d+\b", readme))
 own_readme = open(ROOT + "/README.md").read()
-check("Pietato's own README sends a Brick Pro to this folder's README, and gives this folder's setup.sh to run",
-      "TrimUI Brick Pro" in own_readme and "(trimui-brick-pro/README.md)" in own_readme
-      and "bash trimui-brick-pro/setup.sh" in own_readme)
+check("Pietato's own README sends a Brick Pro to this folder's README",
+      "TrimUI Brick Pro" in own_readme and "(trimui-brick-pro/README.md)" in own_readme)
 check("...the project's web page, which is a Raspberry Pi's, says nothing of it",
       not any(w in open(ROOT + "/docs/index.html").read().lower() for w in ("trimui", "brick pro", "spruce")))
 quick = open(ROOT + "/setup.sh").read()

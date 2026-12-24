@@ -1224,11 +1224,12 @@ def party():
 def walkie():
     """The intercom (Home > Intercom: pitato/walkie.py, screens/walkie.py): something's about to be said on
     another of your Pietatos, for this one to come and get (where, and the key to ask for it with) and play as it
-    comes. Pietato answers only one of yours (one it's heard lately, at this address)."""
+    comes (only: it's for this one alone). Pietato answers only one of yours (one it's heard lately, at this
+    address)."""
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or body.get("kind") != "start":
         return jsonify(ok=False, error="What's that?"), 400
-    cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read", "message") if k in body}
+    cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read", "message", "only") if k in body}
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/walkie", cmd, timeout=8))
 

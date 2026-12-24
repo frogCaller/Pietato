@@ -431,8 +431,8 @@ class GroupScreen:
         return pop["msg"]["id"] if pop else None
 
     def group_bubble(self, d, low=False):
-        """A line popped up, along the foot of the page: who said it, in its colour, and what (a question: where to
-        answer it). True when it's drawn."""
+        """A line popped up, along the foot of the page: who said it, in its colour (and to whom, if it says), and what
+        (a question: where to answer it). True when it's drawn."""
         pop = self.group_popped()
         if not pop:
             return False
@@ -445,8 +445,12 @@ class GroupScreen:
         col = msg.get("colour") or dict(ACCENTS).get(msg.get("accent")) or ACCENT
         d.rounded_rectangle((12, y0, W - 12, y1), radius=14, fill=BG, outline=LINE)
         d.ellipse((26, y0 + 14, 36, y0 + 24), fill=col)
-        d.text((44, y0 + 19), self.fit(d, msg["name"] or "A Pietato", F["small_b"], W - 80), font=F["small_b"],
-               fill=col, anchor="lm")
+        to = msg.get("to") or ""
+        tw = d.textlength(to, font=F["small"]) + 7 if to else 0
+        name = self.fit(d, msg["name"] or "A Pietato", F["small_b"], W - 80 - tw)
+        d.text((44, y0 + 19), name, font=F["small_b"], fill=col, anchor="lm")
+        if to:
+            d.text((51 + d.textlength(name, font=F["small_b"]), y0 + 19), to, font=F["small"], fill=MUTED, anchor="lm")
         y = y0 + 34
         for line in lines:
             d.text((26, y), line, font=F["small"], fill=TEXT, anchor="la")

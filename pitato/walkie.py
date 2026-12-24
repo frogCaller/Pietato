@@ -1,6 +1,6 @@
 """The intercom (Home > Intercom: screens/walkie.py has its page): what you say into one Pietato's microphone
 comes out of your others' speakers as you say it; or you leave a voice message, played on them once it's all said; or
-you type it, and the bot's voice reads it on them.
+you type it, and the bot's voice reads it on them. On all of them, or on just the one you've picked.
 
 What's said (Talk) is kept from its first word till they've all heard it. Each of the others is asked to listen (POST
 /api/walkie: this one's port, and a key of its own), and comes for it here (Exchange), from the start however late it
@@ -79,10 +79,12 @@ def why_stopped(f):
 # ---- what's said here ------------------------------------------------------------------------------------------------
 class Talk:
     """One thing said here, for the others: its sound so far, from its first word (16 bits, one channel, rate samples
-    a second), what it says if it was typed, and how each of the others is getting on with it."""
+    a second), what it says if it was typed, and how each of the others is getting on with it. to: the one of them
+    that it's for ((address, name)); None: it's for them all."""
 
-    def __init__(self, rate=WALKIE_RATE, text="", message=False, on_change=None):
+    def __init__(self, rate=WALKIE_RATE, text="", message=False, on_change=None, to=None):
         self.rate, self.text, self.message = rate, text, message   # (a voice message: sent once it's all been said)
+        self.to = to
         self.read = False                              # only its words: there's no voice here to read them
         self.cond = threading.Condition()
         self.sound = bytearray()
@@ -101,9 +103,10 @@ class Talk:
         return len(self.sound) / 2 / self.rate
 
     def asks(self, key, port):
-        """What each of the others is asked (POST /api/walkie), with its key, and the port to come to."""
+        """What each of the others is asked (POST /api/walkie), with its key, and the port to come to. only: it's the
+        only one that is."""
         return {"kind": "start", "key": key, "port": port, "rate": self.rate, "text": self.text, "read": self.read,
-                "message": self.message}
+                "message": self.message, "only": self.to is not None}
 
     def add(self, pcm):
         with self.cond:

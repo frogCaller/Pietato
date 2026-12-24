@@ -1,14 +1,14 @@
 """The web page's Library in a real browser, and what's playing on its bar. All the library has is listed down its
 left in two lots (what there is to watch and listen to, then the rest), each by its name; on a phone it's a page of
-buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. Its
-Intercom says who's on, and what's typed there is said on them (here, one that isn't there: that's said); what's
-been said is played on the page, till it's stopped, or you go elsewhere. While something plays on the Pi (a stand-in
-says so), its name is on the page's bar wherever you are but at the screen, with Pause and Stop: the Pi is asked for
-each, and the name tapped is the screen. In Settings, the part picked in its index is the one lit (the last ones too,
-that can't reach the top of the page), and then whichever you scroll to. The page's own letters come from the Pi
-(Fredoka for its headings, Atkinson Hyperlegible for the rest) and nothing else in its fonts folder does; nothing's
-wider than a phone, and nothing goes wrong on the page. Media mode's main loop, its control server and the web page,
-as a Pi has them."""
+buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. Its Intercom
+says who's on, and what's typed there is said on them (here, one that isn't there: that's said), or on just the one
+that's picked there, and on nobody while that one isn't on; what's been said is played on the page, till it's
+stopped, or you go elsewhere. While something plays on the Pi (a stand-in says so), its name is on the page's bar
+wherever you are but at the screen, with Pause and Stop: the Pi is asked for each, and the name tapped is the screen.
+In Settings, the part picked in its index is the one lit (the last ones too, that can't reach the top of the page),
+and then whichever you scroll to. The page's own letters come from the Pi (Fredoka for its headings, Atkinson
+Hyperlegible for the rest) and nothing else in its fonts folder does; nothing's wider than a phone, and nothing goes
+wrong on the page. Media mode's main loop, its control server and the web page, as a Pi has them."""
 import asyncio, os, shutil, socket, sys, threading, time
 import numpy as np
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -179,6 +179,43 @@ async def web():
         check(f"...one that's on, in its colour, and what's typed said on it: how that went ({said})", said == [
             "Attic", "rgb(%d, %d, %d)" % tuple(dict(g.ACCENTS)["Green"]), "Not answering", "Is <b>anybody</b> there?",
             "Not heard by Attic: not answering", ""])
+        # another on as well: just one of them picked, by its name; and it goes off
+        m.pie.heard["http://127.0.0.1:10"] = {"host": "Den", "seen": time.time() + 3600, "peer": True}
+        await pg.wait_for_selector("button.wk-one", timeout=6000)
+        who = """[document.querySelector(".wk-on h4").textContent, document.querySelector(".wk-in").placeholder,
+          Array.from(document.querySelectorAll(".wk-one"), (e) => [e.querySelector("b").textContent,
+            e.getAttribute("aria-pressed"), e.querySelector("span").textContent]).filter((e) => e[1] === "true")]"""
+        both = await pg.evaluate(who)
+        await pg.click('button.wk-one:has-text("Den")')
+        one = await pg.evaluate(who)
+        check(f"...two of them on: everyone hears it, till one of them's picked ({both}, {one})",
+              both == ["Who hears it", "Say on your other Pietatos", [["Everyone", "true", ""]]]
+              and one == ["Who hears it", "Say on Den", [["Den", "true", ""]]])
+        await pg.fill(".wk-in", "Just you.")
+        await pg.press(".wk-in", "Enter")
+        await pg.wait_for_function("""Array.from(document.querySelectorAll(".wk-under")).pop().textContent
+          === "Not heard by Den: not answering" """, timeout=12000)
+        said = await pg.evaluate("""[Array.from(document.querySelectorAll(".wk-who b")).pop().textContent,
+          document.querySelector(".wk-in").value]""")
+        talk = m.walkie.lines[-1]["talk"]
+        check(f"...what's typed is said on that one, and only it is asked ({said}, {talk.others})",
+              said == ["This one to Den", ""] and list(talk.others) == ["http://127.0.0.1:10"])
+        m.pie.heard.pop("http://127.0.0.1:10")
+        await pg.wait_for_function("""document.querySelector('.wk-one[aria-pressed="true"] span').textContent
+          === "not on" """, timeout=6000)
+        n = len(m.walkie.lines)
+        await pg.fill(".wk-in", "Still there?")
+        await pg.press(".wk-in", "Enter")
+        await pg.wait_for_function("""document.querySelector("#toast").textContent === "Den isn't on now" """,
+                                   timeout=6000)
+        check("...it isn't on now: that's said, nothing's sent, and what was typed is still there",
+              len(m.walkie.lines) == n and await pg.evaluate("""document.querySelector(".wk-in").value""")
+              == "Still there?")
+        await pg.click('button.wk-one:has-text("Everyone")')
+        await pg.fill(".wk-in", "")
+        check("...everyone again, and nobody to pick between", await pg.evaluate("""[WK.to,
+          document.querySelectorAll("button.wk-one").length, document.querySelector(".wk-on h4").textContent]""")
+              == [None, 0, "Who's on"])
         m.walkie_line("Attic", "http://127.0.0.1:9", "", message=True,
                       sound=(np.sin(np.arange(16000 * 9) * 0.2) * 6000).astype("<i2").tobytes())
         await pg.wait_for_selector(".wk-play", timeout=6000)

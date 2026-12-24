@@ -1,36 +1,45 @@
 """Home > Intercom (pitato/walkie.py, screens/walkie.py): what's said on one Pietato, heard on your others.
 
 First its parts on their own. A microphone's sound made fit for a room: as loud from a quiet microphone as from a loud
-one, a hum taken out, its hiss turned down between words, never crackling. Another in the same room: with what it plays
-going into the microphone, it would go round and round; it's taken out, whether it's loud here or faint, one of them or
-two, their clocks a little apart, or one of them further behind than it was; and with nobody near, the sound's left
-just as it is. Then what's said, on its way, through a pretend microphone and pretend speakers: two hear all of it as
-it's said, a fraction of a second behind, and nothing at all comes out of them before its first word; one that comes
-late hears it from the start, and catches up between words; so does one the WiFi held it up for; a TV gets a moment of
-silence to wake up by; one in the microphone's own room goes on hearing it, and it isn't sent again; one with a speaker
-that's busy says so, and plays it all once it's free; one from a Pietato from before this, that asks for it, is heard
-once it's all said; a key opens it once, and only a key does; a microphone that won't open is said, and whatever goes
-wrong with one, the talk's over.
+one, a hum taken out, its hiss turned down between words, never crackling. Another in the same room: with what it
+plays going into the microphone, it would go round and round; it's taken out, whether it's loud here or faint, one of
+them or two, their clocks a little apart, or one of them further behind than it was; and with nobody near, the sound's
+left just as it is. Then what's said, on its way, through a pretend microphone and pretend speakers: two hear all of
+it as it's said, a fraction of a second behind, and nothing at all comes out of them before its first word; one that
+comes late hears it from the start, and catches up between words; so does one the WiFi held it up for; a TV gets a
+moment of silence to wake up by; one in the microphone's own room goes on hearing it, and it isn't sent again; one
+with a speaker that's busy says so, and plays it all once it's free; one from a Pietato from before this, that asks
+for it, is heard once it's all said; a key opens it once, and only a key does; a microphone that won't open is said,
+and whatever goes wrong with one, the talk's over.
 
-Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Intercom's in Home, between
-Lights and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into speech
-by the voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over whatever
-page is up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed
+Then two Pietatos: this one, and the den's (peer_pietato.py, a process of its own). Intercom's in Home, between Lights
+and Pi-hole, on one with a microphone and one without. Typed here (A brings up the keyboard): made into speech by the
+voice here (a pretend Piper), heard there with nothing before it, its words on the den's screen over whatever page is
+up, and here, who heard it. With a microphone here: A held, you talk, and it's over as it's let go of; pressed
 quickly, it goes on till it's pressed again; the bot doesn't listen meanwhile, and does again after. X held: a voice
 message, heard there once it's let go of and not before; not sent when B's pressed, the page is left, X was only
 brushed or nothing came from the microphone. What's been said is played again: the last of it, the ones before and
-after, or the one that's tapped, till B, or something said on another. Said on the den's: heard here, the screen woken;
-music here goes quieter, then on as it was; where the sound card takes one thing at a time, music's stopped for it and
-goes on from where it was, a video too, and a game's sound comes back after. Two at once: one after the other. With no
-voice on the one that typed it: read by a voice on the one that hears it; with none there either, it's on its screen.
-One from before this, or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours. And
-the web page's Intercom: who's on, what's been said, any of it played there, and a message typed there."""
+after, or the one that's tapped, till B, or something said on another. Said on the den's: heard here, the screen
+woken; music here goes quieter, then on as it was; where the sound card takes one thing at a time, music's stopped for
+it and goes on from where it was, a video too, and a game's sound comes back after. Two at once: one after the other.
+With no voice on the one that typed it: read by a voice on the one that hears it; with none there either, it's on its
+screen.
+
+Then just one of them, with another on as well (the attic's): ▲▼, or a tap, picks who hears it, everyone or one of
+them. Typed, live and a voice message each go to the one that's picked, which says it's just to it, and the other one
+hears nothing of it and isn't asked. While that one isn't on, nobody hears anything, everyone least of all; it's found
+again by its name, and never taken for another that has its address by now. ▲▼ are the volume while something's heard.
+
+One from before this, or with its volume at 0, or that isn't there: said why. Not from one that isn't one of yours.
+And the web page's Intercom: who's on, what's been said, any of it played there, and a message typed there, for
+everyone or for one of them."""
 import io, json, os, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import numpy as np
 import pietato_all as g
 import pitato.walkie as W
+from pitato.screens.walkie import found_on
 
 S = SP + "/t_walkie"
 shutil.rmtree(S, ignore_errors=True)
@@ -257,9 +266,9 @@ new, known = ([at_first(k, known=w) for k in range(6)] for w in (None, knows))
 new, known = np.mean(new, axis=0), np.mean(known, axis=0)
 check(f"...the next time you talk, it's known from its first word on (going round again: {known[1]:.0f} dB in the "
       f"first two seconds, not {new[1]:.0f})", known[1] < new[1] - 3 and known[0] > new[0] - 0.02)
-y, clean, e, _, _ = in_a_room(3, known=knows)
-check(f"...and gone since: left as it is again ({understood(clean[3 * R:9 * R], y[3 * R:9 * R]):.3f})",
-      not e.near and e.known == {} and understood(clean[3 * R:9 * R], y[3 * R:9 * R]) > 0.97)
+y, clean, e, _, _ = in_a_room(3, (0.2, -200), known=knows)
+check(f"...and gone since: left as it is again ({understood(clean[2 * R:9 * R], y[2 * R:9 * R]):.3f})",
+      not e.near and e.known == {} and understood(clean[2 * R:9 * R], y[2 * R:9 * R]) > 0.97)
 
 # ---- on its way: a pretend microphone, and pretend speakers ----------------------------------------------------------
 # aplay: takes the sound a period at a time, into a buffer, as a sound card would, and plays from when that's full. What
@@ -850,12 +859,14 @@ with open(MICS + "/card1/usbid", "w") as f:
     f.write("0d8c:0014\n")
 
 
-def den_start(env=None):
-    p = subprocess.Popen([sys.executable, TESTS + "/peer_pietato.py", DEN, LOG, "Den", "http://127.0.0.1:9", "Here"],
+def den_start(env=None, home=DEN, name="Den", addr="127.0.0.3"):
+    who = name.lower()
+    p = subprocess.Popen([sys.executable, TESTS + "/peer_pietato.py", home, f"{S}/{who}.log", name,
+                          "http://127.0.0.1:9", "Here"],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                         stderr=open(S + "/den.err", "a"),
-                         env=dict(os.environ, **{"PITATO_ADDR": "127.0.0.3", "PITATO_PIPER": DEN + "/lib",
-                                                 "PITATO_ASOUND": NONE, "PITATO_OWN_MUSIC": "1", "WALKIE_WHO": "den",
+                         stderr=open(f"{S}/{who}.err", "a"),
+                         env=dict(os.environ, **{"PITATO_ADDR": addr, "PITATO_PIPER": home + "/lib",
+                                                 "PITATO_ASOUND": NONE, "PITATO_OWN_MUSIC": "1", "WALKIE_WHO": who,
                                                  **(env or {})}))
     ready = p.stdout.readline().split()
     return p, ready[1] if ready[:1] == ["READY"] else ""
@@ -865,14 +876,15 @@ den, DEN_URL = den_start()
 check(f"the den's Pietato is up ({DEN_URL})", DEN_URL.startswith("http://127.0.0.3:"))
 
 
-def den_say(cmd):
-    den.stdin.write(cmd + "\n")
-    den.stdin.flush()
-    return den.stdout.readline()
+def den_say(cmd, p=None):
+    p = p or den
+    p.stdin.write(cmd + "\n")
+    p.stdin.flush()
+    return p.stdout.readline()
 
 
-def den_look():
-    return json.loads(den_say("walkie look"))
+def den_look(p=None):
+    return json.loads(den_say("walkie look", p))
 
 
 def den_log(since=0):
@@ -1475,6 +1487,262 @@ until(lambda: not m.walkie_going(), 8)
 check(f"...and it's on the list, to play again ({m.walkie.lines[-1]['secs']:.1f} s)", m.walkie.lines[-1]["message"]
       and m.walkie.lines[-1]["sound"] and m.walkie.lines[-1]["name"] == "Den")
 den_say("walkie close")
+
+# ---- just one of them ------------------------------------------------------------------------------------------------
+on_loop(open_page)
+until(lambda: m.walkie.mic_here and not m.walkie_going(), 6)
+volume = m.volume
+tap("down")
+check(f"one other on: ▲▼ are how loud it is here ({volume}, then {m.volume}; {m.list_hints()})",
+      m.volume == volume - g.VOLUME_STEP and m.walkie.to is None and ("▲▼", "Volume") in m.list_hints())
+tap("up")
+ATTIC = S + "/attic"
+for d in ("Music", "Videos", "Pictures", "Documents"):
+    os.makedirs(f"{ATTIC}/{d}")
+shutil.copytree(HERE + "/lib", ATTIC + "/lib")
+attic, ATTIC_URL = den_start(home=ATTIC, name="Attic", addr="127.0.0.4")
+den_say(f"peer {HERE_URL} Here", attic)
+PINK = np.array(dict(g.ACCENTS)["Pink"])
+
+
+def attic_on(url=None):
+    m.pie.heard[url or ATTIC_URL] = {"host": "Attic", "seen": time.time() + 3600, "peer": True, "accent": "Pink"}
+
+
+def attic_heard():
+    """What's got to the attic's, if anything: said out loud there, on its screen, or on its list."""
+    d = den_look(attic)
+    return [x[1] for x in log_of("attic")] + ([d["pop"]["text"]] if d["pop"] else []) + \
+        [x["text"] or "talked" for x in d["lines"]]
+
+
+attic_on()
+until(lambda: len(m.walkie.on) == 2, 4)
+A_, D_ = (ATTIC_URL, "Attic"), (DEN_URL, "Den")
+picked = []
+for name in ("down", "down", "down", "up"):
+    tap(name)
+    picked.append(m.walkie.to)
+check(f"another one on: ▲▼ pick who hears it, round and round ({[p and p[1] for p in picked]}; {m.list_hints()[3]})",
+      m.walkie_rows() == [None, A_, D_] and picked == [A_, D_, None, D_] and m.volume == volume
+      and m.list_hints()[3] == ("▲▼", "Who hears it"))
+check(f"...the page says so, in its colour ({m.walkie_now()[:2]})", m.walkie_now()[:2]
+      == ("mic", "Hold A to talk to Den")
+      and tuple(m.walkie_now()[3]) == tuple(green))
+foot = m.walkie_foot()
+check(f"...with room for it along the bottom ({foot})", [h[0] for h in foot] == ["A", "X", "Y", "▲▼", "◀▶", "B"]
+      and foot[3][1] == "Who hears")
+
+# typed, live, a voice message: the den's alone hears it
+tidy()
+tap("y")
+title = m.kb and m.kb["title"]
+typed("Just between us.")
+until(lambda: den_look()["pop"], 8)
+d = den_look()
+until(lambda: under() == "Heard by Den", 12)
+check(f"typed: said on the den's ({title!r}, {under()})", title == "Say on Den" and under() == "Heard by Den"
+      and found_in(raw_of("den"), read_aloud("Just between us."))[1] > 0.99)
+check(f"...which says it's just to it ({d['pop']['name']}, {d['pop']['to']}: {d['pop']['text']})",
+      (d["pop"]["name"], d["pop"]["to"], d["pop"]["text"]) == ("Here", "just to you", "Just between us.")
+      and d["lines"][-1]["to"] == "you" and m.walkie.lines[-1]["to"] == D_)
+check(f"...and nothing of it gets to the attic's ({attic_heard()})", not attic_heard())
+tidy()
+press("a")
+until(lambda: m.walkie_now()[:2] == ("talk", "Talk now"), 5)
+until(lambda: (den_look()["pop"] or {}).get("text") == "is talking to you", 3)
+d, talk = den_look()["pop"], m.walkie.talk
+on_loop(lambda: m.tap_do(("walkieto", ATTIC_URL)))
+check(f"live: the den's hears it, and it's the only one that's asked ({d['text']}, "
+      f"{[o['name'] for o in talk.others.values()]})", d["text"] == "is talking to you" and list(talk.others)
+      == [DEN_URL])
+check("...and who hears it isn't changed in the middle of it", m.walkie.to == D_)
+time.sleep(1.0)
+let_go("a")
+until(lambda: under() == "Heard by Den" and not m.walkie.kept, 10)
+until(lambda: not den_look()["lines"][-1]["text"], 3)
+d = den_look()
+check(f"...to its end ({d['lines'][-1]}, {d['pop'] and d['pop']['text']})", d["lines"][-1]["secs"] >= 1
+      and (d["lines"][-1]["text"], d["lines"][-1]["to"]) == ("", "you") and d["pop"]["text"] == "was talking to you")
+check(f"...the attic's: nothing of it ({attic_heard()})", not attic_heard())
+tidy()
+press("x")
+time.sleep(1.2)
+let_go("x")
+until(lambda: (den_look()["pop"] or {}).get("text") == "left you a voice message", 5)
+d = den_look()["pop"]
+until(lambda: under() == "Heard by Den" and not m.walkie.kept, 10)
+check(f"a voice message: the den's has it ({d and d['text']}), the attic's hasn't ({attic_heard()})",
+      d and d["text"] == "left you a voice message" and under() == "Heard by Den" and not attic_heard())
+
+# while something's heard: ▲▼ are how loud that is
+tap("left")
+until(lambda: m.walkie_replay() is not None, 3)
+hints = m.list_hints()
+tap("up")
+check(f"while something's heard, ▲▼ are the volume ({m.volume}, {hints})", m.volume == volume + g.VOLUME_STEP
+      and m.walkie.to == D_ and ("▲▼", "Volume") in hints and "▲▼" in [h[0] for h in m.walkie_foot()])
+tap("down")
+tap("b")
+until(lambda: not m.walkie_going(), 3)
+
+
+def tap_name(url):
+    """Everyone ("") or one of them, tapped on the page."""
+    until(lambda: any(what == ("walkieto", url) for _, what in m.taps_now()), 3)
+    on_loop(lambda: m.web_tap(*next(((x0 + x1) // 2, (y0 + y1) // 2) for (x0, y0, x1, y1), what in m.taps_now()
+                                    if what == ("walkieto", url))))
+
+
+tap_name("")
+one = m.walkie.to
+tap_name(ATTIC_URL)
+until(lambda: m.walkie_now()[1] == "Hold A to talk to Attic", 3)
+until(lambda: np.any(np.all(np.asarray(FB.last.convert("RGB"))[100:200, 60:210] == PINK, axis=-1)), 3)
+check(f"tapped: everyone, then the attic's, its button in its colour ({one}, {m.walkie.to and m.walkie.to[1]})",
+      one is None and m.walkie.to == A_
+      and np.any(np.all(np.asarray(FB.last.convert("RGB"))[100:200, 60:210] == PINK, axis=-1)))
+
+
+
+class Noted:
+    """What draws, and the words it's drawn, kept."""
+    def __init__(self, d):
+        self.d, self.words = d, []
+
+    def __getattr__(self, name):
+        return getattr(self.d, name)
+
+    def text(self, xy, words, *a, **kw):
+        self.words.append(words)
+        return self.d.text(xy, words, *a, **kw)
+
+
+def drawn(how):
+    """The words of a part of the page, drawn on its own (how: what draws it, given what to draw with)."""
+    from pitato.fine import Image, ImageDraw
+    d = Noted(ImageDraw.Draw(Image.new("RGB", (640, 480))))
+    on_loop(lambda: how(d))
+    return d.words
+
+
+lines, m.walkie.lines = m.walkie.lines, type(m.walkie.lines)(maxlen=3)
+line = m.walkie_line("", "", "Hi", to=D_)
+words = drawn(lambda d: m.walkie_lines(d, 366, 343, (0, 0)))
+check(f"what's said to one of them: who to, and when, beside it ({words})", words
+      == ["You to Den", m.clock_text(time.localtime(line["t"])), "Hi"])
+m.walkie.lines = lines
+
+
+def many(d):
+    """Nine of them, the last one picked, where there's room for six."""
+    w = m.walkie
+    on, to = w.on, w.to
+    w.on = [(f"http://10.0.0.{k}:5432", f"Number {k}") for k in range(1, 10)]
+    w.to = w.on[-1]
+    m.walkie_names(d, 16, 256, 246, 417)
+    w.on, w.to = on, to
+
+
+words = drawn(many)
+check(f"more of them than there's room for: from as far down as the one that's picked ({words})",
+      words == [f"Number {k}" for k in range(4, 10)])
+
+# it isn't on: nobody hears anything
+tidy()
+m.pie.heard.pop(ATTIC_URL)
+until(lambda: m.walkie.on == [D_], 4)
+check(f"the one that's picked isn't on: that's said, and it's still picked ({m.walkie_now()[:2]}, {m.list_hints()[0]})",
+      m.walkie_now()[:2] == ("off", "Attic isn't on") and m.list_hints()[0] == ("▲▼", "Who hears it")
+      and m.walkie_rows() == [None, A_, D_])
+n = len(m.walkie.lines)
+toasts.clear()
+for name in ("a", "x", "y"):
+    tap(name)
+check(f"...talk, leave a message or type: nothing's sent ({toasts})", toasts == ["Attic isn't on now"] * 3
+      and m.view == "list" and m.walkie.talk is None and len(m.walkie.lines) == n)
+attic_on()
+until(lambda: len(m.walkie.on) == 2, 4)
+press("x")
+until(lambda: m.walkie.mic, 3)
+time.sleep(1.0)
+m.pie.heard.pop(ATTIC_URL)
+let_go("x")
+until(lambda: m.walkie.talk is None, 5)
+time.sleep(0.6)
+check(f"...gone while a message for it was being said: that's said ({under()!r}), and the den's doesn't get it instead "
+      f"({log_of('den')})", under() == "Attic wasn't on" and not log_of("den") and not den_look()["hearing"])
+attic_on("http://127.0.0.4:9")
+check("...there again at another address: it's still the one that's picked",
+      until(lambda: m.walkie.to == ("http://127.0.0.4:9", "Attic"), 4)
+      and m.walkie_now()[1] == "Hold A to talk to Attic")
+m.pie.heard.pop("http://127.0.0.4:9")
+K_, two = ("http://10.0.0.2:5432", "Kitchen"), [("http://10.0.0.3:5432", "pi (.3)"), ("http://10.0.0.4:5432",
+        "pi (.4)")]
+got = [found_on(K_, [K_, two[0]]), found_on(K_, [(K_[0], "Pantry"), two[0]]), found_on(K_, [("http://10.0.0.9:5432",
+                                                                                          "Kitchen"), two[0]]),
+       found_on(two[0], two), found_on(two[0], two[1:]), found_on(two[0], [("http://10.0.0.4:5432", "pi")]),
+       found_on(("http://10.0.0.3:5432", "pi"), two), found_on(("http://10.0.0.7:5432", "pi"), two), found_on(K_, [])]
+check(f"...never another one that has its address now, or one of two that have its name ({got})",
+      got == [[K_], [], [("http://10.0.0.9:5432", "Kitchen")], two[:1], [], [], two[:1], [], []])
+
+# everyone again
+attic_on()
+until(lambda: m.walkie.to == A_, 4)
+tap("up")
+tidy()
+on_loop(lambda: m.walkie_say("Both of you, now."))
+until(lambda: under() == "Heard by Attic and Den", 15)
+was = [den_look()["lines"][-1], den_look(attic)["lines"][-1]]
+check(f"everyone again: both hear it ({under()}), and it's not to one of them alone ({[x['to'] for x in was]})",
+      m.walkie.to is None and under() == "Heard by Attic and Den" and den_look()["pop"]["to"] == ""
+      and [(x["text"], x["to"]) for x in was] == [("Both of you, now.", "")] * 2)
+
+# in earshot: what's learnt of it is for who heard it
+near = m.walkie.near
+m.walkie.near = {None: {"late": {DEN_URL: 3}}, "http://10.0.0.7:5432": None}
+got = [m.walkie_near(to) for to in (None, D_, A_, ("http://10.0.0.7:5432", "Porch"))]
+m.walkie.near = {DEN_URL: {"late": {DEN_URL: 5}}}
+got.append(m.walkie_near(None))
+check(f"what a talk learnt of one in earshot: for another talk that it hears ({got})",
+      got == [{"late": {DEN_URL: 3}}, {"late": {DEN_URL: 3}}, None, None, {"late": {DEN_URL: 5}}])
+m.walkie.near = near
+
+# on the web page: who's on, to pick from, and typed there for one of them
+client, head = webui.app.test_client(), {"X-Pitato-Page": "1"}
+got = client.get("/api/pi/walkie", base_url="http://127.0.0.1:5432", headers=head).get_json()
+check(f"the web page's: who can be picked ({[(p['id'], p['name']) for p in got['on']]}), and who it was for "
+      f"({[(x['mine'], x['to']) for x in got['lines'][-6:]]})", [(p["id"], p["name"]) for p in got["on"]] == [A_, D_]
+      and [x["to"] for x in got["lines"] if x["mine"]][-5:] == ["Den", "Den", "Den", "Attic", ""])
+
+
+def typed_there(**body):
+    return client.post("/api/pi/walkiesay", json=body, base_url="http://127.0.0.1:5432", headers=head).get_json()
+
+
+until(lambda: not m.walkie_going() and not den_look()["going"] and not den_look(attic)["going"], 8)
+tidy()
+sent = typed_there(text="From my phone, to you.", to=ATTIC_URL, name="Attic")
+check(f"...typed there for the attic's: it hears it, and the den's doesn't ({sent})", sent == {"ok": True}
+      and until(lambda: found_in(raw_of("attic"), read_aloud("From my phone, to you."))[1] > 0.99, 8)
+      and until(lambda: under() == "Heard by Attic", 8) and not log_of("den")
+      and den_look(attic)["lines"][-1]["to"] == "you" and m.walkie.to is None)
+m.pie.heard.pop(ATTIC_URL)
+n = len(m.walkie.lines)
+got = [typed_there(text="Hello?", to=ATTIC_URL, name="Attic"), typed_there(text="Hello?", to=DEN_URL),
+       typed_there(text="Hello?", to=5, name="Den"), typed_there(text="Hello?", to=DEN_URL, name="Porch")]
+time.sleep(0.4)
+check(f"...for one that isn't on, or no telling which: nothing's sent ({got})", got == [
+    {"error": "Attic isn't on now"}, {"error": "Who's that?"}, {"error": "Who's that?"},
+        {"error": "Porch isn't on now"}]
+      and len(m.walkie.lines) == n and not log_of("den"))
+until(lambda: not m.walkie.kept, 8)
+den_say("quit", attic)
+attic.stdin.close()
+attic.wait(10)
+until(lambda: m.walkie.on == [D_], 4)
+check(f"one other on again, and not picked: nobody to pick between ({m.walkie_rows()})", m.walkie_rows() == [D_]
+      and ("▲▼", "Volume") in m.list_hints())
 
 # ---- the ones that can't ---------------------------------------------------------------------------------------------
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402

@@ -55,9 +55,9 @@ If Sound here or Mic here says to run setup.sh again, run `sudo bash setup.sh` o
 the sound card they use.
 
 **Library** puts cartoons, films, news, sports, radio or a camera on the Pi, and you can talk to your
-bot there, type a message for the bot's voice to read on your other Pietatos, and hear what's been said on them
-([Intercom](apps.md#intercom)). All it has is listed down its left. On a phone it's a page of buttons
-instead: tap one to open it, and Library again to come back to them.
+bot there, type a message for the bot's voice to read on your other Pietatos, or on just one of them, and hear
+what's been said on them ([Intercom](apps.md#intercom)). All it has is listed down its left. On a phone it's a
+page of buttons instead: tap one to open it, and Library again to come back to them.
 
 While something plays on the Pi, its name stays at the top of the page with Pause and Stop (above the
 bottom bar on a phone), wherever you are. Tap the name for the screen and the rest of its buttons.

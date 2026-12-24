@@ -391,6 +391,9 @@ class WebScreen:
                 self.walkie_again(0, line)
                 self.dirty = True
             return []
+        if kind == "walkieto" and self.walkie_page():  # (...who hears what's said here: everyone, or one of them)
+            self.walkie_tap_who(args[0])
+            return []
         if kind == "bt" and self.view == "list" and self.tab_type() == "settings" and self.set_page == "bluetooth":
             rows = self.bt_rows()
             k = args[0]
@@ -879,8 +882,11 @@ class WebScreen:
             return self.web_party(cmd)
         if c == "walkie":                              # (the intercom: another's about to say something)
             return self.web_walkie(cmd)
-        if c == "walkiesay":                           # (...or typed on the web page's: said on your others)
-            why = self.walkie_say(cmd.get("text"))
+        if c == "walkiesay":                           # (...or typed on the web page's: said on your others, or one)
+            to = (cmd.get("to"), cmd.get("name")) if cmd.get("to") else None
+            if to is not None and not all(isinstance(x, str) for x in to):
+                return {"error": "Who's that?"}
+            why = self.walkie_say(cmd.get("text"), to)
             return {"error": why} if why else {"ok": True}
         if c == "fishfeed":                            # (the web page's Fish Tank: food in a tank)
             return self.web_fish_feed(cmd)
