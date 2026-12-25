@@ -7,16 +7,10 @@
 It starts with a few questions (the arrows, Space and Enter; Esc goes back). It asks if the Pi is in a GPi
 Case 2W (or, on a Compute Module 4, a GPi Case 2). If it is, it sets up the case's screen, sound and power
 switch: turn the SAFE SHUTDOWN switch behind the cartridge to ON, and switching the case off shuts the Pi down
-safely. If not, it leaves HDMI as it is. On a Raspberry Pi that isn't in a case, it asks if PiSugar's
-[Whisplay HAT](apps.md#169-inch-lcd) is on it. If it is, the HAT's screen is Pietato's own once the Pi restarts
-(with a TV plugged in, the menus are on the TV), and its button talks to the [Bot](bot.md): setup turns the Pi's
-SPI on for it, and turns off PiSugar's `whisplay-daemon`, which draws on the same screen. `--whisplay` and
-`--no-whisplay` answer that without asking. Then Default puts in everything your Pi can run, and Custom lets you
+safely. If not, it leaves HDMI as it is. Then Default puts in everything your Pi can run, and Custom lets you
 pick, each part with how long it takes, so you can leave the big emulator builds out (the PSP's takes about an
 hour on a Pi 4) and put them in another time. You can connect your Home Assistant, Pi-hole, Ollama, Plex,
-Jellyfin and RetroAchievements there too, and give the web page a password, or do all that later in Settings. If
-another of your Pietatos is set up already, the new one can copy its sign-ins and settings instead
-([Another Pietato's settings](settings.md#another-pietatos-settings)).
+Jellyfin and RetroAchievements there too, and give the web page a password, or do all that later in Settings.
 
 Then it works by itself, a line for each step (all it does is in `/var/log/pietato-setup.log`): it installs
 `pitato.py` and the web page as services, sets the Pi to sign you in by itself at start-up (untick that in
@@ -40,10 +34,8 @@ USB or Bluetooth controller there.
 
 A Pi with no screen at all works too. Use it from the [web page](web-page.md), whose Screen shows its menus.
 Music and radio play as ever, and LED backlights and an OLED's bars follow them. An
-[e-ink HAT](apps.md#e-ink-screen) can show the time, the weather and the song that's playing, and a
-[1.69 inch LCD](apps.md#169-inch-lcd) the time, the weather, prices or the Bot's face in colour. A video or a game
-needs a screen, so turn on Play here to have it on the web page instead. A 1.69 inch LCD can also be the Pi's own
-screen, with the menus and your games on it.
+[e-ink HAT](apps.md#e-ink-screen) can show the time, the weather and the song that's playing. A video or a game
+needs a screen, so turn on Play here to have it on the web page instead.
 
 ## Running it again
 
@@ -57,10 +49,8 @@ in, and `sudo bash setup.sh --default` puts everything in. `--without ps1,psp` l
 Keep the Pietato folder where it is: your settings live in its `static` folder. To update, press
 Update software at the top of System's list (SELECT switches System between its dashboard and the list).
 When there's a new version, the dashboard says so, and A updates from there too. It gets the newest version
-on GitHub (what's on main), and if that's newer than what you have, puts it in. When nothing has changed but
-Pietato's own files, that's quick: they're put in, and just Pietato starts again. When what setup.sh sets up
-has changed too (a package, an emulator, setup.sh itself), it runs all of setup.sh, which takes longer, and
-the Pi restarts. Your settings stay as they are either way.
+on GitHub (what's on main), and if that's newer than what you have, the Pi puts it in and restarts. Your
+settings stay as they are.
 
 If you set it up before it had Update software, or when it was called gpi-media, run `git pull` and
 `sudo bash setup.sh` once (from gpi-media, that moves everything across to the new name). If Update

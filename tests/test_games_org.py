@@ -19,7 +19,6 @@ GAMES = HOME + "/Games"
 os.makedirs(GAMES + "/Images")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
 g.home_dir = lambda: HOME
-g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
 ok_all = []
@@ -74,12 +73,12 @@ m.view = "home"
 apps = [a for a, _ in m.home_apps()]
 m.home_sel = apps.index("Games")
 m.press("a")
-check(f"five games: Snake and Rotten, then all of them in one list, as before ({titles()})", m.tab_type() == "games"
-      and titles() == ["Snake", "Rotten", "Contra", "Kirby's Dream Land", "Metroid Fusion", "Super Metroid", "Tetris"]
+check(f"five games: Snake, then all of them in one list, as before ({titles()})", m.tab_type() == "games"
+      and titles() == ["Snake", "Contra", "Kirby's Dream Land", "Metroid Fusion", "Super Metroid", "Tetris"]
       and not m.games_dir and all(r["kind"] in ("child", "game") for r in m.tab_items()))
 m.sels[m.tab] = 1
 m.press("right")
-check(f"...◀▶ page through it, as before ({m.sels[m.tab]})", m.sels[m.tab] == 6)
+check(f"...◀▶ page through it, as before ({m.sels[m.tab]})", m.sels[m.tab] == 5)
 
 # ---- a lot of games: a folder for each console --------------------------------------------------------------------
 for n in ("Asteroids (USA).gb", "Bomberman GB (USA).gb", "Dr. Mario (World).gb", "Wario Land (USA).gb",
@@ -95,19 +94,19 @@ Image.new("RGB", (64, 64), (200, 40, 40)).save(f"{GAMES}/Images/Golden Sun (USA)
 Image.new("RGB", (64, 64), (40, 40, 200)).save(f"{GAMES}/Images/Contra (USA).png")
 m.load_tab(m.tab)
 rows = m.tab_items()
-check(f"31 games: Snake and Rotten, a folder for each console in order, then All games ({titles()})",
-      titles() == ["Snake", "Rotten", "Game Boy", "Game Boy Advance", "NES", "SNES", "Genesis / Mega Drive",
-                   "All games"] and all(r["kind"] == "gamedir" for r in rows[2:]))
+check(f"31 games: Snake, a folder for each console in order, then All games ({titles()})",
+      titles() == ["Snake", "Game Boy", "Game Boy Advance", "NES", "SNES", "Genesis / Mega Drive", "All games"]
+      and all(r["kind"] == "gamedir" for r in rows[1:]))
 by = {r["title"]: r for r in rows}
-check(f"...each one's badge and how many ({[(r['icon'], r['sub']) for r in rows[2:]]})",
-      [(r["icon"], r["sub"]) for r in rows[2:]] == [("GB", "6 games"), ("GBA", "8 games"), ("NES", "8 games"),
+check(f"...each one's badge and how many ({[(r['icon'], r['sub']) for r in rows[1:]]})",
+      [(r["icon"], r["sub"]) for r in rows[1:]] == [("GB", "6 games"), ("GBA", "8 games"), ("NES", "8 games"),
                                                     ("SNES", "5 games"), ("MD", "4 games"), ("ALL", "31 games")]
-      or [r["sub"] for r in rows[2:]] == ["6 games", "8 games", "8 games", "5 games", "4 games", "31 games"])
+      or [r["sub"] for r in rows[1:]] == ["6 games", "8 games", "8 games", "5 games", "4 games", "31 games"])
 check(f"...a folder's picture: one of its games' (the GBA's: Golden Sun's; the NES's: Contra's; none for the GB's)",
       by["Game Boy Advance"]["cover"].endswith("Golden Sun (USA).gba") and by["NES"]["cover"].endswith("Contra (USA).nes")
       and by["Game Boy"]["cover"] is None and m.game_pic(by["Game Boy Advance"], "panel") is not None
       and m.game_pic(by["Game Boy Advance"], "thumb") is None and m.game_pic(by["Game Boy"], "panel") is None)
-m.sels[m.tab] = 3
+m.sels[m.tab] = 2
 shot("top")
 hints = m.list_hints()
 check(f"...drawn; A opens a folder, B home, START searches, Y finds pictures ({hints})", hints[0] == ("A", "Open")
@@ -150,11 +149,11 @@ check(f"...its hint: SELECT takes it out ({[h for h in m.list_hints() if h[0] ==
       ("SELECT", "Unstar") in m.list_hints())
 m.press("b")
 check(f"B: back out, Game Boy Advance picked ({titles()}, {titles()[m.sels[m.tab]]})", not m.games_dir
-      and titles()[m.sels[m.tab]] == "Game Boy Advance" and titles()[:3] == ["Snake", "Rotten", "Favourites"])
-fav = m.tab_items()[2]
-check(f"...Favourites, after Snake and Rotten ({fav['sub']}, its picture Golden Sun's)", fav["sub"] == "1 game"
+      and titles()[m.sels[m.tab]] == "Game Boy Advance" and titles()[:2] == ["Snake", "Favourites"])
+fav = m.tab_items()[1]
+check(f"...Favourites, after Snake ({fav['sub']}, its picture Golden Sun's)", fav["sub"] == "1 game"
       and fav["icon"] == "★" and fav["cover"].endswith("Golden Sun (USA).gba"))
-m.sels[m.tab] = 2
+m.sels[m.tab] = 1
 m.press("a")
 check(f"...in it: Golden Sun ({titles()})", titles() == ["Golden Sun"] and m.games_dir == "fav")
 m.press("select")
@@ -183,10 +182,10 @@ for name in ("Contra (USA).nes", "Chrono Trigger (USA).sfc", "Contra (USA).nes")
     m.game_end()
 check(f"three games played (Contra twice): the last first, once each ({m.setting('games_recent')})",
       m.setting("games_recent") == [f"{GAMES}/Contra (USA).nes", f"{GAMES}/Chrono Trigger (USA).sfc"])
-check(f"...Recently played, first after those two: the last one's name ({titles()[:3]}, {m.tab_items()[2]['sub']})",
-      titles()[:3] == ["Snake", "Rotten", "Recently played"] and m.tab_items()[2]["sub"] == "Contra"
-      and m.tab_items()[2]["icon"] == "LAST")
-m.sels[m.tab] = 2
+check(f"...Recently played, first after Snake: the last one's name ({titles()[:2]}, {m.tab_items()[1]['sub']})",
+      titles()[:2] == ["Snake", "Recently played"] and m.tab_items()[1]["sub"] == "Contra"
+      and m.tab_items()[1]["icon"] == "LAST")
+m.sels[m.tab] = 1
 m.press("a")
 check(f"...in it: the last first ({titles()}); ◀▶ page here, not by letter", titles() == ["Contra", "Chrono Trigger"]
       and not m.games_by_letter())
@@ -254,6 +253,6 @@ m.load_tab(m.tab)
 check(f"down to 13 games, in the SNES folder: still folders ({titles()})", m.games_dir == "sys:snes" and len(titles()) == 5)
 os.remove(f"{GAMES}/1942 (USA).nes")
 m.load_tab(m.tab)
-check(f"...12: one list again, the folder gone ({titles()[:3]}...)", m.games_dir is None and len(titles()) == 14
-      and titles()[2] == "Balloon Fight")
+check(f"...12: one list again, the folder gone ({titles()[:3]}...)", m.games_dir is None and len(titles()) == 13
+      and titles()[1] == "Balloon Fight")
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}")

@@ -8,11 +8,9 @@ one: tests/run.py --list) saving every moment here (every minute on a Pi), kille
 started again: it picks up from the last one.
 At start-up's Desktop, on a system with a desktop it can start (not among its choices on any other): as the machine
 starts, Pietato stops and the desktop starts in its place; Pietato started again after that (from the desktop's menu,
-Restart media mode, an update) opens on the home screen; its desktop gone since: the home screen.
-An earlier Pietato had a fourth choice, Terminal UI (its menus as text, in the terminal), and that's gone: a Pietato
-left on it starts on the home screen, and setup.sh takes what it installed off again."""
-import json, os, re, signal, shutil, sys, threading, time
-from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
+Restart media mode, an update) opens on the home screen; its desktop gone since: the home screen."""
+import json, os, signal, shutil, sys, threading, time
+from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g  # noqa: E402
 from evdev import ecodes as e  # noqa: E402
@@ -241,58 +239,6 @@ check(f"its desktop gone since: the home screen at start-up, and Desktop not amo
       and start_choices(m) == ["Home screen", "Terminal", "Game"]
       and m.desktop_back() == "Restarting the computer comes back to Pietato")
 g.has_desktop = real_has_desktop
-
-# ---- an earlier Pietato's Terminal UI: gone -------------------------------------------------------------------------
-settings(start="Terminal UI")                      # (picked on an earlier Pietato, which had one)
-m = g.Media()
-was_it = m.setting("start"), m.boot_media, start_choices(m)
-m.settings_pick("start", "Terminal")
-check(f"At start-up left on Terminal UI by an earlier Pietato, whose terminal UI is gone: the home screen at start-up "
-      f"({was_it[:2]}), its choices as they are for any other ({was_it[2]}); another picked is kept "
-      f"({m.setting('start')})", was_it == ("Home screen", True, ["Home screen", "Terminal", "Game"])
-      and not m.boot_game and not m.boot_desktop and m.setting("start") == "Terminal")
-setup = open(ROOT + "/setup.sh").read()
-off = setup[setup.index("# (An earlier Pietato's terminal UI"):setup.index('step "Installing the web page')]
-off = off[:off.rindex("# ----")]
-T = S + "/earlier"
-there = off.replace("/usr/local/bin/pietato", T + "/bin/pietato") \
-    .replace("/usr/local/share/pitato/tui.py", T + "/share/pitato/tui.py") \
-    .replace("/etc/profile.d/pietato.sh", T + "/profile.d/pietato.sh").replace(" /root;", f" {T}/root;")
-run_lines = [line for line in there.splitlines() if line.strip() and not line.startswith("#")]
-places = re.findall(r"(?<![\w$\"}])/[\w./-]+", "\n".join(run_lines))
-assert len(run_lines) == 5 and all(p.startswith(T + "/") or p == "/dev/null" for p in places), (run_lines, places)
-for d in ("bin", "share/pitato/pitato", "profile.d", "home/u/.config/pietato", "root/.config/pietato",
-          "root/.config/other"):
-    os.makedirs(f"{T}/{d}")
-ITS = ["bin/pietato", "share/pitato/tui.py", "profile.d/pietato.sh", "home/u/.config/pietato/terminal.json",
-       "root/.config/pietato/terminal.json"]
-KEPT = ["bin/pitato.py", "share/pitato/webui.py", "share/pitato/pitato/media.py", "profile.d/locale.sh",
-        "root/.config/pietato/yours.txt", "root/.config/other/terminal.json"]
-for f in ITS + KEPT:
-    open(f"{T}/{f}", "w").write("x")
-
-
-def take_off():
-    """setup.sh's own lines for it, run on a folder made to look like the places they clear."""
-    job = real_popen(["bash", "-c", f"set -e\nUSER_HOME={T}/home/u\n{there}"], stdin=g.subprocess.DEVNULL)
-    return job.wait(30)
-
-
-first = take_off(), [f for f in ITS if os.path.exists(f"{T}/{f}")], [f for f in KEPT if not os.path.exists(f"{T}/{f}")]
-dirs = os.path.isdir(T + "/home/u/.config/pietato"), os.path.isdir(T + "/root/.config/pietato")
-again = take_off()
-undo = open(ROOT + "/uninstall.sh").read()
-check(f"...and setup.sh (an update runs it) takes off what that one installed: the pietato command, its tui.py, what "
-      f"started it on the console, and what it kept in your home ({first[0]}: left of them {first[1]}); nothing "
-      f"else there goes ({first[2]}), a folder of its own only once it's empty ({dirs}); run again with none of it "
-      f"there: no complaint ({again}). uninstall.sh takes the command and its start off too",
-      first == (0, [], []) and dirs == (False, True) and again == 0
-      and "rm -f /usr/local/bin/pietato /etc/profile.d/pietato.sh " in undo)
-left = [f for f in ("pitato/tui.py", "pitato/screens/termui.py", "tests/test_tui.py") if os.path.exists(f"{ROOT}/{f}")]
-names = [w for w in ("TERMINAL_UI", "TermScreen", "termui") if w in open(ROOT + "/pitato/media.py").read()
-         + open(ROOT + "/pitato/config.py").read()]
-check(f"none of its own files is left in Pietato ({left}), and nothing of media mode's names it ({names})",
-      left == [] and names == [])
 
 # ---- the Pi starting: the game played last, from where you were ---------------------------------------------------
 gone = f"{GAMES}/gb/Deleted Since.gb"

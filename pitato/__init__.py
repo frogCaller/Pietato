@@ -13,8 +13,7 @@
   bluetooth.py      Bluetooth: finding, pairing and connecting devices (BlueZ)
   screen.py         the screen, the framebuffer, sound outputs (Bluetooth headphones too), a TV or
                     monitor's resolution, and a screen on its side (the picture turned)
-  fine.py           the menus drawn in finer detail on a big screen (a 4K TV): Image and ImageDraw for it; and
-                    the menus' fonts, which keep the lines they've made (a list drawn again is mostly the same text)
+  fine.py           the menus drawn in finer detail on a big screen (a 4K TV): Image and ImageDraw for it
   radio.py          internet radio
   lofi.py           Now playing's lofi art: three pixel-art scenes, drawn here
   tv.py             the TV tab's shelves: old cartoons and films, live channels' words
@@ -24,7 +23,6 @@
   documents.py      documents to text
   filters.py        photo filters
   cameras.py        the Camera tab's cameras
-  recording.py      ...and a video of one (A held): into ~/Videos, as the camera sends it
   nearby.py         what another Pi on your network has already fetched
   voice.py          the bot's voice (Piper)
   listen.py         the bot's ears: a USB microphone, the wake phrase, and Vosk fetched the first time
@@ -36,16 +34,10 @@
   stocks.py         stock prices (Yahoo Finance), for the Finance tab
   homeassistant.py  the TV remote and lights (Home Assistant)
   plex.py           Plex
-  plexfree.py       ...its own free films, which are on no server of yours (screens/plexfree.py plays them)
-  plexads.py        ...and the ads that come with those: when, and which
-  reel.py           ...and one of them threaded through here while you watch it, so going on or back is quick
-  mp4cut.py         ...its sound cut to begin with its picture
-  watchlist.py      ...your Watchlist: where each title on it can be watched
   jellyfin.py       Jellyfin
   computers.py      your other computers' files (shared folders, SSH), opened read-only
   shrink.py         big videos made smaller for this Pi, in the background
-  update.py         System > Update software: main's newest version (git), put in by setup.sh --update (just
-                    Pietato's own files and a restart of Pietato alone, when nothing else has changed)
+  update.py         System > Update software: main's newest version (git), put in by setup.sh --update
   release.py        which release is the latest: GitHub's answer, else the newest version tag (Update software
                     followed it before; it follows main now)
   sims.py           Apps' little worlds
@@ -57,12 +49,11 @@
   soundplay.py      ...its player, a process of its own, as you: the sounds mixed for aplay, and recording
   bounce.py         ...its Bounce: balls in a shape, a note off each wall (screens/bounce.py: its buttons)
   sequencer.py      ...its Sequencer: a tune of sixteen steps, drawn as a grid (screens/sequencer.py: its buttons)
+  bandstage.py      Apps' Band: your Pietatos play together, each its own instrument (screens/band.py: the others in
+                    it, its buttons, who decides)
+  band.py           ...the music: the songs, each instrument's parts, the song's shape, the dice
+  bandplay.py       ...its player (soundplay.py's, and more): each note heard at its moment; the instruments, made
   snake.py          Snake, and its AI's thread
-  rotten.py         Rotten, a game for your Pietatos together: the farmhouse, the rules, and how its bots think
-  rottenplay.py     ...one Pietato's part in it: walking, what its buttons do, the jobs, what it says and votes
-  rottenlook.py     ...its pictures: the farmhouse, the potatoes, what one can see by its lantern
-  rottenpage.py     ...its page: who's playing, the night, a meeting, who won (screens/rotten.py: its buttons)
-  rottenlink.py     ...what goes between the Pietatos in it
   games.py          your own games: finding them and their emulators, one while it runs
   consoles.py       ...the Games tab's icon for each console: RetroArch's picture of it (icons/consoles), on a tile
   discs.py          disc games: PlayStation and PSP ones, and their game codes
@@ -73,13 +64,8 @@
   instincts.py      ...how a racer, a platformer, a fighter or a shooter plays, many times a second
   coach.py          ...and your Bot's model coaching it: the kind of game, what to aim for and how, kept
   emerald.py        ...Pokémon Emerald: from the game's memory too (emerald_maps.py: its maps' names)
-  housewalk.py      Housewalk, a game of your own house: linked to it while it plays (Home Assistant, your Pietatos)
   inputs.py         controllers, keys, the power switch (a GPi Case's buttons looked for again if they don't come on)
   pilot.py          one of your Pietatos controlling another: its buttons as a controller plugged into the other one
-  walkie.py         the intercom: what's said into one Pietato's microphone, or typed, heard on your others
-  airplay.py        your phone's sound played here (AirPlay): Shairport Sync, what it says, and the sound kept in time
-  settingscopy.py   another of your Pietatos' sign-ins and settings, copied to this one: what there is, and how it's
-                    sealed on the way
   control.py        the web page's requests
   term.py           the Pi's terminal on the web page: its console as it is, typed into, after your Pi password
   media.py          media mode: class Media

@@ -23,8 +23,9 @@ from ..tv import channel_row, ia_row, live_pick, SHELVES
 from .games import fold, game_matches
 from .progs import prog_path
 
-COOL_SKIP = ("Group chat", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
-COOL_ELSE = ("Sequencer",)   # ...and what is only when none of the rest is here ("Here's the Sequencer")
+COOL_SKIP = ("Group chat", "Sequencer", "Band", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me
+                                                                                   # something cool"
+COOL_THE = ("Fish Tank",)                              # ("Here's the Fish Tank")
 MUSIC_WORDS = ("music", "song", "songs", "album", "albums", "playlist", "tunes", "track", "tracks", "artist", "band",
                "radio", "station", "stations", "fm")
 ALL_MUSIC = ("music", "my music", "some music", "songs", "my songs", "some songs", "something", "anything",
@@ -411,7 +412,7 @@ class AssistScreen:
         straight after: no wake phrase needed), for a little while. do() gives what it says as it does it (quiet: shown,
         not said, as the game or what you watch has the speaker)."""
         self.assist_pending = {"do": do, "what": what, "quiet": quiet, "until": time.monotonic() + ASKED_FOR}
-        if self.ears.on and not self.ears.button:     # (by a Whisplay HAT's button alone: you press it to answer)
+        if self.ears.on:
             self.ears.wake_now()                       # (your answer: no wake phrase needed)
         return question
 
@@ -437,16 +438,16 @@ class AssistScreen:
 
     # -- something cool: one of Apps' -----------------------------------------------------------------------------
     def cool_choices(self):
-        """What "show me something cool" picks from: Apps' to watch, Linux's own (cmatrix and the like, not htop), the
-        ones here; its Sequencer, where there are none of those."""
+        """What "show me something cool" picks from: Apps' list (but its Clock, Notes, Fortune Cookie, htop and Konami
+        code), the ones here."""
         group = next((t for t in LIBRARY if t["name"] == "Apps"), {})
-        out, rest = [], []
+        out = []
         for name in group.get("children", []):
             t = next((t for t in LIBRARY if t["name"] == name), None)
             if t is None or name in COOL_SKIP or (t["type"] == "prog" and not prog_path(t["prog"])):
                 continue
-            (rest if name in COOL_ELSE else out).append(t)
-        return out or rest
+            out.append(t)
+        return out
 
     def assist_cool(self):
         """One of Apps', at random (not the one on now, nor the one shown last time), put on: what it is."""
@@ -461,7 +462,7 @@ class AssistScreen:
         if self.prog is not None:                      # (one of Linux's on now: off first, for the new one)
             self.prog_stop()
         self.web_tab(t["name"])
-        name = ("the " if t["name"] in COOL_ELSE else "") + t["name"]
+        name = ("the " if t["name"] in COOL_THE else "") + t["name"]
         about = t.get("about", "")
         return f"Here's {name}" + (f": {about[:1].lower() + about[1:]}." if about else ".")
 
@@ -617,9 +618,9 @@ class AssistScreen:
         if kind == "update":
             if self.updater.going():
                 return "It's updating already."
-            q = ("There's a new version. Update now? Pietato restarts when it's done. Say yes."
+            q = ("There's a new version. Update now? The Pi restarts when it's done. Say yes."
                  if self.updater.available()
-                 else "Look for a new version, and update if there is one? Pietato restarts if it does. Say yes.")
+                 else "Look for a new version, and update if there is one? The Pi restarts if it does. Say yes.")
             return self.assist_ask(q, lambda: self.assist_power("update"), "update")
         if kind == "shutdown":
             return self.assist_ask("Shut down the Pi? Say yes.", lambda: self.assist_power("poweroff"), "shutting down")

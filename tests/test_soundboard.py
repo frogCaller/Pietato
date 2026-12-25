@@ -10,16 +10,15 @@ busy, and breaking up (a longer buffer: aplay says so, and is asked to in Englis
 in); an mp3, an ogg and WAVs of other kinds (through FFmpeg, once: kept); what isn't a sound; and a recording, its
 silence trimmed (arecord's a pretend one too). Then the app in media mode: in
 Apps, its page on the GPi Case's screen, every button its own sound, SELECT through the banks, L and R round its three
-pages (its buttons, the Sequencer, Bounce: its name on its line, the bank's beside it), START's card (Record a sound
-first, where there's a microphone, then Record a loop; SELECT there stops the sounds; B there shuts it; HOME goes back
-from anywhere on it); a file put in your Soundboard folder on its button without anything started again, taken out,
-changed; the web page's word that something changed; and with a USB microphone, a sound recorded and put on a button
-from the controller, or in the place of one of yours that's there."""
+pages (its buttons, the Sequencer, Bounce: its name on its line, the bank's beside it), START's card (Record a loop
+first; SELECT there stops the sounds; B there shuts it; HOME goes back from anywhere on it; no Record a sound without
+a microphone); a file
+put in your Soundboard folder on its button without anything started again, taken out, changed; the web page's word
+that something changed; and with a USB microphone, a sound recorded and put on a button from the controller."""
 import json, os, shutil, signal, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import numpy as np
-from PIL import Image, ImageDraw
 import pietato_all as g
 import pitato.glow as G
 import pitato.soundbank as B
@@ -129,18 +128,15 @@ if how == "busy":
                                                                 else "Das Geraet oder die Ressource ist belegt") + "\\n")
     sys.exit(1)
 out, rnd = sys.stdout.buffer, random.Random(3)
-ways = int(args[args.index("-c") + 1]) if "-c" in args else 1
-f, end = (990, 1.0) if how == "other" else (660, 1.5)
 t0, n, step = time.monotonic(), 0, rate // 50
 while True:
     buf = bytearray()
     for k in range(n, n + step):
         t = k / rate
         v = rnd.randint(-40, 40) + 120
-        if how != "silent" and 0.5 <= t < end:
-            v += int(9000 * math.sin(2 * math.pi * f * t) * min(1.0, (t - 0.5) * 40, (end - t) * 40))
-        v = max(-32768, min(32767, v))
-        buf += struct.pack("<hh", 120 - v % 7, v) if ways == 2 else struct.pack("<h", v)
+        if how != "silent" and 0.5 <= t < 1.5:
+            v += int(9000 * math.sin(2 * math.pi * 660 * t) * min(1.0, (t - 0.5) * 40, (1.5 - t) * 40))
+        buf += struct.pack("<h", max(-32768, min(32767, v)))
     try:
         out.write(buf); out.flush()
     except BrokenPipeError:
@@ -219,12 +215,6 @@ def tone(path, secs=1.0, rate=RATE, channels=1, lead=0.0, width=2, f=440.0, righ
     return path
 
 
-def note_in(path):
-    """How high the sound in that file is, in Hz (its loudest)."""
-    x = wav_of(path)[4][:, 0].astype(float)
-    return round(int(np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x)))))) * RATE / len(x))
-
-
 def wav_of(path):
     with wave.open(path) as w:
         n, rate, ch, width = w.getnframes(), w.getframerate(), w.getnchannels(), w.getsampwidth()
@@ -264,12 +254,11 @@ check("...their credits: made for Pietato, public domain (CC0 1.0, with its addr
       "CC0 1.0" in credits and "creativecommons.org/publicdomain/zero/1.0" in credits and "public domain" in credits
       and all(n[:-4] in credits for n in pack))
 third = open(ROOT + "/THIRD-PARTY-LICENSES.md").read()
-check("...in THIRD-PARTY-LICENSES.md (where the README sends you for the sounds' licence; a line or two of it on the "
-      "Soundboard, no more), in what setup.sh puts on the Pi, and with each release's licences",
-      "pitato/sounds" in third and "CC0" in third
-      and any("sounds" in ln and "(THIRD-PARTY-LICENSES.md)" in ln for ln in open(ROOT + "/README.md"))
+check("...in THIRD-PARTY-LICENSES.md, in the README (a line or two), in what setup.sh puts on the Pi, and with each "
+      "release's licences", "pitato/sounds" in third and "CC0" in third
+      and "pitato/sounds" in open(ROOT + "/README.md").read()
       and sum("oundboard" in ln for ln in open(ROOT + "/README.md").read().splitlines()) <= 2
-      and 'install -m 644 "$f" "$share/pitato.new/sounds/"' in open(ROOT + "/setup.sh").read()
+      and 'install -m 644 "$f" /usr/local/share/pitato/pitato/sounds/' in open(ROOT + "/setup.sh").read()
       and "pitato/sounds/CREDITS.txt" in open(ROOT + "/image/licenses.py").read())
 starters = B.starter_sounds()
 check(f"...the banks it comes on: Starter, Drums, Arcade and Calm, eight sounds each, every sound of the pack on one "
@@ -921,13 +910,12 @@ def players():
 apps = next(t for t in g.LIBRARY if t["name"] == "Apps")
 si = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Sequencer")
 ai = g.LIBRARY.index(apps)
-check("Apps has the Sequencer (after Group chat, before Konami code), its Soundboard one of its pages, and it's "
-      "one of the Bot's \"something cool\" only when none of Linux's programs is here; asked for by its name, or as "
-      "the Soundboard (what it was called before: a Konami code kept from then, the web page)",
-      apps["children"][apps["children"].index("Group chat"):][:3] == ["Group chat", "Sequencer",
-                                                                               "Konami code"]
+check("Apps has the Sequencer (after Group chat, before the Band), its Soundboard one of its pages, and it's "
+      "not one of the Bot's \"something cool\"; asked for by its name, or as the Soundboard (what it was called "
+      "before: a Konami code kept from then, the web page)",
+      apps["children"][apps["children"].index("Group chat"):][:3] == ["Group chat", "Sequencer", "Band"]
       and g.LIBRARY[si]["sim"] == "sound"
-      and "Sequencer" in g.COOL_ELSE and g.app_named("the sequencer") == "Sequencer"
+      and "Sequencer" in g.COOL_SKIP and g.app_named("the sequencer") == "Sequencer"
       and g.app_named("the soundboard") == "Sequencer" and g.RENAMED.get("Soundboard") == "Sequencer")
 check("nothing of it runs before it's opened", m.board is None and players() == [] and not os.path.exists(ALOG))
 m.open_app(ai)
@@ -1049,6 +1037,12 @@ check(f"...on other screens (a button's width and height, the gap, the room left
           for w_, h_, gap_, left, right, above, below in sizes.values())
       and sizes[(720, 586)][5] > 40 and sizes[(1920, 946)][3] > 250
       and sizes[(720, 586)][0] > tw and sizes[(1280, 586)][0] > sizes[(720, 586)][0])
+import pitato.bandstage as BST  # noqa: E402
+check(f"...the Band's page, which has less room for them: close together, as ever ({BST.BandStage(640, 346).boxes()})",
+      BST.BandStage(640, 346).boxes() == {"up": (88, 112, 144, 70), "left": (12, 190, 144, 70),
+                                          "right": (164, 190, 144, 70), "down": (88, 268, 144, 70),
+                                          "x": (408, 112, 144, 70), "y": (332, 190, 144, 70),
+                                          "a": (484, 190, 144, 70), "b": (408, 268, 144, 70)})
 hints = m.sim_hints(s)
 check(f"...its buttons along the bottom: {hints}", hints == [("L", "Bounce"), ("R", "Sequencer"), ("SELECT", "Bank"),
                                                              ("START", "More"), ("HOME", "Back")])
@@ -1506,45 +1500,22 @@ flush()
 to_bank("My sounds")
 m.press("start")
 m.release("start")
-check("still no Record a sound on START's card (Delete a sound is: there are some of yours)",
-      [r[0] for r in m.board_rows()] == ["loop", "erase", "bank"] + LOOP_ROWS)
+check("still no Record a sound on START's card", [r[0] for r in m.board_rows()] == ["loop", "bank"] + LOOP_ROWS)
 os.makedirs(A + "/card1/pcm0c")
 open(A + "/card1/usbid", "w").write("0c76:161f\n")
 open(A + "/cards", "w").write(HDMI + MIC)
 spin(3.5, lambda: b.mic is not None)
-check(f"a USB microphone plugged in: Record a sound is there, first, then Record a loop "
-      f"({[r[1] for r in m.board_rows()]}, {b.mic})", [r[0] for r in m.board_rows()] == ["rec", "loop", "erase", "bank"]
-      + LOOP_ROWS and [r[1] for r in m.board_rows()[:3]] == ["Record a sound", "Record a loop", "Delete a sound"]
-      and b.mic == "plughw:CARD=Device,DEV=0")
-for name in ("start", "start", "down", "a"):           # (its card's up: shut, and up again)
-    m.press(name)
-    m.release(name)
-spin(0.3)
-taking = b.take is not None
-m.press("start")
-m.release("start")
-first = [r[:2] for r in m.board_rows()[:3]]
-hints = m.sim_hints(m.sim_game())
-m.press("a")
-m.release("a")
-spin(0.2)
-check(f"...START, ▼, A: a loop's being recorded ({taking}); while it is, Stop recording first ({first}), so START, "
-      f"then "
-      f"A, stops it", taking and first == [("loop", "Stop recording"), ("rec", "Record a sound"),
-                                            ("erase", "Delete a sound")]
-      and hints[1] == ("A", "Stop") and b.take is None and b.rec is None and m.sim_opts is None)
-m.press("start")
-m.release("start")
+check(f"a USB microphone plugged in: Record a sound is there ({[r[1] for r in m.board_rows()]}, {b.mic})",
+      [r[0] for r in m.board_rows()] == ["loop", "bank", "rec"] + LOOP_ROWS and b.mic == "plughw:CARD=Device,DEV=0")
 shutil.rmtree(A + "/card1")
 open(A + "/cards", "w").write(HDMI)
 spin(3.5, lambda: b.mic is None)
-check("...taken out: gone again, with nothing said",
-      [r[0] for r in m.board_rows()] == ["loop", "erase", "bank"] + LOOP_ROWS)
+check("...taken out: gone again, with nothing said", [r[0] for r in m.board_rows()] == ["loop", "bank"] + LOOP_ROWS)
 os.makedirs(A + "/card1/pcm0c")
 open(A + "/card1/usbid", "w").write("0c76:161f\n")
 open(A + "/cards", "w").write(HDMI + MIC)
 spin(3.5, lambda: b.mic is not None)
-m.sim_opts = 0
+m.press("down"); m.press("down")
 check(f"...its row: {m.sim_hints(m.sim_game())}", m.sim_hints(m.sim_game())
       == [("▲▼", "Choose"), ("A", "Record"), ("START", "Done"), ("HOME", "Back to Apps")])
 stopped = []
@@ -1596,14 +1567,14 @@ m.press("a")
 check("...and plays there, now", spin(1.5, lambda: "Recording 1.wav" in b.playing) and not b.placing)
 quiet()
 spin(1, lambda: not b.playing)
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(2.2, lambda: False)
 m.press("b")
 spin(2, lambda: b.rec is None)
 check("another, and B instead of A: dropped, nothing kept, no button asked for",
       b.rec is None and b.placing is None and sorted(os.listdir(HOME + "/Soundboard")) == ["Laugh.wav", "One.wav", "Recording 1.wav"])
 open(AREC, "w").write("silent")
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(1.0)
 n_toasts = len(toasts)
 m.press("a")
@@ -1611,7 +1582,7 @@ spin(3, lambda: b.rec is None)
 check(f"a quiet room: nothing kept, and it says nothing was heard ({toasts[n_toasts:]})",
       toasts[n_toasts:] == ["Nothing was heard"] and b.placing is None and len(os.listdir(HOME + "/Soundboard")) == 3)
 os.remove(AREC)
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(2.0)
 m.press("a")
 spin(4, lambda: b.placing is not None)
@@ -1631,7 +1602,7 @@ spin(0.5)
 check(f"...Delete it: gone, from the folder and its button ({toasts[n_toasts:]})",
       not os.path.exists(HOME + "/Soundboard/Recording 2.wav") and b.placing is None and toasts[n_toasts:] == ["Deleted"]
       and B.where(b.banks, "Recording 2.wav") is None and m.sim_opts is None)
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(2.0)
 m.press("a")
 spin(4, lambda: b.placing is not None)
@@ -1645,211 +1616,15 @@ spin(4, lambda: b.placing is not None)
 m.press("start"); m.press("a")
 check(f"...Leave it where it is: there it stays ({B.where(b.banks, 'Recording 2.wav')})", b.placing is None
       and m.sim_opts is None and B.where(b.banks, "Recording 2.wav") == (4, "left"))
-
-# ---- one of yours there: the new one's in its place ------------------------------------------------------------------
-def record(how, secs=1.8):
-    """Another recorded, and kept: the button it's to go on asked for."""
-    open(AREC, "w").write(how)
-    m.press("start"); m.press("a")
-    spin(secs)
-    m.press("a")
-    return spin(4, lambda: b.placing is not None)
-
-
-def bank_for_it(name):
-    """L, till that bank's up, the button it's to go on asked for (SELECT there hears it)."""
-    for _ in b.banks:
-        if b.bank()["name"] != name:
-            m.press("l")
-    return b.bank()["name"] == name
-
-
-mine = HOME + "/Soundboard/"
-was = (wav_of(mine + "Recording 1.wav")[0], note_in(mine + "Recording 1.wav"), b.ready.get("Recording 1.wav"))
-at_1, at_2 = B.where(b.banks, "Recording 1.wav"), B.where(b.banks, "Recording 2.wav")
-new_3 = record("other") and b.placing
-bank_for_it("Starter")
-s = m.sim_game()
-flush()
-over = s.over
-real_text, wrote = ImageDraw.ImageDraw.text, []
-ImageDraw.ImageDraw.text = lambda self, xy, text, *a, **k: (wrote.append(str(text)), real_text(self, xy, text, *a,
-        **k))[1]
-s.tiles.clear()
-flush()
-on_wide, wrote = wrote, []
-s.tile("a", 58, 58)                                    # (a button on a small screen: one line's all there's room for)
-small = list(wrote)
-s.over, s.pads["x"] = frozenset(), ("Dog bark", "ready")
-s.tile("a", 58, 58); s.tile("x", 58, 58); s.tile("x", 90, 90)
-small += wrote[len(small):]
-s.w, wrote = 480, []
-s.draw(Image.new("RGB", (480, 480)), 0, 0)
-asks = [w for w in wrote if w.startswith("Press")]
-s.w, wrote = 640, on_wide
-ImageDraw.ImageDraw.text = real_text
-check(f"...on a small screen, a line under each button: Replace, a recording's name short enough to say which it is, "
-      f"any other's cut short ({small}); and at the top as much as there's room for ({asks})",
-      small[:4] == ["A", "Replace", "A", "Rec 1"] and small[4] == "X" and small[5].startswith("Dog") and small[5][-1]
-      == "…"
-      and small[6:] == ["X", "Dog bark"] and asks == ["Press a button"])
-m.sim_game()                                           # (its page as it is again)
-n_toasts = len(toasts)
-m.press("a")
-spin(3, lambda: b.ready.get("Recording 1.wav") not in (None, was[2]))
-now = (round(wav_of(mine + "Recording 1.wav")[0], 2), note_in(mine + "Recording 1.wav"), b.ready.get("Recording 1.wav"))
-check(f"a recording kept ({new_3}), and a button with one of yours on it pressed (it says so there: {sorted(over)}, "
-      f"{[w for w in wrote if w in ('Rec 1', 'Replace it')]}): that one's replaced, by its own name, where it was "
-      f"({toasts[n_toasts:]}; {was} before, {now} now: its player has the new one), and nothing of it left over "
-      f"({sorted(os.listdir(mine))})", new_3 == "Recording 3.wav" and at_1 == (0, "a") and over == {"a"}
-      and "Rec 1" in wrote and wrote.count("Replace it") == 1 and toasts[n_toasts:] == ["Recording 1 is replaced"]
-      and abs(was[1] - 660) < 5 and abs(now[1] - 990) < 5 and 0.6 < now[0] < 0.9 < was[0] and now[2] == now[0]
-      and b.placing is None and B.where(b.banks, "Recording 1.wav") == at_1 and B.where(b.banks,
-              "Recording 3.wav") is None
-      and B.where(b.banks, "Recording 2.wav") == at_2 and "Recording 3.wav" not in b.off and m.sim_game().over
-      == frozenset()
-      and sorted(os.listdir(mine)) == ["Laugh.wav", "One.wav", "Recording 1.wav", "Recording 2.wav"])
-m.press("a")
-check("...pressed again: heard", spin(1.5, lambda: "Recording 1.wav" in b.playing))
-quiet()
-spin(1, lambda: not b.playing)
-record("other")
-bank_for_it("Drums")
-s = m.sim_game()
-over, had = s.over, b.bank()["pads"]["up"]
-free = B.where(b.banks, "Recording 3.wav")
-m.press("up")
-spin(0.3)
-check(f"...a button with one of the pack's: that isn't replaced ({sorted(over)}): it's where the recording was, as "
-      f"before ({B.where(b.banks, had)})", over == frozenset() and B.is_starter(had)
-      and B.where(b.banks, "Recording 3.wav") == (1, "up") and B.where(b.banks, had) == free)
-real_replace = os.replace
-
-
-def no_replace(a, z):
-    if str(z).endswith("Recording 1.wav"):
-        raise OSError(13, "Permission denied")
-    return real_replace(a, z)
-
-
-record("", 2.0)
-bank_for_it("Starter")
-n_toasts = len(toasts)
-os.replace = no_replace
-m.press("a")
-os.replace = real_replace
-spin(0.3)
-check(f"...one that can't be (its file can't be written): both kept, the new one on that button ({toasts[n_toasts:]})",
-      B.where(b.banks, "Recording 4.wav") == (0, "a") and note_in(mine + "Recording 1.wav") == now[1]
-      and os.path.exists(mine + "Recording 4.wav") and toasts[n_toasts:] == ["Recording 4 is on A in Starter"]
-      and B.where(b.banks, "Recording 1.wav") not in (None, (0, "a")))
-check("...an mp3 or an ogg of yours isn't one to replace, nor one of the pack's, nor an empty button",
-      [B.replaceable(x) for x in ("Dog.mp3", "Dog.ogg", "Starter/Kick.wav", None, "", "Tones/Pluck", "../a.wav",
-                                  "Dog.wav")]
-      == [False] * 7 + [True])
-for name in ("Recording 3.wav", "Recording 4.wav"):    # (what's below goes on from here: those two, gone)
-    os.remove(mine + name)
-m.board_look(time.monotonic(), force=True)
-
-# a microphone with two channels (a machine's own): both heard, the one that hears more kept
-m.walkie_mic = lambda: {"device": "plughw:CARD=Codec,DEV=0", "channels": 2}
-m.board_route(time.monotonic())
-open(RLOG, "w").close()
-record("other")
-both, how_high = wav_of(mine + "Recording 3.wav"), note_in(mine + "Recording 3.wav")
-asked = open(RLOG).read().strip()
-m.press("start"); m.press("down"); m.press("down"); m.press("a")   # (Delete it)
-del m.walkie_mic
-m.board_route(time.monotonic())
-check(f"a machine's own microphone, of two channels ({asked[-48:]}): asked for at what its card plays at; the one that "
-      f"hears something kept, on its own, as high and as long as it was ({both[0]:.2f} s, {both[2]} channel, "
-      f"{how_high} "
-      f"Hz, {np.abs(both[4]).max()} at its loudest), at the rate the rest are", " -r 44100 -c 2 " in asked
-      and both[1:3] == (48000, 1) and 0.6 < both[0] < 0.9 and abs(how_high - 990) < 5
-      and np.abs(both[4]).max() > 8000 and b.mic == "plughw:CARD=Device,DEV=0"
-      and not os.path.exists(mine + "Recording 3.wav"))
-
-# ---- one of yours deleted, from START's card -------------------------------------------------------------------------
-tone(mine + "Old horn.wav", secs=0.3)
-tone(mine + "Spare.wav", secs=0.3)
-m.board_look(time.monotonic(), force=True)
-spin(3, lambda: {"Old horn.wav", "Spare.wav"} <= set(b.ready))
-B.lift(b.banks, b.off, *B.where(b.banks, "Spare.wav"))   # (one that's on no button)
-m.board_keep()
-m.board_look(time.monotonic(), force=True)
-m.set_setting("seq_sounds", "Starter/Kick.wav|Old horn.wav|Spare.wav|Tones/Bell")   # (rows of the Sequencer's have
-m.set_setting("bounce_sound", "Old horn.wav")                                       #  them; Bounce, one)
-was_ready = "Spare.wav" in b.ready
-m.press("start"); m.release("start")
-m.sim_opts = [r[0] for r in m.board_rows()].index("erase")
-to_it = m.sim_hints(m.sim_game())[1]
-m.press("a"); m.release("a")
-rows, hints = m.board_rows(), m.sim_hints(m.sim_game())
-yours = sorted(n for n in os.listdir(mine) if n.endswith((".wav", ".mp3", ".ogg")))
-loaded = spin(3, lambda: "Spare.wav" in b.ready)
-flush()
-m.sim_opts = [r[0] for r in rows].index("Spare.wav")
-told, n_toasts = [], len(toasts)
-m.board_tell = lambda **what: (told.append(what), real_tell(**what))[1]
-m.press("x"); m.release("x")
-m.board_tell = real_tell
-heard = [t["id"] for t in told if t.get("do") == "play"]
-check(f"START's card, Delete a sound ({to_it}): every sound of yours, the newest first, and the bank it's in "
-      f"({[r[1:] for r in rows]}); its buttons {hints}; one that's on no button is there too, and X hears it "
-      f"({loaded}, {heard})", to_it == ("A", "Which one") and b.card == "mine" and sorted(r[0] for r in rows) == yours
-      and dict((r[0], r[2]) for r in rows)["Spare.wav"] == "On no button"
-      and {r[0] for r in rows[:2]} == {"Old horn.wav", "Spare.wav"} and not was_ready and loaded
-      and heard == ["Spare.wav"] and hints == [("▲▼", "Choose"), ("A", "Delete"), ("X", "Hear it"), ("B", "Back")])
-m.press("a"); m.release("a")
-asked, there = toasts[n_toasts:], os.path.exists(mine + "Spare.wav")
-m.press("down"); m.press("up")
-m.press("a"); m.release("a")
-again = toasts[n_toasts + 1:]
-m.press("a"); m.release("a")
-spin(0.3)
-check(f"...A asks first ({asked}); ▼ and ▲, and A asks again ({again}); A once more: deleted, the list still up "
-      f"({toasts[-1:]}, {len(m.board_rows())} left)", asked == again == ["Press A again to delete Spare"] and there
-      and not os.path.exists(mine + "Spare.wav") and toasts[-1:] == ["Spare is deleted"] and b.card == "mine"
-      and len(m.board_rows()) == len(rows) - 1 and "Spare.wav" not in b.off
-      and m.setting("seq_sounds") == "Starter/Kick.wav|Old horn.wav||Tones/Bell")
-real_remove = os.remove
-
-
-def no_remove(p, **k):
-    raise OSError(30, "Read-only file system")
-
-
-os.remove = no_remove
-m.sim_opts = [r[0] for r in m.board_rows()].index("Old horn.wav")
-m.press("a"); m.press("a")
-os.remove = real_remove
-cant = (toasts[-1:], os.path.exists(mine + "Old horn.wav"), B.where(b.banks, "Old horn.wav") is not None)
-m.press("a"); m.press("a")
-spin(0.3)
-gone = (os.path.exists(mine + "Old horn.wav"), B.where(b.banks, "Old horn.wav"))
-m.press("b"); m.release("b")
-check(f"...one that can't be deleted: said, and still there ({cant}); then gone, and off its button ({gone}): Bounce "
-      f"has a sound of its own again ({m.setting('bounce_sound')}), the Sequencer's row the one it starts with "
-      f"({m.seq_sounds()}); B: back to the buttons",
-      cant == (["It couldn't be deleted (Read-only file system)"], True, True) and gone == (False, None)
-      and m.setting("bounce_sound") == m.bounce_sound_id() == "Tones/Bell"
-      and m.seq_sounds() == ["Starter/Kick.wav", "Starter/Snare.wav", "Starter/Hi-hat.wav", "Tones/Bell"]
-      and b.card is None and m.sim_opts is None and "Old horn.wav" not in b.ready)
-tone(mine + "Old horn.wav", secs=0.3)
-m.board_look(time.monotonic(), force=True)
-later = m.seq_sounds()[1]
-os.remove(mine + "Old horn.wav")
-m.board_look(time.monotonic(), force=True)
-check(f"...another sound by that name, later, isn't that row's ({later})", later == "Starter/Snare.wav")
 open(AREC, "w").write("busy")
-m.press("start")
+m.press("start"); m.press("down"); m.press("down")
 n_toasts = len(toasts)
 m.press("a")
 spin(3, lambda: len(toasts) > n_toasts)
 check(f"a microphone that won't open: said, and nothing more ({toasts[n_toasts:]})",
       toasts[n_toasts:] == ["The microphone didn't answer"] and b.rec is None and b.placing is None)
 os.remove(AREC)
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(0.8, lambda: b.rec is not None)
 m.go_home()
 spin(0.5)

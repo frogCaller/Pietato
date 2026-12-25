@@ -85,14 +85,14 @@ class RestScreen:
             self.learn or self.view in ("update", "learn", "keepres", "wait")
             or getattr(self, "remote_pad", None) is not None
             or getattr(self, "pilot_out", None) is not None   # (controlling another of yours: its buttons go there)
-            or self.voice.speaking or self.walkie_going() or now < getattr(self, "web_mic_until", 0.0)
+            or self.voice.speaking or now < getattr(self, "web_mic_until", 0.0)
             or now - self.web_watched < REST_WATCHED or now < self.halting)
         if worked or self.no_screen():
             return worked
         return bool(
             self.proc_owns_screen() or self.game is not None or self.prog is not None or self.chromium_shown()
-            or self.view in ("keys", "sketch", "game", "gamemenu", "chromenu", "chromehow", "invite")
-            or (self.view == "list" and (self.on_camera_page() or self.on_camera_grid() or self.on_sim_page()))
+            or self.view in ("keys", "sketch", "game", "gamemenu", "chromenu", "chromehow")
+            or (self.view == "list" and (self.on_camera_page() or self.on_sim_page()))
             or (self.view == "photo" and self.v.get("slideshow"))
             or ((self.now_art() or self.now_game()) and not self.paused))
 
@@ -127,7 +127,7 @@ class RestScreen:
             print("resting: no screen, and nobody at the web page", flush=True)
             return
         dev = wifi_dev()
-        was = wifi_power_save(dev) if self.kind != "airplay" else None   # (a phone's sound: the WiFi as it is for it)
+        was = wifi_power_save(dev)
         self.rest_wifi = dev if was is False else None   # (it's put back as it was, after)
         if self.rest_wifi:
             wifi_power_save(dev, True)

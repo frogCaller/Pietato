@@ -12,7 +12,7 @@ from ..nearby import PEER_KEPT
 from ..util import classify, IMAGE_EXTS, item, title_of
 from ..net import cam_address, cam_host, cam_is_local, cam_key
 from ..fine import detail
-from ..screen import fine_scale, grab_screen, Later, screen_size, slow_pi, web_sound, WEB_LATE_MOST, WEB_SOUND
+from ..screen import fine_scale, grab_screen, screen_size, slow_pi, web_sound, WEB_LATE_MOST, WEB_SOUND
 from ..term import console_vt
 from ..radio import RADIO_GENRES, RADIO_STATIONS, RADIO_TTL, rb_stations
 from ..tv import CLASSIC, FILM_BADGES, FILMS, live_pick, TOON_BADGES
@@ -24,8 +24,7 @@ from ..listen import LISTEN_MB, have_vosk, supported as listen_supported
 from ..system import on_pc
 from ..bot import FRIEND_FACES, FRIEND_STYLES
 from ..www import clean_title
-from ..games import BIOS_FOLDER, find_core, game_title, games_dir, has_resume, save_name, SAVES_FOLDER
-from ..housewalk import house_set_up
+from ..games import BIOS_FOLDER, find_core, game_title, games_dir, save_name, SAVES_FOLDER
 from .bluetooth import BT_PICKABLE
 from .chromium import CHROME_MENU
 from .games import GAME_BUTTON_MAPS, GAME_MENU
@@ -63,8 +62,6 @@ class WebScreen:
             return "Terminal"
         if self.view == "home":
             return "Home screen"                   # (Home alone is the tab of that name)
-        if self.view == "bored":
-            return "The Bot's face"                # (left alone: screens/attract.py)
         if self.view == "learn":
             return "Settings › Controller"
         if self.view == "sketch":
@@ -130,15 +127,14 @@ class WebScreen:
                 "size": list(self.screen_dims() if self.fb else screen_size()),
                 "canvas": [self.fb.w, self.fb.h] if self.fb else None,   # (what the menus, and drawings, are drawn at)
                 "plex": self.plex.signed_in, "msg": self.msg, "kb": self.web_kb(),
-                "glow": self.glow_shown(),             # (Library's LED backlight: there once a board's found)
-                "mouse": self.web_mouse()}             # (a computer or a TV it's controlling: its pointer's speed)
+                "glow": self.glow_shown()}             # (Library's LED backlight: there once a board's found)
 
     def web_kb(self):
         """The box to type in that's on the screen (its title, and what's in it so far), for the web page to type
         in too; None when there isn't one."""
         kb = self.kb if self.active and self.view == "keys" else None
-        if not kb:                                     # (typing on a computer it's controlling: screens/mouse.py's)
-            return self.mouse_web_kb() if self.active else None
+        if not kb:
+            return None
         return {"title": kb.get("title", ""), "text": kb.get("text", ""), "limit": kb.get("limit", 60)}
 
     def web_screen(self, after=None, wait=0.0, want=None):
@@ -181,14 +177,12 @@ class WebScreen:
         want = self.web_wants(want)
         if after is not None:
             self.web_frame_wait(after, wait)
-            self.web_turn()
         fb = self.fb
         if not self.active:
             return None
         frame = getattr(fb, "frames", 0) if fb is not None else 0
-        last = getattr(fb, "last", None) if fb is not None and not self.proc_owns_screen() else None
-        if last:
-            fine = detail(last) > 1 and want >= fb.w * WEB_FINE_AT
+        if self.active and fb is not None and not self.proc_owns_screen() and getattr(fb, "last", None):
+            fine = detail(fb.last) > 1 and want >= fb.w * WEB_FINE_AT
             key = ("menus", frame, fine)
             if self.shot[0] == key:
                 return self.shot[1], self.shot[2], frame
@@ -203,15 +197,13 @@ class WebScreen:
                 pic.convert("RGB").save(buf, "JPEG", quality=WEB_FINE_JPEG, subsampling=0)
                 out = (buf.getvalue(), "image/jpeg")
             else:
-                last.save(buf, "PNG", compress_level=1)       # quick to make on a Pi Zero
+                fb.last.save(buf, "PNG", compress_level=1)    # quick to make on a Pi Zero
                 out = (buf.getvalue(), "image/png")
         else:
             key = None
             if self.no_screen():                       # (no screen, and nothing drawn yet: black, for a moment)
                 from PIL import Image
                 img = Image.new("RGB", (fb.w, fb.h))
-            elif self.lcd_screen():                    # (a 1.69 inch LCD as its screen: the game that's on it)
-                img = fb.grab(640)
             else:
                 img = grab_screen(640)
             buf = io.BytesIO()
@@ -223,13 +215,6 @@ class WebScreen:
                 out = (buf.getvalue(), "image/png")
         self.shot = (key, out[0], out[1])
         return out[0], out[1], frame
-
-    def web_turn(self):
-        """(Its thread.) A page drawn many times a second a way of its own (Bounce: screen.py's Later) goes to the web
-        page no oftener than any other that moves does: each picture's drawn and packed for it alone."""
-        if isinstance(getattr(self.fb, "last_shown", None), Later):
-            time.sleep(max(0.0, getattr(self, "web_next", 0.0) - time.monotonic()))
-            self.web_next = time.monotonic() + 1.0 / self.sim_fps()
 
     def web_frame_wait(self, after, wait):
         """(The control server's thread.) Till the screen's picture isn't the one numbered after (the web page's
@@ -292,7 +277,7 @@ class WebScreen:
         picked, a list scrolled, words typed."""
         c = cmd.get("cmd")
         if self.view == "update":
-            return [], {"error": "Pietato is updating. It restarts when it's done"}
+            return [], {"error": "The Pi is updating. It restarts when it's done"}
         if c == "type":
             return [], self.web_type(cmd.get("text"), cmd.get("enter") is True)
         if self.fb is None:
@@ -359,9 +344,6 @@ class WebScreen:
             return []
         if kind == "sel":                              # a row, a tile, an app: picked and opened, in one tap
             return self.tap_pick(*args)
-        if kind == "home_page" and self.view == "home":   # (the home screen: one of its pages' dots)
-            self.home_page_to(args[0])
-            return []
         if kind in ("tab", "tabs") and self.view == "list":
             vis = self.visible_tabs()
             here = vis.index(self.strip_tab())
@@ -370,13 +352,8 @@ class WebScreen:
                 self.switch_tab(step)
                 self.dirty = True
             return []
-        if kind == "rotten":                           # (Rotten: a row, one of them in a meeting, something to say)
-            return self.rotten_tap(*args)
         if kind == "seq" and self.board_shown() and self.sim_opts is None:   # a cell of the Soundboard's Sequencer
             return self.seq_tap(*args)
-        if kind == "mouse":                            # a computer's or a TV's pages (Home > Control another Pietato)
-            self.mouse_tap(*args)
-            return []
         if kind == "kb" and self.view == "keys" and self.kb:   # a key on the keyboard on the screen
             self.kb["r"], self.kb["c"] = args
             return ["a"]
@@ -384,19 +361,6 @@ class WebScreen:
             if args[0] < len(self.www["targets"]):     # a link, a box or a button on a page: opened
                 self.www["focus"] = args[0]
                 return ["a"]
-            return []
-        if kind == "walkie" and self.walkie_page():    # (something said on the intercom: played again)
-            w = self.walkie_open()
-            line = next((ln for ln in w.lines if ln["n"] == args[0] and ln["sound"]), None)
-            if line is not None:
-                w.send = None
-                if w.mark is not None:                 # (▲▼ go on from there)
-                    w.mark = line
-                self.walkie_again(line)
-                self.dirty = True
-            return []
-        if kind == "walkieto" and self.walkie_page():  # (...who hears what's said here: everyone, or one of them)
-            self.walkie_tap_who(args[0])
             return []
         if kind == "bt" and self.view == "list" and self.tab_type() == "settings" and self.set_page == "bluetooth":
             rows = self.bt_rows()
@@ -442,7 +406,7 @@ class WebScreen:
                 return len(self.tab_items(key))
             if owner == "attr":
                 rows = {"set_sel": self.settings_rows, "wx_sel": self.wx_rows, "home_sel": self.home_apps,
-                        "cam_sel": self.cam_rows, "fin_sel": self.fin_rows, "grid_sel": lambda: self.camera.cams}[key]
+                        "cam_sel": self.cam_rows, "fin_sel": self.fin_rows}[key]
             elif isinstance(getattr(self, key, None), dict):
                 rows = {"game_menu": lambda: self.game_menu_items() if self.game is not None else GAME_MENU,
                         "chrome_menu": lambda: CHROME_MENU, "ha_menu": self.ha_rows,
@@ -478,14 +442,9 @@ class WebScreen:
         picture, page, or a screenful on comes in from the right)."""
         if self.proc_owns_screen() and not self.media_on():
             return []                                  # (a game: its buttons are the remote's)
-        if self.pilot_sticks():                        # (a computer or a TV it's controlling)
-            return self.mouse_swiped(dx, dy)
         if abs(dx) > abs(dy):
             if self.media_on():
                 return ["right" if dx > 0 else "left"]
-            if self.view == "home":                    # (the home screen: its next page of apps comes in from the
-                self.home_turn(1 if dx < 0 else -1)    # right, or the one before from the left)
-                return []
             return ["right" if dx < 0 else "left"]
         if self.media_on():
             return ["up" if dy < 0 else "down"] * min(4, max(1, round(abs(dy) / 60)))
@@ -501,8 +460,6 @@ class WebScreen:
         n = max(-SWIPE_MOST, min(SWIPE_MOST, int(n)))
         if not n or (self.proc_owns_screen() and not self.media_on()):
             return []
-        if self.pilot_sticks():
-            return self.mouse_scrolled(n)
         if self.view == "list" and self.tab_type() == "www" and self.www_on_page():
             self.www_scroll(n * self.ROW_H)
             return []
@@ -551,8 +508,6 @@ class WebScreen:
         """Typed on the web page, into the box on the screen: what's in it now (and Done, with enter). It's the web
         page's typing, as the remote's would be."""
         kb = self.kb
-        if self.active and self.mouse_typing():        # (on a computer it's controlling)
-            return self.mouse_web_type(text, enter)
         if not (self.active and self.view == "keys" and kb):
             return {"error": "There's no box to type in on the screen"}
         if not isinstance(text, str):
@@ -681,7 +636,7 @@ class WebScreen:
         if not h or not h.get("moment"):
             return
         rel = SAVES_FOLDER + "/" + save_name(src) + ".state.auto"
-        if has_resume(src):                            # (not a game that always starts afresh: Housewalk)
+        if os.path.isfile(os.path.join(games_dir(), rel)):
             h["state"] = rel
         else:
             h.pop("state", None)
@@ -781,11 +736,8 @@ class WebScreen:
                           "stations": [list(x) for x in RADIO_STATIONS],
                           "genres": [g[0] for g in RADIO_GENRES]},
                 "streams": [[it["title"], it.get("sub", ""), it["src"]] for it in read_streams(streams["files"])],
-                "plex": self.plex.signed_in, "glow": self.glow_shown(),   # (glow: Library's LED backlight, on a Pi
-                "dual": self.dual_can(),                                  # that can have one, or with ESP32 boards;
-                "house": house_set_up()}                                  # dual: its Eyes, on one that can have them;
-                                                                          # house: Housewalk's editor, once Home
-                                                                          # Assistant's set up, as the game is)
+                "plex": self.plex.signed_in, "glow": self.glow_shown()}   # (glow: Library's LED backlight, on a Pi
+                                                                          # that can have one, or with ESP32 boards)
 
     def web_channels(self, what):
         """Plex's free Live TV channels of a kind (anime, toons, movies, news, sports)."""
@@ -877,31 +829,21 @@ class WebScreen:
         """What the web page asked for, done between button presses."""
         c = cmd.get("cmd")
         if self.view == "update":                      # (nothing goes on the screen over the update)
-            return {"error": "Pietato is updating. It restarts when it's done"}
+            return {"error": "The Pi is updating. It restarts when it's done"}
         if c == "handoff":                             # (another of your Pietatos sends what it's playing)
             return self.web_peer_handoff(cmd)
         if c == "together":                            # (...or asks to play a game together)
             return self.web_together(cmd)
         if c == "party":                               # (party mode: what its leader says, or another of it asks)
             return self.web_party(cmd)
-        if c == "settingscopy":                        # (...or asks to copy this one's settings)
-            return self.web_copy_ask(cmd)
-        if c == "walkie":                              # (the intercom: another's about to say something)
-            return self.web_walkie(cmd)
-        if c == "walkiesay":                           # (...or typed on the web page's: said on your others, or one;
-            to = (cmd.get("to"), cmd.get("name")) if cmd.get("to") else None   # or something said before, again)
-            if to is not None and not all(isinstance(x, str) for x in to):
-                return {"error": "Who's that?"}
-            if "again" in cmd:
-                line = next((ln for ln in self.walkie_open().lines if ln["n"] == cmd["again"]), None)
-                why = self.walkie_resend(line, to) if line is not None else "That one's gone"
-            else:
-                why = self.walkie_say(cmd.get("text"), to)
-            return {"error": why} if why else {"ok": True}
+        if c == "fishfeed":                            # (the web page's Fish Tank: food in a tank)
+            return self.web_fish_feed(cmd)
+        if c == "fishgrid":                            # (...or the tanks arranged)
+            return self.web_fish_grid(cmd)
         if c == "soundboard":                          # (the web page's Soundboard changed something: looked at now)
             return self.board_web(cmd)
-        if c == "rotten":                              # (Rotten: another of yours asks this one to play, or says)
-            return self.web_rotten(cmd)
+        if c == "band":                                # (the Band: what another of yours in it says, or asks)
+            return self.web_band(cmd)
         if c == "open":
             app = str(cmd.get("app") or "")
             app = RENAMED.get(app, app)                # (by what it was called before)
@@ -932,7 +874,7 @@ class WebScreen:
                     todo.append(it)
             if not todo or i is None:
                 return {"error": "That can't be played"}
-            if not self.web_ready() or (self.no_video() and todo[i]["kind"] not in LISTEN_KINDS):
+            if not self.web_ready() or (self.no_screen() and todo[i]["kind"] not in LISTEN_KINDS):
                 return {"error": "There's no screen to play it on"}   # (none at all, or none for a video)
             if self.web_tab(str(cmd.get("where") or "")) is None and self.view == "home":
                 self.view = "list"
@@ -954,8 +896,6 @@ class WebScreen:
             return self.web_net_save(str(cmd.get("path") or ""))
         if c == "player":
             return self.web_player(str(cmd.get("do") or ""))
-        if c == "playing":                             # (Housewalk on another of yours: this one's in its house)
-            return self.web_playing(cmd)
         if c == "learn":
             if cmd.get("stop"):
                 self.cancel_learn()
@@ -1312,34 +1252,6 @@ class WebScreen:
         self.open_item(items, i)
         return {"ok": True}
 
-    def web_playing(self, cmd):
-        """Housewalk, played on another of your Pietatos (pitato/housewalk.py), with this one in its house: what this
-        one's playing (look), or that paused (pause) or played on (resume). Whether it's playing now, what it's doing,
-        and a few words for the game to say. Your own Pietatos only, with Settings > Share with other Pietatos on."""
-        if not self.saves_peers(str(cmd.get("from") or "")):
-            return {"ok": False, "error": "It answers only your own Pietatos, with sharing on."}
-        run = getattr(self, "game", None)
-        gaming = run is not None and not run.ended
-        title = clean_name((self.cur or {}).get("title") if self.proc else "", 40)
-        what = {"radio": "the radio", "live": "TV", "plex": "Plex"}.get(self.kind) or title or \
-            ("the music" if self.kind in LISTEN_KINDS else "the video")
-        said = ""
-        do = cmd.get("do")
-        if do in ("pause", "resume"):
-            if gaming:
-                said = "It's playing a game. That isn't paused from here."
-            elif not self.proc:
-                said = "Nothing's playing on it."
-            elif self.kind == "plex":
-                said = "It's playing Plex. Pause that on it."
-            elif self.paused != (do == "pause"):
-                self.web_player("pause")
-                said = f"Paused {what}." if self.paused else f"Playing {what} again."
-            else:
-                said = f"{what[0].upper()}{what[1:]}: " + ("paused already." if self.paused else "playing already.")
-        playing = gaming or (bool(self.proc) and not self.paused)
-        return {"ok": True, "playing": playing, "doing": self.group_doing(), "said": said}
-
     def web_player(self, do):
         if do in ("louder", "quieter"):
             self.set_volume(VOLUME_STEP if do == "louder" else -VOLUME_STEP)
@@ -1365,7 +1277,7 @@ class WebScreen:
             step = -10 if do == "back" else 10
             if self.kind == "plex":
                 self.plex_seek(step)
-            elif self.kind not in ("radio", "live", "airplay"):
+            elif self.kind not in ("radio", "live"):
                 self.cmd(f"seek {step} 0")
                 self.paused = False
         elif do == "screen" and self.kind in SCREEN_KINDS:

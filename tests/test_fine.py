@@ -5,10 +5,8 @@ import json, math, os, shutil, subprocess, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
-import toy_world
 from PIL import Image, ImageDraw
 
-toy_world.put_in(g)                # (a world in a box, for the page worlds share)
 S = SP + "/tfine_test"
 _draw_face = g.draw_face           # (the Bot's face as it is at one moment, not blinking or glancing about: drawn alike
 g.draw_face = lambda d, x, y, size, look, t, *a, **k: _draw_face(d, x, y, size, look, 0.5, *a, **k)  # both ways)
@@ -267,7 +265,7 @@ def tour(which):
     except Exception as ex:
         problems.append(f"{which} bot menu: {ex!r}")
     # Apps' worlds
-    for name in (toy_world.NAME, "Snake", "LED backlight", "LED backlight strip", "LED backlight boards"):
+    for name in ("Fish Tank", "Snake", "LED backlight", "LED backlight strip", "LED backlight boards"):
         try:
             if name == "LED backlight boards":          # (a Pietato with no LEDs of its own: its ESP32 boards' picture,
                 import pitato.glow as GLOW              #  an LED each in its own colour, with their names)
@@ -306,7 +304,7 @@ def tour(which):
                 vars(m).pop("glow_can", None)
     # full screen (SELECT), one of them
     try:
-        tab(toy_world.NAME)
+        tab("Fish Tank")
         m.press("select")
         for _ in range(5):
             m.tick(); time.sleep(0.02)

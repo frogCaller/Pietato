@@ -286,53 +286,24 @@ class Voice:
         return self.error
 
     # saying things
-    def cant(self, text, vid):
-        """Why it can't be said in that voice, or None: it can."""
-        if not text:
-            return "There's nothing to say"
-        if not vid or vid not in voices_here():
-            return "Pick a voice in Settings > Bot"
-        return None if self.have_piper() else "Piper isn't on the Pi: pick the voice again"
-
-    def make(self, text, vid, give):
-        """Something said in a voice, but handed over, not played here (the intercom's, for your other Pietatos):
-        give(16-bit mono samples, their rate), a piece at a time as each is made, then give(None, 0): that's all, or
-        it couldn't be made, or something said here since has cut it off. (True, "") or (False, why not)."""
-        text = speech_text(text)
-        why = self.cant(text, vid)
-        if why:
-            return False, why
-        with self.lock:
-            self.gen += 1
-            was, self.pending = self.pending, (self.gen, text, vid, give, 100)
-            self.speaking, self.error = False, ""
-        self.never_made(was)
-        self.kill_play()
-        self.wake.set()
-        return True, ""
-
-    @staticmethod
-    def never_made(job):
-        """One that was waiting its turn, and won't have it: if it was make's, that's said."""
-        if job is not None and callable(job[3]):
-            job[3](None, 0)
-
     def say(self, text, vid, device="", volume=100):
         """Say something, cutting off whatever is being said. (True, "") or (False, why not)."""
         text = speech_text(text)
-        why = self.cant(text, vid)
-        if why:
-            return False, why
+        if not text:
+            return False, "There's nothing to say"
+        if not vid or vid not in voices_here():
+            return False, "Pick a voice in Settings > Bot"
+        if not self.have_piper():
+            return False, "Piper isn't on the Pi: pick the voice again"
         if not shutil.which("aplay"):
             return False, "aplay is missing: run setup.sh again"
         with self.lock:
             self.gen += 1
-            was, self.pending = self.pending, (self.gen, text, vid, device, volume)
+            self.pending = (self.gen, text, vid, device, volume)
             self.speaking = True
             self.sounding = 0.0
             self.asked = time.monotonic()
             self.error = ""
-        self.never_made(was)
         self.kill_play()
         self.wake.set()
         self.changed()
@@ -370,11 +341,10 @@ class Voice:
         """Quiet, now (and Piper let go too, when unload)."""
         with self.lock:
             self.gen += 1
-            was, self.pending = self.pending, None
+            self.pending = None
             self.speaking = False
             self.sounding = 0.0
             self.let_go = self.let_go or unload
-        self.never_made(was)
         self.kill_play()
         self.wake.set()
         self.changed()
@@ -406,12 +376,6 @@ class Voice:
             try:
                 if text is None:
                     self.load(vid)
-                elif callable(device):                # (made for somebody else: make's)
-                    try:
-                        for pcm, rate in self.pieces(gen, text, vid, volume):
-                            device(pcm, rate)
-                    finally:
-                        device(None, 0)
                 else:
                     self.speak(gen, text, vid, device, volume)
             except Exception as ex:                   # (it must keep going, whatever happens)
@@ -534,9 +498,7 @@ class Voice:
         if self.inflight > 0:
             self.unload()
 
-    def pieces(self, gen, text, vid, volume):
-        """What it says, a piece at a time as Piper makes it (its samples, their rate), the next one being made
-        meanwhile. It ends when it's all been said, or cut off, or Piper's stopped."""
+    def speak(self, gen, text, vid, device, volume):
         if not self.load(vid):
             return
         self.drain()
@@ -545,32 +507,26 @@ class Voice:
         todo = speech_sentences(text)
         if not todo or not self.feed(todo.pop(0)):
             return
-        until = time.monotonic() + VOICE_WAIT
-        while gen == self.gen:
-            path = self.next_wav(gen, until)
-            if path is None:
-                return
-            pcm = None
-            if path:
-                try:
-                    pcm, rate = read_speech(path, volume)
-                finally:
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        pass
-            if todo and not self.feed(todo.pop(0)):   # the next one is made while this one plays
-                todo = []
-            until = time.monotonic() + VOICE_WAIT
-            if pcm is not None:
-                yield pcm, rate
-            if not todo and self.inflight == 0:
-                return
-
-    def speak(self, gen, text, vid, device, volume):
-        play = None
+        play, until = None, time.monotonic() + VOICE_WAIT
         try:
-            for pcm, rate in self.pieces(gen, text, vid, volume):
+            while gen == self.gen:
+                path = self.next_wav(gen, until)
+                if path is None:
+                    break
+                pcm = None
+                if path:
+                    try:
+                        pcm, rate = read_speech(path, volume)
+                    finally:
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            pass
+                if todo and not self.feed(todo.pop(0)):   # the next one is made while this one plays
+                    todo = []
+                until = time.monotonic() + VOICE_WAIT
+                if pcm is None:
+                    continue
                 if play is None:
                     play = self.start_play(rate, device)
                     if play is None:
@@ -579,6 +535,8 @@ class Voice:
                     if late > 3:                       # (a voice loaded first, or a slow Pi: in the log)
                         print(f"voice: speaking {late:.1f} s after it was asked", flush=True)
                 if not self.write(play, pcm, gen, rate):
+                    break
+                if not todo and self.inflight == 0:
                     break
             if play is not None and gen == self.gen:
                 self.finish(play, gen)

@@ -8,12 +8,10 @@ from .tv import ia_best
 
 # ---- media mode: what's in each tab -----------------------------------------
 RENAMED = {"Simulator": "Apps",  # what an app was called before: asked for by that name (a code kept from then, the
-           "Soundboard": "Sequencer",     # web page's address for it), it opens as it's called now
-           "Walkie-talkie": "Intercom"}
+           "Soundboard": "Sequencer"}     # web page's address for it), it opens as it's called now
 LIBRARY = [
     {"name": "Home", "type": "group", "empty": "",
-     "children": ["TV Remote", "Lights", "Intercom", "Pi-hole", "Control another Pietato"]},   # (not Web, any
-                                                                                                    # more)
+     "children": ["TV Remote", "Lights", "Pi-hole", "Control another Pietato"]},   # (not Web, any more)
     {"name": "TV", "type": "group", "empty": "",
      "children": ["Plex", "Jellyfin", "Cartoons", "Free Movies", "News", "Sports", "Streams"]},
     {"name": "Music", "type": "files", "dirs": ["/home/*/Music"],
@@ -30,7 +28,8 @@ LIBRARY = [
     {"name": "Finance", "type": "finance", "files": [settings_glob("finance.txt")], "empty": ""},
     {"name": "Bot", "type": "friend", "files": [settings_glob("bot.txt")], "empty": ""},
     {"name": "Apps", "type": "group", "empty": "",
-     "children": ["Clock", "Group chat", "Sequencer", "Konami code", "cmatrix", "hollywood",
+     "children": ["Clock", "Fish Tank", "Group chat",
+                  "Sequencer", "Band", "Konami code", "cmatrix", "hollywood",
                   "nyancat", "cacafire", "htop"]},     # (not the LED backlight: the web page's Library has it. Nor
                                                        # Notes and the Fortune Cookie, any more)
     {"name": "Files", "type": "browser", "empty": "This folder is empty"},
@@ -59,8 +58,6 @@ LIBRARY = [
     {"name": "Lights", "type": "lights", "parent": "Home", "badge": "LIGHT",
      "about": "Your lights through Home Assistant", "files": [settings_glob("homeassistant.txt")],
      "empty": ""},
-    {"name": "Intercom", "type": "walkie", "parent": "Home", "badge": "TALK",   # (pitato/walkie.py)
-     "about": "Talk to your other Pietatos", "empty": ""},
     {"name": "Pi-hole", "type": "pihole", "parent": "Home", "badge": "DNS",   # (from Pi-hole itself)
      "about": "Your Pi-hole's numbers", "files": [settings_glob("pihole.txt")], "empty": ""},
     {"name": "Web", "type": "www", "parent": "Home", "badge": "WEB",   # (Pietato's own browser: pitato/www.py.
@@ -70,9 +67,6 @@ LIBRARY = [
     # inside the Games tab
     {"name": "Snake", "type": "sim", "sim": "snake", "parent": "Games", "badge": "EAT", "title": "Snake",
      "about": "Eat the apples, don't crash", "empty": ""},
-    {"name": "Rotten", "type": "sim", "sim": "rotten", "parent": "Games", "badge": "SPUD",
-     # (rotten.py, rottenpage.py)
-     "about": "Find the rotten one, together", "empty": ""},
     # inside Apps
     {"name": "Clock", "type": "sim", "sim": "clock", "parent": "Apps", "badge": "TIME",
      "about": "The time and the date", "empty": ""},
@@ -80,6 +74,8 @@ LIBRARY = [
      "about": "Type with a keyboard", "empty": ""},
     {"name": "Fortune Cookie", "type": "sim", "sim": "fortune", "parent": "Apps", "badge": "LUCK",   # (pitato/fortune.py)
      "about": "A new fortune with A", "empty": ""},
+    {"name": "Fish Tank", "type": "sim", "sim": "fish", "parent": "Apps", "badge": "FISH",   # (fishtank.py)
+     "about": "Your fish, and your other Pietatos'", "empty": ""},
     {"name": "Group chat", "type": "chat", "parent": "Apps", "badge": "CHAT",   # (screens/group.py, circle.py)
      "about": "Your Pietatos, talking", "empty": ""},
     {"name": "LED backlight", "type": "sim", "sim": "glow", "parent": "Apps", "badge": "LED",   # (backlight.py,
@@ -87,6 +83,8 @@ LIBRARY = [
                                                          # Its page here still, if the web page asks for it by name)
     {"name": "Sequencer", "type": "sim", "sim": "sound", "parent": "Apps", "badge": "BEAT",   # (soundboard.py: the
      "about": "Make a beat with your sounds", "empty": ""},   # Sequencer, Bounce, the Soundboard's buttons)
+    {"name": "Band", "type": "sim", "sim": "band", "parent": "Apps", "badge": "JAM",           # (bandstage.py)
+     "about": "Your Pietatos play together", "empty": ""},
     {"name": "Konami code", "type": "konami", "parent": "Apps", "badge": "CHEAT",   # (screens/konami.py)
      "about": "Button codes that do things", "empty": ""},
     # (Linux's own cmatrix, hollywood, nyancat, cacafire and htop: A starts one, on the whole screen)
@@ -182,7 +180,7 @@ def fit_box(size, w=640, h=480, inset=2):
     return (int(x0) + inset, int(y0) + inset, int(x0 + pw) - inset, int(y0 + ph) - inset)
 
 
-LISTEN_KINDS = ("audio", "radio", "airplay")   # keep playing in the terminal (airplay: a phone's, screens/airplay.py)
+LISTEN_KINDS = ("audio", "radio")          # keep playing in the terminal
 BOOT_SONG_WAIT = 2.0                       # Settings > Random song at start-up: seconds in, once the screen's up
 NOW_POP_SECS = 5.0                         # the home screen's card of what's playing: up this long when a song starts
 SCREEN_KINDS = ("video", "live", "plex")  # the player owns the screen

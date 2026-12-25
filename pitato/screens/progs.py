@@ -10,7 +10,6 @@ import subprocess
 import termios
 import time
 
-from ..lcd import LcdFb
 from ..library import MEDIA_VT
 from ..screen import NoScreen, terminal_turn_now
 from .player import quiet_child
@@ -25,7 +24,7 @@ HTOP_HELD = ("up", "down", "left", "right")   # (held: on through the list, as a
 PROG_GO = "\x11"         # Ctrl+Q: the console's output going again, if a keyboard's Ctrl+S or Scroll Lock held it
 PROG_TTY = None          # (the console they run on: media mode's own. The tests give them a pretend one)
 HW_DIR = "/run/pitato-hollywood"   # hollywood's own tmux and byobu, apart from anyone else's (gone at start-up)
-PROG_ARGS = {"nyancat": ["-s", "-n"]}   # (nyancat: no window title, which a console has nowhere to put; no counter)
+PROG_ARGS = {"nyancat": ["-s"]}    # (nyancat: no window title, which a console has nowhere to put)
 PROG_OWN = {"cacafire": "/usr/local/lib/pitato/cacafire"}   # setup.sh's own build (without "Powered by libcaca")
 PROG_QUIT = {"cacafire": "\x03"}   # its own way out, typed (cmatrix's: q; cacafire's: Ctrl+C)
 KD_TEXT, KD_GRAPHICS = 0, 1
@@ -101,9 +100,6 @@ class ProgScreen:
             return
         if isinstance(self.fb, NoScreen):              # (no screen: nowhere for the console to draw it)
             self.toast(f"There's no screen here for {name}", 4)
-            return
-        if isinstance(self.fb, LcdFb):                 # (a 1.69 inch LCD as its screen: only Pietato draws on that)
-            self.toast(f"This screen can't show {name}", 4)
             return
         own = PROG_OWN.get(name)
         path = prog_path(name)

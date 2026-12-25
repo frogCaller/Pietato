@@ -1,20 +1,13 @@
-"""The Camera tab: your cameras, one camera's picture (on the whole screen, if you like: SELECT; A a photo of it, A
-held a video), several of them at once (the grid: 2 x 2 on a handheld, 3 x 3 on a TV), and the bot saying what it
-sees."""
-import math
+"""The Camera tab: your cameras, one camera's picture, and the bot saying what it sees."""
 import time
 
 from ..theme import ACCENT, BG, BODY, MUTED, ROW, TEXT, WARN
 from ..net import cam_address, cam_host, cam_key
 from ..library import LIBRARY
-from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_picture, fit_size, grid_shape, read_cameras, turn_picture
-from ..recording import rec_time
+from ..cameras import CAM_SHOT_SHOW, edit_cameras, fit_size, read_cameras, turn_picture
 from ..bot import friend_face
 
 CAM_PAGE_FOR = 1.0           # seconds the page's top and buttons are kept, as new pictures come: then drawn afresh
-FULL_BG = (0, 0, 0)          # round the picture, on the whole screen
-GRID_GAP = 4                 # between the grid's pictures (the menus' pixels; on the whole screen, half)
-REC_DOT = (232, 72, 72)      # a video being made: the dot by its time, over the picture
 
 
 class CameraScreen:
@@ -22,20 +15,14 @@ class CameraScreen:
 
     def on_camera_page(self):
         """A camera's live picture is on screen."""
-        return self.active and self.view == "list" and self.tab_type() == "camera" and not self.cam_list \
-            and not self.camera.grid_on
-
-    def on_camera_grid(self):
-        """Several of your cameras' live pictures are on screen at once (the grid)."""
-        return self.active and self.view == "list" and self.tab_type() == "camera" and not self.cam_list \
-            and self.camera.grid_on
+        return self.active and self.view == "list" and self.tab_type() == "camera" and not self.cam_list
 
     def on_camera_list(self):
         return self.active and self.view == "list" and self.tab_type() == "camera" and self.cam_list
 
     def camera_changed(self):
         """A new picture or camera state arrived (from the camera's threads)."""
-        if self.on_camera_page() or self.on_camera_list() or self.on_camera_grid():
+        if self.on_camera_page() or self.on_camera_list():
             self.dirty = True
             self.wake()
         if self.on_camera_list() and not self.camera.scanning and self.camera.unseen():
@@ -44,7 +31,7 @@ class CameraScreen:
     def camera_frame(self):
         """A new picture, and nothing else changed (from the camera's thread): just the picture's drawn again,
         at once."""
-        if self.on_camera_page() or self.on_camera_grid():
+        if self.on_camera_page():
             self.cam_fresh = True
             self.wake()
 
@@ -57,11 +44,8 @@ class CameraScreen:
                       if not c.get("usb")]
 
     def press_cameras(self, name, repeat):
-        """The Camera tab: the live picture (B for your cameras, L R between them, SELECT on the whole screen or back,
-        X the bot says what it sees: holding START, on one that turns, whose X zooms), or the list."""
+        """The Camera tab: the live picture (B for your cameras, L R between them), or the list."""
         cam = self.camera
-        if not self.cam_list and cam.grid_on:
-            return self.press_camgrid(name, repeat)
         if not self.cam_list:
             if name == "b":
                 if not repeat:
@@ -78,13 +62,9 @@ class CameraScreen:
                 if cam.addr and not repeat:
                     self.camera_turn(cam.addr)
                 return None
-            if name == "select" and not cam.steers:   # (one that turns: when SELECT is let go; held, Follow me)
+            if name == "select" and not cam.steers:   # (one that turns: when SELECT is let go)
                 if cam.addr and not repeat:
-                    self.camera_full_flip()
-                return None
-            if name == "x" and not cam.steers and self.friend.ready():   # (no bot: as it was)
-                if cam.addr and not repeat:
-                    self.camera_tell()
+                    self.camera_select()
                 return None
             if cam.addr and not repeat:
                 cam.press(name)
@@ -104,9 +84,7 @@ class CameraScreen:
             self.confirm = (None, 0.0)
         elif name == "a" and not repeat:
             kind, entry = rows[sel]
-            if kind == "grid":
-                self.camera_grid_open()
-            elif kind == "add":
+            if kind == "add":
                 self.open_keyboard("Camera address (192.168.1.50, or a link)", "", self.camera_typed,
                                    row=0, limit=120)
             elif kind == "found":
@@ -135,25 +113,16 @@ class CameraScreen:
         self.dirty = True
         return None
 
-    def camera_full(self):
-        """A camera's picture on the whole screen: no tabs, no buttons along the bottom (SELECT; kept for next
-        time)."""
-        return self.setting("cam_full") == "On"
-
-    def camera_full_flip(self):
-        """SELECT on a camera's picture (let go quickly, on one that turns): on the whole screen, or back."""
-        on = not self.camera_full()
-        self.set_setting("cam_full", "On" if on else "Off")
-        self.cam_base = None
-        if on:
-            self.toast("Full screen. SELECT again to leave it", 3)
-        self.dirty = True
-
-    def camera_tell(self):
-        """X on a camera's picture (holding START, on one that turns): the bot says what it sees, or stops
-        talking. (There's a bot.)"""
+    def camera_select(self):
+        """SELECT on a camera's picture (let go quickly, on one that turns): the bot says what it
+        sees, or stops talking. With no bot, what it did before: the next speed."""
         cam = self.camera
-        if self.voice.speaking:
+        if not self.friend.ready():
+            if cam.steers:
+                cam.next_speed()
+            else:
+                cam.press("select")
+        elif self.voice.speaking:
             self.voice.stop()
         elif self.friend.busy:
             self.toast("Still looking" if (self.cam_bot or {}).get("busy")
@@ -163,15 +132,6 @@ class CameraScreen:
             if not ok:
                 self.toast(why, 3)
         self.dirty = True
-
-    def camera_start_hold(self):
-        """START held on a camera that turns: the bot says what it sees, when there's one; with none, the next
-        speed it turns at, as ever (with one: in its settings, START on it in your list)."""
-        if self.friend.ready():
-            self.camera_tell()
-        else:
-            self.camera.next_speed()
-            self.dirty = True
 
     def camera_describe(self, addr):
         """The bot looks through one of your cameras and says what it sees: out loud with a voice, and
@@ -235,18 +195,15 @@ class CameraScreen:
     # -- a camera's settings (START on it in your list) -----------------------------------------------------
     CAM_MENU_NOTES = {"flip_x": "For a camera that turns right when you press ◀",
                       "flip_y": "For a camera that turns down when you press ▲",
-                      "speed": "How fast it turns as you steer it",
                       "turn": "For a camera on its side, or upside down"}
 
     def cam_menu_rows(self):
-        """(key, label, what it is now): the d-pad's ways for one that turns, and how fast; and its picture
-        turned."""
+        """(key, label, what it is now): the d-pad's ways for one that turns, and its picture turned."""
         cam, addr = self.camera, self.cam_menu["addr"]
         rows = []
         if cam.may_steer(addr):
             rows += [("flip_x", "Flip left and right", "On" if cam.flipped(addr) else "Off"),
-                     ("flip_y", "Flip up and down", "On" if cam.flipped(addr, "y") else "Off"),
-                     ("speed", "Turning speed", cam.speed.capitalize())]
+                     ("flip_y", "Flip up and down", "On" if cam.flipped(addr, "y") else "Off")]
         return rows + [("turn", "Turn the picture", f"{cam.turn_of(addr)}°")]
 
     def press_cam_menu(self, name, repeat):
@@ -272,8 +229,6 @@ class CameraScreen:
         elif name in ("left", "right", "a"):
             if key in ("flip_x", "flip_y"):
                 self.camera_flip(menu["addr"], "y" if key == "flip_y" else "x", quiet=True)
-            elif key == "speed":
-                self.camera.next_speed(-1 if name == "left" else 1)
             else:
                 self.camera_turn(menu["addr"], -90 if name == "left" else 90, quiet=True)
         self.dirty = True
@@ -332,39 +287,20 @@ class CameraScreen:
         self.dirty = True
 
     def camera_list(self):
-        """Your cameras, with a small picture of each (from the grid: it, picked)."""
+        """Your cameras, with a small picture of each."""
         cam = self.camera
         cam.stop()
         self.cam_list = True
         self.cam_menu = None
         rows = self.cam_rows()
         self.cam_sel = next((i for i, (k, e) in enumerate(rows)
-                             if (k == "grid" and cam.grid_on)
-                             or (k == "cam" and not cam.grid_on and cam_key(e["addr"]) == cam_key(cam.addr))), 0)
+                             if k == "cam" and cam_key(e["addr"]) == cam_key(cam.addr)), 0)
         cam.scan()
-        self.dirty = True
-
-    def camera_grid_open(self):
-        """Your cameras' live pictures, several at once: as many as the screen holds, a page at a time (kept for
-        next time). The one picked: the camera last on screen."""
-        cam = self.camera
-        cam.show_grid(True)
-        self.state["cam_grid"] = True
-        self.save_state()
-        self.cam_list = False
-        self.cam_menu = None
-        self.grid_img = None
-        self.grid_sel = next((i for i, c in enumerate(cam.cams) if cam_key(c["addr"]) == cam_key(cam.addr)), 0)
-        if self.on_camera_grid():
-            cam.start()
         self.dirty = True
 
     def camera_open(self, addr):
         """One camera's live picture."""
         cam = self.camera
-        if cam.grid_on:                               # (from the grid: one camera's, afresh)
-            cam.show_grid(False)
-            self.state.pop("cam_grid", None)
         cam.select(addr)
         self.state["camera"] = addr
         self.save_state()
@@ -440,68 +376,46 @@ class CameraScreen:
         if self.on_camera_page():
             self.toast("Saved to Pictures", 3)
 
-    def video_saved(self, path, why=""):
-        """A video from the Camera tab landed in ~/Videos (None: nothing did); why: it stopped by itself (too long,
-        the disk nearly full). Said wherever you are (leaving the camera's picture stops it)."""
-        if path is None:
-            self.dirty = True
-            return
-        self.last_video = path
-        said = "Saved to Videos" if self.on_camera_page() else "Your video's saved to Videos"
-        self.toast(f"Stopped: {why}. {said}" if why else said, 5 if why else 3)
-        self.dirty = True
-
     def render_camera(self, picture_only=False):
-        """The camera's picture, as big as it fits (full screen: filling it), with what's going on over it.
-        picture_only: a new picture and nothing else: it goes on the page as last drawn (its top and its buttons, kept
-        a moment), and just that part of the screen is written. (The grid: several cameras' pictures.)"""
-        if self.camera.grid_on:
-            return self.render_camgrid(picture_only)
+        """The camera's picture, as big as it fits, with what's going on over it. picture_only: a new picture
+        and nothing else: it goes on the page as last drawn (its top and its buttons, kept a moment), and just
+        that part of the screen is written."""
         from ..fine import Image, ImageDraw, made_fine, scale
         F = self.fonts
         cam = self.camera
         W, H = self.fb.w, self.fb.h
-        full = self.camera_full() and bool(cam.addr)   # (SELECT: just the picture, on the whole screen)
-        if full:
-            top, bottom = 0, H
-        else:
-            top, bottom = self.HEADER + 1, H if self.full_app() else H - self.FOOTER   # (no buttons: to the bottom)
+        top, bottom = self.HEADER + 1, H if self.full_app() else H - self.FOOTER   # (no buttons: down to the bottom)
         AW, AH = W, bottom - top
         s = scale()
         cam.fit_to = (AW * s, AH * s)               # (the picture's made this size as it comes: as finely as the
                                                     # screen's drawn, twice the menus' size on a 4K TV)
-        cam.fit_fill = full                         # (...filling the whole screen: its edges cut off, no black bars)
         base = self.cam_base
-        if picture_only and cam.addr and base is not None and base[0].size == (W, H) and base[3] == full \
+        if picture_only and cam.addr and base is not None and base[0].size == (W, H) \
                 and time.monotonic() - base[1] < CAM_PAGE_FOR:
             img = base[0].copy()
             d = ImageDraw.Draw(img)
             tag = base[2]
         else:
             picture_only = False
-            img, d = self.canvas(FULL_BG if full else None)
+            img, d = self.canvas()
+            self.header(img, d)
+            if not cam.addr:
+                self.cam_base = None
+                self.empty_state(d, "No camera chosen", "Press B to pick one or add one")
+                self.footer(d, [("B", "Cameras")])
+                self.fb.show(img)
+                return
             place = cam.place()
             tag = f"{place[0]} of {place[1]}" if place and place[1] > 1 else ""
-            if not full:
-                self.header(img, d)
-                if not cam.addr:
-                    self.cam_base = None
-                    self.empty_state(d, "No camera chosen", "Press B to pick one or add one")
-                    self.footer(d, [("B", "Cameras")])
-                    self.fb.show(img)
-                    return
-                self.footer(d, self.camera_hints(tag), pill=False)
-            self.cam_base = (img.copy(), time.monotonic(), tag, full)
+            self.footer(d, self.camera_hints(tag), pill=False)
+            self.cam_base = (img.copy(), time.monotonic(), tag)
 
         frame = cam.frame
-        if frame is not None:                       # the live picture, as big as it fits (full screen: filling it)
-            area = (AW * s, AH * s)
-            fsize = (int(area[0]), int(area[1])) if full else fit_size(frame.width, frame.height, area)
+        if frame is not None:                       # the live picture, as big as it fits
+            fsize = fit_size(frame.width, frame.height, (AW * s, AH * s))
             fitted = cam.fitted
             if fitted and fitted[0] is frame and fitted[1] is not None and fitted[1].size == fsize:
                 pic = fitted[1]                     # (made that size on the camera's thread)
-            elif full:
-                pic = fit_picture(frame, area, fill=True)
             else:
                 pic = frame if fsize == frame.size else frame.resize(fsize, Image.BILINEAR)
             pic = made_fine(pic, s)
@@ -575,28 +489,17 @@ class CameraScreen:
             d.rounded_rectangle((12, top + 10, 12 + tw, top + 40), radius=15, fill=BG)
             d.text((26, top + 25), text, font=F["small"], fill=ACCENT if action else BODY,
                    anchor="lm")
-        rec = cam.recording                         # a video being made: how long it's gone on, top right
-        below = 0                                   # (...and a photo just taken under it)
-        if rec is not None and frame is not None:
-            below = 40
-            said = rec_time(rec.secs)
-            tw = d.textlength("0:00:00" if len(said) > 5 else "00:00", font=F["small_b"])
-            x1, y0 = W - 12, top + 10
-            x0 = x1 - tw - 52
-            d.rounded_rectangle((x0, y0, x1, y0 + 30), radius=15, fill=BG)
-            d.ellipse((x0 + 14, y0 + 9, x0 + 26, y0 + 21), fill=REC_DOT)
-            d.text((x0 + 36, y0 + 15), said, font=F["small_b"], fill=TEXT, anchor="lm")
         shot = cam.shot                             # the picture just taken, in the corner
         if shot and time.monotonic() - shot[2] < CAM_SHOT_SHOW:
             small = shot[0]
-            x1, y0 = W - 14, top + 12 + below
+            x1, y0 = W - 14, top + 12
             x0 = x1 - small.width
             d.rounded_rectangle((x0 - 5, y0 - 5, x1 + 5, y0 + small.height + 5), radius=8, fill=TEXT)
             img.paste(small, (int(x0), int(y0)))
 
         # which camera this is, bottom left, with L R between yours when there are more
-        # (out of the way while a notice is up there; on the whole screen, just the picture)
-        if not self.msg and not full:
+        # (out of the way while a notice is up there)
+        if not self.msg:
             name = self.fit(d, cam.title, F["small_b"], W // 2)
             y = bottom - 26
             w = d.textlength(name, font=F["small_b"]) + (d.textlength(tag, font=F["small"]) + 76 if tag else 0)
@@ -610,31 +513,27 @@ class CameraScreen:
                 d.text((x, y), tag, font=F["small"], fill=MUTED, anchor="lm")
                 x += d.textlength(tag, font=F["small"]) + 8
                 self.key(d, x, y, "R")
-        self.msg_pill(d, low=full)
+        self.msg_pill(d)
         if picture_only and hasattr(self.fb, "show_part"):
             self.fb.show_part(img, (0, top, W, bottom))
         else:
             self.fb.show(img)
 
     def camera_hints(self, tag):
-        """The Camera tab's buttons, along the bottom: A a photo (held: a video; while one's going, A stops it); X,
-        the bot says what it sees, when there's one (holding START, on one that turns, where X zooms it: START's Home
-        isn't said then, for room); a lit key: on. SELECT, the picture on the whole screen, isn't said: it's what
-        SELECT does on Apps' pages, and it says so as it's pressed."""
+        """The Camera tab's buttons, along the bottom. SELECT: the bot says what it sees, when there's one (on
+        one that turns, holding START then sets the speed, which SELECT did before); a lit key: on."""
         cam = self.camera
-        bot = self.friend.ready()
-        said = "Stop" if self.voice.speaking else "Describe"
-        shutter = [("A", "Stop video" if cam.recording else "Taking…" if cam.shooting else "Photo (hold: video)")]
+        bot = ("SEL", "Stop" if self.voice.speaking else "Describe") if self.friend.ready() else None
         if cam.steers:
-            hints = [("X Y", "Zoom")] + shutter + ([("Hold START", said)] if bot else [("START", "Home")])
+            hints = [("X Y", "Zoom"), ("A", "Taking…" if cam.shooting else "Photo"),
+                     ("START", "Home"), bot or ("SEL", "Speed")]
             if cam.can_follow:
                 hints.append(("Hold SEL", "Follow", cam.following))
             else:
                 hints.append(("B", "Cameras"))
-            if not bot:                               # (last: where there's no room for it, it's left out; it's in
-                hints.append(("Hold START", "Speed"))   # the camera's settings too, START on it in your list)
         else:
-            hints = shutter + [("Y", "Rotate")] + ([("X", said)] if bot else []) + [("B", "Cameras")]
+            hints = [("A", "Taking…" if cam.shooting else "Photo"), ("Y", "Rotate")] + ([bot] if bot else []) \
+                + [("B", "Cameras")]
             if not tag:
                 hints.append(("L R", "Tabs"))
         return hints
@@ -661,10 +560,9 @@ class CameraScreen:
             d.text((x, y), note, font=F["small"], fill=MUTED, anchor="la")
 
     def cam_rows(self):
-        """The Camera tab's list: your cameras, all of them at once (the grid, when you've more than one), a row to
-        add one, then the ones on the network."""
+        """The Camera tab's list: your cameras, a row to add one, then the ones on the network."""
         cam = self.camera
-        rows = [("cam", c) for c in cam.cams] + ([("grid", None)] if len(cam.cams) > 1 else []) + [("add", None)]
+        rows = [("cam", c) for c in cam.cams] + [("add", None)]
         found = cam.found_list()
         if found:
             rows.append(("label", "On your network"))
@@ -716,15 +614,6 @@ class CameraScreen:
                 d.line((cxm - 8, cym, cxm + 8, cym), fill=ACCENT, width=3)
                 d.line((cxm, cym - 8, cxm, cym + 8), fill=ACCENT, width=3)
                 title, right, colour = "Add a camera…", "", MUTED
-            elif kind == "grid":                      # all of them at once: the grid's shape, as a little picture
-                across, down = grid_shape(len(cam.cams), self.grid_screen())
-                d.rounded_rectangle((bx0, by0, bx1, by1), radius=6, fill=BG if selected else ROW)
-                gw, gh = (bx1 - bx0 - 8 - 3 * (across - 1)) / across, (by1 - by0 - 8 - 3 * (down - 1)) / down
-                for c in range(across * down):
-                    x, y = bx0 + 4 + (c % across) * (gw + 3), by0 + 4 + (c // across) * (gh + 3)
-                    d.rectangle((x, y, x + gw, y + gh), fill=ACCENT if selected else MUTED)
-                title, colour = "All at once", MUTED
-                right = f"{across} × {down}" + (" a page" if len(cam.cams) > across * down else "")
             else:
                 k = cam_key(entry["addr"])
                 th = cam.thumbs.get(k)
@@ -758,9 +647,7 @@ class CameraScreen:
                 d.text((W / 2, y), line, font=F["small"], fill=MUTED, anchor="mm")
                 y += 22
         kind, entry = rows[sel]
-        if kind == "grid":
-            hints = [("A", "Watch"), ("L R", "Tabs"), ("B", "Home")]
-        elif kind == "cam" and entry.get("usb"):
+        if kind == "cam" and entry.get("usb"):
             hints = [("A", "Watch"), ("Y", "Rotate"), ("START", "Settings"), ("B", "Home")]
         elif kind == "cam":
             remove = ("X", "Remove" if self.confirm[0] != "camdel:" + cam_key(entry["addr"]) else "Remove it")
@@ -768,9 +655,7 @@ class CameraScreen:
         else:
             hints = [("A", "Add"), ("L R", "Tabs"), ("B", "Home")]
         about = ""
-        if kind == "grid":
-            about = f"Your {len(cam.cams)} cameras' live pictures"
-        elif entry and entry.get("usb"):
+        if entry and entry.get("usb"):
             about = "Plugged into this Pi"
         elif entry:
             about = entry["addr"].split("://", 1)[-1]
@@ -778,158 +663,3 @@ class CameraScreen:
             about += f" · {what}" if what else ""
         self.footer(d, hints, right=about)
         self.fb.show(img)
-
-    # -- the grid: several of your cameras' live pictures at once ------------------------------------------------
-    def grid_screen(self):
-        """The screen's own size, as it's seen: a TV's holds more of the grid's pictures than a handheld's."""
-        return getattr(self.fb, "real_w", self.fb.w), getattr(self.fb, "real_h", self.fb.h)
-
-    def grid_layout(self):
-        """The grid on this screen: (across, down, how many a page, how many pages)."""
-        n = len(self.camera.cams)
-        across, down = grid_shape(n, self.grid_screen())
-        per = across * down
-        return across, down, per, max(1, math.ceil(n / per))
-
-    def grid_cells(self):
-        """The grid's page that's up: [(its place among your cameras, the camera, (x0, y0, x1, y1))], as big as the
-        space there is lets them be (on the whole screen: all of it), centred."""
-        cams = self.camera.cams
-        across, down, per, pages = self.grid_layout()
-        self.grid_sel = sel = max(0, min(self.grid_sel, len(cams) - 1))
-        W, H = self.fb.w, self.fb.h
-        full = self.camera_full()
-        top, bottom = (0, H) if full else (self.HEADER + 1, H if self.full_app() else H - self.FOOTER)
-        gap = GRID_GAP // 2 if full else GRID_GAP
-        cw, ch = (W - gap * (across + 1)) // across, (bottom - top - gap * (down + 1)) // down
-        x = (W - across * cw - (across - 1) * gap) // 2
-        y = top + (bottom - top - down * ch - (down - 1) * gap) // 2
-        first = sel // per * per
-        out = []
-        for j, i in enumerate(range(first, min(len(cams), first + per))):
-            x0, y0 = x + (j % across) * (cw + gap), y + (j // across) * (ch + gap)
-            out.append((i, cams[i], (x0, y0, x0 + cw, y0 + ch)))
-        return out
-
-    def press_camgrid(self, name, repeat):
-        """The grid: ◀▶▲▼ from one picture to the next, A that camera's on its own, L R a page of them (with more
-        than a page: else the next tab, as ever), Y its picture turned, SELECT on the whole screen or back, B your
-        cameras."""
-        cams = self.camera.cams
-        n = len(cams)
-        across, down, per, pages = self.grid_layout()
-        if name == "b":
-            if not repeat:
-                self.camera_list()
-            return None
-        if name in ("l", "r") and pages < 2:
-            return "pass"
-        if not n or (repeat and name not in ("up", "down", "left", "right")):
-            return None
-        sel = max(0, min(self.grid_sel, n - 1))
-        page, at = divmod(sel, per)
-        here = min(per, n - page * per)               # (how many on this page)
-        if name in ("l", "r"):
-            page = (page + (1 if name == "r" else -1)) % pages
-            at = min(at, n - page * per - 1)
-        elif name in ("left", "right"):
-            at = (at + (1 if name == "right" else -1)) % here
-        elif name == "down":
-            at = at + across if at + across < here else at % across
-        elif name == "up":
-            at = at - across if at >= across else at + across * ((here - 1 - at) // across)
-        elif name == "a":
-            self.camera_open(cams[sel]["addr"])
-            return None
-        elif name == "y":
-            self.camera_turn(cams[sel]["addr"])
-            return None
-        elif name == "select":
-            self.camera_full_flip()
-            return None
-        else:
-            return None
-        self.grid_sel = page * per + at
-        self.dirty = True
-        return None
-
-    def render_camgrid(self, picture_only=False):
-        """Your cameras' live pictures at once, a page of them: each as big as its place lets it be, with its name,
-        the one picked outlined. picture_only: new pictures and nothing else: just their places are drawn again, on
-        the grid as last drawn (its top and its buttons kept a moment), and just they're written to the screen."""
-        from ..fine import ImageDraw, scale
-        cam = self.camera
-        W, H = self.fb.w, self.fb.h
-        full = self.camera_full()
-        cells = self.grid_cells()
-        s = scale()
-        cam.grid.want({e["addr"]: ((x1 - x0) * s, (y1 - y0) * s) for _, e, (x0, y0, x1, y1) in cells})
-        kept, now = self.grid_img, time.monotonic()
-        if picture_only and kept is not None and kept[0].size == (W, H) and kept[2] == full and not self.msg \
-                and now - kept[1] < CAM_PAGE_FOR:
-            img = kept[0].copy()                      # (the one on the screen's kept as it is: the web page's copy)
-            d = ImageDraw.Draw(img)
-            boxes = []
-            for i, entry, box in cells:
-                feed = cam.grid.feed(entry["addr"])
-                if feed is not None and feed.pic is not None and feed.at != feed.drawn:
-                    self.grid_cell(img, d, i, entry, box, feed)
-                    boxes.append(box)
-            self.grid_img = (img, kept[1], full)
-            if boxes and hasattr(self.fb, "show_part"):
-                self.fb.show_part(img, (min(b[0] for b in boxes), min(b[1] for b in boxes),
-                                        max(b[2] for b in boxes), max(b[3] for b in boxes)))
-            elif boxes:
-                self.fb.show(img)
-            return
-        img, d = self.canvas(FULL_BG if full else None)
-        across, down, per, pages = self.grid_layout()
-        if not full:
-            self.header(img, d)
-            hints = [("A", "Watch"), ("Y", "Rotate")] + ([("L R", "Page")] if pages > 1 else []) + [("B", "Cameras")]
-            right = f"Page {self.grid_sel // per + 1} of {pages}" if pages > 1 else ""
-            self.footer(d, hints, right=right, pill=False)
-        if not cells:
-            self.empty_state(d, "No cameras", "Press B to add one")
-        for i, entry, box in cells:
-            self.grid_cell(img, d, i, entry, box, cam.grid.feed(entry["addr"]))
-            self.tappable(box, "sel", "attr", "grid_sel", i)
-        self.msg_pill(d, low=full)
-        self.grid_img = (img, now, full)
-        self.fb.show(img)
-
-    def grid_cell(self, img, d, i, entry, box, feed):
-        """One of the grid's places: its camera's picture, as big as fits (or why there's none), its name over its
-        foot, outlined when it's the one picked."""
-        from ..fine import made_fine, scale
-        F = self.fonts
-        x0, y0, x1, y1 = box
-        cw, ch = x1 - x0, y1 - y0
-        d.rectangle(box, fill=FULL_BG)
-        pic = feed.pic if feed is not None else None
-        if pic is not None:
-            s = scale()
-            if pic.width > cw * s or pic.height > ch * s:   # (made for a bigger place, a moment ago: the whole screen)
-                pic = fit_picture(pic, (cw * s, ch * s))
-            pic = made_fine(pic, s)
-            img.paste(pic, (x0 + (cw - pic.width) // 2, y0 + (ch - pic.height) // 2))
-            feed.drawn = feed.at
-            if feed.stale:                            # nothing new for a while: the last stays, and says why
-                label = "Reconnecting…"
-                tw = d.textlength(label, font=F["small"])
-                d.rounded_rectangle((x0 + cw / 2 - tw / 2 - 12, y0 + 8, x0 + cw / 2 + tw / 2 + 12, y0 + 36),
-                                    radius=14, fill=ROW)
-                d.text((x0 + cw / 2, y0 + 22), label, font=F["small"], fill=TEXT, anchor="mm")
-        else:
-            cx, cy = x0 + cw / 2, y0 + ch / 2 - 12
-            r = max(8, min(22, ch // 8))
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=MUTED, width=2)
-            d.ellipse((cx - r / 3, cy - r / 3, cx + r / 3, cy + r / 3), fill=MUTED)
-            why = "Can't reach it" if feed is not None and feed.lost else "Connecting"
-            d.text((cx, cy + r + 16), self.fit(d, why, F["small"], cw - 16), font=F["small"], fill=MUTED, anchor="mm")
-        name = self.fit(d, self.camera.name_of(entry["addr"]), F["small"], cw - 44)
-        tw = d.textlength(name, font=F["small"])
-        d.rounded_rectangle((x0 + 6, y1 - 34, x0 + 30 + tw, y1 - 6), radius=14, fill=BG)
-        d.text((x0 + 18, y1 - 20), name, font=F["small"], fill=TEXT, anchor="lm")
-        if i == self.grid_sel:
-            d.rectangle(box, outline=ACCENT, width=3)

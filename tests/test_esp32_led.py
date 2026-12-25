@@ -1998,7 +1998,7 @@ bright = int((full.max(axis=2) > 150).sum())
 check(f"...with Full screen on: this page in its box all the same, not a black screen (it has nothing to fill one "
       f"with): {bright} bright pixels, {about(full, (255, 0, 0))} red", not m.sim_full()
       and (sim.w, sim.h) != (640, 480) and bright > 1500 and about(full, (255, 0, 0)) == about(pic, (255, 0, 0)))
-m.web_tab("Clock")
+m.web_tab("Fish Tank")
 kept = m.sim_full()
 m.glow_can = lambda: True
 m.web_tab("LED backlight")

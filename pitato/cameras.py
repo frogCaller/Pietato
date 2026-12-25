@@ -3,7 +3,6 @@ page (an address and its port is enough: the picture is found there)."""
 import html
 import io
 import json
-import math
 import re
 import socket
 import threading
@@ -17,7 +16,6 @@ from .util import save_picture
 from .net import cam_address, cam_host, cam_json, CAM_JSON_MAX, cam_key, cam_open, read_capped
 from .screen import slow_pi
 from .camera import OwnCameras
-from .recording import Recording
 
 
 # Camera tab: cameras on other Pis (PiE-ink, or camera.py from this repo), or any camera on your network
@@ -62,33 +60,12 @@ CAM_KEEP_MAX = 1_500_000
 CAM_PHOTO_MAX = 32_000_000   # and a picture at its biggest size is well under this
 
 
-CAM_HOLD = 0.6           # seconds: holding SELECT this long turns Follow me on/off (A: a video starts)
+CAM_HOLD = 0.6           # seconds: holding SELECT this long turns Follow me on/off
 CAM_SHOT_SHOW = 4        # seconds the picture you just took stays in the corner
 CAM_TURNS = (0, 90, 180, 270)   # a camera's picture turned clockwise (a camera on its side), a quarter at a time
 TURNED_DPAD = {90: {"up": "left", "right": "up", "down": "right", "left": "down"},   # (the picture's up, as the
                180: {"up": "down", "right": "left", "down": "up", "left": "right"},   # camera turns for it)
                270: {"up": "right", "right": "down", "down": "left", "left": "up"}}
-GRID_MOST = (3, 2)       # the grid (several of your cameras at once): this many across and down at most, on a TV (a
-GRID_TV = (1200, 700)    # screen this big or bigger, its own pixels: 720p and up); on a handheld's screen
-GRID_FPS = (10, 5)       # ...each picture in it shown this many a second at most (a Pi 4 or 5; a slower Pi)
-GRID_FRAMES = (60, 20)   # ...and all of them together (more cameras: each a little less often)
-
-
-def grid_shape(n, screen):
-    """How the grid's laid out for n cameras on a screen this big ((w, h): its own pixels, as it's seen): (across,
-    down). As many as they need, side by side first (two: one beside the other); 2 x 2 at most on a handheld, 3 x 3 on
-    a TV. More than that: a page at a time."""
-    most = GRID_MOST[0] if screen[0] >= GRID_TV[0] and screen[1] >= GRID_TV[1] else GRID_MOST[1]
-    n = max(1, n)
-    across = min(most, math.ceil(math.sqrt(n)))
-    return across, min(most, math.ceil(n / across))
-
-
-def grid_fps(n, slow=None):
-    """How many pictures a second each of n cameras in the grid is shown, at most (slow: on a slower Pi; None: this
-    one, as it is)."""
-    k = 1 if (slow_pi() if slow is None else slow) else 0
-    return min(GRID_FPS[k], GRID_FRAMES[k] / max(1, n))
 
 
 class NotAStream(OSError):
@@ -101,23 +78,14 @@ def fit_size(w, h, area):
     return max(int(w * s), 1), max(int(h * s), 1)
 
 
-def fit_picture(im, area, fill=False):
-    """A picture made as big as fits in area (w, h), its shape kept (None: no area). fill: as big as fills all of it,
-    what's beyond its sides (or its top and bottom) cut off, the same each side."""
+def fit_picture(im, area):
+    """A picture made as big as fits in area (w, h), its shape kept (None: no area)."""
     if im is None or not area or area[0] < 1 or area[1] < 1:
         return None
-    from PIL import Image
-    if fill:
-        aw, ah = int(area[0]), int(area[1])
-        w, h = im.size
-        if (w, h) == (aw, ah):
-            return im
-        cw, ch = (h * aw / ah, h) if w * ah > h * aw else (w, w * ah / aw)   # (the part of it that's the area's shape)
-        x0, y0 = (w - cw) / 2, (h - ch) / 2
-        return im.resize((aw, ah), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
     size = fit_size(im.width, im.height, area)
     if size == im.size:
         return im
+    from PIL import Image
     return im.resize(size, Image.BILINEAR)
 
 
@@ -443,13 +411,13 @@ class Camera:
     that say they have one (PiE-ink and camera.py announce themselves) are listed as found. A USB
     camera plugged into this Pi is first among yours, by itself, while it's plugged in: camera.py's
     OwnCameras answers for it, as camera.py does for one on another Pi; and for your other Pietatos, which are
-    told it's there (media mode's share_cameras) and list it as found, like a Pi running camera.py. A held on any
-    of them makes a video of what it sends (recording.py), into ~/Videos, till A again."""
+    told it's there (media mode's share_cameras) and list it as found, like a Pi running camera.py."""
 
     def __init__(self):
         self.patterns = []
         self.cams = []               # [{"addr", "name"}]: this Pi's USB cameras ("usb": True), then camera.txt's
         self.own = OwnCameras()      # ...the USB ones: what answers for them
+        self.on_fish = lambda ip, msg: None   # ...and another Pietato's fish (media mode's: screens/fishtank.py)
         self.usb = []                # ...and them, as they were last looked for
         self.found = {}              # cam_key -> {"addr", "name", "server", "seen"}: heard on the network
         self.known = {}              # cam_key -> what answered there: {"kind", "url", "name", "server"}
@@ -472,7 +440,6 @@ class Camera:
         self.frame = None            # the newest picture (PIL image)
         self.jpeg = None             # ...as it came (a camera without a shutter: the photo)
         self.fit_to = None           # (w, h): where the Camera tab shows it, for...
-        self.fit_fill = False        # ...filling all of it (full screen: its edges cut off where it's another shape)
         self.fitted = None           # ...(the newest picture, it made that size): made on the camera's thread
         self.frame_at = 0.0
         self.no_stream = set()       # the Pis whose camera has no stream: their picture's fetched instead
@@ -487,17 +454,10 @@ class Camera:
         self.on_saved = lambda path: None
         self.shooting = False        # a picture on its way
         self.shot = None             # (small copy, path, when) of the last one taken
-        self.a_down = None           # when A went down: tap = a picture, hold = a video (the picture as it goes)
-        self.a_used = False
-        self.recording = None        # the video being made (recording.py's Recording), while A's held one going
-        self.on_recorded = lambda path, why: None   # ...stopped and kept (path None: nothing was), and why if it
-                                                    # stopped by itself
-        self.saving_videos = 0       # videos stopped, still being finished
         self.sel_down = None         # when SELECT went down: hold = follow, tap = on_select
         self.sel_used = False
-        self.on_select = self.next_speed   # (media mode: its picture on the whole screen, or back)
-        self.on_start_hold = self.next_speed   # (media mode: the bot says what it sees, when there's one)
-        self.start_down = None       # when START went down: tap = home, hold = on_start_hold
+        self.on_select = self.next_speed   # (media mode: the bot says what it sees, when there's one)
+        self.start_down = None       # when START went down: tap = home, hold = the next speed
         self.start_used = False
         self.listening = False
         self.scanning = False
@@ -509,8 +469,6 @@ class Camera:
         self.raw = None              # the newest picture, as the camera has it (frame is it turned)
         self.turned = {}             # cam_key -> (when, how far, the picture turned): the last one asked for
         self.lock = threading.Lock()   # the gen, and what its threads bring back, change together
-        self.grid = Grid(self)       # several of your cameras' pictures at once (the Camera tab's grid)...
-        self.grid_on = False         # ...on screen while it's running, rather than one camera's
 
     def load(self, patterns, last=None):
         self.patterns = patterns
@@ -652,11 +610,9 @@ class Camera:
 
     # choosing one, and finding out what it is
     def select(self, addr):
-        """A camera on screen; what answers at its address is found out first (once). (A video of the one before:
-        stopped and kept.)"""
+        """A camera on screen; what answers at its address is found out first (once)."""
         if addr and self.addr and cam_key(addr) == cam_key(self.addr):
             return
-        self.stop_recording()
         with self.lock:
             self.gen += 1
             self.addr = addr or ""
@@ -666,14 +622,14 @@ class Camera:
             self.fitted, self.connecting = None, False
         self.held.clear()
         self.tapped, self.unfollow = set(), False
-        self.zoom_dir, self.sel_down, self.start_down, self.a_down, self.action = 0, None, None, None, ""
+        self.zoom_dir, self.sel_down, self.start_down, self.action = 0, None, None, ""
         if self.running:
             self.begin()
         self.on_change()
 
     def begin(self):
         gen = self.gen
-        if not self.addr or self.grid_on:             # (the grid: its own, each camera's)
+        if not self.addr:
             return
         if self.kind:
             self.spawn(gen)
@@ -785,26 +741,14 @@ class Camera:
         self.begin()
 
     def stop(self):
-        """The camera's picture let go (the Camera tab left, its list, the grid): a video of it stopped and kept."""
-        self.stop_recording()
         self.held.clear()
         self.tapped, self.unfollow = set(), False
         self.zoom_dir = 0
-        self.sel_down = self.start_down = self.a_down = None
+        self.sel_down = self.start_down = None
         with self.lock:
             if self.running:
                 self.running = False
                 self.gen += 1
-        self.grid.stop()
-
-    def show_grid(self, on):
-        """The grid up (several of your cameras' pictures at once), or one camera's picture again: what was running
-        stops, and one camera's picture starts afresh (its last, from before the grid, isn't shown as if new)."""
-        self.stop()
-        self.grid_on = bool(on)
-        with self.lock:
-            self.frame = self.raw = self.jpeg = self.fitted = None
-            self.connecting = False
 
     def close(self):
         """Pietato's stopping: this Pi's USB cameras let go."""
@@ -883,9 +827,7 @@ class Camera:
                     fails, self.connecting = 0, True
                     self.wait_a_moment(gen, CAM_RETRY[0])   # (a camera that serves one at a time: done with us)
                     continue
-                got = cam_grab(url + "/api/camera.jpg" if kind == "pie" else url)
-                self.record(gen, got)
-                self.show(gen, got)
+                self.show(gen, cam_grab(url + "/api/camera.jpg" if kind == "pie" else url))
                 fails = 0
             except Exception:
                 fails += 1
@@ -933,13 +875,13 @@ class Camera:
         was = self.connecting or self.frame is None   # (back, or the first: the whole screen's drawn again)
         turn = self.turn_of(self.addr)
         frame = turn_picture(rgb, turn)
-        fitted = fit_picture(frame, self.fit_to, self.fit_fill)
+        fitted = fit_picture(frame, self.fit_to)
         with self.lock:
             if gen != self.gen:
                 return
             if self.turn_of(self.addr) != turn:        # (rotated meanwhile: this picture as it's turned now, not
                 frame = turn_picture(rgb, self.turn_of(self.addr))   # the way it was a moment ago)
-                fitted = fit_picture(frame, self.fit_to, self.fit_fill)
+                fitted = fit_picture(frame, self.fit_to)
             self.raw, self.jpeg, self.frame_at, self.reached = rgb, data, time.monotonic(), True
             self.frame, self.fitted, self.connecting = frame, (frame, fitted), False
         (self.on_frame if self.on_frame is not None and not was else self.on_change)()
@@ -964,7 +906,6 @@ class Camera:
             try:
                 for jpeg in mjpeg_frames(r, alive, patience=CAM_STREAM_WAIT):
                     came += 1
-                    self.record(gen, jpeg)            # (a video being made: every one, not just those shown)
                     now = time.monotonic()
                     if now - last >= every:
                         last = now
@@ -1012,6 +953,9 @@ class Camera:
         """One beacon: a PiE-ink, camera.py or another Pietato saying it's there."""
         msg = json.loads(data.decode())
         if not isinstance(msg, dict):
+            return
+        if msg.get("fishtank") == 1:                   # (another Pietato's fish, in your tanks joined up: fishtank.py)
+            self.on_fish(ip, msg)
             return
         if msg.get("pie") == 1 or msg.get("pietato") == 1:
             self.on_pie(ip, msg)
@@ -1137,12 +1081,8 @@ class Camera:
 
     # buttons
     def press(self, name):
-        if name == "a":                               # decided when let go (a picture), or once held long enough
-            if self.recording is not None:            # (a video); while one's going, it stops there and then
-                self.stop_recording()
-                self.a_down = None
-            else:
-                self.a_down, self.a_used = time.monotonic(), False
+        if name == "a":
+            self.take_photo()
             return True
         if not self.steers:
             if name in ("up", "down", "left", "right", "x", "y", "start", "select"):
@@ -1182,28 +1122,13 @@ class Camera:
         self.action = "Going home"
         threading.Thread(target=self.post, args=("/api/ptz/home", {}), daemon=True).start()
 
-    def next_speed(self, step=1):
-        """The next speed it turns at (step -1: the one before)."""
+    def next_speed(self):
         order = ["normal", "fast", "slow"]
-        self.speed = order[(order.index(self.speed) + step) % len(order)]
+        self.speed = order[(order.index(self.speed) + 1) % len(order)]
         self.action = f"Speed: {self.speed}"
 
     def check_hold(self):
-        """Called every loop: SELECT held long enough turns Follow me on or off; START, on_start_hold; A, a video
-        starts. A video that's going: stopped and kept once it has stopped by itself (too long, the disk full).
-        True when the screen should be drawn again (the video's time, too, each second)."""
-        rec = self.recording
-        if rec is not None:
-            if rec.why:
-                self.stop_recording()
-                return True
-            if int(rec.secs) != self.rec_shown:
-                self.rec_shown = int(rec.secs)
-                return True
-        if self.a_down is not None and not self.a_used and time.monotonic() - self.a_down >= CAM_HOLD:
-            self.a_used = True
-            self.start_recording()
-            return True
+        """Called every loop: SELECT held long enough turns Follow me on or off; START, the speed."""
         if self.sel_down is not None and not self.sel_used \
                 and time.monotonic() - self.sel_down >= CAM_HOLD:
             self.sel_used = True
@@ -1212,58 +1137,9 @@ class Camera:
         if self.start_down is not None and not self.start_used \
                 and time.monotonic() - self.start_down >= CAM_HOLD:
             self.start_used = True
-            self.on_start_hold()
+            self.next_speed()
             return True
         return False
-
-    # making a video (A held)
-    rec_shown = -1                   # the second of it the screen last showed
-
-    def start_recording(self):
-        """A video of the camera on screen starts: what it sends from now on, into ~/Videos (A again stops it)."""
-        if not self.addr or self.recording is not None:
-            return
-        if self.frame is None:
-            self.action = "No picture to record yet"
-            return
-        try:
-            self.recording = Recording(turn=self.turn_of(self.addr))
-        except FileNotFoundError:
-            self.action = "Can't record: ffmpeg isn't installed"
-            return
-        except OSError as e:
-            self.action = f"Can't record: {e.strerror or e}"[:60]
-            return
-        self.rec_shown = 0
-        self.action = "Recording a video"
-        self.on_change()
-
-    def stop_recording(self):
-        """The video being made stopped and kept (finished on a thread of its own: ffmpeg takes a moment). Then
-        on_recorded(its path or None, why it stopped if it stopped by itself)."""
-        rec, self.recording = self.recording, None
-        if rec is None:
-            return
-        self.saving_videos += 1
-        self.action = "Saving the video…"
-
-        def finish():
-            try:
-                path = rec.stop()
-            except Exception:
-                path = None
-            self.saving_videos -= 1
-            self.action = "" if path else "No video: nothing came from the camera" if not rec.frames \
-                else "No video: it couldn't be saved"
-            self.on_recorded(path, rec.why)
-            self.on_change()
-        threading.Thread(target=finish, daemon=True, name="cam-video").start()
-
-    def record(self, gen, jpeg):
-        """A picture that came from the camera on screen: into the video, when one's being made of it."""
-        rec = self.recording
-        if rec is not None and gen == self.gen:
-            rec.feed(jpeg)
 
     # taking a picture
     def take_photo(self):
@@ -1366,11 +1242,6 @@ class Camera:
         return "Moving " + "-".join(parts) if parts else ""
 
     def release(self, name):
-        if name == "a":
-            down, self.a_down = self.a_down, None
-            if down is not None and not self.a_used:  # a tap: a picture (held: the video it started goes on)
-                self.take_photo()
-            return
         if name in self.held:
             self.held.discard(name)
             self.poked.set()
@@ -1385,165 +1256,3 @@ class Camera:
             self.start_down, tapped = None, not self.start_used
             if tapped:                                # a tap: back to where it started
                 self.go_home()
-
-
-class Feed:
-    """One of the grid's pictures: a camera's live picture, a thread of its own while it's on screen. Its pictures
-    are decoded no bigger than its place in the grid wants (quick on a Pi Zero), as many a second as the grid shows
-    (a Pi's camera, camera.py's, is asked to send no more); the newest stays up while it connects again."""
-
-    def __init__(self, cam, addr, size, fps):
-        self.cam, self.addr = cam, addr
-        self.size, self.fps = size, fps   # (its place in the grid, in the picture's own pixels; set as it's drawn)
-        self.pic = None              # the newest picture, made that size (PIL)
-        self.at = 0.0                # ...when it came
-        self.drawn = 0.0             # ...and when the one on the screen came
-        self.connecting = True       # till a picture comes, or comes again
-        self.lost = False            # nothing for a while: "Can't reach it"
-        self.alive = True
-        threading.Thread(target=self.run, daemon=True, name="cam-grid").start()
-
-    def live(self):
-        return self.alive and self.cam.running and self.cam.grid_on
-
-    def stop(self):
-        self.alive = False
-
-    @property
-    def stale(self):
-        """Its picture's old, and it's connecting again."""
-        return self.pic is not None and self.connecting and time.monotonic() - self.at > CAM_STALE
-
-    def wait(self, secs):
-        end = time.monotonic() + secs
-        while self.live() and time.monotonic() < end:
-            time.sleep(0.05)
-
-    def changed(self, picture_only=False):
-        if self.alive:
-            (self.cam.on_frame if picture_only and self.cam.on_frame is not None else self.cam.on_change)()
-
-    def run(self):
-        """As the Camera tab's picture of one camera (Camera.picture_loop), with nothing to steer: its stream
-        watched, or its picture fetched."""
-        cam, k = self.cam, cam_key(self.addr)
-        fails = 0
-        while self.live():
-            got = cam.known.get(k)
-            if not got:                               # (what answers there: found out once, as for one camera)
-                got = cam_detect(self.addr)
-                with cam.lock:
-                    if got:
-                        cam.known[k] = got
-                        cam.missing.pop(k, None)
-                    else:
-                        cam.missing[k] = time.time()
-                if not got:
-                    self.lost = True
-                    self.changed()
-                    self.wait(5.0)
-                    continue
-            kind, url = got["kind"], got["url"]
-            t0 = time.monotonic()
-            try:
-                if kind == "mjpeg" or (kind == "pie" and cam.kind_of(self.addr) in PIE_STREAMS
-                                       and cam_key(url) not in cam.no_stream):
-                    stream = url if kind == "mjpeg" else f"{url}{PIE_STREAM}?fps={max(1, round(self.fps))}"
-                    try:
-                        came = self.watch(stream, only_streams=kind == "pie")
-                    except (urllib.error.HTTPError, NotAStream) as ex:
-                        if kind != "pie" or getattr(ex, "code", 404) not in (404, 405, 501) or \
-                                cam.kind_of(self.addr) == USB_CAMERA:
-                            raise
-                        cam.no_stream.add(cam_key(url))   # (no stream there after all: its picture, fetched)
-                        continue
-                    if not came:
-                        raise OSError("no pictures came")
-                    fails, self.connecting = 0, True
-                    self.wait(CAM_RETRY[0])
-                    continue
-                self.show(cam_grab(url + "/api/camera.jpg" if kind == "pie" else url))
-                fails = 0
-            except Exception:
-                fails += 1
-                self.connecting = True
-                if (self.pic is None and fails >= 2) or (self.pic is not None and
-                                                         time.monotonic() - self.at > CAM_LOST):
-                    self.pic, self.lost = None, True
-                self.changed()
-                self.wait(CAM_RETRY[min(fails, len(CAM_RETRY)) - 1])
-                continue
-            self.wait(max(0.0, 1 / self.fps - (time.monotonic() - t0)))
-
-    def watch(self, url, only_streams=False):
-        """Its stream, as many pictures a second decoded as the grid shows (the rest passed over), till it ends.
-        How many came."""
-        came, last = 0, 0.0
-        with cam_open(url, timeout=5) as r:
-            if only_streams and "multipart/x-mixed-replace" not in (r.headers.get("Content-Type") or "").lower():
-                raise NotAStream(url)
-            stream_patience(r, CAM_STREAM_WAIT)
-            try:
-                for jpeg in mjpeg_frames(r, self.live, patience=CAM_STREAM_WAIT):
-                    came += 1
-                    now = time.monotonic()
-                    if now - last >= 0.8 / self.fps:
-                        last = now
-                        try:
-                            self.show(jpeg)
-                        except OSError:
-                            pass                      # a broken picture: the next one
-            except Exception:
-                if not came:
-                    raise
-        return came
-
-    def show(self, data):
-        """A picture that came: decoded no bigger than its place wants, turned as the camera is, made that size."""
-        from PIL import Image
-        size, turn = self.size, self.cam.turn_of(self.addr)
-        im = Image.open(io.BytesIO(data))
-        im.draft("RGB", (size[1], size[0]) if turn in (90, 270) else size)
-        pic = fit_picture(turn_picture(im.convert("RGB"), turn), size)
-        was = self.connecting or self.pic is None or self.lost
-        self.pic, self.at, self.connecting, self.lost = pic, time.monotonic(), False, False
-        self.changed(picture_only=not was)            # (back, or the first: the whole grid's drawn again)
-
-
-class Grid:
-    """The Camera tab's grid: several of your cameras' live pictures at once, a Feed each while it's on screen."""
-
-    def __init__(self, cam):
-        self.cam = cam
-        self.feeds = {}              # cam_key -> its Feed
-        self.slow = None             # a slower Pi (once it's looked)
-        self.lock = threading.Lock()
-
-    def want(self, places):
-        """These cameras on screen, each its place's size: {addr: (w, h)}, in the picture's own pixels. The others
-        stop. (While the Camera tab's running, with the grid up.)"""
-        if not (self.cam.running and self.cam.grid_on):
-            return
-        if self.slow is None:
-            self.slow = slow_pi()
-        fps = grid_fps(len(places), self.slow)
-        keys = {cam_key(a): a for a in places}
-        with self.lock:
-            for k in list(self.feeds):
-                if k not in keys or not self.feeds[k].alive:
-                    self.feeds.pop(k).stop()
-            for k, addr in keys.items():
-                feed = self.feeds.get(k)
-                if feed is None:
-                    self.feeds[k] = Feed(self.cam, addr, places[addr], fps)
-                else:
-                    feed.size, feed.fps = places[addr], fps
-
-    def feed(self, addr):
-        return self.feeds.get(cam_key(addr))
-
-    def stop(self):
-        with self.lock:
-            for feed in self.feeds.values():
-                feed.stop()
-            self.feeds = {}

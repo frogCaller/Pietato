@@ -3,7 +3,8 @@ folder's owner (gpitest here), in its group and the audio, video and render ones
 privileges, a little ahead of the menus; aplay, arecord and FFmpeg, which it starts, the same (FFmpeg behind
 everything else). What it makes is yours: your Soundboard folder, a recording in it, the sounds FFmpeg read kept in
 your .cache; and the banks' file, which media mode writes (as root), is yours too. Your home folder root's: as root,
-as before. In a mount namespace of its own: everything it makes is on a tmpfs at /srv there."""
+as before. The Band's player (bandplay.py, made from the Soundboard's) the same, the notes it makes kept in your
+.cache. In a mount namespace of its own: everything it makes is on a tmpfs at /srv there."""
 import json, os, pwd, grp, shutil, subprocess, sys, time, wave
 
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -169,7 +170,7 @@ check(f"the banks' file, written by media mode (root) for the new sound: yours, 
 # recording
 spin(4, lambda: b.mic is not None)
 m.press("l")                                           # (it opens on its Sequencer: L, its buttons)
-m.press("start"); m.press("a")
+m.press("start"); m.press("down"); m.press("down"); m.press("a")
 spin(3, lambda: b.rec is not None and b.rec["secs"] > 1.4)
 w = said(OUT + "/arecord.txt")
 m.press("a")
@@ -183,17 +184,6 @@ m.press("x")
 spin(0.5)
 check(f"...put on a button: the banks' file still yours ({owner(filed)})", owner(filed) == (me.pw_uid, me.pw_gid)
       and "x = Recording 1.wav" in read(filed))
-was = os.stat(rec).st_mtime_ns if os.path.exists(rec) else None
-m.press("start"); m.press("a")
-spin(3, lambda: b.rec is not None and b.rec["secs"] > 1.4)
-m.press("a")
-spin(6, lambda: b.placing is not None)
-m.press("x")
-spin(0.5)
-check(f"...another, on that button: in its place, by its name, and yours too ({owner(rec)}, "
-      f"{sorted(os.listdir(HOME + '/Soundboard'))})", owner(rec) == (me.pw_uid, me.pw_gid) and was is not None
-      and os.stat(rec).st_mtime_ns != was and "Recording 2.wav" not in os.listdir(HOME + "/Soundboard")
-      and "x = Recording 1.wav" in read(filed) and owner(filed) == (me.pw_uid, me.pw_gid))
 left = [n for n in os.listdir(T + "/static") if n != B.FILE]
 check(f"...and nothing else left in the static folder ({left}), nothing of root's in your Soundboard folder",
       not left and all(owner(os.path.join(HOME, "Soundboard", n)) == (me.pw_uid, me.pw_gid)
@@ -202,6 +192,30 @@ m.go_home()
 spin(0.5)
 gone = spin(4, lambda: not os.path.exists(f"/proc/{pid}") or status(pid) == {})
 check("leaving it: its player's gone", gone and b.proc is None)
+
+# the Band's player (Apps > Band: screens/band.py), made from the Soundboard's: the same
+os.remove(OUT + "/aplay.txt")
+m.open_app(next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Band"))
+spin(15, lambda: m.gig is not None and m.gig.loaded and len(m.gig.ready) == len(m.gig.loaded)
+     and "home=" in read(OUT + "/aplay.txt"))
+G = m.gig
+pid = G.proc.pid if G.proc is not None else 0
+st = status(pid)
+nice = os.getpriority(os.PRIO_PROCESS, pid) if pid else None
+w = said(OUT + "/aplay.txt")
+kept = HOME + "/.cache/pitato/band"
+names = os.listdir(kept) if os.path.isdir(kept) else []
+check(f"the Band's player: as you ({st.get('Uid')}), in your groups and no others, no new privileges "
+      f"({st.get('NoNewPrivs')}), ahead of the menus ({nice}); its aplay as you too ({w.get('uid')}); the notes it made "
+      f"({len(names)}) kept in your .cache, yours", st.get("Uid") == [str(me.pw_uid)] * 4
+      and st.get("Gid") == [str(me.pw_gid)] * 4 and sorted(int(x) for x in st.get("Groups", [])) == want_groups
+      and st.get("NoNewPrivs") == ["1"] and nice == g.BOARD_NICE and w.get("uid") == str(me.pw_uid)
+      and w.get("NoNewPrivs") == "1" and len(names) > 20 and len(G.ready) == len(G.loaded)
+      and all(owner(p) == (me.pw_uid, me.pw_gid) for p in [kept] + [kept + "/" + n for n in names]))
+m.go_home()
+spin(0.5)
+gone = spin(4, lambda: not os.path.exists(f"/proc/{pid}") or status(pid) == {})
+check("...and gone as its page is left", gone and m.gig is None)
 
 # your home folder root's: as root, as before
 os.remove(OUT + "/aplay.txt")

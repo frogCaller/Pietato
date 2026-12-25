@@ -10,8 +10,7 @@ One that goes quiet (its beacon stops) is missed: the others wonder where it wen
 weather, what another's doing, where you are, who's bigger: teasing, boasting, helping, learning, teaming up), and
 others may answer, in their own words (their Bot's model, Settings > Bot) or, without one, words of their own. You can
 say something too, on any of them. Quiet (on any of them) stops them talking among themselves, on all of them; they
-still answer you. (Settings > Bot > Bot chat is the same switch: screens/group.py keeps it the same on all of them, one
-that was off when it was said too.)
+still answer you.
 
 A party (party mode) has a bouncer: one in it with a camera of its own, looking (screens/group.py's bouncer_on). When
 its camera sees someone come in, it says what a bouncer at the door would (bouncer: now and then, BOUNCER_GAP), and
@@ -440,8 +439,7 @@ class Circle:
     members() -> your others as their beacons say: [{"url", "name", "id", "seen", "accent", "doing", "hw", "you":
     when you were last noticed there, or None}]; send(url, msg); fetch(url, since) -> [msg] (raises when it doesn't
     answer); words(how, ctx) -> a line (its model's, or builtin_line: on a thread of its own); talk() -> True while
-    they talk among themselves; set_talk(on, said): quiet, or talking again, said on one of them, then (by its clock);
-    on_new(msg), from whichever thread kept it; remark_every() -> minutes
+    they talk among themselves; set_talk(on); on_new(msg), from whichever thread kept it; remark_every() -> minutes
     (0: no remarks of its own); extra() -> more for ctx (the weather in words, what's true now, how it talks, your
     name); spawn(fn, name): fn on a thread of its own."""
 
@@ -467,7 +465,7 @@ class Circle:
         self.fetch = lambda url, since: []
         self.words = lambda how, ctx: builtin_line(how, ctx, self.rng)
         self.talk = lambda: True
-        self.set_talk = lambda on, said: None
+        self.set_talk = lambda on: None
         self.on_new = lambda msg: None
         self.remark_every = lambda: REMARK_EVERY
         self.extra = lambda: {}
@@ -643,12 +641,11 @@ class Circle:
         return msg
 
     def talk_heard(self, msg):
-        """Quiet, or talking again, said on any of them: the latest said is how it is (set_talk is told when, for
-        one that knows of a later word than any line it has: another's beacon says so, screens/group.py)."""
+        """Quiet, or talking again, said on any of them: the latest said is how it is."""
         with self.lock:
             later = any(m["kind"] == "talk" and m["t"] > msg["t"] for m in self.log)
         if not later:
-            self.set_talk(bool(msg.get("on")), msg["t"])
+            self.set_talk(bool(msg.get("on")))
 
     def open_ask(self, now=None):
         """The question you haven't answered, about one still quiet: that line, or None."""

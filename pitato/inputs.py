@@ -31,8 +31,6 @@ AXES = {  # d-pad reported as axes
     e.ABS_Y:     {-1: "up", 1: "down"},
 }
 TRIGGERS = {e.ABS_Z: "l2", e.ABS_RZ: "r2"}   # L2 and R2 as triggers (on a pad that has a right stick besides)
-THUMBS = {e.BTN_THUMBL: "l3", e.BTN_THUMBR: "r3"}   # a stick pressed in: only while it's a computer's or a TV's (Home >
-                                                    # Control another Pietato; Pad.thumb), and nothing anywhere else
 
 # a plain USB pad with no standard layout ("USB Gamepad", most SNES-style pads): the usual
 # order of its buttons. If yours differs, set it up in Settings > Controller.
@@ -679,17 +677,6 @@ class Pad:
         if ev.type != e.EV_ABS or ev.code not in self.sticks:
             return None
         return self.sticks[ev.code], self.stick_value(ev.code, ev.value)
-
-    def thumb(self, ev):
-        """("l3" or "r3", down) for a stick pressed in or let go of, or None: it wasn't one (or it's been set up as
-        another button in Settings > Controller)."""
-        if ev.type != e.EV_KEY or ev.value not in (0, 1) or ev.code in self.keys or ev.code not in THUMBS:
-            return None
-        return THUMBS[ev.code], ev.value == 1
-
-    def has_thumbs(self):
-        """Its sticks can be pressed in."""
-        return any(c in self.has and c not in self.keys for c in THUMBS)
 
     def sticks_now(self):
         """[(lx ly rx ry, -127 to 127)]: where its sticks are now."""

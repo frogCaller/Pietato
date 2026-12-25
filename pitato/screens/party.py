@@ -23,7 +23,6 @@ from ..coverfind import song_key
 from ..library import LISTEN_KINDS
 from ..party import (ClockServer, clock_offset, PARTY_LEAD, PARTY_PORT, PartyPlayer, PartyProc, probe, Relay,
                      RelayServer)
-from .attract import BORED_AFTER
 from .glow import GLOW_LEAD, GLOW_SOON
 from ..screen import aplay_device, sound_place
 from .. import savesync
@@ -83,7 +82,7 @@ class PartyScreen:
             return "End party mode"
         if self.party_on():
             return "Leave the party"
-        return "Party mode" if self.kind in ("audio", "radio") and self.saves_peers() else None
+        return "Party mode" if self.kind in LISTEN_KINDS and self.saves_peers() else None
 
     def party_job(self):
         """Its row picked: party mode started, ended, or left."""
@@ -95,10 +94,10 @@ class PartyScreen:
             self.party_start()
 
     # -- leading one ------------------------------------------------------------------------------------------------
-    def party_start(self, bored=False):
+    def party_start(self):
         """Your others that are on asked to join; then what's playing here starts again on all of them at once, in
-        step, from where it is. bored: the Bot's, left alone (screens/attract.py): only those left alone too join it."""
-        if self.kind not in ("audio", "radio") or not self.cur or not self.proc:
+        step, from where it is."""
+        if self.kind not in LISTEN_KINDS or not self.cur or not self.proc:
             self.toast("Play some music first", 3)
             return
         peers = self.saves_peers()
@@ -118,7 +117,7 @@ class PartyScreen:
 
         def ask(url):                                  # (new: one in another party switches to this one)
             said[url] = party_post(url, {"kind": "start", "token": token, "port": PARTY_PORT, "new": True,
-                                         "clock": time.monotonic(), **({"bored": True} if bored else {})}, PARTY_WAIT)
+                                         "clock": time.monotonic()}, PARTY_WAIT)
         jobs = [threading.Thread(target=ask, args=(url,), daemon=True) for url, _ in peers]
         for j in jobs:
             j.start()
@@ -132,10 +131,9 @@ class PartyScreen:
             self.toast(f"None of them could join{': ' + why if why and len(peers) == 1 else ''}", 4)
             return
         now = time.monotonic()
-        self.party = {"lead": True, "bored": bored, "token": token, "members": members, "clock": clock,
-                      "server": server, "relay": None, "song": "", "since": now, "quiet": None, "n": 0, "on": None,
-                      "said": now, "looked": now, "looking": 0, "missed": {}, "away": set(), "left": set(),
-                      "plain": set(),
+        self.party = {"lead": True, "token": token, "members": members, "clock": clock, "server": server,
+                      "relay": None, "song": "", "since": now, "quiet": None, "n": 0, "on": None, "said": now,
+                      "looked": now, "looking": 0, "missed": {}, "away": set(), "left": set(), "plain": set(),
                       "asked": {url: now + PARTY_AGAIN for url, _ in peers if url not in members and said.get(url)}}
         names = list(members.values())
         self.toast("Party mode with " + (names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]), 5)
@@ -242,7 +240,7 @@ class PartyScreen:
                 continue
             else:
                 p["asked"][url] = now + PARTY_AGAIN
-                msg = {"kind": "start", "port": PARTY_PORT, **({"bored": True} if p.get("bored") else {})}
+                msg = {"kind": "start", "port": PARTY_PORT}
             self.party_reach(p, url, name, msg, n, paused, now)
 
     def party_reach(self, p, url, name, msg, n, paused, since):
@@ -434,14 +432,6 @@ class PartyScreen:
         threading.Thread(target=ask, daemon=True, name="party-join").start()
 
     # -- in another's -----------------------------------------------------------------------------------------------
-    def party_free(self):
-        """Left alone, as a Pietato whose Bot started a party is (that party's only for those that are too): its Bot's
-        face up, or its home screen or a list, with nothing playing and no button pressed for a while."""
-        if self.bored_face_up():
-            return True
-        return (self.view in ("home", "list") and self.proc is None and self.game is None and self.prog is None
-                and time.monotonic() - self.stirred >= BORED_AFTER)
-
     def party_busy(self):
         """Why this one can't join a party now, or None."""
         if self.view == "update":
@@ -450,8 +440,6 @@ class PartyScreen:
             return "It's playing a game"
         if self.proc and self.kind not in LISTEN_KINDS and self.proc.poll() is None:
             return "It's playing a video"
-        if self.kind == "airplay" and not self.paused:
-            return "A phone's playing on it"
         if not self.active:
             return "It's in the terminal"
         return None
@@ -556,14 +544,11 @@ class PartyScreen:
             self.stop()                                # (the song before it: the leader's already stopped its own)
         place = sound_place(self.setting("sound"))
         pre, you = as_you(home_dir())
-        glow = self.glow_beats_wanted()                # (an LED grid pulsing to it: screens/glow.py; or the eyes
-        beat = self.music_beat if glow or self.dual_beats_wanted() or self.lcd_led_on() else None   # dancing:
-                                                                     # screens/dualeye.py; a Whisplay's light)
+        beat = self.glow_beat if self.glow_beats_wanted() else None   # (an LED grid pulsing to it: screens/glow.py)
         player = PartyPlayer(src, at, pos=pos, device=aplay_device(None, place[0]), volume=self.volume,
                              clock=time.monotonic if lead else self.party_clock, pre=pre, you=you, on_beat=beat,
-                             on_band=self.glow_band if glow else None,   # (your boards, each its own beat)
-                             on_sound=self.music_sound)   # (an OLED screen's bars: screens/oled.py; how loud, for
-                                                          #  the eyes)
+                             on_band=self.glow_band if beat is not None else None,   # (your boards, each its own beat)
+                             on_sound=self.oled_heard)   # (an OLED screen's bars: screens/oled.py)
         proc = PartyProc(player, title=title, artist=artist, length=length, lead=lead, control=self.party_control)
         if not lead:
             self.queue, self.qi = [it], 0
@@ -606,8 +591,6 @@ class PartyScreen:
             why = self.party_busy()
             if why:
                 return {"ok": False, "error": why}
-            if cmd.get("bored") is True and not self.party_free():
-                return {"ok": False, "error": "It's being used"}   # (the Bot's party: for those left alone)
             port = cmd.get("port")
             if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
                 return {"ok": False, "error": "What's that?"}

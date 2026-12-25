@@ -217,8 +217,8 @@ def frames(secs, step=0.05):
 
 
 apps = [a for a, _ in m.home_apps()]
-check(f"Games in the middle of the home screen's apps: {len(apps)} of them ({apps[5:10]})", len(apps) == 15
-      and apps[5:10] == ["Photos", "Videos", "Games", "Weather", "Finance"]
+check(f"Games in the middle of the home screen: {len(apps)} icons, three rows of five ({apps[5:10]})", len(apps) == 15
+      and g.home_cols(15) == 5 and apps[5:10] == ["Photos", "Videos", "Games", "Weather", "Finance"]
       and apps[10:] == ["Bot", "Apps", "Files", "System", "Settings"])
 icon = g.draw_icon("Games")
 check("...its icon: a game controller", icon.size == (84, 84) and len(icon.getcolors(1 << 16) or []) > 40)
@@ -297,8 +297,7 @@ while s.phase == "on":
 check(f"...the end of a game there: a word about it ({m.msg!r})", m.msg and "A to play again" in m.msg)
 m.press("select")
 frames(0.2)
-check(f"SELECT again: back in its box, in the middle of the page ({m.sim_layout()[0]})", not m.sim_full()
-      and (s.w, s.h) == (436, 342) and m.sim_layout()[0] == (100, 78, 540, 424))
+check("SELECT again: back beside its numbers", not m.sim_full() and (s.w, s.h) == (436, 342))
 said = []
 real_text = m.sim_text
 m.sim_text = lambda img, at, text, *a, **k: (said.append(text), real_text(img, at, text, *a, **k))[1]
@@ -306,7 +305,7 @@ m.sim_still = (None, None)
 m.sim_panel = (None, None, 0.0)
 m.dirty = True; m.flush()
 m.sim_text = real_text
-check(f"...nothing beside it: no name, no numbers ({said})", said == [])
+check(f"...its name beside it: Snake ({said[:1]})", said[:1] == ["Snake"] and "Games" not in said)
 cat = m.web_catalog()
 ga = next((a for a in cat["apps"] if a["name"] == "Games"), None)
 check(f"the web page: Games among its apps ({ga})", ga and ga["color"] == "#%02x%02x%02x" % g.HOME_ICONS["Games"][0]
@@ -419,7 +418,10 @@ def press(code, sec=0.15):
 
 
 apps = [a for a, _ in m.home_apps()]
-for _ in range(apps.index("Games")):                      # (▶ goes through the apps in order, page to page)
+row, col = divmod(apps.index("Games"), 5)
+for _ in range(row):
+    press(e.BTN_DPAD_DOWN)
+for _ in range(col):
     press(e.BTN_DPAD_RIGHT)
 press(e.BTN_SOUTH, 0.4)
 press(e.BTN_SOUTH, 0.4)                                    # (the Games list: Snake is first)

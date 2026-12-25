@@ -1,33 +1,24 @@
-"""Rhythm Survivor, for Now playing (SELECT there, after the lofi art): a dancer in the middle of a dance floor at
-night, moving to the beat. On its strong beats zombies (balls, each a soft colour, glowing brighter on the beat) drift
-in from the edges at a steady pace (PACE: not quicker on the beat), slowing as they come near and stopping short of the
-dancer (KEEP); on the others the dancer throws notes at the nearest, each its own colour and glowing: they arc
-through the air, flaring on the next beat, and land on the one after, clearing them. Played too: the d-pad walks the
-dancer on through a floor with no end (it stays in the middle; the floor and all on it move the other way under it),
-A held down throws note after note, and B's bomb bursts every ball. The dancer never falls (one that gets to it is
-cleared). Its beats are the ones the ear finds in a song of yours (ear.py), or a station's bass rising (hear: its
-bars); the ring round the dancer is Now playing's bars. Drawn at a whole part of the screen's size (fewer than twice
-GAME_LINES up its shorter side) and enlarged, so a Pi 4 or 5 keeps up (not a Pi Zero 2 W or a Pi 3:
-screens/music.py's bars_here)."""
+"""Game beat, for Now playing (SELECT there, after the lofi art): a dancer in the middle of a dance floor at night,
+moving to the beat. On its strong beats zombies (balls, each a soft colour, glowing brighter on the beat) drift in from
+the edges, slowing as they come and stopping short of the dancer (KEEP); on the others the dancer throws notes at the
+nearest, each its own colour and glowing: they arc through the air, flaring on the next beat, and land on the one
+after, clearing them. Nothing to do but watch: the dancer never falls (one that gets to it all the same is cleared).
+Its beats are the ones the ear finds in a song of yours (ear.py), or a station's bass rising (hear: its bars); the
+ring round the dancer is Now playing's bars. Drawn at a whole part of the screen's size (fewer than twice GAME_LINES
+up its shorter side) and enlarged, so a Pi 4 or 5 keeps up (not a Pi Zero 2 W or a Pi 3: screens/music.py's
+bars_here)."""
+import bisect
 import collections
 import math
 import random
 
 GAME_FPS = 24                    # its frames a second (fewer where they're slow to draw: media.py)
-GAME_SAY = 60.0                  # ...how many it managed, and how long each took, said in the log this often
 GAME_LINES = 360                 # drawn a whole part of the screen's size, fewer than twice this up its shorter
                                  # side (then enlarged)
 GAME_UNIT = 480                  # ...its sizes as on a screen this many pixels up its shorter side
-GAME_MOST = 30                   # zombies on the floor at once, at most
+GAME_MOST = 50                   # zombies on the floor at once, at most
 KEEP = 64                        # ...and no nearer the dancer than this (their edge; slowing as they come)
-PACE = 0.6                       # ...their speed's part they come at, all the time (steady, and slower than they
-                                 # came on average when they went quicker on each beat: 0.85 of it at 120 a minute)
-BITS_MOST = 80                   # bits flying from what's hit, at most
-SWING = 0.22                     # seconds the dancer takes to swing into its next pose on a beat (the web page's: a
-                                 # tenth, two or three of a Pi's frames: a jump, not a move), at most
-HOP = 0.32                       # ...and to hop, up and down again, at most
-TURN = 6.0                       # ...and how quickly it turns round to face what it throws at (all the way round,
-                                 # from facing right to facing left: two of these, a third of a second)
+BITS_MOST = 120                  # bits flying from what's hit, at most
 LATE = 0.2                       # a beat heard this long ago or more (a pause, a slow frame): a move, nothing else
 IDLE = 2.0                       # no beat this long: the dancer keeps moving at the tempo it had, all the same
 STATION_LONG = 180.0             # a station's waves grow over this long (a song's over its length)
@@ -37,15 +28,6 @@ INK = (236, 233, 226)            # the dancer
 NOTE_HUES = ((255, 92, 170), (255, 166, 62), (255, 228, 86), (108, 236, 134), (80, 206, 255), (172, 132, 255))
 NOTE_BEATS = 2                   # a note's in the air this many beats (glowing brighter on each), landing on the last
 NOTE_TIME = (0.5, 1.2)           # ...but no shorter or longer than this (seconds)
-THROW_TIME = 0.6                 # seconds one thrown with A is in the air (there and then: not to a beat)
-FIRE_EVERY = 0.1                 # ...and while A's held down, one this often
-NOTES_MOST = 40                  # notes in the air at once, at most
-WALK = 170                       # the dancer's walk (the d-pad held): pixels a second, at GAME_UNIT
-FAR = 120                        # a zombie left this far off the floor's corners (at GAME_UNIT) as it walks on: gone
-TILE = 56                        # the floor's tiles, this big (at GAME_UNIT)
-BOMB_BEATS = 16                  # B's bomb (a beat drop: every ball bursts) is ready again this many beats on...
-BOMB_BEAT = (0.3, 1.0)           # ...each no shorter or longer than this (seconds: a song with no beat found, too)
-FLASH_FADE = 2.2                 # ...its flash over the floor, gone in a little under half a second
 NOTE_SIZE = 1.3                  # its notes, this much bigger than the web page's
 GLOWS = 5                        # how bright a note's glow can be, in steps (each step's picture made once)
 FLOOR = ((19, 19, 17), (15, 15, 14))   # its tiles, in turn
@@ -78,7 +60,7 @@ class BeatGame:
         self.rnd = random.Random(seed if seed is not None else sum(map(ord, str(song or ""))))
         self.zombies, self.notes, self.bits, self.rings = [], [], [], []
         self.kills = 0
-        self.beat_at, self.beats, self.pose, self.face, self.facing = -9.0, 0, 0, 1, 1.0
+        self.beat_at, self.beats, self.pose, self.face = -9.0, 0, 0, 1
         self.spb, self.glow, self.spin, self.bass = 0.5, 0.0, 0.0, 0.0
         self.prev_spawn, self.last = False, "fire"
         self.hards = collections.deque(maxlen=16)      # the last beats' strengths: a strong one's over their middle
@@ -87,11 +69,7 @@ class BeatGame:
         self.low, self.low_at, self.low_was = 0.0, -9.0, 0.0   # (a station's bass, as it's been lately)
         self.progress, self.born = 0.0, None
         self.hue, self.glows = 0, {}                   # (the next note's colour; their glows' pictures, made once)
-        self.T, self.masks = TILE, None                # (its tiles' size; where they are: tile_masks)
-        self.cam = [0.0, 0.0]                          # how far the dancer's walked (the floor moved under it)
-        self.held, self.going = set(), (0, 0)          # ...the d-pad's arrows held down (it walks while they are)
-        self.firing, self.fire_next = False, 0.0       # A held down (note after note), and when its next goes
-        self.bomb_at, self.bomb_wait, self.flash = -1e9, BOMB_BEATS * 0.5, 0.0   # (B's last bomb; till the next)
+        self.tiles, self.tile_at = None, []            # (the floor's tiles, by how far they are from its middle)
 
     # -- the beat ---------------------------------------------------------------------------------------------
     def beat(self, t, hard=0.7, now=None):
@@ -132,8 +110,7 @@ class BeatGame:
         u, rnd = self.u, self.rnd.random
         n = round(2 + hard * 3 + self.progress * 4)
         reach = math.hypot(w, h) / 2 + 30 * u
-        mx, my = self.going                            # (walking: most come from ahead, where it's going)
-        side = math.atan2(my, mx) + (rnd() - 0.5) * 2.0 if (mx or my) and rnd() < 0.7 else rnd() * TAU
+        side = rnd() * TAU
         for i in range(n):
             if len(self.zombies) >= GAME_MOST:
                 break
@@ -157,7 +134,7 @@ class BeatGame:
             self.glow = 1.0
             return
         w, h = self.size
-        (cx, cy), u = self.where(), self.u
+        cx, cy, u, rnd = w / 2, h / 2, self.u, self.rnd.random
         reach = max(130 * u, min(w, h) * 0.26)
         near = sorted(((z["x"] - cx) ** 2 + (z["y"] - cy) ** 2, i) for i, z in enumerate(self.zombies)
                       if (not z["marked"] or z["hp"] > z["marked"])
@@ -167,114 +144,15 @@ class BeatGame:
         for n, (_, i) in enumerate(near[:shots]):
             z = self.zombies[i]
             z["marked"] += 1
-            self.note(z, z["x"], z["y"], flight, now, 1 if n % 2 else -1)
+            self.notes.append({"x0": cx, "y0": cy - 8 * u, "x": cx, "y": cy - 8 * u, "s": 0.0, "time": flight,
+                               "at": now, "tgt": z, "tx": z["x"], "ty": z["y"],
+                               "bend": (0.2 + rnd() * 0.25) * (1 if n % 2 else -1),
+                               "lift": (20 + rnd() * 28) * u, "hue": self.hue % len(NOTE_HUES), "vx": 0.0,
+                               "vy": 0.0, "tr": collections.deque(maxlen=4)})
+            self.hue += 1
         if near:
             self.face = -1 if self.zombies[near[0][1]]["x"] < cx else 1
         self.glow = 1.0
-
-    def throw(self, now):
-        """A: a note thrown there and then (not to a beat) at the zombie nearest the dancer that no note's on its way
-        to already (the nearest of all, if each has one), landing THROW_TIME on; with none on the floor, up into the
-        air, where it bursts. False: too many in the air already, or no floor yet."""
-        if self.size is None or len(self.notes) >= NOTES_MOST:
-            return False
-        w, h = self.size
-        (cx, cy), rnd = self.where(), self.rnd.random
-        free = [z for z in self.zombies if not z["marked"] or z["hp"] > z["marked"]] or self.zombies
-        z = min(free, key=lambda z: (z["x"] - cx) ** 2 + (z["y"] - cy) ** 2) if free else None
-        if z is not None:
-            z["marked"] += 1
-            tx, ty = z["x"], z["y"]
-            self.face = -1 if tx < cx else 1
-        else:                                          # (up, and a little to one side)
-            a = -math.pi / 2 + (rnd() - 0.5) * 1.6
-            tx, ty = cx + math.cos(a) * min(w, h) * 0.3, max(0.0, cy + math.sin(a) * min(w, h) * 0.3)
-        self.note(z, tx, ty, THROW_TIME, now, 1 if self.hue % 2 else -1)
-        self.glow = 1.0
-        return True
-
-    def note(self, z, tx, ty, flight, now, side):
-        """A note out of the dancer's hands now, at z (or to tx, ty, with none), its next colour: out to one side
-        (side), and up, landing flight seconds on."""
-        u, rnd = self.u, self.rnd.random
-        cx, cy = self.where()
-        self.notes.append({"x0": cx, "y0": cy - 8 * u, "x": cx, "y": cy - 8 * u, "s": 0.0, "time": flight,
-                           "at": now, "tgt": z, "tx": tx, "ty": ty, "bend": (0.2 + rnd() * 0.25) * side,
-                           "lift": (20 + rnd() * 28) * u, "hue": self.hue % len(NOTE_HUES), "vx": 0.0,
-                           "vy": 0.0, "tr": collections.deque(maxlen=4)})
-        self.hue += 1
-
-    def where(self):
-        """Where the dancer is: (x, y) on the screen. Its middle, always (as it walks, the floor moves)."""
-        w, h = self.size
-        return w / 2, h / 2
-
-    def hold(self, name, down):
-        """One of the d-pad's arrows (up, down, left, right) pressed (down) or let go: the dancer walks that way while
-        it's held."""
-        if name in ("up", "down", "left", "right"):
-            (self.held.add if down else self.held.discard)(name)
-
-    def fire_hold(self, down, now):
-        """A pressed (down) or let go: a note thrown there and then, and one every FIRE_EVERY after it for as long as
-        it's held (step)."""
-        self.firing = bool(down)
-        if down:
-            self.throw(now)
-            self.fire_next = now + FIRE_EVERY
-
-    def walk(self, dt):
-        """On across the floor (the d-pad held): WALK a second, the same on a slant, facing the way it goes. The
-        dancer stays in the middle of the screen; the floor and all that's on it move the other way under it, its
-        tiles going round and round (background): it never comes to an end."""
-        mx = ("right" in self.held) - ("left" in self.held)
-        my = ("down" in self.held) - ("up" in self.held)
-        self.going = (mx, my)
-        if not (mx or my) or dt <= 0:
-            return
-        step = WALK * self.u * dt / math.hypot(mx, my)
-        dx, dy = mx * step, my * step
-        self.cam[0] += dx
-        self.cam[1] += dy
-        self.shift(-dx, -dy)
-        if mx:
-            self.face = mx
-
-    def shift(self, dx, dy):
-        """All that's on the floor moved by dx, dy: the zombies, notes in the air (from where they were thrown, to
-        where they're going), bits flying, rings going out from where something was hit."""
-        for z in self.zombies:
-            z["x"] += dx
-            z["y"] += dy
-        for b in self.notes:
-            for kx, ky in (("x0", "y0"), ("x", "y"), ("tx", "ty")):
-                b[kx] += dx
-                b[ky] += dy
-            b["tr"] = collections.deque(((x + dx, y + dy) for x, y in b["tr"]), maxlen=b["tr"].maxlen)
-        for p in self.bits:
-            p[0] += dx
-            p[1] += dy
-        for r in self.rings:
-            if r[3] is not None:
-                r[3] = (r[3][0] + dx, r[3][1] + dy)
-
-    def bomb_charge(self, t):
-        """How ready B's bomb is: 0 just after one, 1 when it's ready."""
-        return max(0.0, min(1.0, (t - self.bomb_at) / self.bomb_wait))
-
-    def bomb(self, t):
-        """B: a beat drop. Every ball on the floor bursts at once, with a flash and a ring out from the dancer; ready
-        again BOMB_BEATS beats on. False: not ready yet (or no floor yet)."""
-        if self.size is None or self.bomb_charge(t) < 1.0:
-            return False
-        for z in self.zombies:
-            self.burst(z)
-        self.zombies.clear()
-        self.bomb_at, self.bomb_wait = t, BOMB_BEATS * max(BOMB_BEAT[0], min(BOMB_BEAT[1], self.spb))
-        self.flash = 1.0
-        self.rings += [[30 * self.u, 1.0, True, None, None], [12 * self.u, 0.8, False, None, None]]
-        self.glow = 1.0
-        return True
 
     def burst(self, z):
         self.kills += 1
@@ -299,18 +177,14 @@ class BeatGame:
             self.bass *= 0.95
         if t - self.beat_at > max(IDLE, self.spb * 3):   # (quiet a while: it dances on all the same)
             self.beat_at, self.pose, self.last = t, (self.pose + 1) % 4, "fire"
-        self.walk(dt)
         w, h = self.size
-        (cx, cy), u = self.where(), self.u
-        far = math.hypot(w, h) / 2 + FAR * u
-        for z in list(self.zombies):                   # (at the dancer)
+        cx, cy, u = w / 2, h / 2, self.u
+        pu = self.pulse(t)
+        for z in list(self.zombies):
             dx, dy = cx - z["x"], cy - z["y"]
             d = math.hypot(dx, dy) or 1.0
-            if d > far:                                # (left far behind as it walked on: gone, not cleared)
-                self.zombies.remove(z)
-                continue
             room = d - z["r"] - KEEP * u               # (how much nearer it may come: slower as it does, then still)
-            s = z["sp"] * PACE * max(0.0, min(1.0, room / (40 * u)))
+            s = z["sp"] * (0.25 + 1.9 * pu) * max(0.0, min(1.0, room / (40 * u)))
             go = min(s * dt, max(0.0, room))
             z["x"] += dx / d * go
             z["y"] += dy / d * go
@@ -318,9 +192,6 @@ class BeatGame:
             if d < z["r"] + 20 * u:                    # (one at the dancer all the same: cleared)
                 self.burst(z)
                 self.zombies.remove(z)
-        if self.firing and t >= self.fire_next:       # (A held down: note after note)
-            self.throw(t)
-            self.fire_next = max(self.fire_next + FIRE_EVERY, t + FIRE_EVERY / 2)
         for b in list(self.notes):
             self.fly(b, dt, t)
         if len(self.bits) > BITS_MOST:
@@ -340,8 +211,6 @@ class BeatGame:
                 self.rings.remove(r)
         self.glow = max(0.0, self.glow - dt * 4)
         self.spin = max(0.0, self.spin - dt * 1.6)
-        self.flash = max(0.0, self.flash - dt * FLASH_FADE)
-        self.facing += max(-dt * TURN, min(dt * TURN, self.face - self.facing))   # (turning round, not flipping)
 
     def fly(self, b, dt, t):
         """A note on through the air to t: along a curve from the dancer's hands to its zombie (wherever it's got
@@ -400,74 +269,41 @@ class BeatGame:
             self.notes.clear()
             self.bits.clear()
         self.size, self.u = (w, h), min(w, h) / GAME_UNIT
-        self.T = max(8, round(TILE * self.u))         # (whole pixels: its tiles go round exactly, 2 T each way)
-        self.glows = {}
+        self.glows, self.tiles = {}, None
 
-    def tile_at(self):
-        """Where the screen's top left corner is on tile_masks' pictures (less than two tiles in each way), with the
-        floor moved as far as the dancer's walked (cam). Not walked: a tile right under the dancer."""
-        w, h = self.size
-        T = self.T
-        return (round(self.cam[0] - (w / 2 % T - T / 2)) % (2 * T),
-                round(self.cam[1] - (h / 2 % T - T / 2)) % (2 * T))
-
-    def tile_masks(self):
-        """Where the floor's lighter tiles are, and its darker ones, with a gap round each, on a piece of it two
-        tiles bigger each way than the screen (for any of the floor to be cut from: background): two 1-bit pictures
-        (quicker to paste through than shades of grey). Made once for its size."""
-        if self.masks is not None and self.masks[0] == self.size:
-            return self.masks[1]
-        import numpy as np
-        from PIL import Image
-        w, h = self.size
-        T = self.T
-        ys, xs = np.mgrid[0:h + 2 * T, 0:w + 2 * T]
-        inside = (xs % T >= 1) & (xs % T < T - 1) & (ys % T >= 1) & (ys % T < T - 1)
-        odd = ((xs // T + ys // T) & 1).astype(bool)
-        pair = (Image.fromarray(inside & odd), Image.fromarray(inside & ~odd))
-        self.masks = (self.size, pair)
-        return pair
-
-    def looks(self, accent, depth=8):
-        """The floor's three looks on the whole screen, as if it were all one of them: the gaps between its tiles,
-        its lighter tiles, its darker ones. Each darker towards the edges with a little of the accent in the middle
-        (spread over a 16-bit screen's few steps: depth, as home.py's stepped has it), where the screen is: the
-        tiles move over them (background). Made once for its size and colour."""
+    def background(self, accent, depth=8):
+        """The floor with nothing on it: its tiles, darker towards the edges, a little of the accent in the middle
+        (spread over a 16-bit screen's few steps: depth, as home.py's stepped has it). Made once for its size and
+        colour."""
         key = (self.size, tuple(accent), depth)
         if self.back[0] == key:
             return self.back[1]
         import numpy as np
         from PIL import Image
         w, h = self.size
+        T = 56 * self.u
+        cx, cy = w / 2, h / 2
+        img = np.zeros((h, w, 3), np.float32)
+        img[:] = BACK
         ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
-        d = np.hypot(xs - w / 2, ys - h / 2) / (max(w, h) * 0.75)
+        i = np.floor((xs - (cx % T - T / 2)) / T).astype(int)
+        j = np.floor((ys - (cy % T - T / 2)) / T).astype(int)
+        inside = (((xs - (cx % T - T / 2)) % T) >= 1) & (((xs - (cx % T - T / 2)) % T) < T - 1) \
+            & (((ys - (cy % T - T / 2)) % T) >= 1) & (((ys - (cy % T - T / 2)) % T) < T - 1)
+        odd = ((i + j) & 1).astype(bool)
+        img[inside & odd] = FLOOR[0]
+        img[inside & ~odd] = FLOOR[1]
+        d = np.hypot(xs - cx, ys - cy) / (max(w, h) * 0.75)
         warm = np.clip(1 - d / 0.35, 0, 1)[..., None] * 0.08          # (the accent in the middle, fading by a third)
         dark = np.clip((d - 0.35) / 0.65, 0, 1)[..., None] * 0.75       # (and darker out to the edges)
-        out = []
-        for colour in (BACK, FLOOR[0], FLOOR[1]):
-            img = np.empty((h, w, 3), np.float32)
-            img[:] = colour
-            img = (img * (1 - warm) + np.array(accent, np.float32) * warm) * (1 - dark)
-            pic = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8), "RGB")
-            if depth != 8:
-                from .home import stepped
-                pic = stepped(pic, depth)
-            out.append(pic)
-        self.back = (key, tuple(out))
-        return self.back[1]
-
-    def background(self, accent, depth=8):
-        """The floor with nothing on it, as far on as the dancer's walked: its tiles (cut from its looks where they
-        are now), darker towards the edges, a little of the accent in the middle. An RGB picture of its own."""
-        gaps, light, dark = self.looks(accent, depth)
-        lit, dim = self.tile_masks()
-        w, h = self.size
-        qx, qy = self.tile_at()
-        box = (qx, qy, qx + w, qy + h)
-        img = gaps.copy()
-        img.paste(light, (0, 0), lit.crop(box))
-        img.paste(dark, (0, 0), dim.crop(box))
-        return img
+        img = img * (1 - warm) + np.array(accent, np.float32) * warm
+        img = img * (1 - dark)
+        pic = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8), "RGB")
+        if depth != 8:
+            from .home import stepped
+            pic = stepped(pic, depth)
+        self.back = (key, pic)
+        return pic
 
     def frame(self, W, H, t, levels=(), paused=False, accent=(229, 51, 42), progress=0.0, depth=8):
         """The floor at t, W x H (an RGB picture): moved on to then, unless paused (depth: the bits a colour has on
@@ -480,9 +316,9 @@ class BeatGame:
             self.step(t, levels)
         else:
             self.t = t
-        img = self.background(accent, depth)
+        img = self.background(accent, depth).copy()
         d = ImageDraw.Draw(img, "RGBA")
-        u, (cx, cy) = self.u, self.where()
+        u, cx, cy = self.u, w / 2, h / 2
         pu = self.pulse(t)
         self.draw_floor(d, pu, accent)
         for r, a, lit, at, hue in self.rings:
@@ -495,7 +331,6 @@ class BeatGame:
             else:
                 d.ellipse((at[0] - r, at[1] - r, at[0] + r, at[1] + r), outline=colour, width=max(1, round(2 * u)))
         self.draw_ring(d, cx, cy, levels, accent)
-        self.draw_charge(d, cx, cy, t, pu, accent)
         for x, y, _, _, life, most, colour, s in self.bits:   # (faded into the dark floor: no mixing to do)
             a = min(1.0, life / most * 1.4)
             if a > 0.08:
@@ -510,47 +345,33 @@ class BeatGame:
         self.draw_dancer(d, cx, cy, pu, t, accent)
         for b in self.notes:
             self.draw_note(img, d, b, lit, pu)
-        if self.flash > 0.02:                          # (a bomb just gone off: the floor lit up, fading)
-            d.rectangle((0, 0, w, h), fill=(255, 255, 255, int(255 * 0.4 * self.flash)))
         if k > 1:
             img = img.resize((w * k, h * k), Image.BILINEAR)
         return img if img.size == (W, H) else img.crop((0, 0, W, H))
 
     def draw_floor(self, d, pu, accent):
-        """The beat's ripple across the floor: the tiles round a ring going out from the dancer, lit a little (the
+        """The beat's ripple across the floor: the tiles round a ring going out from the middle, lit a little (the
         accent on a beat that brought zombies)."""
         if pu < 0.02:
             return
         w, h = self.size
-        u, T = self.u, self.T
-        qx, qy = self.tile_at()                        # (the tiles where they are now: background's)
+        u = self.u
+        if self.tiles is None:                         # (each tile: how far its middle is from the floor's, and
+            T = 56 * u                                 #  where it is; nearest first)
+            cx, cy = w / 2, h / 2
+            ox, oy = cx % T - T / 2, cy % T - T / 2
+            self.tiles = sorted((math.hypot(ox + (i + 0.5) * T - cx, oy + (j + 0.5) * T - cy),
+                                 (ox + i * T + 1, oy + j * T + 1, ox + (i + 1) * T - 2, oy + (j + 1) * T - 2))
+                                for i in range(-1, int(w / T) + 2) for j in range(-1, int(h / T) + 2))
+            self.tile_at = [t[0] for t in self.tiles]
         ring = (1 - pu) * max(w, h) * 0.45
         band = 80 * u
-        cx, cy = self.where()
         colour, most = (tuple(accent), 0.08) if self.last == "spawn" else (INK, 0.05)
-        for i in range(qx // T, (qx + w) // T + 1):
-            x0 = i * T - qx
-            for j in range(qy // T, (qy + h) // T + 1):
-                y0 = j * T - qy
-                off = abs(math.hypot(x0 + T / 2 - cx, y0 + T / 2 - cy) - ring)
-                if off < band:
-                    a = int(255 * (1 - off / band) * pu * most)
-                    if a >= 3:                         # (any fainter, and it wouldn't show)
-                        d.rectangle((x0 + 1, y0 + 1, x0 + T - 2, y0 + T - 2), fill=colour + (a,))
-
-    def draw_charge(self, d, cx, cy, t, pu, accent):
-        """B's bomb, round the dancer's feet: a ring filling up in the accent as it's made ready again, whole (and
-        brighter on the beat) when it's ready."""
-        u = self.u
-        r, oy = 30 * u, cy + 14 * u
-        box = (cx - r, oy - r * 0.42, cx + r, oy + r * 0.42)
-        width = max(2, round(3 * u))
-        c = self.bomb_charge(t)
-        d.ellipse(box, outline=INK + (34,), width=width)
-        if c >= 1.0:
-            d.ellipse(box, outline=tuple(accent) + (int(255 * (0.6 + 0.4 * pu)),), width=width)
-        elif c > 0.0:
-            d.arc(box, -90, -90 + 360 * c, fill=tuple(accent) + (150,), width=width)
+        for k in range(bisect.bisect_left(self.tile_at, ring - band), bisect.bisect_right(self.tile_at, ring + band)):
+            at, box = self.tiles[k]
+            a = int(255 * (1 - abs(at - ring) / band) * pu * most)
+            if a >= 3:                                 # (any fainter, and it wouldn't show)
+                d.rectangle(box, fill=colour + (a,))
 
     def draw_ring(self, d, cx, cy, levels, accent):
         """Now playing's bars, round the dancer's feet: low notes at the top and bottom, in the accent."""
@@ -590,41 +411,32 @@ class BeatGame:
             pic = self.glows[key] = Image.alpha_composite(glow, disc)
         return pic
 
-    def moves(self, t):
-        """Where the dancer is in its dance at t: (the pose it's coming from, the one it's going to, how far
-        between them: 0 to 1, how high it's hopped). It swings into its next pose on the beat over SWING (quickly,
-        then slowing as it gets there), hops over HOP, and leans a little towards the next pose late in the beat:
-        spread out enough that a Pi's frames, fifteen or twenty a second, catch it moving, not jumping from pose to
-        pose."""
+    def draw_dancer(self, d, x, y, pu, t, accent):
+        """The dancer: holding its pose, leaning a little towards the next one late in the beat, then swinging into
+        it on the beat (overshooting a touch), hopping, turning to face what it fires at, and spinning round every
+        sixteenth beat."""
+        u = self.u
         tb = max(0.0, t - self.beat_at)
         spb = max(0.2, self.spb)
         ph = min(1.0, tb / spb)
-        swing = min(SWING, spb * 0.45)
+        hit = min(0.12, spb * 0.28)
         pose = self.pose
-        if tb < swing:
+        if tb < hit:
             frm, to = (pose + 3) % 4, pose
-            q = 1 - tb / swing
-            k = 0.25 + 0.75 * (1 - q * q)
+            q = tb / hit - 1
+            k = 0.2 + 0.8 * (1 + 2.2 * q * q * q + 1.2 * q * q)
         else:
             frm, to = pose, (pose + 1) % 4
-            a = (ph - 0.55) / 0.45 if ph > 0.55 else 0.0
-            k = 0.25 * a * a
-        up = min(1.0, tb / min(HOP, spb * 0.7))
-        hop = math.sin(up * math.pi) * (8 if pose == 0 else 4) + math.sin(ph * math.pi) * 2
-        return frm, to, k, hop
-
-    def draw_dancer(self, d, x, y, pu, t, accent):
-        """The dancer, as it moves (moves): turning round to face what it throws at, and spinning round every
-        sixteenth beat."""
-        u = self.u
-        frm, to, k, hop = self.moves(t)
+            a = (ph - 0.66) / 0.34 if ph > 0.66 else 0.0
+            k = 0.2 * a * a
 
         def mix(a, b):
             return a + (b - a) * k
         limbs = [[mix(v, POSES[to][i][j]) for j, v in enumerate(s)] for i, s in enumerate(POSES[frm])]
         lean, hx = mix(LEAN[frm], LEAN[to]), mix(HEAD_X[frm], HEAD_X[to])
+        hop = (pu * 9 if pose == 0 else pu * 4) + math.sin(ph * math.pi) * 2
         sq = pu * 0.1
-        sx = (1 + sq) * self.facing * (math.cos(self.spin * TAU * 2) if self.spin > 0 else 1) or 0.001
+        sx = (1 + sq) * self.face * (math.cos(self.spin * TAU * 2) if self.spin > 0 else 1) or 0.001
         sy = 1 - sq
         cl, sl = math.cos(lean), math.sin(lean)
 

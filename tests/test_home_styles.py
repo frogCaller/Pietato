@@ -1,11 +1,9 @@
-"""Settings > Appearance > Home screen style: Bright (to start with), Glass and Cards (Minimal's gone: one picked before
-is Glass now; Lines, the fourth, has a test of its own: test_home_lines.py), each drawn its own way, a page of apps at
-a time (8 on the GPi Case's screen, bigger than when all 15 were on it at once; a dot for each page), and each with
-every app's line along the bottom, what's playing popping up, and the weather there once Weather knows where you are
-(and not before). Cards on a bigger screen: a TV's and an ultrawide's all 15 at once, five across in three rows, as
-far apart across as down, no dots (▶, ▼ and ▲ going through them). Settings > Appearance > Background: the dark ones as
-ever, and brighter ones with them (strong colours, pale ones), the home screen's words in the ink each needs; A on its
-row opens a page of them all."""
+"""Settings > Appearance > Home screen style: Bright, Glass (to start with) and Cards (Minimal's gone: one picked before
+is Glass now), each drawn its own way, and each with every app's line along the bottom, what's playing popping up,
+and the weather there once Weather knows where you are (and not before). Cards on a bigger screen: a TV's as far
+apart across as down; an ultrawide's in two rows of taller cards (▶, ▼ and ▲ going through them); the GPi
+Case's as ever. Settings > Appearance > Background: the dark ones as ever, and brighter ones with them (strong
+colours, pale ones), the home screen's words in the ink each needs; A on its row opens a page of them all."""
 import io, json, os, shutil, subprocess, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -79,9 +77,8 @@ rows = [r[0] for r in m.settings_page_rows("appearance")]
 row = m.settings_page_rows("appearance")[rows.index("home_style")]
 check(f"Settings > Appearance has it, after Background ({row[1]}: {row[2]})",
       rows.index("home_style") == rows.index("wallpaper") + 1 and row[1] == "Home screen style"
-      and row[2] == ["Bright", "Glass", "Cards", "Lines"]
-      and "home_style" not in [r[0] for r in m.settings_root_rows()])
-check("Bright to start with", m.setting("home_style") == "Bright" and m.home_style() == "Bright")
+      and row[2] == ["Bright", "Glass", "Cards"] and "home_style" not in [r[0] for r in m.settings_root_rows()])
+check("Glass to start with", m.setting("home_style") == "Glass" and m.home_style() == "Glass")
 for old, new in (("Original", "Bright"), ("Style 2", "Glass"), ("Style 3", "Glass"), ("Style 4", "Cards"),
                  ("Minimal", "Glass")):
     m.state["settings"]["home_style"] = old
@@ -90,23 +87,15 @@ check("one picked by its earlier name (Original, Style 2...): the same one, by i
 m.state["settings"]["home_style"] = "Glass"
 m.tab = m.tab_index("settings"); m.view = "list"; m.set_page, m.set_sel = m.settings_place("home_style")
 seen = []
-for _ in range(4):
+for _ in range(3):
     m.press("right"); seen.append(m.setting("home_style"))
-check(f"right goes through them all and round ({seen})", seen == ["Cards", "Lines", "Bright", "Glass"])
+check(f"right goes through them all and round ({seen})", seen == ["Cards", "Bright", "Glass"])
 check("...and it's kept", json.load(open(g.STATE_FILE))["settings"]["home_style"] == "Glass")
 m.state["settings"]["home_style"] = "Teletext"
-check("one it doesn't know: Bright, as to start with", m.home_style() == "Bright")
+check("one it doesn't know: Glass", m.home_style() == "Glass")
 m.go_home()
 
-def box_of(name):
-    """Where an app's tile (or its card) is, on its page of apps."""
-    cols, rows = m.page_grid()
-    k = apps.index(name)
-    return m.card_box(k, g.home_layout(len(apps), cols), cols, k // (cols * rows) * rows)
-
-
 shots = {}
-OWN = {"Bright": 72, "Glass": 74, "Cards": 92}       # (each look's tile, or its card's height, at its own size)
 for style in ["Bright", "Glass", "Cards"]:
     m.set_setting("home_style", style)
     m.view = "home"; m.home_sel = apps.index("Games")
@@ -114,14 +103,8 @@ for style in ["Bright", "Glass", "Cards"]:
     texts = drawn(m)
     took = time.perf_counter() - t0
     img = FB.last.convert("RGB"); shots[style] = img
-    x0, y0, x1, y1 = box_of("Games")
-    dots_y = 480 - m.FOOTER - m.PAGE_FOOT // 2
-    check(f"{style}: a page of apps at a time, the first 8 on the GPi Case's screen ({m.page_grid()} of them), bigger "
-          f"than its own size ({y1 - y0:.0f} px, not {OWN[style]}), a dot for each page under them, this one's lit",
-          m.page_grid() == (4, 2) and all(a in texts for a in apps[:8]) and not any(a in texts for a in apps[8:])
-          and y1 - y0 >= OWN[style] * 1.2 and near(img.getpixel((320 - 9, dots_y)), g.ACCENT, 30)
-          and not near(img.getpixel((320 + 9, dots_y)), g.ACCENT, 60)
-          and img.getpixel((320 + 9, dots_y)) != img.getpixel((320 + 40, dots_y)))
+    slots = g.home_layout(len(apps), 5)
+    x0, y0, x1, y1 = m.card_box(apps.index("Games"), slots, 5, 0)
     missing = []
     for k, name in enumerate(apps):                 # every app's line along the bottom
         m.home_sel = k
@@ -138,27 +121,26 @@ for style in ["Bright", "Glass", "Cards"]:
         date = next((t for t in texts if "day, " in t), None)
         check("...the time big and bold (the typeface the others have), the date under it",
               fonts[clock] is F["home1_clock"] and fonts.get(date) is F["home1_date"])
-        check("...an accent ring round the app picked", near(img.getpixel((int(x0) - 6, int((y0 + y1) / 2))), g.ACCENT))
+        check("...an accent ring round the app picked", near(img.getpixel((int(x0) - 5, int((y0 + y1) / 2))), g.ACCENT))
         check("...its name bold, the others' not", fonts.get("Games") is F["home1_label_b"]
               and fonts.get("Music") is F["home_label"])
         check("...the buttons straight on the background, a thin line over them (no bar of their own)",
               near(img.getpixel((100, 480 - m.FOOTER + 4)), g.LINE, 4)
               and img.getpixel((5, 470)) == g.wallpaper("Midnight", (640, 480)).getpixel((5, 470)))
         tile = m.home_icon("Games")
-        size = m.home_geometry()[0]
-        check(f"...bright tiles, white glyphs (Games: {tile.getpixel((13, 8))[:3]}, {size} px)",
-              tile.size == (size, size) == (92, 92) and near(tile.getpixel((13, 8)), (58, 152, 96), 4)
-              and near(img.getpixel((int(x0 + size * 0.5), int(y0 + size * 0.42))), (246, 248, 250), 40))
+        check(f"...bright tiles, white glyphs (Games: {tile.getpixel((10, 6))[:3]})", tile.size == (72, 72)
+              and near(tile.getpixel((10, 6)), (58, 152, 96), 4) and near(img.getpixel((int(x0 + 36), int(y0 + 30))),
+                                                                          (246, 248, 250), 40))
     elif style == "Glass":
         check("...the time thin (Inter)", fonts[clock] is F["home_clock"])
-        check("...the app picked: a bright edge", sum(img.getpixel((int((x0 + x1) / 2), int(y0 + 1)))) > 450)
+        check("...the app picked: a bright edge", sum(img.getpixel((int(x0 + 37), int(y0 + 1)))) > 450)
         check("...a thin line over the buttons", near(img.getpixel((100, 480 - m.FOOTER + 4)), g.LINE, 4)
               and not near(img.getpixel((5, 480 - m.FOOTER + 4)), g.LINE, 4))
     else:
         check("...an accent line by the time", near(img.getpixel((18, 60)), g.ACCENT))
         lift = getattr(HS, "CARD_LIFT", 0)
         inside = img.getpixel((int(x0) + 6, int((y0 + y1) / 2)))
-        beside = img.getpixel((int(box_of("Videos")[0]) + 6, int((y0 + y1) / 2)))
+        beside = img.getpixel((int(x0) + 6 - 122, int((y0 + y1) / 2)))
         check(f"...cards: the picked one a little bigger ({lift} px each way), ringed in the accent "
               f"({img.getpixel((int((x0 + x1) / 2), int(y0) - lift + 1))}), and nothing more: no accent in the card, "
               f"as the others ({inside}; the one beside it: {beside})",
@@ -169,53 +151,20 @@ for style in ["Bright", "Glass", "Cards"]:
         pale = FB.last.convert("RGB")
         ring_p = pale.getpixel((int((x0 + x1) / 2), int(y0) - lift + 1))
         mid_y = int((y0 + y1) / 2)
-        in_p, other = pale.getpixel((int(x0) + 6, mid_y)), pale.getpixel((int(box_of("Videos")[0]) + 6, mid_y))
+        in_p, other = pale.getpixel((int(x0) + 6, mid_y)), pale.getpixel((int(x0) + 6 - 122, mid_y))
         ring_want = m.home_accent()
         m.set_setting("wallpaper", "Midnight")
         drawn(m)
         check(f"...over a pale background (Lemon), its white card as the others ({in_p}; another: {other}), ringed in "
               f"a darker accent, to stand out ({ring_p})", near(ring_p, ring_want, 30) and sum(ring_p) < 400
               and near(in_p, other, 3))
-        first, last = box_of("Home"), box_of("Radio")
-        check(f"...four across the screen, as wide as fit, shaped as ever ({x1 - x0:.0f} x {y1 - y0:.0f})",
-              (round(x1 - x0), round(y1 - y0)) == (134, 117) and abs(first[0] - (640 - last[2])) < 1
-              and abs(first[0] - m.CARD_X) < 1 and 1.05 < (x1 - x0) / (y1 - y0) < 1.25)
+        check(f"...as wide as fit ({x1 - x0:.0f} x {y1 - y0:.0f})", x1 - x0 == 108 and y1 - y0 == 92)
         check("...Home on its card", "Home" in texts)
         a_x = next(xy for t, f, xy in said if t == "A")[0]
         check("...rings round the buttons' letters", near(img.getpixel((int(a_x) - 10, 456)), (150, 158, 170), 40)
               and near(img.getpixel((int(a_x), 456 - 6)), img.getpixel((int(a_x), 456 - 6)), 0))
 
-# ---- Bright: the app picked in a ring as far from its tile on every side -------------------------------------------
-import numpy as np  # noqa: E402
-
-
-def ring_room(k):
-    """Bright, app k picked, as drawn: how far its ring is from its tile's own pixels (left, right, above, below)."""
-    m.home_sel = k
-    drawn(m)
-    pic = np.asarray(FB.last.convert("RGB")).astype(int)
-    cols, rows = m.page_grid()
-    x0, y0, x1, y1 = box_of(apps[k])
-    tx, ty, size = int(x0), int(y0), m.home_geometry()[0]
-    near_it = pic[ty - 20:ty + size + 20, tx - 20:tx + size + 20]
-    ring = np.abs(near_it - np.array(m.home_accent(m.home_ink())[:3])).max(axis=2) < 25
-    ring[20:20 + size, 20:20 + size] = False           # (the tile's own pixels: not its ring)
-    ys, xs = np.where(ring)
-    return 20 - xs.min(), xs.max() + 1 - (20 + size), 20 - ys.min(), ys.max() + 1 - (20 + size)
-
-
-m.set_setting("home_style", "Bright")
-m.view = "home"
-rooms = {}
-for w, h in ((640, 480), (960, 540), (853, 480)):
-    m.fb.w, m.fb.h = w, h
-    rooms[f"{w}x{h}"] = {ring_room(k) for k in (0, 5, 6, 7, 10, 14)}
-del m.fb.w, m.fb.h                                  # (the GPi Case's again)
-check(f"Bright: the app picked in a ring as far from its tile on every side, on the GPi Case's screen and a TV's "
-      f"(left, right, above, below: {rooms})",
-      all(len(r) == 1 and len(set(next(iter(r)))) == 1 and min(next(iter(r))) >= 4 for r in rooms.values()))
-
-# ---- Cards on a bigger screen: a TV's and an ultrawide's all at once, as far apart across as down -------------------
+# ---- Cards on a bigger screen: a TV's as far apart as its rows are; an ultrawide's in two rows of taller cards ----
 def card_gaps(cols):
     """(a card's width and height, the gap across, the gap down) for the cards just drawn."""
     slots = g.home_layout(len(apps), cols)
@@ -227,38 +176,33 @@ m.set_setting("home_style", "Cards")
 m.view, m.home_sel = "home", 0
 m.fb.w, m.fb.h = 960, 540                           # (a TV's, its menus 960 x 540)
 texts = drawn(m)
-wide, high, across, down = card_gaps(m.home_columns())
-dots = [w for box, w in m.taps if w[0] == "home_page"]
-check(f"Cards on a TV: all 15 at once, five across in three rows, as far apart across as down, none drawn out wide "
-      f"({wide} x {high}, {across} across, {down} down), no dots for pages ({m.home_pages(len(apps))} page)",
-      m.page_grid() == (5, 3) and across == down >= 20 and high <= wide <= 1.75 * high and high >= 100
-      and all(a in texts for a in apps) and m.home_pages(len(apps)) == 1 and not dots)
-x0, y0, x1, y1 = m.card_box(len(apps) - 1, g.home_layout(len(apps), 5), 5, 0)
-check(f"...the last row clear of the buttons along the bottom ({y1:.0f}, the buttons from {540 - m.FOOTER})",
-      y1 < 540 - m.FOOTER)
+wide, high, across, down = card_gaps(m.home_columns(len(apps)))
+check(f"Cards on a TV: five across, as far apart across as down, none drawn out wide ({wide} x {high}, {across} "
+      f"across, {down} down)", m.home_columns(len(apps)) == 5 and across == down == 27 and wide <= 1.75 * high
+      and "Settings" in texts)
 m.fb.w, m.fb.h = 1140, 480                          # (an ultrawide's: 3440 x 1440, its menus 1140 x 480)
 texts = drawn(m)
-cols = m.home_columns()
+cols = m.home_columns(len(apps))
 wide, high, across, down = card_gaps(cols)
-check(f"...on an ultrawide: {cols} across in three rows too, as far apart across as down ({wide} x {high}, {across} "
-      f"across, {down} down), all 15 on it", m.page_grid() == (5, 3) and abs(across - down) <= 1
-      and high <= wide <= 1.75 * high and all(a in texts for a in apps))
-name_y = next(xy for t, f, xy in said if t == "Home")[1]
+check(f"...on an ultrawide: two rows, {cols} across, taller cards as far apart across as down ({wide} x {high}, "
+      f"{across} across, {down} down), every app on it", cols == 8 and high == 118 and across == down == 26
+      and m.home_rows_fit() == 2 and all(n in texts for n in ("Home", "Games", "Settings")))
+glyph_y = next(xy for t, f, xy in said if t == "Home")[1]
 x0, y0, x1, y1 = m.card_box(0, g.home_layout(len(apps), cols), cols, 0)
-k = (y1 - y0) / 92
-check(f"...its name as far up a bigger card as ever, to its size ({y1 - name_y:.0f} of {y1 - y0:.0f}), its glyph "
-      f"bigger too ({m.card_glyph()} px)", y1 - name_y == round(16 * k) and m.card_glyph() == round(52 * k) > 52)
+check(f"...its name lower down a taller card, in the middle of it with its glyph ({glyph_y - y0:.0f} of {y1 - y0:.0f})",
+      y1 - glyph_y == 16 + (118 - 92) // 2)
 moves = []
 for b in ("right",) * 8 + ("down", "up"):
     m.press(b); moves.append(apps[m.home_sel % len(apps)])
-check(f"...▶ along the top row and on to the next; ▼ a row down, ▲ back up ({moves})",
-      moves[:8] == apps[1:9] and moves[8] == apps[13] and moves[9] == apps[8])
+check(f"...▶ along the top row and on to the next; ▼ and ▲ to the nearest below and above ({moves})",
+      moves[:8] == apps[1:9] and moves[8] == apps[8] and moves[9] in apps[:8])
 m.set_setting("home_style", "Glass")
-check(f"...Glass's on an ultrawide: the same page of them ({m.page_grid()})", m.page_grid() == (5, 3))
+check(f"...Glass's on an ultrawide: three rows as ever ({m.home_columns(len(apps))} across)",
+      m.home_columns(len(apps)) == 5 and m.home_rows_fit() == 3)
 del m.fb.w, m.fb.h                                  # (the GPi Case's again)
 m.set_setting("home_style", "Cards")
-check(f"...and on the GPi Case four across ({card_gaps(4)})",
-      m.home_columns() == 4 and card_gaps(4) == (134, 117, 21, 21))
+check(f"...and on the GPi Case as ever ({card_gaps(5)})",
+      m.home_columns(len(apps)) == 5 and card_gaps(5) == (108, 92, 14, 12))
 
 # the pop-up, in each
 radio = {"key": "r1", "title": "Jazz Radio", "kind": "radio", "src": "http://192.168.1.20:8000/jazz", "sub": ""}
@@ -314,41 +258,42 @@ def is_dark(c):
     return max(c[:3]) < 110
 
 
-def tile_look(img, name="Photos"):
+def tile_look(img, name="Files"):
     """(how light an app's tile is, about; its darkest and its lightest part)."""
-    x0, y0, x1, y1 = (int(v) for v in box_of(name))
+    x0, y0, x1, y1 = (int(v) for v in m.card_box(apps.index(name), g.home_layout(len(apps), 5), 5, 0))
     part = np.asarray(img.crop((x0 + 8, y0 + 8, x1 - 8, y1 - 8)).convert("L"))
     return float(part.mean()), int(part.min()), int(part.max())
 
 
+import numpy as np
 about = g.HOME_ICONS["Games"][1]
 for style in ["Bright", "Glass", "Cards"]:
     img, texts, clock = home_on(style, "Midnight")
     as_ever = texts.count(clock) == 1 and inked[clock] == g.TEXT
     dim = tile_look(img)
-    tile = m.home_icon("Photos")
+    tile = m.home_icon("Files")
     img, texts, clock = home_on(style, "Candy")
     check(f"{style} on a strong colour (Candy): the time white, a soft shadow under it; on a dark one, as ever",
           as_ever and inked[clock] == (255, 255, 255) and texts.count(clock) == 2
           and (style == "Cards" or inked["Music"][0] > 240) and inked[about][0] > 230)
     check(f"...its tiles as on a dark one ({tile_look(img)[0]:.0f}, {dim[0]:.0f})",
-          m.home_icon("Photos") is tile and abs(tile_look(img)[0] - dim[0]) < 12)
+          m.home_icon("Files") is tile and abs(tile_look(img)[0] - dim[0]) < 12)
     img, texts, clock = home_on(style, "Peach")
     check(f"{style} on a pale one (Peach): the time, the apps' names and the line along the bottom dark, said once",
           is_dark(inked[clock]) and texts.count(clock) == 1 and is_dark(inked["Music"]) and is_dark(inked[about])
           and is_dark(inked["68°"]))
     light = tile_look(img)
     if style == "Bright":
-        check("...its tiles as bright as ever", m.home_icon("Photos") is tile)
+        check("...its tiles as bright as ever", m.home_icon("Files") is tile)
     else:
         check(f"...{'light glass tiles, their glyphs dark' if style == 'Glass' else 'white cards'} "
               f"({light[0]:.0f}, from {light[1]} to {light[2]}; on a dark one {dim[0]:.0f}, from {dim[1]} to {dim[2]})",
               light[0] > dim[0] + 50 and light[2] > 225 and light[1] < 120 and dim[0] < 120 and dim[2] > 180
-              and m.home_icon("Photos") is not tile)
+              and m.home_icon("Files") is not tile)
 for wall in ("Aurora", "Snow", "Candy"):               # (Glass, the app picked: its tile's shadow fades away under
     img, texts, clock = home_on("Glass", wall)         #  it evenly, not cut short where its name is drawn afresh:
-    x0, y0, x1, y1 = (int(v) for v in box_of("Games"))
-    cut = y1 + m.home_geometry()[3] - 14               #  on Aurora that was a step of 22 in one row, among 1s and 2s)
+    x0, y0, x1, y1 = (int(v) for v in m.card_box(apps.index("Games"), g.home_layout(len(apps), 5), 5, 0))
+    cut = y1 + m.home_geometry()[3] - 11               #  on Aurora that was a step of 22 in one row, among 1s and 2s)
     down = [sum(img.getpixel((x0 + 8, y))) for y in range(cut - 4, cut + 4)]
     steps = [b - a for a, b in zip(down, down[1:])]
     check(f"Glass on {wall}: the picked tile's shadow fades away under it evenly, no edge (row by row: {steps})",
@@ -455,13 +400,10 @@ m.set_setting("wallpaper", "Midnight")
 m.go_home()
 
 # ---- the grid's kept, but not across styles
-m.set_setting("home_style", "Cards"); m.view = "home"; m.home_sel = 0; m.dirty = True; m.flush()
+m.set_setting("home_style", "Cards"); m.view = "home"; m.dirty = True; m.flush()
 base = m.home_base
 m.home_sel = 2; m.dirty = True; m.flush()
-check("the grid's drawn once while the pick moves about its page", m.home_base is base)
-m.home_sel = 9; m.dirty = True; m.flush()
-check("...afresh for the next page", m.home_base is not base and m.home_base[0][0] == "Cards")
-base = m.home_base
+check("the grid's drawn once while the pick moves", m.home_base is base)
 m.set_setting("home_style", "Glass"); m.dirty = True; m.flush()
 check("...and afresh for another style", m.home_base is not base and m.home_base[0][0] == "Glass")
 os.makedirs(S + "/shots", exist_ok=True)

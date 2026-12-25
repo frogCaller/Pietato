@@ -23,8 +23,6 @@ PAD_HUES = {"A": "Red", "B": "White", "X": "Pink", "Y": "Gold"}   # a hint's A, 
                              # button has (the Soundboard's too), by its name in theme.py's ACCENTS
 KEY_GAP = 4                  # px between a hint's two buttons (A B, L R)
 HINT_GAPS = (18, 44)         # px between the hints along the bottom: at least, at most (spread over the room there is)
-HINT_TIGHT, HINT_EDGE = 8, 6   # ...on a screen too narrow for them (a 1.69 inch LCD's menus): this close, the last ones
-                               # left out if that's still not enough; and none nearer the screen's right edge than this
 TAB_PAD = 11                 # px of its pill either side of the name of the tab that's up
 WIFI_SIZE = (20, 16)         # the WiFi mark on the status bar: px across, down
 WIFI_MARKS = {}              # ...its shapes, kept: {(how strong, struck through, how fine): (lit, unlit)}
@@ -120,14 +118,13 @@ class DrawScreen:
         if self.fonts:
             return
         from PIL import ImageFont
-        from ..fine import quick_font                  # (fonts that keep the lines they've made: most of a screen's
 
-        def f(path, size):                             #  text is the same from one picture of it to the next)
+        def f(path, size):
             try:
                 if path in (FONT_THIN, FONT_UI, FONT_UI_BOLD) and path.endswith(".otf"):
                     basic = ImageFont.Layout.BASIC if hasattr(ImageFont, "Layout") else ImageFont.LAYOUT_BASIC
-                    return quick_font(path, size, layout_engine=basic)           # (Inter: much quicker so)
-                return quick_font(path, size)
+                    return ImageFont.truetype(path, size, layout_engine=basic)   # (Inter: much quicker so)
+                return ImageFont.truetype(path, size)
             except OSError:
                 return ImageFont.load_default()
         self.fonts = {
@@ -139,14 +136,12 @@ class DrawScreen:
             "code": f(FONT_MONO, 44), "price": f(FONT_BOLD, 46), "mid": f(FONT_BOLD, 24),
             "small_b": f(FONT_BOLD, 15), "label": f(FONT, 14), "label_b": f(FONT_BOLD, 14), "temp": f(FONT_BOLD, 72),
             "home_clock": f(FONT_THIN, 52), "wx_temp": f(FONT_THIN, 52), "home_ampm": f(FONT_UI, 17),
-            "home_date": f(FONT_UI, 17), "home_label": f(FONT_UI, 17), "home_foot": f(FONT_UI, 15),
+            "home_date": f(FONT_UI, 17), "home_label": f(FONT_UI, 14), "home_foot": f(FONT_UI, 15),
             "home_pop_head": f(FONT_UI_BOLD, 11), "home_pop_title": f(FONT_UI_BOLD, 18), "home_pop_sub": f(FONT_UI, 14),
             "home1_clock": f(FONT_UI_BOLD, 54), "home1_ampm": f(FONT_UI_BOLD, 18), "home1_date": f(FONT_UI, 19),
-            "home1_label_b": f(FONT_UI_BOLD, 17),
+            "home1_label_b": f(FONT_UI_BOLD, 14),
             "home4_clock": f(FONT_UI_BOLD, 50), "home4_date": f(FONT_UI, 18), "home4_temp": f(FONT_UI_BOLD, 36),
-            "home4_label": f(FONT_UI, 16), "home4_small": f(FONT_UI, 15),
-            "home_label_l": f(FONT_UI, 24), "home1_label_bl": f(FONT_UI_BOLD, 24), "home4_label_l": f(FONT_UI, 22),
-            "home5_head": f(FONT_UI_BOLD, 13), "home5_label": f(FONT_UI, 18), "home5_label_b": f(FONT_UI_BOLD, 18),
+            "home4_label": f(FONT_UI, 13), "home4_small": f(FONT_UI, 15),
             "keycap": f(FONT, 20), "face": f(FONT, 40), "chat": f(FONT, 18),
             "co_code": f(FONT_MONO_BOLD if os.path.exists(FONT_MONO_BOLD) else FONT_MONO, 17),
             "co_mono_xs": f(FONT_MONO, 13), "co_z1": f(FONT_BOLD, 16), "co_z2": f(FONT_BOLD, 21),
@@ -259,9 +254,8 @@ class DrawScreen:
         return sum(22 if len(p) == 1 else max(d.textlength(p, font=key) + 14, 24) for p in parts) \
             + KEY_GAP * (len(parts) - 1)
 
-    def hints_room(self, hints, keep=(), short=None):
-        """As many of the hints as fit along the bottom: those not kept left out, the last first, until they do. short:
-        what to say instead ({words: fewer}) where even those that are kept don't fit."""
+    def hints_room(self, hints, keep=()):
+        """As many of the hints as fit along the bottom: those not kept left out, the last first, until they do."""
         from PIL import Image, ImageDraw
         d = ImageDraw.Draw(Image.new("L", (1, 1)))
         W = self.fb.w if self.fb else 640
@@ -272,8 +266,6 @@ class DrawScreen:
         out = list(hints)
         while width(out) > W - 12 and any(h[0] not in keep for h in out):
             out.pop(max(i for i, h in enumerate(out) if h[0] not in keep))
-        if short and width(out) > W - 12:
-            return self.hints_room([(h[0], short.get(h[1], h[1]), *h[2:]) for h in hints], keep)
         return out
 
     def key(self, d, x, y, label, on=False, fill=None, text=None, dark=False):
@@ -345,10 +337,6 @@ class DrawScreen:
             shown.append((it[0], it[1], len(it) > 2 and bool(it[2]), w))
             at += w + gap
         end = W - 28 if plain else W - 20
-        if not credit and x + sum(s[3] for s in shown) + gap * (len(shown) - 1) > W - HINT_EDGE:
-            gap = min(gap, HINT_TIGHT)                 # (they'd run off the screen: closer, then fewer; never cut)
-            while len(shown) > 1 and x + sum(s[3] for s in shown) + gap * (len(shown) - 1) > W - HINT_EDGE:
-                shown.pop()
         note = bool(right) and not credit and at - (10 if plain else 0) + d.textlength(right, font=font) < end
         if not plain and len(shown) > 1:               # (spread over the room there is, up to so far apart)
             free = (room if credit else end - (d.textlength(right, font=font) + 16 if note else 0)) - x
@@ -367,20 +355,19 @@ class DrawScreen:
         if pill:
             self.msg_pill(d)
 
-    def msg_pill(self, d, low=False):
+    def msg_pill(self, d):
         """A short notice (toast) above the footer (or, while the Bot's bored, what it says: in its place). With
-        neither: a line said in your Pietatos' group chat, popped up (screens/group.py). Low: at the foot of the
-        screen (a page on the whole screen has no buttons along the bottom)."""
-        if self.bored_bubble(d, low=low):
+        neither: a line said in your Pietatos' group chat, popped up (screens/group.py)."""
+        if self.bored_bubble(d):
             return
         if not self.msg:
-            if self.group_popped():
-                self.group_bubble(d, low=low)
+            if getattr(self, "group_pop", None):
+                self.group_bubble(d)
             return
         F, W, H = self.fonts, self.fb.w, self.fb.h
         msg = self.fit(d, self.msg, F["small"], W - 72)
         mw = d.textlength(msg, font=F["small"]) + 32
-        y0 = H - 48 if low else H - self.FOOTER - 46
+        y0 = H - self.FOOTER - 46
         d.rounded_rectangle(((W - mw) / 2, y0, (W + mw) / 2, y0 + 34), radius=17, fill=PILL)
         d.text((W / 2, y0 + 17), msg, font=F["small"], fill=PILL_TEXT, anchor="mm")
 
@@ -573,8 +560,6 @@ class DrawScreen:
         if kind in ("radio", "radiodir", "radiosearch", "plexsearch", "jfsearch", "chdir", "chsearch", "chplex",
                     "chretry", "chwait"):
             return it.get("sub", ""), MUTED, None
-        if it.get("locked"):                           # (one of Plex's free films that only its own player can play)
-            return "in Plex's own apps only", MUTED, None
         if kind in ("plexvideo", "jfvideo"):
             length, off = it.get("dur") or 0, it.get("off") or 0
             year = f"{it['sub']}  " if it.get("ptype") == "movie" and it.get("sub") else ""
@@ -585,8 +570,8 @@ class DrawScreen:
             return year + (clock(length) if length else ""), MUTED, None
         if kind in ("child", "game", "gamedir", "wwwgo", "wwwsearch", "wwwtype", "wwwchromium", "wwwpage", "pilot"):
             return it.get("sub", ""), MUTED, None
-        if kind == "plexwant":                         # (on your Watchlist, and not to be watched here: why)
-            return it.get("why", ""), MUTED, None
+        if kind == "plexwant":
+            return "not on your server", MUTED, None
         if kind in ("plexdir", "jfdir"):
             if it.get("unwatched"):
                 return f"{it['unwatched']} unwatched", ACCENT, None
@@ -658,8 +643,6 @@ class DrawScreen:
             return self.pihole_hints(items[sel] if items and sel < len(items) else None)
         if ttype == "pilot":
             return self.pilot_hints()
-        if ttype == "walkie":
-            return self.walkie_hints()
         if ttype == "konami":
             return self.konami_hints(items[sel] if items and sel < len(items) else None)
         if ttype == "www":
@@ -705,12 +688,6 @@ class DrawScreen:
             hints = [first, ("SELECT", "Dashboard"), ("L R", "Tabs"), ("B", "Home")]
         elif ttype in ("plex", "jellyfin"):
             stack = self.plex_stack if ttype == "plex" else self.jf_stack
-            if it.get("kind") == "plexwant":           # (on your Watchlist, and not to be watched here)
-                hints = hints[1:]
-            if it.get("locked"):                       # (one of Plex's free films, only for its own player, which is a
-                hints = hints[1:]                      # web page too)
-                if self.chromium_here():
-                    hints.insert(0, ("A", "Open in Chromium"))
             hints += [("B", "Back" if len(stack) > 1 else "Home")]
         else:
             hints += [("X", "Controls"), ("B", "Home")]
@@ -757,8 +734,8 @@ class DrawScreen:
     def empty_state(self, d, big, small):
         F, W, H = self.fonts, self.fb.w, self.fb.h
         mid = (self.HEADER + H - self.FOOTER) / 2
-        d.text((W / 2, mid - 16), self.fit(d, big, F["big"], W - 24), font=F["big"], fill=TEXT, anchor="mm")
-        d.text((W / 2, mid + 18), self.fit(d, small, F["small"], W - 24), font=F["small"], fill=MUTED, anchor="mm")
+        d.text((W / 2, mid - 16), big, font=F["big"], fill=TEXT, anchor="mm")
+        d.text((W / 2, mid + 18), small, font=F["small"], fill=MUTED, anchor="mm")
 
     def render_list(self):
         if self.ha_menu is not None:                   # Home Assistant's settings, over the page
@@ -790,8 +767,6 @@ class DrawScreen:
             return self.render_pihole()
         if ttype == "pilot" and self.pilot_on():
             return self.render_pilot()
-        if ttype == "walkie":                          # (Home > Intercom: screens/walkie.py)
-            return self.render_walkie()
         if ttype == "konami" and self.konami_rec is not None:
             return self.render_konami_rec()
         if ttype == "system" and self.sys_dash():
@@ -875,11 +850,6 @@ class DrawScreen:
                 "noplex": ("Sign in to Plex first", "These channels come from Plex's free Live TV. "
                            "Press A to sign in"),
             }.get(status, ("Nothing here yet", LIBRARY[self.tab]["empty"]))
-            page = self.plex_stack[-1]["path"] if ttype == "plex" and not status and self.plex_stack else ""
-            if page == "continue":
-                big, small = self.plex_deck_words()
-            elif page == "watchlist":
-                big, small = "Nothing on your Watchlist", "Add to it in Plex's own apps, or at watch.plex.tv"
             self.empty_state(d, big, small)
             self.footer(d, self.list_hints())
             self.fb.show(img)
@@ -1036,14 +1006,6 @@ class DrawScreen:
                 ("", [("", "A plug: ◀▶ turns it"), ("", "off and on"), ("", "A scene: A sets it"),
                       ("", "All lights off: A")]),
             ]
-        elif self.help_from == "list" and self.tab_type() == "walkie":
-            cols = [
-                ("Intercom", [("A", "Hold: talk live"), ("X", "Hold: voice message"), ("Y", "Type it instead"),
-                              ("▲▼", "Who hears it"), ("◀▶", "To the messages"), ("L R", "Switch tab"),
-                              ("B", "Back"), ("", "(A or X only pressed: press"), ("", "it again when you're done)")]),
-                ("The messages", [("▲▼", "Up and down"), ("A", "Play, or stop"), ("", "(Hold it: talk live)"),
-                                  ("B", "Back to the names")]),
-            ]
         elif self.help_from == "list" and self.tab_type() == "pihole":
             cols = [
                 ("Pi-hole", [("◀▶", "Top lists"), ("Y", "Forget (twice)"), ("A", "Sign in / try again"),
@@ -1141,9 +1103,8 @@ class DrawScreen:
 
 
     def render_update(self, dots_only=False):
-        """While it updates (System > Update software), till the Pi (or, after a quick update, just Pietato)
-        restarts by itself: Updating Pietato, and dots under it, lit one after another (update_tick moves them on).
-        dots_only: they're all that's changed."""
+        """While it updates (System > Update software), till the Pi restarts by itself: Updating Pietato, and dots
+        under it, lit one after another (update_tick moves them on). dots_only: they're all that's changed."""
         F = self.fonts
         img, d = self.canvas()
         W, H = self.fb.w, self.fb.h

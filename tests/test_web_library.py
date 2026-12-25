@@ -1,16 +1,14 @@
 """The web page's Library in a real browser, and what's playing on its bar. All the library has is listed down its
 left in two lots (what there is to watch and listen to, then the rest), each by its name; on a phone it's a page of
-buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. Its Intercom
-says who's on, and what's typed there is said on them (here, one that isn't there: that's said), or on just the one
-that's picked there, and on nobody while that one isn't on; what's been said is played on the page, till it's
-stopped, or you go elsewhere. While something plays on the Pi (a stand-in says so), its name is on the page's bar
-wherever you are but at the screen, with Pause and Stop: the Pi is asked for each, and the name tapped is the screen.
-In Settings, the part picked in its index is the one lit (the last ones too, that can't reach the top of the page),
-and then whichever you scroll to. The page's own letters come from the Pi (Fredoka for its headings, Atkinson
-Hyperlegible for the rest) and nothing else in its fonts folder does; nothing's wider than a phone, and nothing goes
-wrong on the page. Media mode's main loop, its control server and the web page, as a Pi has them."""
+buttons instead: one tapped opens it with the way back, and Library again brings the page of them back. While
+something plays on the Pi (a stand-in says so), its name is on the page's bar wherever you are but at the screen,
+with Pause and Stop: the Pi is asked for each, and the name tapped is the screen. In Settings, the part picked in its
+index is the one lit (the last ones too, that can't reach the top of the page), and then whichever you scroll to. The
+page's own letters come from
+the Pi (Fredoka for its headings, Atkinson Hyperlegible for the rest) and nothing else in its fonts folder does;
+nothing's wider than a phone, and nothing goes wrong on the page. Media mode's main loop, its control server and
+the web page, as a Pi has them."""
 import asyncio, os, shutil, socket, sys, threading, time
-import numpy as np
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, SP); sys.path.insert(0, TESTS); sys.path.insert(0, ROOT)
 import pietato_all as g
@@ -129,7 +127,7 @@ try:
 except ImportError:                                    # (not on the Pi's Python here: the Pi's side is tested)
     async_playwright = None
 WATCH = ["Cartoons", "Films", "News", "Sports", "Radio"]          # (Your streams: once there are some)
-MORE = ["Cameras", "Bot", "Intercom", "Draw", "Soundboard"]   # (LED backlight: on a Pi with LEDs)
+MORE = ["Cameras", "Bot", "Draw", "Fish Tank", "Soundboard"]      # (LED backlight: on a Pi with LEDs)
 
 
 async def web():
@@ -157,105 +155,6 @@ async def web():
         on = await pg.evaluate("""Array.from(document.querySelectorAll('#ltabs .ltab[aria-selected="true"]')).map((e) => e.textContent)""")
         check(f"Draw picked: its page, nothing to search ({on})", on == ["Draw"] and not await pg.is_visible("#search")
               and not await pg.is_visible("#side .fold"))
-        await pg.click('#ltabs .ltab:text-is("Intercom")')
-        await pg.wait_for_selector(".wk-on h4", timeout=6000)
-        none = await pg.evaluate("""[document.querySelector(".wk-on").textContent,
-          document.querySelector(".fr-empty b").textContent]""")
-        check(f"Intercom with none of your others on: it says so ({none})", none[0].startswith(
-            "None of your other Pietatos is on") and none[1] == "Nothing said yet")
-        m.voice.get = lambda vid: False                # (no voice here, and none's fetched)
-        m.pie.heard["http://127.0.0.1:9"] = {"host": "Attic", "seen": time.time() + 3600, "peer": True,
-                                             "accent": "Green"}
-        await pg.wait_for_selector(".wk-one b", timeout=6000)
-        await pg.fill(".fr-say .in", "Is <b>anybody</b> there?")
-        await pg.click(".fr-say .btn")
-        await pg.wait_for_selector(".wk-under", timeout=12000)
-        await pg.wait_for_function("""document.querySelector(".wk-under").textContent.startsWith("Not")""",
-                                   timeout=12000)
-        said = await pg.evaluate("""[document.querySelector(".wk-one b").textContent,
-          document.querySelector(".wk-one i").style.backgroundColor, document.querySelector(".wk-one span").textContent,
-          document.querySelector(".bub.you").childNodes[1].textContent, document.querySelector(".wk-under").textContent,
-          document.querySelector(".fr-say .in").value]""")
-        check(f"...one that's on, in its colour, and what's typed said on it: how that went ({said})", said == [
-            "Attic", "rgb(%d, %d, %d)" % tuple(dict(g.ACCENTS)["Green"]), "Not answering", "Is <b>anybody</b> there?",
-            "Not heard by Attic: not answering", ""])
-        # another on as well: just one of them picked, by its name; and it goes off
-        m.pie.heard["http://127.0.0.1:10"] = {"host": "Den", "seen": time.time() + 3600, "peer": True}
-        await pg.wait_for_selector("button.wk-one", timeout=6000)
-        who = """[document.querySelector(".wk-on h4").textContent, document.querySelector(".wk-in").placeholder,
-          Array.from(document.querySelectorAll(".wk-one"), (e) => [e.querySelector("b").textContent,
-            e.getAttribute("aria-pressed"), e.querySelector("span").textContent]).filter((e) => e[1] === "true")]"""
-        both = await pg.evaluate(who)
-        await pg.click('button.wk-one:has-text("Den")')
-        one = await pg.evaluate(who)
-        check(f"...two of them on: everyone hears it, till one of them's picked ({both}, {one})",
-              both == ["Who hears it", "Say on your other Pietatos", [["Everyone", "true", ""]]]
-              and one == ["Who hears it", "Say on Den", [["Den", "true", ""]]])
-        await pg.fill(".wk-in", "Just you.")
-        await pg.press(".wk-in", "Enter")
-        await pg.wait_for_function("""Array.from(document.querySelectorAll(".wk-under")).pop().textContent
-          === "Not heard by Den: not answering" """, timeout=12000)
-        said = await pg.evaluate("""[Array.from(document.querySelectorAll(".wk-who b")).pop().textContent,
-          document.querySelector(".wk-in").value]""")
-        talk = m.walkie.lines[-1]["talk"]
-        check(f"...what's typed is said on that one, and only it is asked ({said}, {talk.others})",
-              said == ["This one to Den", ""] and list(talk.others) == ["http://127.0.0.1:10"])
-        m.pie.heard.pop("http://127.0.0.1:10")
-        await pg.wait_for_function("""document.querySelector('.wk-one[aria-pressed="true"] span').textContent
-          === "not on" """, timeout=6000)
-        n = len(m.walkie.lines)
-        await pg.fill(".wk-in", "Still there?")
-        await pg.press(".wk-in", "Enter")
-        await pg.wait_for_function("""document.querySelector("#toast").textContent === "Den isn't on now" """,
-                                   timeout=6000)
-        check("...it isn't on now: that's said, nothing's sent, and what was typed is still there",
-              len(m.walkie.lines) == n and await pg.evaluate("""document.querySelector(".wk-in").value""")
-              == "Still there?")
-        await pg.click('button.wk-one:has-text("Everyone")')
-        await pg.fill(".wk-in", "")
-        check("...everyone again, and nobody to pick between", await pg.evaluate("""[WK.to,
-          document.querySelectorAll("button.wk-one").length, document.querySelector(".wk-on h4").textContent]""")
-              == [None, 0, "Who's on"])
-        m.walkie_line("Attic", "http://127.0.0.1:9", "", message=True,
-                      sound=(np.sin(np.arange(16000 * 9) * 0.2) * 6000).astype("<i2").tobytes())
-        await pg.wait_for_selector("[data-line]", timeout=6000)
-        words = await pg.evaluate("""document.querySelector("[data-line]").parentNode.textContent""")
-        did, state = [], """[document.querySelector("[data-line]").getAttribute("aria-label"),
-          WK.audio ? Math.round(WK.audio.duration) : 0]"""
-        for step in ("play", "stop", "play", "leave"):
-            if step == "leave":
-                await pg.evaluate("location.hash = '#settings'")
-                await pg.wait_for_function("WK.audio === null", timeout=6000)
-                await pg.evaluate("location.hash = '#library'")
-            else:
-                await pg.click("[data-line]")
-                if step == "play":
-                    await pg.wait_for_function("WK.audio && WK.audio.currentTime > 0.1", timeout=6000)
-            did.append(await pg.evaluate(state))
-        check(f"...a voice message, played on the page, till it's pressed again, or you go elsewhere ({words!r}, "
-              f"{did})", "Voice message, 0:09" in words and did == [["Stop", 9], ["Play it here", 0]] * 2)
-        n, theirs = len(m.walkie.lines), m.walkie.lines[-1]
-        m.pie.heard["http://127.0.0.1:10"] = {"host": "Den", "seen": time.time() + 3600, "peer": True}
-        await pg.wait_for_selector("button.wk-one", timeout=6000)
-        label = """document.querySelector(".bub:has([data-line]) .wk-send").getAttribute("aria-label")"""
-        to = [await pg.evaluate(label)]
-        await pg.click('button.wk-one:has-text("Den")')
-        to.append(await pg.evaluate(label))
-        await pg.click(".bub:has([data-line]) .wk-send")
-        await pg.wait_for_function("""document.querySelector("#toast").textContent === "Sent to Den" """, timeout=6000)
-        new = m.walkie.lines[-1]
-        texts = await pg.evaluate("""Array.from(document.querySelectorAll(".bub"), (b) => [
-          b.querySelectorAll(".wk-send").length, b.querySelectorAll("[data-line]").length])""")
-        check(f"...and sent again from there, to whoever's picked ({to}): the very same sound, to that one alone "
-              f"({new['to']}, {list(new['talk'].others) if new['talk'] else None}); every message has a button for it "
-              f"({texts})", to == ["Send it again, to everyone", "Send it again, to Den"] and len(m.walkie.lines) == n
-              + 1
-              and new["sound"] == theirs["sound"] and new["message"] and new["to"] == ("http://127.0.0.1:10", "Den")
-              and list(new["talk"].others) == ["http://127.0.0.1:10"] and all(t[0] == 1 for t in texts)
-              and sum(t[1] for t in texts) >= 1)
-        if os.environ.get("WALKIE_SHOTS"):
-            await pg.screenshot(path=os.environ["WALKIE_SHOTS"] + "/web_walkie.png")
-        m.pie.heard.clear()
         fonts = await pg.evaluate("""(async () => { await document.fonts.ready;
           const f = (s) => getComputedStyle(document.querySelector(s)).fontFamily.split(",")[0].replace(/"/g, "");
           return [f("#name"), f(".content-h h3"), f(".vbtn"), f("body"), document.fonts.check('600 20px "Fredoka"')]; })()""")
@@ -359,8 +258,8 @@ async def web():
               and not await ph.is_visible("#content") and not await ph.is_visible("#libBack"))
         await ph.screenshot(path=S + "/library_phone.png")
         await ph.evaluate("window.scrollTo(0, 400)")
-        await ph.tap('#ltabs .ltab:text-is("Draw")')
-        await ph.wait_for_selector(".dr-paper canvas", timeout=6000)
+        await ph.tap('#ltabs .ltab:text-is("Fish Tank")')
+        await ph.wait_for_selector(".ft-stage canvas", timeout=6000)
         check("...one tapped: its page from the top, the buttons gone, the way back above it",
               not await ph.is_visible("#ltabs .ltab") and await ph.is_visible("#libBack")
               and await ph.evaluate("window.scrollY") == 0)
@@ -383,18 +282,10 @@ async def web():
         check(f"what's playing, on a phone: over the bottom bar, clear of it ({spot})", spot[0] <= spot[1] and spot[0] > spot[2] - 200)
         wide = await ph.evaluate("document.documentElement.scrollWidth")
         check(f"...nothing wider than the phone ({wide})", wide <= 390)
-        has_desktop = g.has_desktop
-        g.has_desktop = lambda: True                   # (a machine with a desktop: At start-up has Desktop too)
         await ph.tap(".dock button[data-view='settings']")
         await ph.wait_for_selector(".set-walls .wall-sw", timeout=8000)
-        g.has_desktop = has_desktop
         rows = await ph.evaluate("""(() => { const t = Array.from(document.querySelectorAll(".set-walls .wall-sw"),
           (b) => Math.round(b.getBoundingClientRect().top)); return Array.from(new Set(t), (y) => t.filter((v) => v === y).length); })()""")
-        seg = await ph.evaluate("""(() => { const s = document.querySelector('.seg[aria-label="At start-up"]');
-          const r = s.getBoundingClientRect(), c = s.closest(".set-row").getBoundingClientRect();
-          return [s.querySelectorAll("button").length, Math.round(r.right), Math.round(c.right)]; })()""")
-        check(f"...At start-up's four choices on a phone (a machine with a desktop has four): inside their card, on a "
-              f"second line where one won't do, not out over its edge ({seg})", seg[0] == 4 and seg[1] <= seg[2])
         wide = await ph.evaluate("document.documentElement.scrollWidth")
         check(f"...Settings > Appearance > Background on a phone: four across, nothing wider than it ({rows}, {wide})",
               rows == [4] * 5 and wide <= 390)

@@ -66,9 +66,7 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
                   clicks, B back, L R scroll, Y right-clicks, SELECT the next tab, L2 R2 zoom; X
                   types and START goes to an address, with Pietato's keyboard), and HOME its menu
   TV          - one menu for:
-    Plex        - your Plex movies and shows, Continue watching (every server's on your account, and
-                  Plex's own free movies', which play with Plex's ads), your Watchlist (what's on any of
-                  those servers, or free on Plex, plays from there),
+    Plex        - your Plex movies and shows, Continue watching, your Watchlist,
                   and Plex's free Live TV, with search; sign in once with a code at plex.tv/link
     Jellyfin    - your Jellyfin movies and shows and Continue watching, with search; the server
                   is found on your network, and you sign in once with a Quick Connect code
@@ -185,10 +183,12 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
                 last one again. With a USB microphone plugged in, say the wake phrase ("hey potato")
                 and what you want (Vosk makes it out, on the Pi; X > Talk to it skips the phrase;
                 Settings > Bot > Listens turns it off)
-  Apps        - a clock, a sequencer and more, each on its page or full screen (SELECT):
+  Apps        - little worlds to watch, each in a box beside its numbers or full screen (SELECT):
     Clock       - the time and the date in the middle of the page: a dial (the date under its middle) or big
                 figures (AM or PM and the seconds beside them, the date under them); A switches between
                 them, START has the look, the seconds and the colour (Settings > Clock: 12 or 24 hours)
+    Fish Tank   - a fish of its own; your other Pietatos' tanks join it, and the fish swim from one to the
+                next; A calls it, X feeds it (the web page arranges the tanks)
     LED backlight - (a Pi with its pins free) an 8x8 grid of WS2812B LEDs, or a strip of them round the
                 TV, on GPIO 10 (SPI: the first time, config.txt's lines for it, then a restart), lit with
                 the edges of the game on whichever of your Pietatos it follows (pitato/glow.py: a UDP
@@ -215,13 +215,21 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
     Soundboard  - a sound on every button: the d-pad's four and A, B, X and Y each play theirs (as many
                 at once as you like; pressed again, one starts again), SELECT goes through the banks of
                 eight, L and R go round its three pages (these buttons, the Sequencer, Bounce), START has
-                Record a sound (with a microphone), Record a loop, Delete a sound (one of yours), the bank
-                and the volume, and HOME goes back. A starter pack comes with it (pitato/sounds: made
+                Record a loop, the bank, the volume and (with a USB microphone) Record a sound, and HOME
+                goes back. A starter pack comes with it (pitato/sounds: made
                 by a script, public domain); your own are wav, mp3 or ogg files in ~/Soundboard, on a
                 button a moment after they're put there. Each lights your LEDs as it's heard: a pulse in
                 its button's colour, kept while it plays. Its player's a process of its own, as you
                 (pitato/soundplay.py); the web page's Library has it too (add, record, rename, delete,
                 drag onto buttons and banks), and which sound is on which button is static/soundboard.txt
+    Band        - your Pietatos play together, each its own instrument (drums, bass, guitar, keys) through
+                its own speaker, in step: opened on one, the others that are on join it, and it plays
+                whatever nobody's taken (all four, on its own). SELECT starts and stops it; the d-pad's four
+                and A, B, X and Y play your instrument (always in key), L and R pick it; START has the song,
+                the tempo, the volume, and who decides what each player does with its next four bars: dice,
+                or a decision model on your bot's computer (asked four bars ahead, never waited for).
+                pitato/band.py has the music, pitato/bandplay.py plays it (a process of its own, as you)
+                In a world to watch, A pauses, X gives it a poke, Y starts it again, START has its options
     cmatrix     - Linux's own cmatrix, on the whole screen, the buttons its keys: left and right its
                 colour, up and down its speed, A pauses, X bold, Y mixed speeds, SELECT rainbow, and
                 B (or HOME) stops it
@@ -245,9 +253,8 @@ Tabs (edit LIBRARY in pitato/library.py to change them):
   Settings    - WiFi (scan, connect, forget), Bluetooth (look, pair, connect, forget: a keyboard shows
                 its code to type), Appearance (a page of its own, A opens it: the home screen's background
                 (dark, colourful or pale ones, or a picture of yours: ◀▶ go through them, A shows them
-                all) and style (Bright, Glass, Cards or Lines: a page of 8 to 12 apps at a time, the
-                weather on it once Weather knows where you are; Lines is the plainest, its apps drawn in
-                lines), the accent colour, the pages inside the apps (dark, or light: pale pages with dark
+                all) and style (Bright, Glass or Cards: the weather on it once Weather knows where you
+                are), the accent colour, the pages inside the apps (dark, or light: pale pages with dark
                 words) and full screen apps (just the app's name along the top, no bars or buttons)),
                 Screen (a page too: video size, a TV or monitor's resolution, rotate screen (a screen on
                 its side: the menus, games, videos and the terminal turned 90°, 180° or 270°) and

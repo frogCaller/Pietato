@@ -7,11 +7,8 @@ import threading
 import time
 
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
-from ..config import ACCENT_PARTS, ACCENT_STEP, LED_PARTS, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
+from ..config import ACCENT_PARTS, ACCENT_STEP, ATTRACT_CHOICES, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
-from .dualeye import DUAL_KEYS
-from .hats import EINK_HAT, LCD_HATS, OLED_HAT
-from .lcd import LIGHT_BEAT, WHISPLAY
 from ..system import has_desktop, is_pc, nm, nm_why, run_out, wifi_dev, wifi_saved, wifi_scan
 from ..screen import (SQUARE_SIZES, boot_resolution, bt_output_name, bt_outputs, hdmi_screens, res_name,
                       resolution_choices, set_boot_video, set_terminal_turn, set_turn, sound_away, sound_cards,
@@ -57,8 +54,6 @@ class SettingsScreen:
             return rows
         if self.set_page == "hotspot":
             return self.hotspot_rows()
-        if self.set_page == "copy":                    # (another of yours' settings, to copy: screens/settingscopy.py)
-            return self.copy_rows()
         if self.set_page == "friend":
             rows = [("f_char", "Character", None), ("f_server", "Computer with Ollama", None),
                     ("f_model", "Model", None)]
@@ -66,11 +61,8 @@ class SettingsScreen:
             listen = self.listen_rows(found)
             rows += [r for r in (("f_listen", "Listens for you", ["Auto", "On", "Off"]), ("f_wake", "Wake phrase", None),
                                  ("f_mic", "Microphone", ["Auto"] + [c["name"] for c in found])) if r[0] in listen]
-            rows += [("f_face", "Just its face", ["On", "Off"])]
-            if self.setting("share") != "Off":
-                # your Pietatos talking among themselves (Apps > Group chat) and popping up where you are: on or off on
-                # all of them, while they share (screens/group.py's group_talk_pick)
-                rows.append(("group_talk", "Bot chat", ["On", "Off"]))
+            rows += [("f_face", "Just its face", ["On", "Off"]),
+                     ("attract", "Attract mode", ATTRACT_CHOICES)]   # (left idle, plugged in: screens/attract.py)
             return rows
         if self.set_page == "f_voices":
             ours = [i for i, _, _ in BOT_VOICES]
@@ -93,8 +85,8 @@ class SettingsScreen:
     def settings_here(self, rows):
         """These rows, as they are on this Pietato: Sound's outputs are this Pi's (and Bluetooth headphones connected
         to it), Resolution is there for a TV or monitor, Rotate screen for any screen but the GPi Case's own (unless
-        it's turned already: to turn it back), and HATs on a Pi with its pins free (screens/hats.py): what
-        the OLED or the e-ink shows while it's the one that's on, with upside down under it, named for it."""
+        it's turned already: to turn it back), and the OLED and the e-ink on a Pi with its pins free
+        (screens/oled.py, screens/eink.py), with upside down under them while one of them is on, named for it."""
         here = []
         for key, label, choices in rows:
             if key == "sound":
@@ -103,23 +95,13 @@ class SettingsScreen:
                 choices = choices + ["Desktop"]
             elif key == "resolution" and not self.res_info():
                 continue
-            elif key == "airplay" and not self.airplay_can():   # (a phone's sound here: no Shairport Sync, or no sound)
-                continue
             elif key == "turn" and getattr(self, "case", None) and not self.res_info() \
                     and self.setting("turn") in (None, "Off"):
                 continue
-            elif key == "hats" and not self.oled_can():   # (HATs: a Pi with its pins free)
+            elif key == "oled" and not self.oled_can():
                 continue
-            elif key == "oled" and self.hat_now() != OLED_HAT:   # (...the one that's on: its own rows)
+            elif key == "eink" and not self.eink_can():
                 continue
-            elif key == "eink" and self.hat_now() != EINK_HAT:
-                continue
-            elif key in ("lcd", "lcd_turn") and self.hat_now() not in LCD_HATS:   # (a 1.69 inch LCD's: screens/lcd.py)
-                continue
-            elif key == "lcd_led" and self.hat_now() != WHISPLAY:   # (...the Whisplay HAT's light)
-                continue
-            elif key == "lcd_led_colour" and (self.hat_now() != WHISPLAY or self.setting("lcd_led") != LIGHT_BEAT):
-                continue                               # (...and its colour, while it's on the beat)
             elif key == HAT_FLIP:
                 if not self.hat_on():
                     continue
@@ -127,8 +109,6 @@ class SettingsScreen:
             here.append((key, label, choices))
             if key == "accent" and self.setting("accent") == CUSTOM:   # (your own colour: its sliders, under it)
                 here += [(k, name, None) for k, name in ACCENT_PARTS]
-            if key == "lcd_led_colour" and self.setting("lcd_led_colour") == CUSTOM:   # (...and the light's)
-                here += [(k, name, None) for k, name in LED_PARTS]
         return here
 
     def settings_root_rows(self):
@@ -136,8 +116,7 @@ class SettingsScreen:
         return self.settings_here(SETTINGS)
 
     def settings_page_rows(self, page):
-        """One of its pages of settings: Appearance ("appearance"), Screen ("display"), or Screen's HATs
-        ("hats")."""
+        """One of its pages of settings: Appearance ("appearance"), or Screen ("display")."""
         return self.settings_here(SETTINGS_PAGES[page])
 
     def settings_all_rows(self):
@@ -149,8 +128,6 @@ class SettingsScreen:
         size now, or that there's none)."""
         if page == "appearance":
             return self.setting("wallpaper") or ""
-        if page == "hats":
-            return self.hat_value()
         return "No screen" if self.no_screen() else self.res_here()
 
     def sound_value(self):
@@ -203,7 +180,7 @@ class SettingsScreen:
 
     def settings_now(self, key):
         """A setting's choice, as its row shows it."""
-        return self.sound_shown() if key == "sound" else self.hat_now() if key == "hat" else self.setting(key)
+        return self.sound_shown() if key == "sound" else self.setting(key)
 
     def settings_pick(self, key, value):
         if key == "sound":
@@ -214,25 +191,8 @@ class SettingsScreen:
             self.oled_pick(value)                      # (the OLED HAT: lit, or dark)
         elif key == "eink":
             self.eink_pick(value)                      # (the e-Paper HAT: drawn on, or white and off)
-        elif key == "lcd":
-            self.lcd_pick(value)                       # (a 1.69 inch LCD: what it shows)
-        elif key == "lcd_turn":
-            self.lcd_turn_pick(value)                  # (...and which way up it is)
-        elif key == "lcd_led":
-            self.lcd_led_pick(value)                   # (...and the Whisplay HAT's light)
-        elif key == "lcd_led_colour":
-            self.lcd_led_colour_pick(value)            # (...its colour)
-        elif key == "hat":
-            self.hat_pick(value)                       # (HATs: the one on the Pi's pins)
-        elif key == "dualeye":
-            self.dual_pick(value)                      # (the DualEye module's eyes: lit, or dark)
-        elif key in DUAL_KEYS:
-            self.dual_set(key, value)                  # (...how they look: the web page's Library > Eyes)
         elif key == HAT_FLIP:
             self.hat_flip_pick(value)                  # (...whichever's on, which way up)
-        elif key == "airplay":
-            self.set_setting(key, value)
-            self.airplay_picked()                      # (a phone's sound through this one: on, or off, now)
         elif key == "accent" and value == CUSTOM and not self.setting("accent_rgb"):   # (your own, the first time:
             self.set_setting("accent_rgb", rgb_text(accent_for(self.setting("accent"), "Dark")))   # the one you had)
             self.set_setting(key, value)
@@ -245,15 +205,6 @@ class SettingsScreen:
         """Where a row is on Settings' first page, to go back to."""
         keys = [k for k, _, _ in self.settings_root_rows()]
         return keys.index(key) if key in keys else 0
-
-    def settings_top(self, page):
-        """Where a page of settings is on Settings' first page (Screen's HATs: Screen's row)."""
-        for _ in range(4):
-            parent, sel = self.settings_place(page)
-            if parent == "root":
-                return sel
-            page = parent
-        return 0
 
     def settings_place(self, key):
         """Where a row is: (its page, its place there). Its page: "root" (the first), or a page of settings."""
@@ -272,8 +223,6 @@ class SettingsScreen:
             return self.press_bluetooth(name, repeat)
         if self.set_page == "wallpaper":
             return self.press_wall(name, repeat)
-        if self.set_page == "copy":
-            return self.press_copy(name, repeat)
         rows = self.settings_rows()
         self.set_sel %= len(rows)
         key, label, extra = rows[self.set_sel]
@@ -287,9 +236,9 @@ class SettingsScreen:
             return self.press_friend_settings(name, repeat, key, extra)
         elif self.set_page == "resolution":
             self.press_resolution(name, repeat, key, extra)
-        elif name == "b" and self.set_page in SETTINGS_PAGES:   # (a page of settings: back to the one it's on, on
-            if not repeat:                                       # its row)
-                self.set_page, self.set_sel = self.settings_place(self.set_page)
+        elif name == "b" and self.set_page in SETTINGS_PAGES:   # (a page of settings: back to the first, on its row)
+            if not repeat:
+                self.set_page, self.set_sel = "root", self.settings_root_index(self.set_page)
         elif name == "b":
             return "pass"
         elif key == "pad_swap" and name in ("left", "right", "a"):
@@ -297,9 +246,6 @@ class SettingsScreen:
                 self.pad_swap()
         elif key in dict(ACCENT_PARTS) and name in ("left", "right"):   # (your own accent's sliders: held, on and on)
             self.accent_nudge(key, ACCENT_STEP if name == "right" else -ACCENT_STEP)
-        elif key in dict(LED_PARTS) and name in ("left", "right"):   # (...and the Whisplay HAT's light's)
-            v = self.lcd_led_rgb()[[k for k, _ in LED_PARTS].index(key)]
-            self.lcd_led_part(key, v + (ACCENT_STEP if name == "right" else -ACCENT_STEP))
         elif name in ("left", "right") and extra and not repeat:
             cur = self.settings_now(key)
             i = extra.index(cur) if cur in extra else 0
@@ -321,8 +267,6 @@ class SettingsScreen:
                 self.set_sel = next((k for k, (_, _, s) in enumerate(self.settings_rows()) if s == boot), 0)
             elif key == "homeassistant":
                 self.ha_open()
-            elif key == "copy":
-                self.copy_open()
             elif key == "friend":
                 self.friend_page()
                 if self.friend.server and self.friend.models_at != self.friend.server:
@@ -351,13 +295,11 @@ class SettingsScreen:
         self.set_setting("accent_rgb", rgb_text(rgb))
 
     def accent_slider(self, d, key, label, y, rh, mid, on):
-        """One of your own accent's sliders (or the Whisplay HAT's light's own colour's): its name (a little in, under
-        Accent color's), the line it slides along (lit in its own colour as far as it's up), its knob, and the
-        number."""
+        """One of your own accent's sliders: its name (a little in, under Accent color's), the line it slides along
+        (lit in its own colour as far as it's up), its knob, and the number."""
         F, W = self.fonts, self.fb.w
-        parts = ACCENT_PARTS if key in dict(ACCENT_PARTS) else LED_PARTS
-        i = [k for k, _ in parts].index(key)
-        v = (custom_rgb() if parts is ACCENT_PARTS else self.lcd_led_rgb())[i]
+        i = [k for k, _ in ACCENT_PARTS].index(key)
+        v = custom_rgb()[i]
         d.text((48, mid), label, font=F["row"], fill=TEXT if on else BODY, anchor="lm")
         x1 = W - 28 - 46
         x0 = x1 - min(280, int(W * 0.42))
@@ -367,8 +309,6 @@ class SettingsScreen:
         d.rounded_rectangle((x0, mid - 3, max(x0 + 6, at), mid + 3), radius=3, fill=hue)
         d.ellipse((at - 8, mid - 8, at + 8, mid + 8), fill=TEXT if on else BODY, outline=hue, width=2)
         d.text((W - 28, mid), str(v), font=F["row"], fill=ACCENT if on else MUTED, anchor="rm")
-        if on and parts is LED_PARTS:              # (the light's colour as it's set, beside the one you're moving)
-            d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=self.lcd_led_swatch(), outline=LINE)
         if on:
             self.tap_arrows(y, y + rh, x0, W - 28)
 
@@ -827,8 +767,6 @@ class SettingsScreen:
             return self.render_character()
         if self.set_page == "wallpaper":
             return self.render_wall()
-        if self.set_page == "copy":
-            return self.render_copy()
         F = self.fonts
         img, d = self.canvas()
         W, H = self.fb.w, self.fb.h
@@ -839,7 +777,6 @@ class SettingsScreen:
                  "friend": "Bot  ›  Settings" if self.bot_settings else "Settings  ›  Bot",
                  "f_models": "Bot  ›  Model", "f_voices": "Bot  ›  Voice",
                  "appearance": "Settings  ›  Appearance", "display": "Settings  ›  Screen",
-                 "hats": "Settings  ›  Screen  ›  HATs",
                  "resolution": "Settings  ›  Screen  ›  Resolution"}.get(self.set_page, "Settings")
         d.text((20, self.LIST_TOP + 10), crumb, font=F["small"], fill=MUTED, anchor="lm")
         boot = boot_resolution() if self.set_page == "resolution" else None
@@ -943,7 +880,7 @@ class SettingsScreen:
                     d.ellipse((x0 - 30, mid - 9, x0 - 12, mid + 9), fill=face if key == "f_colour" else back,
                               outline=LINE)
                 continue
-            if key in dict(ACCENT_PARTS) or key in dict(LED_PARTS):   # (your own accent's sliders, or the light's)
+            if key in dict(ACCENT_PARTS):              # (your own accent's sliders)
                 self.accent_slider(d, key, label, y, rh, mid, on)
                 continue
             d.text((30, mid), label, font=F["row"], fill=TEXT if on else BODY, anchor="lm")
@@ -954,14 +891,10 @@ class SettingsScreen:
                      self.pad_swap_value() if key == "pad_swap" else
                      self.friend_summary() if key == "friend" else
                      self.ha_value() if key == "homeassistant" else
-                     "From another Pietato" if key == "copy" else
                      self.sound_value() if key == "sound" else
-                     self.airplay_value() if key == "airplay" else
                      self.saver_value() if key == "battery" else
                      self.oled_value() if key == "oled" else
                      self.eink_value() if key == "eink" else
-                     self.lcd_value() if key == "lcd" else
-                     self.hat_value() if key == "hat" else
                      self.res_value() if key == "resolution" else self.setting(key))
             x1 = W - 28
             if extra and on:                          # ◀ value ▶
@@ -981,8 +914,6 @@ class SettingsScreen:
                 img.paste(thumb, (int(x0 - 68), int(mid - 13)))
             elif key == "accent":
                 d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=ACCENT)
-            elif key == "lcd_led_colour":              # (the Whisplay HAT's light's colour, as it is)
-                d.ellipse((x0 - 34, mid - 9, x0 - 16, mid + 9), fill=self.lcd_led_swatch(), outline=LINE)
         right = None
         if self.set_page == "wifi":
             if self.wifi["status"]:
@@ -1001,12 +932,10 @@ class SettingsScreen:
         elif self.set_page == "friend":
             k = rows[sel][0]
             hints = ([("◀▶", "Change")] if k in ("f_style", "f_chatter", "f_speak", "f_listen", "f_mic", "f_face",
-                                                 "f_colour", "f_back", "f_lashes", "group_talk")
+                                                 "f_colour", "f_back", "f_lashes", "attract")
                      else [("A", "Open")] if k == "f_char"
                      else [("A", "Choose")] if k in ("f_model", "f_voice") else [("A", "Type")])
             hints += [("X", "Check"), ("B", "Back")]
-            if k == "group_talk":                      # (Bot chat: whose it turns on or off)
-                right = "For all your Pietatos"
         elif self.set_page == "f_voices":
             k, _, vid = rows[sel]
             here = vid in voices_here()
@@ -1022,10 +951,9 @@ class SettingsScreen:
             key = rows[sel][0]
             back = ("B", "Back" if self.set_page in SETTINGS_PAGES else "Home")
             hints = [("◀▶", "Change"), ("L R", "Tabs"), back]
-            if key in ("wifi", "bluetooth", "friend", "resolution", "homeassistant", "copy") or key in SETTINGS_PAGES:
+            if key in ("wifi", "bluetooth", "friend", "resolution", "homeassistant") or key in SETTINGS_PAGES:
                 hints = [("A", {"friend": "Set up", "homeassistant": "Set up", "wifi": "Networks",
-                                "bluetooth": "Devices", "appearance": "Open", "display": "Open",
-                                "hats": "Open", "copy": "Open"}.get(key, "Change")),
+                                "bluetooth": "Devices", "appearance": "Open", "display": "Open"}.get(key, "Change")),
                          ("L R", "Tabs"), back]
             elif key == "pad":
                 hints = [("A", "Set up buttons"), ("X", "Reset"), ("L R", "Tabs"), ("B", "Home")]

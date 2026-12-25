@@ -368,14 +368,13 @@ class PaperShow:
         if now < self.settle:
             self.again = max(LEAST, self.settle - now)
             return False
-        asked = self.asked                             # (asked for again while this one's made or drawn: done after
-        got = self.picture_of(now) if self.picture_of is not None else None   # it, whole)
+        got = self.picture_of(now) if self.picture_of is not None else None
         if got is None:
             self.again = IDLE
             return False
         img, wait, kind = got
         self.again = max(LEAST, min(IDLE, IDLE if wait is None else wait))
-        p = self.paper
+        p, asked = self.paper, self.asked              # (asked for again while this one's drawn: done after it)
         turned, self.turned = self.turned, None
         if turned is not None:
             self.flip = turned

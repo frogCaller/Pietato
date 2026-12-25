@@ -34,7 +34,6 @@ class FB:
 
 g.Framebuffer = FB
 m = g.Media(); m.enter()
-m.set_setting("home_style", "Glass")         # (the look these places are Glass's: Bright starts)
 start_sel = m.home_sel
 m.weather.data = {"code": 2, "is_day": True, "temp": 68, "days": [{"hi": 72, "lo": 55}]}
 bars = []
@@ -61,7 +60,7 @@ check("nothing drawn along the very top", top.getextrema()[1] < 60)
 apps = [a for a, _ in m.home_apps()]
 check(f"no Terminal icon; Home first, Settings last ({apps[:2]} ... {apps[-1:]})", "Terminal" not in apps
       and apps[0] == "Home" and apps[1] == "TV" and apps[-1] == "Settings" and len(apps) == 15
-      and m.page_grid() == (4, 2))
+      and g.home_cols(15) == 5)
 check("it's the one picked when media mode starts", apps[start_sel] == "Home")
 check("B on the home screen: nothing (it's back everywhere else)", m.press("b") is None and m.view == "home")
 check("Y on the home screen goes to the terminal", m.press("y") == "exit")
@@ -93,18 +92,13 @@ base = m.home_base
 m.home_sel = 3; m.dirty = True; m.flush()
 check("the cards are drawn once, not every time the pick moves", m.home_base is base)
 img = FB.last.convert("RGB")
-def tile_of(k):
-    """Where app k's tile is, on the first page of apps (four across)."""
-    return m.card_box(k, g.home_layout(15, 4), 4, 0)
-
-
-x0, y0, x1, y1 = tile_of(3)
-lit = img.getpixel((int((x0 + x1) / 2), int(y0 + 1)))
-x0, y0, x1, y1 = tile_of(1)
-unlit = img.getpixel((int((x0 + x1) / 2), int(y0 + 1)))
+x0, y0, x1, y1 = m.card_box(3, g.home_layout(15, 5), 5, 0)
+lit = img.getpixel((int(x0 + 37), int(y0 + 1)))
+x0, y0, x1, y1 = m.card_box(8, g.home_layout(15, 5), 5, 0)
+unlit = img.getpixel((int(x0 + 37), int(y0 + 1)))
 check(f"the picked tile: a bright edge ({lit} against {unlit})", sum(lit) > sum(unlit) + 150)
-x0, y0, x1, y1 = tile_of(apps.index("Photos"))
-px = img.getpixel((int(x0 + 6), int((y0 + y1) / 2)))
+x0, y0, x1, y1 = m.card_box(4, g.home_layout(15, 5), 5, 0)
+px = img.getpixel((int(x0 + 6), int(y0 + 40)))
 check(f"the others: dark glass, in their colour (Photos: teal, {px})", sum(px) < 260 and px[1] > px[0] and px[2] > px[0])
 icon = g.draw_icon("Music", 56)
 top = icon.getpixel((28, 4))
@@ -112,14 +106,12 @@ check(f"a tile: round corners (nothing there), its colour in it (Music: {top[:3]
       and top[3] == 255 and top[0] > top[1] and top[2] > top[1])
 check("...on a card of its own for the web page", g.draw_icon("Music", 64, card=True).getpixel((32, 4))[3] == 255)
 m.home_sel = 0; m.dirty = True; m.flush()
-check("its line at the bottom", m.home_sel == 0 and any("Your TV remote, lights, intercom and Pi-hole" == t
-                                                        for t in labels))
+check("its line at the bottom", m.home_sel == 0 and any("Your TV remote, lights, Pi-hole and the web" == t for t in labels))
 m.press("a")
 ha = m.tab
 check(f"A: the Home Assistant menu ({[x['title'] for x in m.tab_items()]})", m.tab_type() == "group"
       and g.LIBRARY[ha]["name"] == "Home"
-      and [x["title"] for x in m.tab_items()] == ["TV Remote", "Lights", "Intercom", "Pi-hole",
-                                                  "Control another Pietato"])
+      and [x["title"] for x in m.tab_items()] == ["TV Remote", "Lights", "Pi-hole", "Control another Pietato"])
 check("where the web page says", m.where_text() == "Home")
 m.press("a")
 check(f"A on TV Remote: it opens ({m.where_text()})", m.tab_type() == "remote" and m.where_text() == "Home › TV Remote")

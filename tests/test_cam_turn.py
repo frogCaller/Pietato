@@ -196,7 +196,7 @@ check(f"Y again: 180, 270, then not rotated ({[s[0] for s in seen]}, {seen[-1][2
 m.press("y")
 
 # what's taken from it: photos, what the bot sees, the web page's pictures
-m.press("a"); m.release("a")                    # (a tap: held, it's a video)
+m.press("a")
 check("A: a photo", settle(lambda: cam.shot is not None and not cam.shooting))
 pics = sorted(os.listdir(HOME + "/Pictures"))
 photo = Image.open(HOME + "/Pictures/" + pics[0]) if pics else None

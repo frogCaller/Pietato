@@ -43,8 +43,7 @@ OLED_SETTLE = 2.0            # seconds its bars are picked for before music that
 OLED_LOOK = 2.0              # seconds between looks for your others' OLEDs (where this one's bars go)
 OLED_CATCH = 60.0            # seconds into a song that it's still moved to party mode's player, when one turns up
 OLED_OUT_QUIET = 10.0        # seconds with no music for them: its bars' sender is let go of
-OLED_LABEL = next(label for key, label, _ in SETTINGS_PAGES["hats"] if key == "oled")   # (its row's name: Settings >
-                                                                                         # Screen > HATs')
+OLED_LABEL = next(label for key, label, _ in SETTINGS_PAGES["display"] if key == "oled")   # (its row's name)
 OLED_NOTES = {errno.EBUSY: "Its pins are in use", errno.ENODEV: "No GPIO here"}
 RESTART = "Restart the Pi"   # its note, with SPI just turned on in config.txt
 HAT_FLIP = "hat_flip"        # Settings > Screen's row under the two HATs' own: the one that's on, upside down
@@ -83,9 +82,8 @@ class OledScreen:
         return v if v in OLED_CHOICES else OLED_CHOICES[0]
 
     def hat_on(self):
-        """Which of the two HATs is on: "OLED", "E-ink", or "" (neither: no row for which way up it is; nor while an
-        LCD's just been picked in its place, and has its own rows there: screens/lcd.py)."""
-        if not self.oled_can() or self.lcd_waits():
+        """Which of the two HATs is on: "OLED", "E-ink", or "" (neither: no row for which way up it is)."""
+        if not self.oled_can():
             return ""
         if self.oled_shows() != OLED_CHOICES[0]:
             return "OLED"
@@ -181,14 +179,11 @@ class OledScreen:
 
     def oled_pick(self, value):
         """Settings > Screen > Waveshare 2.23 OLED picked, here or on the web page: what it shows from now, whatever
-        plays. On (from Off): an LED backlight on this Pi's own pin goes off (the same pin), as does an e-ink HAT or
-        the DualEye module's eyes (the same pins). Its bars: they come up
+        plays. On (from Off): an LED backlight on this Pi's own pin goes off (the same pin). Its bars: they come up
         once (so you can tell it's lit), and music that's playing is shown from where it is, once the row's stayed on
         them a moment. A picture: shown at once."""
         was_bars = self.oled_bars()
         self.set_setting("oled", value)
-        if value in OLED_CHOICES[1:]:
-            self.set_setting("oled_was", value)        # (what it shows when it's the HAT picked again: screens/hats.py)
         self.oled_catch_at = 0.0
         if self.oled_shows() == OLED_CHOICES[0]:
             self.oled_stop()
@@ -198,8 +193,6 @@ class OledScreen:
         if leds:
             self.glow_pick("glow_on", "Off")
         ink = self.eink_drop()                         # (an e-Paper HAT goes on the same pins: let go of)
-        eyes = self.dual_drop()                        # (...and the DualEye module's eyes)
-        lcd = self.lcd_drop()                          # (...and a 1.69 inch LCD: screens/lcd.py)
         self.oled_start()
         if self.oled is not None:
             self.oled_listen()                         # (your others' music, as bars: taken for its bars alone)
@@ -213,10 +206,6 @@ class OledScreen:
                 self.toast("The LED backlight is off: the OLED uses its pin", 4)
             elif ink:
                 self.toast("The e-ink is off: the OLED uses its pins", 4)
-            elif eyes:
-                self.toast("The eyes are off: the OLED uses their pins", 4)
-            elif lcd:
-                self.toast("The LCD is off: the OLED uses its pins", 4)
         elif self.oled_note == RESTART:
             self.toast("Restart the Pi to turn its SPI on for the OLED", 5)
         elif self.oled_note:
@@ -444,12 +433,11 @@ class OledScreen:
         """Its row in the web page's Settings (None where there can't be one)."""
         if not self.oled_can():
             return None
-        if self.oled_shows() == OLED_CHOICES[0]:      # (it isn't the HAT: HATs' own row picks it)
-            return None
         row = dict(key="oled", label=OLED_LABEL, kind="choice", value=self.oled_shows(),
-                   choices=list(OLED_CHOICES[1:]),
-                   note="The OLED's: bars that move with the music (this Pi's or another of yours'), the time, the "
-                        "weather, your Finance prices, the Bot's face, or each of those four in turn.")
+                   choices=list(OLED_CHOICES),
+                   note="The OLED HAT on the Pi's pins, and what it shows: bars that move with the music (this Pi's "
+                        "or another of yours'), the time, the weather, your Finance prices, the Bot's face, or each "
+                        "of those four in turn.")
         if self.oled_note:
             restart = self.oled_note == RESTART
             row.update(status="Restart the Pi to turn its SPI on" if restart else self.oled_note,

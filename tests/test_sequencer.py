@@ -1,20 +1,18 @@
-"""The Soundboard's Sequencer (pitato/sequencer.py, screens/sequencer.py, soundplay.py). The tune on its own: made
-from a number (the same number, the same tune; a Pietato's name, its number), changed a little, kept as a line of text
-and read back, its cells as the loop takes them (the lead's notes, the key's), which step the bar's on, and where its
-page's parts go. Its player: one of its own sounds in a loop, at its note, at its very frame, as loud as the loop
+"""The Soundboard's Sequencer (pitato/sequencer.py, screens/sequencer.py, soundplay.py). The tune on its own: made from
+a number (the same number, the same tune; a Pietato's name, its number), changed a little, kept as a line of text
+and read back, its cells as the loop takes them (the lead's notes, the key's), which step the bar's on, and where
+its page's parts go. Its player: one of its own sounds in a loop, at its note, at its very frame, as loud as the loop
 says; a row's sound starting again as its next cell comes, so never more sounds at once than rows; the sound as bars
 (low notes at the left, the same at any volume, said twenty times a second, silence said once), through the real
 player too, and nothing said of them till they're asked for. Then in media mode: R from the Soundboard's buttons, its
-page (no row for it on START's card now; its four buttons on its line, no pills), still till it plays; its buttons (▲
-from the first row, ▼ round from the last; A on one, its next; a tap on one); A turns a cell on and off (heard at
-once, stopped), X a lead cell's note, or the sounds there are for a drum's row; a tap on a cell; B plays it: the loop
-told its cells, heard on their beats; the bar going along the grid, the sound's bars under it; Y; a new tune, Clear
-all (and nothing on its card that takes a change back, or leaves it); L and R round the Soundboard's three pages, the
-tune playing on under each; SELECT, its card; the Soundboard's buttons over it; a layer being recorded there kept as L
-or R goes on; START held there; Bounce with it; HOME on its page: out to Apps at once, and its page again when the
-Soundboard's opened; the tune kept. More rows, up to eight, and one taken out; and with a (pretend) microphone, a
-sound recorded for a row of its own, or for the row it's on, and one of yours recorded again. A bigger screen, and
-drawn finely."""
+page (no row for it on START's card now; its four buttons on its line, no pills), still till it plays; its buttons
+(▲ from the first row, ▼ round from the last; A on one, its next; a tap on one); A turns a cell on and off (heard at
+once, stopped), X a lead cell's note or a drum's sound; a tap on a cell; B plays it: the loop told its cells, heard on
+their beats; the bar going along the grid, the sound's bars under it; Y; a new tune, Clear all (and nothing on its
+card that takes a change back, or leaves it); L and R round the Soundboard's three pages, the tune playing on under
+each; SELECT, its card; the Soundboard's buttons over it; a layer being recorded there kept as L or R goes on; START
+held there; Bounce with it; HOME on its page: out to Apps at once, and its page again when the Soundboard's opened;
+the tune kept; a bigger screen, and drawn finely."""
 import json, os, random, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -90,36 +88,10 @@ while True:
         start = time.monotonic()
         log.write(f"# start {start:.6f} at {offset}\\n")
 ''')
-# a pretend arecord: a note (its file says how high and how long: "0 0", none) after a moment's quiet, with a hiss too
-# faint to count; asked for two channels, it's on the second of them only
-open(S + "/bin/arecord", "w").write('''#!/usr/bin/env python3
-import math, os, struct, sys, time
-args = sys.argv[1:]
-rate, ways = int(args[args.index("-r") + 1]), int(args[args.index("-c") + 1])
-f, secs = (float(v) for v in open(os.environ["FAKE_AREC"]).read().split())
-open(os.environ["FAKE_AREC_LOG"], "a").write(" ".join(args) + "\\n")
-t0, n, step = time.monotonic(), 0, rate // 50
-while True:
-    buf = bytearray()
-    for k in range(n, n + step):
-        t, hiss = k / rate, 30 * (k % 2)
-        v = hiss
-        if 0.3 <= t < 0.3 + secs:
-            v += int(9000 * math.sin(2 * math.pi * f * t) * min(1.0, (t - 0.3) * 40, (0.3 + secs - t) * 40))
-        buf += struct.pack("<h", v) if ways == 1 else struct.pack("<hh", hiss, v)
-    try:
-        sys.stdout.buffer.write(buf); sys.stdout.buffer.flush()
-    except BrokenPipeError:
-        sys.exit(0)
-    n += step
-    time.sleep(max(0.0, t0 + n / rate - time.monotonic()))
-''')
-for name in ("aplay", "arecord"):
-    os.chmod(f"{S}/bin/{name}", 0o755)
+os.chmod(S + "/bin/aplay", 0o755)
 os.environ["PATH"] = S + "/bin:" + os.environ["PATH"]
-ALOG, AREC, RLOG = S + "/aplay.log", S + "/arec-how", S + "/arecord.log"
-os.environ.update(FAKE_APLAY_LOG=ALOG, FAKE_AREC=AREC, FAKE_AREC_LOG=RLOG)
-open(AREC, "w").write("660 0.6")
+ALOG = S + "/aplay.log"
+os.environ["FAKE_APLAY_LOG"] = ALOG
 
 
 def heard(since=0):
@@ -218,20 +190,6 @@ if not ONLY or "tune" in ONLY:
           f"beat, a snare on its second and fourth, the lead's first note the key's own, each next one a step or "
           f"three from the last; a tune's worth of cells on ({min(counts)} to {max(counts)} of 64)",
           shapes and ranges and anchors and 8 <= min(counts) and max(counts) <= 46)
-    more = [SQ.born(k, SQ.ROWS_MOST) for k in range(200)]
-    added = [sum(r) for g_, _ in more for r in g_[3:-1]]
-    check(f"...of more rows (up to {SQ.ROWS_MOST}): the same tune, the ones added over the lead, a hit or so a bar on "
-          f"each ({sum(added) / len(added):.1f} on average); of fewer, without the others",
-          SQ.ROWS_MOST == 8 and all(len(g8) == 8 and g8[:3] + g8[-1:] == g_ and n8 == n
-                                    for (g8, n8), (g_, n) in zip(more, made))
-          and 0.7 < sum(added) / len(added) < 2.2 and SQ.born(5, 2) == ([made[5][0][0], made[5][0][3]], made[5][1]))
-    grid = [list(r) for r in den[0]]
-    five = SQ.with_row(grid)
-    check(f"a row added: over the lead, nothing on in it; and one taken out; the tune it was made from as it was "
-          f"({SQ.dumps(five, den[1])})", five == grid[:3] + [[False] * 16] + grid[3:] and grid == den[0]
-          and SQ.without_row(five, 3) == grid and SQ.without_row(grid, 0) == grid[1:] and grid == den[0]
-          and [SQ.gain_of(r, 5) for r in range(5)] == [*SQ.GAINS, SQ.MORE_GAIN, SQ.LEAD_GAIN]
-          and [SQ.gain_of(r, 4) for r in range(4)] == [0.6, 0.5, 0.4, 0.85])
     cells, moved, same, kept = [], [], 0, True
     for k in range(100):
         grid, notes = SQ.born(1000 + k)
@@ -259,22 +217,13 @@ if not ONLY or "tune" in ONLY:
           f"afresh has ({min(counts)} to {max(counts)}, theirs {min(born_counts)} to {max(born_counts)}), its kick on "
           f"the bar's first beat and its snare on the second and fourth ({sum(anchors)} of {len(anchors)} times)",
           10 <= min(counts) and max(counts) <= 46 and sum(anchors) >= 0.9 * len(anchors))
-    grid, notes, counts = [[True] * 16 for _ in range(8)], [7] * 16, []
-    for k in range(900):
-        grid, notes = SQ.mutated(grid, notes, rng)
-        if k >= 500:
-            counts.append(sum(sum(r) for r in grid[3:7]) / 4)
-    check(f"...of eight rows, too: still eight, the ones added with a hit or two each ({sum(counts) / len(counts):.1f} "
-          f"on average)", len(grid) == 8 and 0.7 < sum(counts) / len(counts) < 3.0)
-    back = all(SQ.loads(SQ.dumps(*t)) == t for t in made[:50] + [SQ.born(k, n) for n in range(2, 9) for k in range(9)])
+    back = all(SQ.loads(SQ.dumps(*t)) == t for t in made[:50])
     half = DEN.split(":")[0]
     bad = [SQ.loads(x) for x in ("", None, 7, "x" * 16, half, half + ":00002203423576", half + ":0000220342357678",
                                  half + ":000022034235767x", DEN.replace("/", "", 1), DEN.replace("x", "o", 1),
-                                 half[:-1] + ":" + "0" * 16, "/".join(["." * 16] * 9) + ":" + "0" * 16,
-                                 "." * 16 + ":" + "0" * 16)]
-    check(f"kept as a line of text and read back: the same tune, of two rows to eight; a line that isn't one (nothing, "
-          f"half of one, a note there isn't, a row too short, nine rows, one...): none ({bad})",
-          back and bad == [None] * len(bad)
+                                 half[:-1] + ":" + "0" * 16, half + "/" + "." * 16 + ":" + "0" * 16)]
+    check(f"kept as a line of text and read back: the same tune; a line that isn't one (nothing, half of one, a note "
+          f"there isn't, a row too short, a row too many...): none ({bad})", back and bad == [None] * len(bad)
           and SQ.loads(DEN) == den and SQ.dumps(*SQ.loads(DEN)) == DEN)
     grid = [[False] * 16 for _ in range(4)]
     grid[0][0] = grid[0][6] = grid[1][4] = grid[2][2] = grid[3][3] = grid[3][8] = True
@@ -289,11 +238,9 @@ if not ONLY or "tune" in ONLY:
           f"{minor[-2:]}), whole semitones from middle C, never far ({min(every)} to {max(every)}); a row with no "
           f"sound, not at all", hits == [(0.0, "K", 0, SQ.GAINS[0]), (1.5, "K", 0, SQ.GAINS[0]),
                                          (1.0, "S", 0, SQ.GAINS[1]), (0.5, "H", 0, SQ.GAINS[2]),
-                                         (0.75, "Tones/Pluck", 12, SQ.LEAD_GAIN), (2.0, "Tones/Pluck", 0, SQ.LEAD_GAIN)]
+                                         (0.75, "Tones/Pluck", 12, SQ.GAINS[3]), (2.0, "Tones/Pluck", 0, SQ.GAINS[3])]
           and minor == [(0.0, "K", 0, SQ.GAINS[0]), (1.5, "K", 0, SQ.GAINS[0]),
-                        (0.75, "Tones/Bell", 5, SQ.LEAD_GAIN), (2.0, "Tones/Bell", -3, SQ.LEAD_GAIN)]
-          and SQ.hits([*grid[:3], grid[0], grid[3]], notes, ["K", "S", "H", "M", "Tones/Pluck"], "C", "Pentatonic")
-          == hits[:4] + [(0.0, "M", 0, SQ.MORE_GAIN), (1.5, "M", 0, SQ.MORE_GAIN)] + hits[4:]
+                        (0.75, "Tones/Bell", 5, SQ.GAINS[3]), (2.0, "Tones/Bell", -3, SQ.GAINS[3])]
           and all(type(x) is int for x in every) and -6 <= min(every) and max(every) <= 24
           and SQ.BAR == 4.0 and all(0 < x <= 1 for x in SQ.GAINS))
     c120 = (120.0, 0.0, 100.0)
@@ -303,8 +250,7 @@ if not ONLY or "tune" in ONLY:
           f"({SQ.next_step_in(c120, 100.1):.3f} s)", steps == [0, 0, 1, 15, 0]
           and SQ.step_at((120.0, 2.5, 100.0), 100.0) == 10 and abs(SQ.next_step_in(c120, 100.1) - 0.025) < 1e-6)
     fits, even, middle = [], [], []
-    bars_gap = SQ.BARS_GAP
-    foot = [a + b_ for a, b_ in zip(SQ.FOOT_GAP, SQ.FOOT_H)]   # (its buttons under the grid)
+    bars_gap = getattr(SQ, "BARS_GAP", (8, 16))
     for box, big in (((0, 40, 640, 346), False), ((0, 40, 960, 406), True), ((0, 40, 1920, 946), True),
                      ((0, 40, 960, 1200), True)):
         lay = SQ.layout(box, big)
@@ -316,8 +262,7 @@ if not ONLY or "tune" in ONLY:
                     and len({g_ for k, g_ in enumerate(gaps) if k % 4 != 3}) == 1
                     and box[0] < lay["left"] < lay["label"] < xs[0] and xs[-1] + cw <= box[2] - 12
                     and ys[0] > box[1] and all(b_ - a > ch for a, b_ in zip(ys, ys[1:]))
-                    and by0 == ys[-1] + ch + foot[big] + bars_gap[big] and box[0] < bx0 < bx1 < box[2]
-                    and lay["feet"] == (xs[0], ys[-1] + ch + SQ.FOOT_GAP[big])
+                    and by0 == ys[-1] + ch + bars_gap[1 if big else 0] and box[0] < bx0 < bx1 < box[2]
                     and by1 <= box[3]
                     and 40 <= by1 - by0 and "knobs" not in lay)
         even.append((cw, ch, gaps[0], ys[1] - ys[0] - ch))
@@ -332,21 +277,7 @@ if not ONLY or "tune" in ONLY:
           f"the room its buttons left (they're on its line now), down to the page's foot, however tall the page (over "
           f"the numbers, under the bars: {middle}); a short page's too ({short['bars']})",
           bars_gap == (12, 20) and all(m_ == (0, 2) for m_ in middle)
-          and short["bars"][1] == short["ys"][-1] + short["ch"] + foot[0] + 12 and short["bars"][3] == 298)
-    fits = []
-    for box, big in (((0, 40, 640, 346), False), ((0, 40, 480, 426), False), ((0, 40, 960, 406), True)):
-        for n in range(2, SQ.ROWS_MOST + 1):
-            for feet in (True, False):
-                lay = SQ.layout(box, big, n, feet)
-                ys, ch, (_, by0, _, by1) = lay["ys"], lay["ch"], lay["bars"]
-                fits.append(len(ys) == n and SQ.CELL_LEAST <= ch <= lay["cw"] and by1 == box[3] - 2
-                            and by1 - by0 >= SQ.BARS_LEAST[big] and (lay["feet"] is not None) == feet
-                            and all(b_ - a >= ch + 4 for a, b_ in zip(ys, ys[1:]))
-                            and by0 == ys[-1] + ch + bars_gap[big] + (foot[big] if feet else 0))
-    lay = SQ.layout((0, 40, 640, 346), False, 8)
-    check(f"...two rows to eight, on three screens: all of them there, the bars' box never too low to see them in; "
-          f"with a lot of them, a cell's less tall than it's wide ({lay['cw']} by {lay['ch']}, of eight); its two "
-          f"buttons under the grid, or none", all(fits) and len(fits) == 42 and lay["ch"] < lay["cw"])
+          and short["bars"][1] == short["ys"][-1] + short["ch"] + 12 and short["bars"][3] == 298)
 
 # ---- its player ----------------------------------------------------------------------------------------------------
 if not ONLY or "player" in ONLY:
@@ -696,9 +627,9 @@ if not ONLY or "app" in ONLY:
         """The page as it's drawn now: (the picture, which cells are lit, which columns are outlined, the bar's)."""
         page = flush()
         x0, y0 = where[-1]
-        lay = m.sim_game().seq_layout()
+        lay = SQ.layout((0, SB.TOP, s.w, s.h), s.w >= 960)
         cw = lay["cw"]
-        lit = [[int(page[y0 + y + 3, x0 + x + cw // 4].sum()) > 300 for x in lay["xs"]]   # (clear of a note's
+        lit = [[int(page[y0 + y + 4, x0 + x + cw // 4].sum()) > 300 for x in lay["xs"]]   # (clear of a note's
                for y in lay["ys"]]                                                      # name and its dot)
         heads = [c for c, x in enumerate(lay["xs"])      # (the column the bar's on: lighter, from its number down)
                  if page[y0 + lay["nums"] - 8, x0 + x + cw // 2][0] > g.BG[0] + 8]
@@ -765,8 +696,8 @@ if not ONLY or "app" in ONLY:
           f"the key up ({second}, {names[1]} on its cell; its button says so: {hint_x}); X as many times as there "
           f"are notes: round to where it began ({b.seq[1][1]})",
           b.seq_at == (3, 1) and b.seq[0][3][1]
-          and first == [{"do": "play", "id": "Tones/Pluck", "gain": SQ.LEAD_GAIN}]
-          and second == [{"do": "play", "id": "Tones/Pluck", "semis": 2, "gain": SQ.LEAD_GAIN}]
+          and first == [{"do": "play", "id": "Tones/Pluck", "gain": SQ.GAINS[3]}]
+          and second == [{"do": "play", "id": "Tones/Pluck", "semis": 2, "gain": SQ.GAINS[3]}]
           and names[1] == "D" and names[0] == "C" and hint_x == ("X", "Note") and b.seq[1][1] == 0)
     tap("right"); tap("right"); tap("right")
     t1 = time.monotonic()
@@ -775,18 +706,18 @@ if not ONLY or "app" in ONLY:
     tap("x")
     check(f"X on a lead cell that's off: on, at the note it had ({said('play', t1)})", b.seq_at == (3, 4)
           and b.seq[0][3][4] and b.seq[1][4] == was_note == 2
-          and said("play", t1) == [{"do": "play", "id": "Tones/Pluck", "gain": SQ.LEAD_GAIN, "semis": 4}])
+          and said("play", t1) == [{"do": "play", "id": "Tones/Pluck", "gain": SQ.GAINS[3], "semis": 4}])
     go(3, 0)
     tap("left")
-    edge, wrap = b.seq_at, []
-    for _ in range(3):
-        tap("down")
-        wrap.append(b.seq_at)
+    edge = b.seq_at
+    tap("down")
+    wrap = b.seq_at
+    tap("down")
     for _ in range(5):
         tap("right", repeat=True)
-    check(f"◀ from the first step: the last; ▼ from the last row: its button under the grid, then round to the ones "
-          f"on its line, over it, then the first row ({edge}, {wrap}); held, on and on ({b.seq_at})", edge == (3, 15)
-          and wrap == [(SQ.FOOT_ROW, 15), (SQ.KNOB_ROW, 15), (0, 15)] and b.seq_at == (0, 4))
+    check(f"◀ from the first step: the last; ▼ from the last row: round to its buttons (on its line, over the "
+          f"grid), then the first row ({edge}, {wrap}); held, on and on ({b.seq_at})", edge == (3, 15)
+          and wrap == (4, 15) and b.seq_at == (0, 4))
 
     # its buttons on its line: Tempo, Key, Scale, Lead
     go(0, 6)
@@ -794,31 +725,23 @@ if not ONLY or "app" in ONLY:
     from_top = b.seq_at
     go(3, 6)
     tap("down")
-    at_foot, hints_f = b.seq_at, m.sim_hints(m.sim_game())
-    tap("right")
-    foot_right = b.seq_at
-    tap("down")
     at_knob, hints_k = b.seq_at, m.sim_hints(m.sim_game())
     tap("right")
     right = b.seq_at
     tap("left"); tap("left"); tap("left")
     wrapped = b.seq_at
-    tap("up"); tap("up")
+    tap("up")
     back = b.seq_at
     check(f"▲ from the first row: its buttons, the one for that beat ({from_top}: Key, for 5 to 8); ▼ from the "
-          f"lead's row, past the one under the grid ({at_foot}: {hints_f[0]}; no microphone here, so it's the only "
-          f"one: "
-          f"▶ stays on it, {foot_right}), round to them too ({at_knob}); what A does there along the bottom "
-          f"({hints_k}); ▶ the next ({right}), ◀ round the other way ({wrapped}); ▲ from them round to the one under "
-          f"the grid, then the lead's row ({back})",
-          from_top == (SQ.KNOB_ROW, 6) and at_foot == foot_right == (SQ.FOOT_ROW, 6) and at_knob == (SQ.KNOB_ROW, 6)
-          and hints_f == [("A", "Add a row"), ("B", "Play"), ("Y", "Mutate"), ("START", "More"), ("HOME", "Back")]
+          f"lead's row round to them too ({at_knob}); what A does there along the bottom ({hints_k}); ▶ the next "
+          f"({right}), ◀ round the other way ({wrapped}); ▲ from them round to the lead's row ({back})",
+          from_top == (4, 6) and at_knob == (4, 6)
           and hints_k == [("A", "Change"), ("B", "Play"), ("Y", "Mutate"), ("START", "More"), ("HOME", "Back")]
-          and right == (SQ.KNOB_ROW, 10) and wrapped == (SQ.KNOB_ROW, 14) and back == (3, 14))
-    tap("down"); tap("down")
+          and right == (4, 10) and wrapped == (4, 14) and back == (3, 14))
+    tap("down")
     t1 = time.monotonic()
     tap("a")
-    lead_now, lead_heard = m.seq_sounds()[-1], said("play", t1)
+    lead_now, lead_heard = m.seq_sounds()[SQ.LEAD_ROW], said("play", t1)
     for _ in range(3):
         tap("left")
     m.board_tempo(100)
@@ -854,13 +777,13 @@ if not ONLY or "app" in ONLY:
           f"({tempos}); the Key the next, the lead heard in it ({key_now}, {key_heard}); the Scale the next, nothing "
           f"heard ({scale_now}, {scale_heard}); X there: nothing ({x_did}). Each button says what it's set to, in its "
           f"middle ({shown}), the one it's on ringed ({ring.max(axis=1).tolist()})", lead_now == "Tones/Pad"
-          and lead_heard == [{"do": "play", "id": "Tones/Pad", "gain": SQ.LEAD_GAIN}]
+          and lead_heard == [{"do": "play", "id": "Tones/Pad", "gain": SQ.GAINS[SQ.LEAD_ROW]}]
           and tempos == [110, 60, 110] and key_now == ("C#", "Pentatonic")
-          and key_heard == [{"do": "play", "id": "Tones/Pad", "semis": 1, "gain": SQ.LEAD_GAIN}]
-          and scale_now == "Blues" and scale_heard == [] and not x_did and b.seq_at == (SQ.KNOB_ROW, 10)
+          and key_heard == [{"do": "play", "id": "Tones/Pad", "semis": 1, "gain": SQ.GAINS[SQ.LEAD_ROW]}]
+          and scale_now == "Blues" and scale_heard == [] and not x_did and b.seq_at == (4, 10)
           and [t for _, t in shown] == ["110 BPM", "C#", "Blues", "Pad"]
           and all(abs(x - (k_[0] + k_[2] - kf.getlength(t)) / 2) <= 1 for (x, t), k_ in zip(shown, knobs))
-          and int(ring.max()) > 200 and s.seq["rows"][-1] == "Pad" and s.seq["scale"] == "Blues")
+          and int(ring.max()) > 200 and s.seq["rows"][SQ.LEAD_ROW] == "Pad" and s.seq["scale"] == "Blues")
     real_w = s.w
     s.w = 800
     wide, wide_named, _ = s.seq_knobs(s.seq)
@@ -871,7 +794,7 @@ if not ONLY or "app" in ONLY:
           and all(b_[2] - b_[0] > a_[2] - a_[0] for a_, b_ in zip(knobs, wide)))
     m.bounce_choose("key", -1)
     m.bounce_choose("scale", -1)
-    m.seq_set_sound(-1, "Tones/Pluck")
+    m.seq_set_sound(SQ.LEAD_ROW, "Tones/Pluck")
     m.board_tempo(100)
     b.seq_at = (0, 4)
     m.seq_changed()
@@ -892,13 +815,8 @@ if not ONLY or "app" in ONLY:
     x0, y0 = where[-1]
     fit = all(places.get((r, c)) == (x0 + x, y0 + y, x0 + x + lay["cw"], y0 + y + lay["ch"])
               for r, y in enumerate(lay["ys"]) for c, x in enumerate(lay["xs"]))
-    fit_k = all(places.get((SQ.KNOB_ROW, 4 * k)) == (x0 + k_[0], y0 + k_[1], x0 + k_[2], y0 + k_[3])
+    fit_k = all(places.get((SQ.ROWS, 4 * k)) == (x0 + k_[0], y0 + k_[1], x0 + k_[2], y0 + k_[3])
                 for k, k_ in enumerate(s.seq_knobs(s.seq)[0]))
-    fit_n = all(places.get((r, -1)) == (x0 + lay["left"], y0 + y, x0 + lay["label"], y0 + y + lay["ch"])
-                for r, y in enumerate(lay["ys"]))
-    foot = places.get((SQ.FOOT_ROW, 0), (0, 0, 0, 0))
-    fit_f = (foot[:2] == (x0 + lay["feet"][0], y0 + lay["feet"][1]) and foot[3] - foot[1] == SQ.FOOT_H[0]
-             and foot[2] - foot[0] > 60)
     t1 = time.monotonic()
     pressed = []
     for c in (0, 4, 8, 12):
@@ -906,7 +824,7 @@ if not ONLY or "app" in ONLY:
         pressed.append(keys)
         for k in keys:
             tap(k)
-    tapped = m.tap_do(("seq", SQ.KNOB_ROW, 8))
+    tapped = m.tap_do(("seq", SQ.ROWS, 8))
     on_knob = b.seq_at
     for k in tapped:
         tap(k)
@@ -915,22 +833,14 @@ if not ONLY or "app" in ONLY:
     m.seq_changed()
     b.seq_at = (2, 12)
     check(f"a tap on one of its buttons: moved to, and A pressed ({tapped}, {on_knob}): the Scale the next "
-          f"({scale_tapped})", fit_k and tapped == ["a"] and on_knob == (SQ.KNOB_ROW, 8) and scale_tapped == "Blues")
-    check(f"a tap on a cell (the web page's picture of this screen: {len(places)} places, each cell's own, each "
-          f"button's, each row's name): moved to, and A pressed ({pressed}): the hat on each beat, heard as each went "
-          f"on ({len(said('play', t1))} times)",
-          len(places) == 64 + 4 + 4 + 1 and fit and pressed == [["a"]] * 4 and b.seq_at == (2, 12)
+          f"({scale_tapped})", fit_k and tapped == ["a"] and on_knob == (SQ.ROWS, 8) and scale_tapped == "Blues")
+    check(f"a tap on a cell (the web page's picture of this screen: {len(places)} places, each cell's own and each "
+          f"button's): moved to, and A pressed ({pressed}): the hat on each beat, heard as each went on "
+          f"({len(said('play', t1))} times)",
+          len(places) == 64 + 4 and fit and pressed == [["a"]] * 4 and b.seq_at == (2, 12)
           and [k for k, on in enumerate(b.seq[0][2]) if on] == [0, 4, 8, 12]
           and said("play", t1) == [{"do": "play", "id": HAT, "gain": SQ.GAINS[2]}] * 4
-          and [m.tap_do(("seq", *w)) for w in ((9, 0), (0, 16), ("x", 0), (4, 0), (-3, 0), (SQ.KNOB_ROW, -1),
-                                               (0, -2))] == [[]] * 7 and b.seq_at == (2, 12))
-    name_tap = (m.tap_do(("seq", 1, -1)), b.seq_at, m.tap_do(("seq", 3, -1)), b.seq_at,
-                m.tap_do(("seq", SQ.FOOT_ROW, 0)),
-                b.seq_at)
-    b.seq_at = (2, 12)
-    check(f"...on a drum's name: its row, and X (the sounds there are for it); on the lead's: its button on the line, "
-          f"and A; on Add a row, under the grid: the same ({name_tap})", fit_n and fit_f and name_tap == (
-              ["x"], (1, 0), ["a"], (SQ.KNOB_ROW, 12), ["a"], (SQ.FOOT_ROW, 0)))
+          and m.tap_do(("seq", 9, 0)) == [] and m.tap_do(("seq", 0, 16)) == [] and m.tap_do(("seq", "x", 0)) == [])
     m.board_tempo(120)
     spin(1.0)
     t_play = time.monotonic()
@@ -1017,69 +927,15 @@ if not ONLY or "app" in ONLY:
     # X on a drum's row: its sound; one that's on no button
     go(2, 12)
     choices = m.seq_choices()
-    ids, banks_of = [sid for sid, _ in choices], [bank for _, bank in choices]
-    hat_at = ids.index(HAT)
     t1 = time.monotonic()
-    x_hint = m.sim_hints(m.sim_game())[2]
     tap("x")
-    up = (b.card, b.seq_for, m.sim_opts, [r[:2] for r in m.board_rows()][hat_at], m.seq_sounds()[2])
-    hints = m.sim_hints(m.sim_game())
-    page = flush()
-    still = drawn(0.5)
-    tap("down")
-    one_on = m.sim_opts
-    m.press("down"); m.press("down", repeat=True); m.press("down", repeat=True); m.release("down")
-    held = m.sim_opts
-    tap("right"); tap("left")
-    going = (m.sim_opts, said("play", t1))
-    m.sim_opts = held
-    tap("x")
-    again = said("play", t1)
-    tap("right")
-    bank_on = m.sim_opts
-    tap("left"); tap("left")
-    bank_back = m.sim_opts
-    horns = [f"Starter/{n}.wav" for n in ("Air horn", "Rimshot", "Ta-da", "Sad horn", "Applause", "Crickets", "Ding",
-                                          "Buzzer")]
-    check(f"X on a drum's row ({x_hint}): the sounds there are, a card of them ({len(choices)}: the Soundboard's "
-          f"buttons', bank by bank, {sorted(set(banks_of))}, without the Starter bank's), on the one it has ({up}); "
-          f"its "
-          f"buttons {hints}; ▼ the next ({one_on}), held: on past them ({held}), ▶ and ◀ from bank to bank, and "
-          f"nothing "
-          f"heard of any of it ({going[1]}) till X: the one it's on, as loud as that row is ({again}); ▶ the next "
-          f"bank's "
-          f"first ({bank_on}: {banks_of[bank_on]}), ◀ the one before ({bank_back}); the row as it was till A",
-          x_hint == ("X", "Sound") and up == ("sounds", 2, hat_at, (HAT, "Hi-hat"), HAT)
-          and len(choices) == 24 and set(SQ.DRUMS) <= set(ids) and len(set(ids)) == len(ids)
-          and not set(horns) & set(ids) and set(horns) <= set(b.banks[0]["pads"].values())
-          and set(banks_of) == {"Drums", "Arcade", "Calm"}
-          and hints == [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"), ("B", "Back")]
-          and still <= 2 and one_on == hat_at + 1 and held == hat_at + 4 and going[1] == []
-          and again == [{"do": "play", "id": ids[hat_at + 4], "gain": SQ.GAINS[2]}]
-          and (bank_on == 0 or banks_of[bank_on] != banks_of[bank_on - 1]) and m.seq_sounds()[2] == HAT)
-    tap("b")
-    left_it = (b.card, m.sim_opts, m.seq_sounds()[2])
-    tap("x"); tap("down"); tap("start")
-    left_too = (b.card, m.sim_opts, m.seq_sounds()[2])
-    tap("x"); tap("down")
-    t1 = time.monotonic()
-    tap("a")
-    new, name = m.seq_sounds()[2], m.sim_game().seq["rows"][2]
-    check(f"...B, or START: back, the row as it was ({left_it}, {left_too}); A: that one on the row ({name}), and in "
-          f"the settings", left_it == left_too == (None, None, HAT) and b.card is None and m.sim_opts is None
-          and new == ids[hat_at + 1] and name == SSQ.B.title(new) and said("play", t1) == []
-          and m.setting("seq_sounds").split("|")[2] == new and b.seq_at == (2, 12))
-    m.seq_set_sound(2, horns[0])                       # (put there before the Starter bank was left out)
-    b.seq[0][2][4] = True
-    tap("b")
-    spin(0.2)
-    tap("x")
-    has = (m.sim_game().seq["rows"][2], horns[0] in [h[1] for h in loops()[-1]["hits"]], m.board_rows()[m.sim_opts][0])
-    tap("b")
-    tap("b")
-    check(f"...a row that has one of the Starter bank's from before: it keeps it, and plays it; X there, on the first "
-          f"that no row has ({has}); B leaves it be", has == ("Air horn", True, next(
-              sid for sid in ids if sid not in (KICK, SNARE))) and m.seq_sounds()[2] == horns[0] and not b.seq_on)
+    new = m.seq_sounds()[2]
+    name = m.sim_game().seq["rows"][2]
+    check(f"X on a drum's row: its next sound, of the Soundboard's ({len(choices)} to go through: the three it "
+          f"starts with, then every button's), said ({toasts[-1:]}), on its row ({name}) and heard",
+          choices[:3] == list(SQ.DRUMS) and len(choices) >= 20 and new == choices[3] and toasts[-1:] == [name]
+          and name == SSQ.B.title(new) and said("play", t1) == [{"do": "play", "id": new, "gain": SQ.GAINS[2]}]
+          and m.setting("seq_sounds").split("|")[2] == new and m.sim_hints(m.sim_game())[2] == ("X", "Sound"))
     m.seq_set_sound(2, HAT)
     pads_was = [dict(bank["pads"]) for bank in b.banks]
     for bank in b.banks:
@@ -1130,8 +986,7 @@ if not ONLY or "app" in ONLY:
     check(f"its card's A new tune: one made afresh; Y: a little of it changed ({diff} of its cells and notes); its "
           f"card ends with A new tune and Clear all: nothing there takes a change back, or leaves it ({labels})",
           new_ok and 1 <= diff <= 12 and after == SQ.dumps(*SQ.mutated(*made, random.Random(3)))
-          and labels == ["Add a row", "Take out the Hi-hat row", "Tempo", "Volume", "Key", "Scale", "Lead",
-                         "A new tune", "Clear all"]
+          and labels == ["Tempo", "Volume", "Key", "Scale", "Lead", "A new tune", "Clear all"]
           and not hasattr(b, "seq_was"))
     m.seq_swap(SQ.loads(before))                        # (the new tune, as it was made: what's below goes on from it)
 
@@ -1179,13 +1034,9 @@ if not ONLY or "app" in ONLY:
     quiet = drawn(0.8)
     check(f"START: its card ({[r[0] for r in rows]}; its buttons: {hints}), the tune playing on behind it (its page "
           f"not drawn frame by frame meanwhile: {quiet} frames)", b.card == "seq" and m.sim_opts == 0 and b.seq_on
-          and [r[0] for r in rows] == ["add", "drop", "tempo", "volume", "key", "scale", "lead", "new", "clear"]
-          and hints == [("▲▼", "Choose"), ("A", "Pick its sound"), ("START", "Play on")] and quiet <= 3
-          and loops()[-1].get("hits") and rows[2][2] == "116 BPM" and rows[5][2] == "Blues")
-    tap("left"); tap("right")                          # (on a row that A does: nothing)
-    same = m.seq_rows() == rows
-    tap("down"); tap("down")
-    on_tempo = m.board_card_hints()
+          and [r[0] for r in rows] == ["tempo", "volume", "key", "scale", "lead", "new", "clear"]
+          and hints == [("▲▼", "Choose"), ("◀▶", "Change"), ("START", "Play on")] and quiet <= 3
+          and loops()[-1].get("hits") and rows[0][2] == "116 BPM" and rows[3][2] == "Blues")
     from PIL import Image as PILImage, ImageDraw as PILDraw
     probe = PILDraw.Draw(PILImage.new("RGB", (1, 1)))
     how = m.wrap(probe, SSQ.SEQ_HOW, m.fonts["small"], 404 - 44, lines=3)
@@ -1205,15 +1056,13 @@ if not ONLY or "app" in ONLY:
     tap("right")
     rows = {k: v for k, _, v in m.board_rows()}
     lead_id = next(h[1] for h in loops()[-1]["hits"] if h[1].startswith("Tones/"))
-    check(f"...◀▶ ({on_tempo}): the tempo a beat at a time, the volume, the key, the scale, the lead's sound ({rows}): "
-          f"told "
+    check(f"...◀▶ there: the tempo a beat at a time, the volume, the key, the scale, the lead's sound ({rows}): told "
           f"its player ({said('tone', t1)}), and the loop's lead is that one now ({lead_id}, in C# from "
           f"{lead_semis()} semitones)", rows["tempo"] == "117 BPM" and rows["volume"] == str(vol - 5)
           and m.volume == vol - 5 and rows["key"] == "C#" and rows["scale"] == "Pentatonic" and rows["lead"] == "Pad"
           and said("tone", t1) == [{"do": "tone", "id": "Tones/Pad"}] and lead_id == "Tones/Pad"
           and lead_semis() == 5 and m.setting("bounce_key") == "C#" and m.sim_game().seq["rows"][3] == "Pad"
-          and loops()[-1]["bpm"] == 117 and same
-          and on_tempo == [("▲▼", "Choose"), ("◀▶", "Change"), ("START", "Play on")])
+          and loops()[-1]["bpm"] == 117)
     m.sim_opts = len(m.board_rows()) - 1
     last_hints = m.board_card_hints()
     tap("start")
@@ -1325,342 +1174,6 @@ if not ONLY or "app" in ONLY:
           f"the one this Pietato's name gives it; a row's sound that's gone, or isn't one of its kind: the one it "
           f"starts with ({odd}); the lead's, kept ({m.seq_sounds()[3]})", back == tune and born == DEN
           and odd == [KICK, SNARE, HAT, "Tones/Pluck"] and m.seq_sounds() == [KICK, SNARE, HAT, "Tones/Glass"])
-
-    # more rows: Add a row, under the grid (or on START's card); one taken out again
-    from PIL import ImageDraw as PILDraw
-
-    def words():
-        """What's written on the page, drawn afresh."""
-        got, real = [], PILDraw.ImageDraw.text
-        PILDraw.ImageDraw.text = lambda self, xy, text, *a, **k: (got.append(str(text)), real(self, xy, text, *a,
-                **k))[1]
-        m.sim_game().tiles.clear()
-        try:
-            flush()
-        finally:
-            PILDraw.ImageDraw.text = real
-        return got
-
-    GLASS = "Tones/Glass"
-    was = [[list(r) for r in b.seq[0]], list(b.seq[1])]
-    b.seq_at = (3, 5)
-    tap("down")
-    t1 = time.monotonic()
-    tap("a")
-    rows, sel = m.board_rows(), m.sim_opts
-    free = next(sid for sid, _ in m.seq_choices() if sid not in m.seq_sounds())
-    asked = (b.card, b.seq_for, rows[sel][0], m.sim_hints(m.sim_game()))
-    said_there = words()
-    tap("down")
-    crash = m.board_rows()[m.sim_opts][0]
-    unasked = said("play", t1)
-    tap("x")
-    first_heard = said("play", t1)
-    tap("a")
-    page, lit, heads, lay = look()
-    now = (len(b.seq[0]), b.seq_at, m.seq_sounds(), m.setting("seq_sounds").split("|"))
-    check(f"Add a row, A: the sounds there are, for a new row ({[w for w in said_there if w == 'A new row']}), on the "
-          f"first that no row has ({asked}); ▼ the next, X heard ({first_heard}); A: a row more, over the lead, "
-          f"nothing "
-          f"on in it, ◀▶▲▼ on it ({now}); drawn so ({len(lit)} rows), and kept in the settings, the tune with it",
-          asked == ("sounds", None, free, [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"),
-                                           ("B", "Back")]) and "A new row" in said_there and SSQ.SEQ_PICK in said_there
-          and not any(r[0] in ("rec", "over") for r in rows)
-          and unasked == [] and first_heard == [{"do": "play", "id": crash, "gain": SQ.MORE_GAIN}] and b.card is None
-          and now == (5, (3, 0), [KICK, SNARE, HAT, crash, GLASS], [KICK, SNARE, HAT, crash, GLASS])
-          and b.seq == [was[0][:3] + [[False] * 16] + was[0][3:], was[1]] and lit == b.seq[0]
-          and SQ.loads(m.setting("seq_tune")) == (b.seq[0], b.seq[1])
-          and m.sim_game().seq["rows"][3] == SSQ.B.title(crash))
-    t1 = time.monotonic()
-    tap("a")
-    tap("right"); tap("right")
-    tap("a")
-    heard_there = said("play", t1)
-    tap("b")
-    hits = [h for h in loops()[-1]["hits"] if h[1] == crash]
-    lead_hits = [h for h in loops()[-1]["hits"] if h[1] == GLASS]
-    ready = spin(3.0, lambda: crash in b.ready)
-    tap("b")
-    check(f"...its cells are as any other's: on, heard ({heard_there}), and in the loop ({hits}), its player with the "
-          f"sound ready ({ready}); the lead's still the lead's ({len(lead_hits)} cells, in key)",
-          heard_there == [{"do": "play", "id": crash, "gain": SQ.MORE_GAIN}] * 2 and ready
-          and hits == [[0.0, crash, 0, SSQ.SEQ_ALWAYS, 4.0, SQ.MORE_GAIN], [0.5, crash, 0, SSQ.SEQ_ALWAYS, 4.0,
-                                                                            SQ.MORE_GAIN]]
-          and len(lead_hits) == sum(was[0][3]) and all(h[5] == SQ.LEAD_GAIN for h in lead_hits))
-    for _ in range(3):
-        card("add")
-        tap("a")
-        tap("a")
-    page, lit, heads, lay = look()
-    full = (len(b.seq[0]), len(set(m.seq_sounds())), m.seq_feet(), [r[0] for r in m.board_rows()][:1],
-            m.seq_add_row(KICK), len(b.seq[0]))
-    names = words()
-    go(7, 4)
-    tap("down")
-    past = b.seq_at
-    bars_h = lay["bars"][3] - lay["bars"][1]
-    check(f"...as many as eight ({full}): then there's no Add a row; all drawn, lit as the tune has them, the sound's "
-          f"bars still with room under them ({bars_h} px); ▼ from the lead: its buttons over the grid ({past})",
-          full[:3] == (8, 8, ()) and full[4:] == (False, 8) and lit == b.seq[0] and bars_h >= SQ.BARS_LEAST[0]
-          and past == (SQ.KNOB_ROW, 4) and "Add a row" not in names)
-    eight = SQ.dumps(*b.seq)
-    m.seq_rng = random.Random(5)
-    tap("y")
-    changed = SQ.dumps(*b.seq)
-    card("new")
-    tap("a")
-    fresh = SQ.dumps(*b.seq)
-    m.sim_opts = [r[0] for r in m.board_rows()].index("clear")
-    tap("a")
-    bare = SQ.dumps(*b.seq)
-    tap("start")
-    m.seq_swap(SQ.loads(eight))
-    check("...Y, A new tune and Clear all: as many rows as there are", [t.count("/") for t in (changed, fresh, bare)]
-          == [7] * 3 and len({eight, changed, fresh, bare}) == 4 and "x" not in bare)
-    go(4, 2)
-    gone = m.seq_sounds()[4]
-    before = [list(r) for r in b.seq[0]]
-    card("drop")
-    ask = (m.board_rows()[m.sim_opts][1], m.board_card_hints()[1])
-    tap("a")
-    check(f"START's card, with ◀▶▲▼ on a drum's row: {ask}: it's out, the others as they were "
-          f"({toasts[-1:]}, {len(b.seq[0])} rows)", ask == (f"Take out the {SSQ.B.title(gone)} row",
-                                                            ("A", "Take it out"))
-          and b.card is None and b.seq[0] == before[:4] + before[5:] and gone not in m.seq_sounds()
-          and len(m.seq_sounds()) == 7 and toasts[-1:] == [f"The {SSQ.B.title(gone)} row's out"]
-          and m.seq_feet() == ("add",) and len(m.setting("seq_sounds").split("|")) == 7)
-    kept, sounds = SQ.dumps(*b.seq), m.seq_sounds()
-    b.seq = b.seq_rows = None
-    check("...kept, for the next time, tune and sounds", SQ.dumps(*m.seq_tune()) == kept and m.seq_sounds() == sounds)
-    go(6, 0)
-    on_lead = [r[0] for r in m.seq_rows()]
-    while len(b.seq[0]) > 2:
-        m.seq_drop_row(1)
-    b.seq_at = (0, 0)
-    two = ([r[0] for r in m.seq_rows()][:2], m.seq_drop_row(0), len(b.seq[0]), len(look()[1]))
-    b.seq_at = (6, 3)
-    where_now = m.seq_here()
-    check(f"...not the lead ({on_lead[:2]}), nor the last there is beside it ({two}); ◀▶▲▼ on a row that's gone since: "
-          f"on the last there is ({where_now})", "drop" not in on_lead and two == (["add", "tempo"], None, 2, 2)
-          and where_now == (1, 3))
-    m.set_setting("seq_sounds", "|".join([KICK, SNARE, HAT, GLASS]))
-    b.seq = [[list(r) for r in was[0]], list(was[1])]
-    m.seq_changed()
-
-    # a sound recorded for it: a microphone plugged in
-    m.listen_now = lambda quiet=False: None            # (the Bot doesn't listen with it: there's nothing here to do it)
-    os.makedirs(AS + "/card1/pcm0c")
-    open(AS + "/card1/usbid", "w").write("0c76:161f\n")
-    open(AS + "/cards", "a").write(" 1 [Device         ]: USB-Audio - USB PnP Sound Device\n"
-                                   "                      USB PnP Sound Device at usb-1\n")
-    spin(3.5, lambda: b.mic is not None)
-    MINE = os.path.join(HOME, SSQ.B.FOLDER)
-
-    def recorded(name):
-        """A recording of his: (its length, its note, its channels), and how long its player says it is."""
-        with wave.open(os.path.join(MINE, name)) as w:
-            x = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
-            secs, ways = round(w.getnframes() / w.getframerate(), 2), w.getnchannels()
-        top = np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x)))))
-        return secs, round(top * RATE / len(x)), ways, b.ready.get(name)
-
-    def keep(name="a", secs=1.3):
-        """As it's recorded: so long, then A (it's kept) or B."""
-        spin(secs)
-        tap(name)
-        return spin(4.0, lambda: b.rec is None)
-
-    m.toast("", 0)
-    b.seq_at = (3, 3)
-    tap("down")
-    feet = [m.sim_hints(m.sim_game())[0], b.seq_at]
-    tap("right")
-    feet += [m.sim_hints(m.sim_game())[0], b.seq_at]
-    tap("right")
-    feet += [b.seq_at]
-    places = {w[1:]: box_ for box_, w in m.taps_now() if w[0] == "seq"} if flush() is not None else {}
-    tap("left")
-    check(f"a microphone plugged in: Record a sound beside Add a row, ◀▶ from one to the other ({feet}), and on "
-          f"START's "
-          f"card, first ({[r[1] for r in m.seq_rows()[:2]]})", b.mic is not None and m.seq_feet() == ("add", "rec")
-          and feet == [("A", "Add a row"), (SQ.FOOT_ROW, 3), ("A", "Record"), (SQ.FOOT_ROW, 11), (SQ.FOOT_ROW, 3)]
-          and {(SQ.FOOT_ROW, 0), (SQ.FOOT_ROW, 8)} <= set(places) and b.seq_at == (SQ.FOOT_ROW, 11)
-          and [r[:2] for r in m.seq_rows()[:2]] == [("rec", "Record a sound"), ("add", "Add a row")])
-    tap("b")                                           # (the tune playing meanwhile)
-    spin(0.5)
-    open(RLOG, "w").close()
-    tap("a")
-    spin(0.9)
-    shown = words()
-    going = (m.sim_hints(m.sim_game()), "Recording" in shown, b.rec and b.rec["secs"] > 0.3)
-    tap("up"); tap("y"); tap("start"); tap("l")
-    waits = (b.rec is not None, m.board_mode(), b.card)
-    n_toasts = len(toasts)
-    done = keep(secs=0.4)
-    spin(3.0, lambda: "Recording 1.wav" in b.ready)
-    said_at = log_at()
-    spin(1.5)
-    after = [loud for _, _, loud in heard(said_at)[1]]
-    got = recorded("Recording 1.wav")
-    check(f"A on it, the tune playing: recording ({open(RLOG).read().strip()[-32:]}), how it's going over the page, A "
-          f"and B its buttons ({going}), the others wait ({waits}); A: kept, a file in your Soundboard folder, its "
-          f"silence trimmed ({got}), on a row of its own ({m.seq_sounds()}, {toasts[n_toasts:]}); and the tune plays "
-          f"on "
-          f"(heard {sum(after)} of the {len(after)} times it's looked at)", going
-          == ([("A", "Keep it"), ("B", "Cancel")],
-                                                                                  True, True)
-          and waits == (True, "seq", None) and done and 0.55 < got[0] < 0.9 and abs(got[1] - 660) < 5 and got[2] == 1
-          and got[3] == got[0] and m.seq_sounds() == [KICK, SNARE, HAT, "Recording 1.wav", GLASS] and b.placing is None
-          and b.seq_at == (3, 0) and toasts[n_toasts:] == ["Recording 1 has a row of its own"] and b.seq_on
-          and b.seq[0] == was[0][:3] + [[False] * 16] + was[0][3:] and sum(after) > len(after) // 3 > 10
-          and SSQ.B.where(b.banks, "Recording 1.wav") is not None)
-    tap("a")
-    in_loop = [h[1] for h in loops()[-1]["hits"] if h[0] == 0.0]
-    check(f"...a cell of it on: in the loop, at its beat ({in_loop})", "Recording 1.wav" in in_loop)
-    tap("b")
-
-    # recorded again, in its place; another, for that row
-    open(AREC, "w").write("990 0.3")
-    tap("x")
-    rows, sel = m.board_rows(), m.sim_opts
-    tap("up"); tap("up")
-    on_again = m.sim_hints(m.sim_game())
-    tap("a")
-    kept = keep(secs=0.9)
-    fresh = spin(3.0, lambda: b.ready.get("Recording 1.wav") not in (None, got[3]))
-    new = recorded("Recording 1.wav")
-    check(f"X on its row: yours first, on the one it has ({rows[sel]}); above them, to record it again, or a new one "
-          f"({[r[1] for r in rows[:2]]}, {on_again}). Recorded again: in its place, by its name ({got} before, {new} "
-          f"now: "
-          f"its player has the new one), the row as it was ({toasts[-1:]}, {sorted(os.listdir(MINE))})",
-          [r[:2] for r in rows[:3]] == [("over", "Record over Recording 1"), ("rec", "Record a new sound"),
-                                        ("Recording 1.wav", "Recording 1")] and sel == 2 and rows[2][2] == "Yours"
-          and on_again == [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Record"), ("B", "Back")] and kept and fresh
-          and 0.25 < new[0] < 0.55 and abs(new[1] - 990) < 8 and new[3] == new[0]
-          and m.seq_sounds()[3] == "Recording 1.wav" and len(b.seq[0]) == 5 and b.seq[0][3][0]
-          and toasts[-1:] == ["Recording 1 is replaced"] and [n for n in os.listdir(MINE) if n.endswith(".wav")]
-          == ["Recording 1.wav"] and [sid for bank in b.banks for sid in bank["pads"].values()].count("Recording 1.wav")
-          == 1 and not any("Recording 2.wav" in bank["pads"].values() for bank in b.banks))
-    m.walkie_mic = lambda: {"device": "plughw:CARD=Codec,DEV=0", "channels": 2}   # (a machine's own microphone, as
-    m.board_route(time.monotonic())                                              #  the TrimUI Brick Pro has it)
-    open(RLOG, "w").close()
-    open(AREC, "w").write("440 0.4")
-    tap("x")
-    tap("up")
-    tap("a")
-    keep(secs=1.0)
-    spin(3.0, lambda: "Recording 2.wav" in b.ready)
-    two = recorded("Recording 2.wav")
-    check(f"Record a new sound there, with a machine's own microphone, two channels and only one of them hearing "
-          f"anything ({open(RLOG).read().strip()[-48:]}): that one kept ({two}), on this row ({toasts[-1:]}), "
-          f"Recording 1 "
-          f"still there", open(RLOG).read().strip().endswith("-r 44100 -c 2 -t raw -D plughw:CARD=Codec,DEV=0")
-          and 0.35 < two[0] < 0.7 and abs(two[1] - 440) < 8 and two[2] == 1 and m.seq_sounds()[3] == "Recording 2.wav"
-          and toasts[-1:] == ["Recording 2 is on this row"] and len(b.seq[0]) == 5
-          and recorded("Recording 1.wav") == new)
-    b.seq_at = (SQ.FOOT_ROW, 8)
-    n_toasts, had = len(toasts), (m.seq_sounds(), sorted(os.listdir(MINE)))
-    tap("a")
-    keep("b", 0.8)
-    dropped = (toasts[n_toasts:], (m.seq_sounds(), sorted(os.listdir(MINE))) == had, m.board_mode())
-    open(AREC, "w").write("0 0")
-    tap("a")
-    keep(secs=0.8)
-    quiet = (toasts[n_toasts:], (m.seq_sounds(), sorted(os.listdir(MINE))) == had, m.board_mode())
-    check(f"...B: dropped ({dropped}); nothing heard: said, and nothing's changed ({quiet})", dropped == ([], True,
-            "seq")
-          and quiet == (["Nothing was heard"], True, "seq"))
-    while m.seq_add_row(KICK):
-        pass
-    open(AREC, "w").write("660 0.3")
-    b.seq_at = (SQ.FOOT_ROW, 0)
-    eight = (m.seq_feet(), m.sim_hints(m.sim_game())[0])
-    tap("a")
-    keep(secs=0.9)
-    check(f"...with eight rows: only Record a sound there ({eight}), the sound kept, and which button puts it on a row "
-          f"said ({toasts[-1:]})", eight == (("rec",), ("A", "Record")) and len(b.seq[0]) == 8
-          and "Recording 3.wav" not in m.seq_sounds() and os.path.isfile(os.path.join(MINE, "Recording 3.wav"))
-          and toasts[-1:] == ["Recording 3 is kept. X on a row picks it"] and m.seq_choices()[0] == ("Recording 3.wav",
-                  "Yours"))
-    m.seq_set_sound(3, "Recording 1.wav")
-    m.seq_set_sound(4, "Recording 1.wav")
-    b.seq_at = (3, 0)
-    tap("x")
-    keys = [r[0] for r in m.board_rows()]
-    on = (keys[m.sim_opts], m.sim_hints(m.sim_game()))
-    n_toasts = len(toasts)
-    tap("y")
-    asked = (toasts[n_toasts:], os.path.exists(os.path.join(MINE, "Recording 1.wav")))
-    tap("down"); tap("up"); tap("y")
-    asks_again = toasts[n_toasts + 1:]
-    tap("y")
-    spin(0.2)
-    after = ([r[0] for r in m.board_rows()], m.board_rows()[m.sim_opts][0], m.board_rows()[0][0])
-    row_now = m.seq_sounds()[3:5]
-    m.sim_opts = after[0].index(KICK)
-    n_toasts = len(toasts)
-    tap("y"); tap("y")
-    pack = (toasts[n_toasts:], m.sim_hints(m.sim_game()), KICK in [r[0] for r in m.board_rows()])
-    tap("b")
-    check(f"Y on one of yours, in the list ({on}): asks first ({asked}), moved off it and back it asks again "
-          f"({asks_again}); pressed again, it's deleted ({toasts[n_toasts - 1:n_toasts]}), the list still up, on the "
-          f"one "
-          f"after it ({after[1]}); the rows that had it have the sound they start with ({row_now}); on one of the "
-          f"pack's, Y does nothing ({pack[0]})", on == ("Recording 1.wav", [
-              ("▲▼", "Choose"), ("A", "Use it"), ("X", "Hear it"), ("Y", "Delete"), ("B", "Back")])
-          and asked == (["Press Y again to delete Recording 1"], True) and asks_again == asked[0]
-          and toasts[n_toasts - 1:n_toasts] == ["Recording 1 is deleted"]
-          and sorted(n for n in os.listdir(MINE) if n.endswith(".wav")) == ["Recording 2.wav", "Recording 3.wav"]
-          and "Recording 1.wav" not in after[0] and after[1] == keys[keys.index("Recording 1.wav") + 1]
-          and after[2] == "rec" and row_now == [SQ.MORE_SOUND] * 2 and pack[0] == [] and pack[2]
-          and pack[1][1] == ("◀▶", "Bank") and m.setting("seq_sounds").split("|")[3:5] == ["", ""])
-    b.seq_at = (SQ.FOOT_ROW, 0)
-    tap("a")
-    keep(secs=0.9)
-    check(f"...the next one recorded has its name, and those rows don't take it ({m.seq_sounds()[3:5]})",
-          os.path.isfile(os.path.join(MINE, "Recording 1.wav")) and m.seq_sounds()[3:5] == [SQ.MORE_SOUND] * 2)
-    m.seq_set_sound(3, "Recording 2.wav")
-    m.board_web({"changed": True, "renamed": ["Recording 2.wav", "Dog.wav"]})
-    os.rename(os.path.join(MINE, "Recording 2.wav"), os.path.join(MINE, "Dog.wav"))
-    m.board_look(time.monotonic(), force=True)
-    named = (m.seq_sounds()[3], m.sim_game().seq["rows"][3])
-    odd = [m.board_web({"changed": True, "renamed": r}).get("ok") for r in ("x", [1, 2], ["Dog.wav", "../x.wav"],
-                                                                            ["Dog.wav"], ["Dog.wav", 5], None)]
-    check(f"...one renamed on the web page: the row that has it has it by its new name ({named}); nonsense: nothing "
-          f"({odd})", named == ("Dog.wav", "Dog") and odd == [True] * 6 and m.seq_sounds()[3] == "Dog.wav")
-    del m.walkie_mic
-    shutil.rmtree(AS + "/card1")
-    open(AS + "/cards", "w").write(" 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n")
-    m.seq_sounds_open(3)
-    m.sim_opts = 0
-    spin(3.5, lambda: b.mic is None)
-    unplugged = (m.board_rows()[0][0], m.sim_hints(m.sim_game())[2], m.seq_feet())
-    flush()
-    tap("b")
-    b.seq_at = (SQ.FOOT_ROW, 0)
-    left_there = sorted(n for n in os.listdir(MINE) if n.endswith(".wav"))
-    tap("l"); tap("start")
-    m.sim_opts = [r[0] for r in m.board_rows()].index("erase")
-    tap("a")
-    for _ in range(len(left_there)):
-        tap("a"); tap("a")
-    spin(0.2)
-    all_gone = (b.card, m.sim_opts, m.board_mode(), [n for n in os.listdir(MINE) if n.endswith(".wav")])
-    tap("start")
-    all_gone += ("erase" in [r[0] for r in m.board_rows()],)
-    tap("start"); tap("r")
-    check(f"...the Soundboard's Delete a sound, till there's none of yours left ({left_there}): its list shuts by "
-          f"itself, "
-          f"and there's no such row on START's card any more ({all_gone})", len(left_there) == 3
-          and all_gone == (None, None, "pads", [], False) and m.board_mode() == "seq")
-    check(f"...unplugged: nothing about recording, on the card that's up ({unplugged}) or under the grid (◀▶▲▼, there: "
-          f"on "
-          f"the last row, {m.seq_here()})", unplugged[0].endswith(".wav") and unplugged[1:] == (("X", "Hear it"), ())
-          and m.seq_here() == (7, 0) and look()[1] == b.seq[0])
-    m.set_setting("seq_sounds", "|".join([KICK, SNARE, HAT, GLASS]))
-    b.seq = [[list(r) for r in was[0]], list(was[1])]
-    b.seq_at = (0, 0)
-    m.seq_changed()
 
     # a bigger screen, and drawn finely
     for _ in range(40):                                # (its last sound gone, its bars down: a page that's still)

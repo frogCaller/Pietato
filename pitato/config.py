@@ -60,11 +60,8 @@ OLED_CHOICES = ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each 
                                                    # Waveshare 2.23 OLED: what it shows (screens/oled.py)
 EINK_CHOICES = ["Off", "Everything", "Time", "Weather", "Prices", "Face", "Each in turn"]   # ...and Waveshare 2.13
                                                    # e-ink (screens/eink.py)
-LCD_CHOICES = ["Off", "Music bars", "Time", "Weather", "Prices", "Face", "Each in turn",    # ...and a 1.69 inch LCD
-               "Menus and games"]                  # (Waveshare's module, or a Whisplay HAT's: screens/lcd.py; its
-                                                   # last: this Pietato's own screen, on a Pi with no other)
-HATS = ["None", "DualEye", "2.23 OLED", "2.13 e-ink", "1.69 LCD", "Whisplay"]   # Settings > Screen > HATs: the one
-                                                       # on the Pi's pins (screens/hats.py; the last two: lcd.py's)
+ATTRACT_CHOICES = ["On", "Games only", "Off"]      # Settings > Bot > Attract mode: left idle, plugged in, the Bot gets
+                                                   # bored and finds something to do (screens/attract.py)
 SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page of its own). (Where you are and the
                # temperature's units are Weather's: START there)
     ("wifi", "WiFi", None),
@@ -75,8 +72,6 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("battery", "Battery saver", ["Auto", "On", "Off"]),   # the screen dark after a few minutes with nothing happening
                                                          # (Auto: while it runs on its battery; screens/rest.py)
     ("sound", "Sound", None),
-    ("airplay", "AirPlay", ["On", "Off"]),   # an iPhone's sound through this one (screens/airplay.py): there when
-                                             # Shairport Sync is
     ("pad", "Controller", None),
     ("pad_swap", "Swap A and B", ["Off", "On"]),   # on the controller in hand (kept with its buttons, not here)
     ("friend", "Bot", None),
@@ -87,13 +82,11 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("start_song", "Random song at start-up", ["Off", "On"]),   # one of yours from ~/Music, as it starts
     ("share", "Share with other Pietatos", ["On", "Off"]),   # prices and the weather fetched once for them all, and
                                                             # a game carried on on another of them (savesync.py)
-    ("copy", "Copy settings", None),             # another of your Pietatos' sign-ins and settings, copied to this one
-                                                 # (screens/settingscopy.py)
 ]
 SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on the first page: their rows, as above
     "appearance": [
         ("wallpaper", "Background", WALLPAPERS),
-        ("home_style", "Home screen style", ["Bright", "Glass", "Cards", "Lines"]),
+        ("home_style", "Home screen style", ["Bright", "Glass", "Cards"]),
         ("accent", "Accent color", [a for a, _ in ACCENTS] + [CUSTOM]),   # (Custom: your own, its sliders under it)
         ("look", "App pages", list(LOOKS)),   # the pages inside the apps, dark (as ever) or light; the home screen
                                               # keeps its background (theme.py's set_look)
@@ -104,45 +97,26 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
         ("resolution", "Resolution", None),   # a TV or monitor's: the sizes it takes (not there on the GPi Case)
         ("turn", "Rotate screen", ["Off", "90°", "180°", "270°"]),   # a screen on its side: the picture turned
                                                                     # clockwise (not there on the GPi Case's own)
-        ("hats", "HATs", None),               # a page of its own: which HAT or little screen is on the Pi's pins,
-                                              # and how it's set (only on a Pi with its pins free: screens/hats.py)
-    ],
-    "hats": [                                 # (Screen's own page)
-        ("hat", "HAT", HATS),                 # the one on the Pi's pins: they share them, so one at a time (the
-                                              # DualEye module's eyes: how they look is the web page's Library >
-                                              # Eyes, screens/dualeye.py)
-        ("oled", "What it shows", OLED_CHOICES[1:]),   # the 2.23 OLED HAT's (while it's the one): bars that move with
-                                                       # your music, the time, the weather, prices or the Bot's face
-                                                       # (screens/oled.py)
-        ("eink", "What it shows", EINK_CHOICES[1:]),   # the 2.13 e-Paper HAT's: all of that at once, or one of them
-                                                       # (screens/eink.py)
-        ("lcd", "What it shows", LCD_CHOICES[1:]),     # a 1.69 inch LCD's (Waveshare's module, or the Whisplay
-                                                       # HAT's): the OLED's, in colour (screens/lcd.py)
-        ("lcd_turn", "Rotate", ["Off", "90°", "180°", "270°"]),   # ...and which way up it is, for one that sits on
-                                                                  # its side: its picture turned clockwise
-        ("lcd_led", "Light", ["Off", "On beat"]),      # ...and the Whisplay HAT's light, flashed on the beat
-        ("lcd_led_colour", "Light colour", ["Accent", "Custom"]),   # ...in the accent colour, or your own (its sliders
-                                                                    # under it: LED_PARTS)
+        ("oled", "Waveshare 2.23 OLED", OLED_CHOICES),   # that OLED HAT on the Pi's pins: bars that move with your
+                                                         # music, the time, the weather, prices or the Bot's face
+                                                         # (only on a Pi with its pins free: screens/oled.py)
+        ("eink", "Waveshare 2.13 e-ink", EINK_CHOICES),  # that e-Paper HAT there instead: all of that at once, or
+                                                         # one of them (screens/eink.py)
         ("hat_flip", "OLED or e-ink upside down", ["Off", "On"]),   # ...whichever of the two is on, for a Pi that
                                                                     # sits the other way up (while one of them is)
     ],
 }
 ACCENT_PARTS = (("accent_r", "Red"), ("accent_g", "Green"), ("accent_b", "Blue"))   # your own accent's sliders
 ACCENT_STEP = 5                  # ...how far ◀▶ move one, 0 to 255 (held: on and on)
-LED_PARTS = (("lcd_led_r", "Red"), ("lcd_led_g", "Green"), ("lcd_led_b", "Blue"))   # ...and the Whisplay HAT's light's
-                                                                                    # (its own colour: lcd_led_rgb)
 SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "look": "Dark", "clock": "12-hour",
                     "units": "°F", "start": "Home screen", "location": None,
-                    "screen": "Fit", "sound": "Auto", "sim_full": "Off", "cam_full": "Off", "bot_mode": "chat",
-                    "game_picture": "Fit", "start_song": "Off", "home_style": "Bright",
+                    "screen": "Fit", "sound": "Auto", "sim_full": "Off", "bot_mode": "chat",
+                    "game_picture": "Fit", "start_song": "Off", "home_style": "Glass",
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
-                    "sys_view": "Dashboard", "battery": "Auto", "share": "On", "airplay": "On",
+                    "sys_view": "Dashboard", "battery": "Auto", "share": "On", "attract": "On",
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
-                    "pointer_speed": "100",           # (a computer's pointer, through an ESP32 board: the web page's
-                                                      # slider, a percentage of the board's own speed: mouse.py)
                     "group_talk": "On", "group_eyes": "On",   # (Apps > Group chat: they talk among themselves; a USB
                                                               # camera notices you: screens/group.py)
-                    "group_talk_at": 0,               # (...when that was last turned on or off, on any of yours)
                     "glow_on": "Off", "glow_colour": "Off", "glow_follow": "Any of yours", "glow_bright": "25%",
                     "glow_beat": "On", "glow_each": "The same beat", "glow_shape": "8x8 grid", "glow_turn": "0°",
                     "glow_mirror": "On",
@@ -156,13 +130,10 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "bounce_speed": "0.80", "bounce_space": "4", "bounce_tone": "5",
                     "bounce_drone": "0",              # (...its Bounce: screens/bounce.py)
                     "seq_tune": "", "seq_sounds": "",  # (...its Sequencer: screens/sequencer.py)
-                    "oled": "Off", "eink": "Off", "hat_flip": "Off", "dualeye": "Off",
-                    "lcd": "Off", "lcd_board": "1.69 LCD", "lcd_turn": "Off",   # (a 1.69 inch LCD: screens/lcd.py)
-                    "lcd_led": "Off", "lcd_led_colour": "Accent", "lcd_led_rgb": ""}
+                    "oled": "Off", "eink": "Off", "hat_flip": "Off"}
 TURN_DEGREES = {"Off": 0, "90°": 90, "180°": 180, "270°": 270}   # Settings > Screen > Rotate screen's choices
 HOME_STYLE_WAS = {"Original": "Bright", "Style 2": "Glass", "Style 3": "Glass", "Style 4": "Cards",   # (earlier names,
                   "Minimal": "Glass"}                                                               # and one gone)
-LIGHT_WAS = {"On the beat": "On beat"}   # the Whisplay HAT's Light row: what its choice was called at first
 SETTINGS_GONE = ("shrink", "widget")   # settings there were once (Big videos: they're made smaller whenever they
                                        # need it; On the home screen: the weather's there once there's a place)
 

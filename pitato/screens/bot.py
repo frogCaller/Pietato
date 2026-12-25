@@ -8,7 +8,7 @@ import threading
 import time
 
 from ..theme import ACCENT, BG, BODY, LINE, MUTED, ROW, TEXT, WARN
-from ..config import clean_name, edit_config
+from ..config import ATTRACT_CHOICES, clean_name, edit_config
 from ..util import pictures_dir, save_picture
 from ..net import cam_address
 from ..screen import aplay_device
@@ -39,6 +39,9 @@ FACE_ONLY_ROAM = (0.36, 0.16)   # ...looking round the room, it goes this far fr
                                 # size: to either side; up or down)...
 FACE_ONLY_EDGE = 0.145          # ...and comes no nearer the screen's edges than this (of its size)
 FRIEND_MENU = (320, 44)         # the Bot page's X menu: its width, and each of its rows' height
+ATTRACT_SAYS = {"On": "Left idle, plugged in: it finds something to show you",   # Settings > Bot > Attract mode, as
+                "Games only": "Left idle, plugged in: it plays one of your games",   # it's changed
+                "Off": "Left idle: it waits for you"}
 FACE_CAN_DO = ("You can do things for them. When they ask you to play one of their games, their music or the radio, "
                "put something on to watch (a channel, cartoons, an old film), open an app, show their photos, or set a "
                "timer or a reminder, start your reply with what they'd say to you for it, in double square brackets, "
@@ -111,8 +114,8 @@ class BotScreen:
         return self.on_bot_page() and self.bot_mode() == "today"
 
     def on_face_page(self):
-        """The Bot's face is on screen (chatting, or with your day; or left alone: screens/attract.py's)."""
-        return (self.on_bot_page() and self.bot_mode() in ("chat", "today")) or self.bored_face_up()
+        """The Bot's face is on screen (chatting, or with your day)."""
+        return self.on_bot_page() and self.bot_mode() in ("chat", "today")
 
     def bot_face_only(self):
         """Settings > Bot > Just its face: its chat page is only its face, big, on the whole screen, with no words,
@@ -120,8 +123,8 @@ class BotScreen:
         return (self.friend.conf.get("face_only") or "off").strip().lower() in ("on", "yes", "1", "true")
 
     def on_face_only(self):
-        """The Bot's chat page is on screen as just its face (or, left alone, its face is: screens/attract.py's)."""
-        return (self.on_friend_page() and self.bot_face_only()) or self.bored_face_up()
+        """The Bot's chat page is on screen as just its face."""
+        return self.on_friend_page() and self.bot_face_only()
 
     def bot_colour(self):
         """Its Character's face colour, by name (up and down, on just its face, go from one to the next)."""
@@ -196,10 +199,9 @@ class BotScreen:
     def bot_can_talk(self):
         """Nothing's in the way of its talking out loud. A player has the sound card, even paused, so: nothing's
         playing; or it's music or the radio that's paused, or that it pauses (Pauses music): put by while it talks
-        (hold_music), and back as it was after. Not a video, and not a party's music, which is the others' too. Nor
-        over the intercom."""
-        return not self.walkie_going() and (not self.proc or (
-            self.kind in LISTEN_KINDS and self.party is None and (self.paused or self.bot_pauses_music())))
+        (hold_music), and back as it was after. Not a video, and not a party's music, which is the others' too."""
+        return not self.proc or (self.kind in LISTEN_KINDS and self.party is None
+                                 and (self.paused or self.bot_pauses_music()))
 
     def bot_speak_step(self):
         """Its Character's Talks out loud, on or off (a voice first)."""
@@ -223,8 +225,8 @@ class BotScreen:
             self.toast("A name of two letters or more, like Potato", 3)
             return
         if self.friend_set(wake=phrase):
-            self.toast(f"It's {self.bot_name()}. Say \"{phrase}\", then what you want"
-                       if self.ears.on and not self.ears.button else f"It's {self.bot_name()}", 3)
+            self.toast(f"It's {self.bot_name()}. Say \"{phrase}\", then what you want" if self.ears.on
+                       else f"It's {self.bot_name()}", 3)
 
     def say_aloud(self, text=None):
         """A reply said out loud: the last one when none is given (not over something playing, which
@@ -245,6 +247,7 @@ class BotScreen:
             text = last["text"]
         self.dirty = True
         self.board_quiet()                             # (the Soundboard, open: the sound card's the voice's meanwhile)
+        self.band_quiet()                              # (...and the Band)
         return self.voice.say(text, self.bot_voice(), aplay_device(self.setting("sound")), self.volume)
 
     def bot_replied(self, text):
@@ -260,18 +263,11 @@ class BotScreen:
         and plays it on after. Off: the music's quieter while you talk to it, and it doesn't talk over it."""
         return (self.friend.conf.get("pause_music") or "off").strip().lower() in ("on", "yes", "true", "1")
 
-    def hold_music(self, talk=False, must=False):
+    def hold_music(self, talk=False):
         """Your music or the radio, paused for the bot (Pauses music on), to play on after it's done
         (music_hold_tick): paused, as you'd pause it, while you talk to it; stopped while it talks (a player, paused,
         keeps the sound card), to start again where it was. Music you'd paused yourself is stopped for its talking
-        too, Pauses music on or off, and is back paused after. must: whatever Pauses music says (for the
-        intercom). True when it's held (or nothing's playing)."""
-        if self.kind == "airplay" and self.proc is not None:   # (a phone's: silent here, and on wherever it's got to)
-            if not (must or self.bot_pauses_music() or (talk and self.paused)):
-                return False
-            self.proc.player.rest(True)
-            self.music_held = {"player": self.proc.player, "at": time.monotonic()}
-            return True
+        too, Pauses music on or off, and is back paused after. True when it's held (or nothing's playing)."""
         h = self.music_held
         if h is not None and (h["proc"] is not self.proc or not self.paused if h.get("proc") is not None
                               else self.proc is not None):
@@ -279,7 +275,7 @@ class BotScreen:
         if h is None:
             if self.proc is None:
                 return True
-            if self.kind not in LISTEN_KINDS or not (must or self.bot_pauses_music() or (talk and self.paused)):
+            if self.kind not in LISTEN_KINDS or not (self.bot_pauses_music() or (talk and self.paused)):
                 return False
             if not talk and self.paused:
                 return True                            # (paused already: as quiet as it gets)
@@ -304,16 +300,12 @@ class BotScreen:
         h = self.music_held
         if h is None:
             return
-        if self.ears.state == "listening" or self.voice.speaking or self.friend.busy or self.soon_jobs \
-                or self.walkie_going():
+        if self.ears.state == "listening" or self.voice.speaking or self.friend.busy or self.soon_jobs:
             h["at"] = now
             return
         if now - h.get("at", now) < HOLD_AFTER:
             return
         self.music_held = None
-        if h.get("player") is not None:                # (a phone's)
-            h["player"].rest(False)
-            return
         p = h.get("proc")
         if p is not None:                              # (paused: played on)
             if p is self.proc and self.paused and not h.get("paused"):
@@ -441,9 +433,8 @@ class BotScreen:
 
     def listen_now(self, quiet=False):
         """Listening as Settings > Bot has it, while Pietato's on screen: started (afresh, for a new phrase or
-        microphone), or stopped (while the microphone's the intercom's, too). Vosk is fetched the first time it's
-        needed (quiet: without saying so)."""
-        ear = self.bot_ear() if self.active and not self.walkie_deaf() else None
+        microphone), or stopped. Vosk is fetched the first time it's needed (quiet: without saying so)."""
+        ear = self.bot_ear() if self.active else None
         if ear is not None and not have_vosk():
             if not self.ears.got_error:
                 self.listen_get(quiet)
@@ -451,22 +442,7 @@ class BotScreen:
         if ear is None:
             self.ears.stop()
         else:                                          # (Auto: only the one it picked, never another in its place)
-            self.ears.start(self.bot_wake(), ear, fallback=self.bot_listen_mode() == "on",
-                            button=self.ear_button(ear))
-
-    def ear_button(self, ear):
-        """It listens with ear by a Whisplay HAT's button alone (no wake phrase: screens/lcd.py's lcd_button_listens),
-        not a web page's microphone."""
-        return ear != WEB_MIC and self.lcd_button_listens()
-
-    def talk_how(self, then=False):
-        """How you talk to your bot: say its wake phrase (then: and then what you want), or, with a Whisplay HAT, hold
-        its button and talk."""
-        if self.ears.button:
-            return "Hold the Whisplay HAT's button and talk to your bot"
-        if then:
-            return f"Say \"{self.bot_wake()}\", then what you want"
-        return f"Say \"{self.bot_wake()}\" to talk to your bot"
+            self.ears.start(self.bot_wake(), ear, fallback=self.bot_listen_mode() == "on")
 
     def listen_get(self, quiet=False):
         """Vosk and its model on their way (once at a time), and said so (unless quiet)."""
@@ -490,9 +466,6 @@ class BotScreen:
         self.mics_next = now + MIC_LOOK
         mode = self.bot_listen_mode()
         ear = self.bot_ear()
-        if e.on and ear is not None and e.button != self.ear_button(ear):
-            self.listen_now()                          # (a Whisplay HAT picked, or put away: its button, or the
-                                                       # wake phrase)
         if e.got_error and not e.job and self.listen_tries and now - self.listen_tried > LISTEN_AGAIN and ear is not None:
             self.listen_tries -= 1
             e.got_error = ""
@@ -517,21 +490,20 @@ class BotScreen:
             self.listen_tries = LISTEN_TRIES
         self.listen_now()
         if plugged and e.on and ear != WEB_MIC and not self.proc_owns_screen():
-            self.toast(self.talk_how(), 4)
+            self.toast(f"Say \"{self.bot_wake()}\" to talk to your bot", 4)
 
     def listen_arrived(self):
         """Vosk arrived (the main loop): listening, and it says how to talk to it."""
         self.listen_now()
         if self.ears.on and self.active and not self.proc_owns_screen():
-            self.toast(self.talk_how(), 4)
+            self.toast(f"Say \"{self.bot_wake()}\" to talk to your bot", 4)
 
     def ears_busy(self):
-        """Not now: the bot is speaking, or the intercom is, a game or a program has the screen (it would hear that
+        """Not now: the bot is speaking, a game or a program has the screen (it would hear that
         instead), or a video's playing on a slower Pi (a Zero, 1, 2 or 3: listening too, it would stutter). Music, the
         radio, anything paused, and a video on a Pi 4 or 5: it listens, and what's playing goes quieter while you talk
         to it. (From the ears' thread.)"""
-        return (not self.active or self.voice.speaking or self.walkie_going() or self.game is not None
-                or self.prog is not None
+        return (not self.active or self.voice.speaking or self.game is not None or self.prog is not None
                 or (self.proc is not None and not self.paused and self.kind not in LISTEN_KINDS and self.pi_slow))
 
     def ears_noisy(self):
@@ -583,9 +555,6 @@ class BotScreen:
         elif was[0] == "listening" and self.msg == "Listening…":
             self.msg = None
             self.dirty = True
-        if e.button and now[0] == "error" and was[0] == "listening" and now[1]:
-            self.toast(now[1], 5)                     # (its button just pressed: why it couldn't hear, wherever you
-            return                                    # are)
         if not (self.on_friend_page() or self.on_bot_settings()):
             return                                    # (its troubles: where you'd look for them)
         if now[1] and now[1] != was[1]:
@@ -611,7 +580,7 @@ class BotScreen:
             return
         self.bot_warm()                                # (its voice ready by the time it answers)
         self.friend_scroll = 0
-        if self.active and self.view in ("home", "list", "bored") and not self.on_friend_page() and not self.learn:
+        if self.active and self.view in ("home", "list") and not self.on_friend_page() and not self.learn:
             self.set_setting("bot_mode", "chat")
             self.web_tab("Bot")
         self.dirty = True
@@ -641,7 +610,7 @@ class BotScreen:
             if busy:                                  # (just now, listen_get said so)
                 self.toast(f"Still getting {job['what']}", 2)
         elif e.on:
-            self.toast(self.talk_how(then=True), 4)
+            self.toast(f"Say \"{self.bot_wake()}\", then what you want", 4)
         else:
             self.toast(self.listen_note()[0], 4)      # (why not now: no microphone, no bot yet)
         return True
@@ -656,8 +625,7 @@ class BotScreen:
             self.toast("A word or two, like hey potato", 3)
             return
         if self.friend_set(wake=phrase):
-            self.toast(f"Say \"{phrase}\", then what you want" if self.ears.on and not self.ears.button
-                       else f"Wake phrase: {phrase}", 3)
+            self.toast(f"Say \"{phrase}\", then what you want" if self.ears.on else f"Wake phrase: {phrase}", 3)
 
     def listen_mic_step(self, d):
         """Settings > Bot > Microphone: the next one (Auto: the first there is)."""
@@ -688,8 +656,6 @@ class BotScreen:
         if e.state == "error":
             return e.error, False
         if e.state in ("waiting", "listening"):
-            if e.button:
-                return "It listens while you hold the HAT's button", True
             return f"Listening for \"{self.bot_wake()}\"", True
         return "Starting to listen…", False
 
@@ -1047,6 +1013,8 @@ class BotScreen:
             return "On" if self.bot_speaks() else "Off"
         if key == "f_face":
             return "On" if self.bot_face_only() else "Off"
+        if key == "attract":
+            return self.setting("attract") or ATTRACT_CHOICES[0]
         if key == "f_char":
             return self.char_summary()
         if key == "f_colour":
@@ -1055,8 +1023,6 @@ class BotScreen:
             return self.bot_back()
         if key == "f_lashes":
             return "On" if self.bot_lashes() else "Off"
-        if key == "group_talk":
-            return self.setting("group_talk")
         if key == "f_listen":
             job = self.ears.job
             return f"Getting it… {job['pct']}%" if job else self.bot_listen_mode().capitalize()   # (Auto, On, Off)
@@ -1146,6 +1112,12 @@ class BotScreen:
                 self.friend_set(face_only="off" if self.bot_face_only() else "on")
                 self.toast("Its chat page: just its face" if self.bot_face_only() else
                            "Its chat page: its face and your conversation", 3)
+            elif key == "attract" and name in ("left", "right", "a"):
+                cur = self.setting("attract")
+                i = ATTRACT_CHOICES.index(cur) if cur in ATTRACT_CHOICES else 0
+                new = ATTRACT_CHOICES[(i + (-1 if name == "left" else 1)) % len(ATTRACT_CHOICES)]
+                self.set_setting("attract", new)
+                self.toast(ATTRACT_SAYS[new], 3)
             elif key == "f_colour" and name in ("left", "right", "a"):
                 self.bot_colour_step(-1 if name == "left" else 1)
             elif key == "f_back" and name in ("left", "right", "a"):
@@ -1154,8 +1126,6 @@ class BotScreen:
                                                  % len(names)])
             elif key == "f_lashes" and name in ("left", "right", "a"):
                 self.friend_set(lashes="off" if self.bot_lashes() else "on")
-            elif key == "group_talk" and name in ("left", "right", "a"):   # (Bot chat: screens/group.py)
-                self.group_talk_pick("Off" if self.circle.talk() else "On")
         elif name == "a" and key == "f_pick":
             self.friend_set(model=extra)
             self.toast(f"Using {extra}", 2)
@@ -1433,7 +1403,7 @@ class BotScreen:
         last = next((x for x in reversed(fr.log) if x["who"] == "friend"), None)
         if last and last.get("kind") != "alarm" and time.time() - last["t"] < FACE_MOOD_SECS:
             return MOODS.get(fr.face()[1], "idle")
-        return "idle" if fr.ready() or self.ears.on or self.bored_face_up() else "sleepy"   # (left alone: awake)
+        return "idle" if fr.ready() or self.ears.on else "sleepy"
 
     @staticmethod
     def face_box(face_at):
