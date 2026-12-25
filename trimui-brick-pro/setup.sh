@@ -1471,6 +1471,12 @@ class Lights:
         base = colour or self.colour
         return "".join(f"{round(int(base[i:i + 2], 16) * step / BEAT_STEPS):02X}" for i in (0, 2, 4))
 
+    def glowing(self):
+        """Whether they're lit, left as they are (as what else runs on the Brick has them): by what their files say."""
+        def says(name):
+            return read_text(self.path(name), 20).strip()
+        return "0" not in (says("enable"), says("effect_enable")) and any(says(x) not in ("", "0") for x in self.scales)
+
     def names(self):
         names = ["effect_enable"] + list(self.scales)
         for z in self.zones:
@@ -1835,8 +1841,65 @@ class Follow:
         return self.lead_is
 
 
+# the switch on its right side, by the power button (TrimUI's Fn switch): flipped, the lights go off, or come on again
+# as they were (Settings > LED lights goes with it). It's the flip that counts, not which way it's left, so each one
+# does something there is to see, whatever's been set in Settings since. Which way it is, is one of the pins of the
+# Brick's chip, 0 or 1, set up by the card's own start-up: a thread of its own looks at it ten times a second, and
+# Pietato's main loop, woken, does the rest (in a game too). Where spruce runs the Brick it's left alone: it does what
+# spruce's settings say.
+SWITCH = os.environ.get("PIETATO_BRICK_SWITCH") or "/sys/class/gpio"   # the kernel's pins...
+SWITCH_PIN = "243"                                 # ...the switch's (PH19)
+SWITCH_EVERY = 0.1                                 # seconds between looks at it
+LIGHT_BEFORE = "brick_lit_as"                      # Pietato's setting for it: what Lights was at before it went off
+
+
+class Switch:
+    def __init__(self, folder=SWITCH):
+        self.folder = folder
+        self.path = os.path.join(folder, "gpio" + SWITCH_PIN, "value")
+        self.m = self.thread = self.at = None          # (at: which way it is)
+        self.flips = collections.deque()               # its flips, till the main loop's seen to them
+
+    def look(self):
+        """Which way it is, 0 or 1; None: the kernel doesn't say."""
+        says = read_text(self.path, 8).strip()
+        return int(says) if says in ("0", "1") else None
+
+    def there(self):
+        """Whether there's one to look at (its pin asked for, where nothing has yet)."""
+        if not os.path.exists(self.path):
+            for name, says in (("export", SWITCH_PIN), (f"gpio{SWITCH_PIN}/direction", "in")):
+                try:
+                    with open(os.path.join(self.folder, name), "w") as f:
+                        f.write(says)
+                except OSError:
+                    pass
+        return self.look() is not None
+
+    def watch(self, m):
+        """(Pietato's starting.) Its flips, from now on."""
+        self.m, self.at = m, self.look()
+        if self.thread is None:
+            self.thread = threading.Thread(target=self.run, daemon=True, name="brick-switch")
+            self.thread.start()
+
+    def run(self):
+        while True:
+            time.sleep(SWITCH_EVERY)
+            was, now = self.at, self.look()
+            if now is None or now == was:
+                continue
+            self.at = now
+            if was is not None:
+                self.flips.append(now)
+                getattr(self.m, "wake", int)()         # (a Pietato from before it: at its next look around)
+
+
 lights = Lights()
 follow = Follow(lights)
+switch = Switch() if lights.zones and not SPRUCE else None
+if switch is not None and not switch.there():
+    switch = None
 LIGHT_NEEDS = ("set_setting", "settings_page_rows", "settings_page_value", "rest_start", "rest_end", "dual_accent")
 if not (all(hasattr(media.Media, n) for n in LIGHT_NEEDS) and hasattr(config, "SETTINGS_PAGES")):
     lights.zones = []                                  # (a Pietato from before Settings' pages: no page for them)
@@ -1858,8 +1921,47 @@ def lights_show(m):
         print(f"lights: {ex!r}", flush=True)
 
 
+def lights_lit(self):
+    """Whether they're lit now: on, and not dark with the screen (but for music's beats, which they go on with then);
+    or left as they are, and what else runs on the Brick has them lit."""
+    want = self.setting("brick_light")
+    if want == LIGHT_ON:
+        return not lights.dark or (lights.follow and not follow.idle)
+    return want != LIGHT_OFF and lights.glowing()
+
+
+def lights_flip(self):
+    """The switch, flipped: lit, they go off; else they come on, as they were before (and the screen with them, if
+    it was resting: they're dark while it does)."""
+    want = self.setting("brick_light")
+    if lights_lit(self):
+        set_setting(self, LIGHT_BEFORE, want)
+        self.set_setting("brick_light", LIGHT_OFF)
+        if not self.resting:
+            self.toast("Lights off", 1.5)
+        return
+    if want == LIGHT_OFF and self.setting(LIGHT_BEFORE) == LIGHT_AS:
+        self.set_setting("brick_light", LIGHT_AS)
+    if self.setting("brick_light") != LIGHT_ON and not lights.glowing():
+        self.set_setting("brick_light", LIGHT_ON)
+    self.stir()
+    self.toast("Lights on", 1.5)
+
+
+def switch_tick(self):
+    tick_before(self)
+    while switch.flips:
+        switch.flips.popleft()
+        try:
+            lights_flip(self)
+        except Exception as ex:                        # (never the main loop's end)
+            print(f"switch: {ex!r}", flush=True)
+
+
 def lights_set(self, key, value):
     set_setting(self, key, value)
+    if key == "brick_light" and value != LIGHT_OFF:
+        set_setting(self, LIGHT_BEFORE, value)         # (what the switch puts back)
     if key.startswith("brick_light") or (key in ("accent", "accent_rgb")
                                          and self.setting("brick_light_colour") == LIGHT_ACCENT):
         lights_show(self)
@@ -2001,6 +2103,9 @@ if lights.zones:
         if plain_beat is not None and plain_party_proc is not None and plain_led_on is not None:
             media.Media.music_beat, media.Media.party_proc = beat_here, party_proc_here
             media.Media.lcd_led_on = led_on_here
+    if switch is not None:
+        tick_before = media.Media.tick                 # (Pietato's own, or the one for the lights' beats)
+        media.Media.tick = switch_tick
 
 # a video: the Brick's CPU at its fastest while one plays. Left to itself (the card's own start-up has it go as slowly
 # as how busy it looks lets it, from 408 MHz up), it stays slow all through a video: the picture's worked out on four
@@ -2151,6 +2256,8 @@ def media_start(self, *args, **kw):
         bt_start(self.bt, False)
     if lights.zones:
         lights_show(self)                              # (Settings > LED lights, as it was left)
+        if switch is not None:
+            switch.watch(self)
 
 
 def media_gone(self):
@@ -2171,6 +2278,8 @@ if __name__ == "__main__":
     found()
     print(f"lights: {' '.join(lights.zones) or 'none'} in {LIGHTS}" + (": Settings > LED lights" if lights.zones
                                                                        else ""), flush=True)
+    print("switch: " + (f"turns the lights on and off ({switch.path}, now {switch.look()})" if switch is not None else
+                        "not read here"), flush=True)
     print(f"sound players started through brick_sound.py: {' '.join(SOUND_PLAYERS) or 'none'}", flush=True)
     print("update: System > Update software puts a version in with the Brick's own setup.sh" if UPDATES else
           "update: by hand here (trimui-brick-pro/README.md says how)", flush=True)
