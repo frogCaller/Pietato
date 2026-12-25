@@ -113,9 +113,9 @@ A says something, Y has them stop talking among themselves (they still answer yo
 from looking for you. Each talks the way its Bot does, with the Bot's model if it has one (Settings > Bot), and
 with words of its own if not. Settings > Share with other Pietatos needs to be on.
 
-Settings > Bot chat is the same switch as Y, and so is Bot chat under Other Pietatos in the web page's Settings.
-Off on one is off on all of them: they stop talking among themselves and nothing pops up, and they still answer
-you in Group chat. One that was turned off at the time, or a new one, takes it from the others as it comes on.
+Settings > Bot > Bot chat is the same switch as Y, on the Pietato and on its web page. Off on one is off on all of
+them: they stop talking among themselves and nothing pops up, and they still answer you in Group chat. One that was
+turned off at the time, or a new one, takes it from the others as it comes on.
 
 ## Intercom
 

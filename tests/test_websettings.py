@@ -125,8 +125,8 @@ check(secs["screen"][0] == "Screen" and secs["screen"][1][0] == "screen"
       f"Screen, as there: Video size first, and what this one's screen has of the rest ({secs['screen']})")
 check(secs["general"] == ("General", ["clock", "battery", "sound"]),
       f"General: the clock, battery saver and sound ({secs['general']})")
-check("attract" not in secs["bot"][1] and secs["bot"][1][-1] == "f_face",
-      f"...the Bot's: Just its face last, and no Attract mode any more ({secs['bot'][1]})")
+check("attract" not in secs["bot"][1] and secs["bot"][1][-2:] == ["f_face", "group_talk"],
+      f"...the Bot's: Just its face, then Bot chat, and no Attract mode any more ({secs['bot'][1]})")
 labels = {r["key"]: r["label"] for s in out["sections"] for r in s["rows"]}
 check(labels["screen"] == "Video size" and secs["ha"][0] == "Home Assistant",
       f"Video size by its name, and Home Assistant by its own ({labels['screen']!r}, {secs['ha'][0]!r})")

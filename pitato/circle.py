@@ -10,8 +10,8 @@ One that goes quiet (its beacon stops) is missed: the others wonder where it wen
 weather, what another's doing, where you are, who's bigger: teasing, boasting, helping, learning, teaming up), and
 others may answer, in their own words (their Bot's model, Settings > Bot) or, without one, words of their own. You can
 say something too, on any of them. Quiet (on any of them) stops them talking among themselves, on all of them; they
-still answer you. (Settings > Bot chat is the same switch: screens/group.py keeps it the same on all of them, one that
-was off when it was said too.)
+still answer you. (Settings > Bot > Bot chat is the same switch: screens/group.py keeps it the same on all of them, one
+that was off when it was said too.)
 
 A party (party mode) has a bouncer: one in it with a camera of its own, looking (screens/group.py's bouncer_on). When
 its camera sees someone come in, it says what a bouncer at the door would (bouncer: now and then, BOUNCER_GAP), and

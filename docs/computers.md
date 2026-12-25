@@ -13,8 +13,8 @@ and charts, and the weather. Whichever needs something first fetches it, and the
 CoinGecko and Yahoo Finance see one Pietato instead of several. Each Pietato keeps its own game saves:
 nothing another one plays ever replaces them. To carry a game on somewhere else, use
 [Play on another Pietato](games.md) in the game's menu. They also talk among themselves, and with you, in
-Apps > [Group chat](apps.md#group-chat) (Settings > Bot chat turns that off, on all of them), and a USB camera
-plugged into one can be watched on the others ([Cameras](cameras.md)). Settings > Share with other Pietatos turns
+Apps > [Group chat](apps.md#group-chat) (Settings > Bot > Bot chat turns that off, on all of them), and a USB
+camera plugged into one can be watched on the others ([Cameras](cameras.md)). Settings > Share with other Pietatos turns
 all of this off.
 
 If your Pietatos all have the same name, give each one its own in Settings > Other Pietatos on the web

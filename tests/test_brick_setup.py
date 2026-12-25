@@ -680,16 +680,22 @@ rm -f "$P"
 echo bluez-alsa-utils > {S}/apt.no; put_in QUIET
 echo p7zip-full > {S}/apt.no; put_in PACKED
 echo bluez > {S}/apt.no; put_in NONE
+net() {{ echo "$*" >> {S}/net.calls; }}      # (the Brick's groups, and the users those programs run as)
+getent() {{ [ "$*" = "group 3003" ] && [ -e {S}/net.group ] && echo "aid_inet:x:3003:_apt,root"; }}
+groupadd() {{ net groupadd "$@"; }}
+usermod() {{ net usermod "$@"; }}
+id() {{ case "$1" in avahi|shairport-sync) [ ! -e {S}/apt.none ] ;; *) command id "$@" ;; esac; }}
 air() {{                                   # AirPlay's part, the same way
-  : > {S}/apt.calls
+  : > {S}/apt.calls; : > {S}/net.calls
   echo "$1 SAID: [$(brick_airplay | tr '\n' '|')] $?"
+  echo "$1 NET: $(tr '\n' '|' < {S}/net.calls)"
   echo "$1 APT: $(tr '\n' '|' < {S}/apt.calls)"
   echo "$1 POLICY: [$(cat "$P" 2> /dev/null | tail -n 1)]"
 }}
 printf '#!/bin/sh\necho "$*" >> {S}/rc.calls\n' > /usr/local/bin/update-rc.d; chmod 755 /usr/local/bin/update-rc.d
-: > {S}/apt.no; air AIR
+: > {S}/apt.no; : > {S}/net.group; air AIR
 echo "RC: $(tr '\n' '|' < {S}/rc.calls)"
-echo shairport-sync > {S}/apt.no; air AIRNONE
+echo shairport-sync > {S}/apt.no; : > {S}/apt.none; air AIRNONE; rm -f {S}/apt.none {S}/net.group
 printf '#!/bin/sh\n' > /usr/local/bin/shairport-sync; chmod 755 /usr/local/bin/shairport-sync; air AIRHERE
 """)
 PAIR = ("Turn it on in Settings > Bluetooth, or on the web page, then pair controllers, keyboards and headphones.|"
@@ -725,6 +731,11 @@ check(f"AirPlay's Shairport Sync put in the same way, nothing of it let start ({
       and said(out, "AIR POLICY") == "[]" and said(out, "RC") == "shairport-sync disable|"
       and said(out, "AIRNONE SAID") == "[(Couldn't install shairport-sync: no AirPlay.)|] 0"
       and said(out, "AIRNONE POLICY") == "[]" and not said(out, "AIRHERE APT") and said(out, "AIRHERE SAID") == "[] 0")
+LET = "usermod -aG aid_inet avahi|usermod -aG aid_inet shairport-sync|"
+check(f"...and they may use the network: the Brick's kernel lets only root and one group ({said(out, 'AIR NET')}), "
+      f"made if there's none ({said(out, 'AIRHERE NET')}); on one that has them already as well, or a phone never "
+      f"finds it", said(out, "AIR NET") == LET and said(out, "AIRHERE NET") == "groupadd -g 3003 aid_inet|" + LET
+      and not said(out, "AIRNONE NET"))
 check("...on a Brick, its own way; anywhere else, the folder's own setup.sh's",
       'if [ "$BRICK" = yes ]; then brick_airplay; else airplay_in; fi' in setup)
 step_at = setup.index('    echo "(Bluetooth and WiFi stay spruce\'s: set them up in its settings.')

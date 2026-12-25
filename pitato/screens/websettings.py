@@ -153,9 +153,6 @@ class WebSettingsScreen:
              "placeholder": clean_name(socket.gethostname(), 40), "max": 40,
              "note": "What your other Pietatos call it, when you send them something. Living room, say."},
             choice("share")] + ([   # (Apps > Group chat's, while they share)
-            choice("group_talk", "Bot chat", ["On", "Off"],   # (Settings' own row, on the Pietato)
-                   note="Your Pietatos talking among themselves, in Apps > Group chat and popping up on the one "
-                        "you're at. Off, on all of them: nothing pops up, and they still answer you there."),
             choice("group_eyes", "Its camera notices you", ["On", "Off"],
                    note="A camera plugged into this Pi looks for someone moving, so your others know you're here.")]
             if self.setting("share") != "Off" else [])
@@ -295,6 +292,11 @@ class WebSettingsScreen:
                   "note": "Its chat page shows only its face, big, on the whole screen, looking around the room. It "
                           "still talks and listens. SELECT on the Bot switches it on or off, and on its face up and "
                           "down change its colour, left and right its background."}]
+        if self.setting("share") != "Off":             # (Apps > Group chat's, while they share)
+            rows.append(choice("group_talk", "Bot chat", ["On", "Off"],
+                               note="Your Pietatos talking among themselves, in Apps > Group chat and popping up on "
+                                    "the one you're at. Off, on all of them: nothing pops up, and they still answer "
+                                    "you there."))
         sec("bot", "Bot", rows, "It talks through Ollama on another computer on your network.")
 
         # the Bot's character: who it is, its look and its voice (on the Pi: X > Edit Character on the Bot)

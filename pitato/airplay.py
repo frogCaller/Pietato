@@ -11,6 +11,7 @@ sent all at once: that's not the phone's, and left out. The phone's told to paus
 tell it (DACP: a word to a port it opens while it plays), by Pietato itself."""
 import base64
 import collections
+import grp
 import http.client
 import os
 import pwd
@@ -57,6 +58,8 @@ AIR_NAME_MOST = 50               # bytes a name can be, for Shairport Sync
 AIR_SAYS = re.compile(rb"<type>([0-9a-fA-F]{8})</type><code>([0-9a-fA-F]{8})</code><length>(\d+)</length>")
 AIR_DATA = re.compile(rb'<data encoding="base64">(.*?)</data>', re.S)
 BUS_AT = "/run/dbus/system_bus_socket"
+NET_GROUP = 3003                 # the group that may use the network, besides root, on a kernel with Android's rule for
+                                 # it (a TrimUI Brick Pro's): its setup.sh puts these programs' users in it
 
 
 # ---- having it here -------------------------------------------------------------------------------------------------
@@ -88,11 +91,19 @@ def bus_there():
         s.close()
 
 
+def avahi_why(run):
+    """Why Avahi won't start, in its own words (started once more, not in the background: that's where it says them)."""
+    r = run(["timeout", "5", "avahi-daemon"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE, timeout=10)
+    words = [ln.strip() for ln in (r.stderr or b"").decode("utf-8", "replace").splitlines() if "fail" in ln.lower()]
+    return f" ({words[-1][:120]})" if words else ""
+
+
 def air_net(run=subprocess.run):
     """What says it's there on your network (Avahi, and the system's bus it's asked over), started where nothing else
-    starts them (a TrimUI Brick Pro has no systemd). True: they're there, or it's systemd's to see to."""
+    starts them (a TrimUI Brick Pro has no systemd). "": they're there, or it's systemd's to see to; or what's wrong."""
     if os.path.isdir("/run/systemd/system"):
-        return True
+        return ""
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL, "timeout": 15}
     try:
         if not bus_there():
@@ -105,13 +116,14 @@ def air_net(run=subprocess.run):
             end = time.monotonic() + 5
             while not bus_there():
                 if time.monotonic() > end:
-                    return False
+                    return "The system's bus (D-Bus) won't start here"
                 time.sleep(0.1)
-        if run(["avahi-daemon", "--check"], **quiet).returncode != 0:
-            return run(["avahi-daemon", "--daemonize", "--syslog"], **quiet).returncode == 0
-        return True
-    except (OSError, subprocess.SubprocessError):
-        return False
+        if any(run(["avahi-daemon"] + how, **quiet).returncode == 0 for how in (["--check"],
+                                                                                ["--daemonize", "--syslog"])):
+            return ""
+        return "Avahi, which tells a phone that Pietato's there, won't start" + avahi_why(run)
+    except (OSError, subprocess.SubprocessError) as ex:
+        return f"What tells a phone that Pietato's there won't start ({ex})"
 
 
 def air_name(name):
@@ -133,6 +145,14 @@ def air_conf(name, pipe):
             "sessioncontrol = {\n  allow_session_interruption = \"yes\";\n  session_timeout = 30;\n};\n")
 
 
+def net_let(name):
+    """That user's in NET_GROUP: it can't use the network here without."""
+    try:
+        return name in grp.getgrgid(NET_GROUP).gr_mem
+    except KeyError:
+        return False
+
+
 def air_as():
     """Who it runs as: the user its package made, or nobody; with no way up from there, and gone if Pietato goes:
     (what goes before its command, its user and group). ([], None): as this is, when this isn't root."""
@@ -146,8 +166,9 @@ def air_as():
         setpriv = shutil.which("setpriv")
         if setpriv is None:
             return [], None
-        return [setpriv, f"--reuid={u.pw_uid}", f"--regid={u.pw_gid}", "--clear-groups", "--no-new-privs",
-                "--inh-caps=-all", "--pdeathsig=TERM", "--"], (u.pw_uid, u.pw_gid)
+        return [setpriv, f"--reuid={u.pw_uid}", f"--regid={u.pw_gid}",
+                f"--groups={NET_GROUP}" if net_let(name) else "--clear-groups", "--no-new-privs", "--inh-caps=-all",
+                "--pdeathsig=TERM", "--"], (u.pw_uid, u.pw_gid)
     return [], None
 
 
@@ -375,10 +396,11 @@ class Receiver:
         while not self.closed:
             began, got = self.clock(), None
             try:
-                if air_net():
-                    got = self.start()
+                why = air_net()
+                if why:
+                    self.problem = why
                 else:
-                    self.problem = "Avahi isn't running here (it's what tells a phone that Pietato's there)"
+                    got = self.start()
                 if got is not None:
                     self.proc, meta = got
                     for job, args in ((self.errors, (self.proc,)), (self.listen, (self.proc, meta))):

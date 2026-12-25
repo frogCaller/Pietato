@@ -337,7 +337,7 @@ try:
                     if what == "say":
                         m.you_noticed()
                         c.you_said(arg)
-                    elif what == "quiet":              # (Settings > Bot chat, or Y in Group chat)
+                    elif what == "quiet":              # (Settings > Bot > Bot chat, or Y in Group chat)
                         m.group_talk_pick("Off" if arg == "on" else "On")
                     elif what == "answer":
                         ask = c.open_ask()

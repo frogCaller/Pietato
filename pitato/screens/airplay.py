@@ -38,6 +38,7 @@ class AirplayScreen:
     air_again = False        # it's being put on again (not stopped: the phone isn't told)
     air_game = None          # played over a game: {"run", "player", "quiet"}
     air_bars = None          # Now playing's bars, fed as it's played (made when they're first looked at)
+    air_ill = False          # it's on, and isn't running
 
     # -- having it on --------------------------------------------------------------------------------------------------
     def airplay_can(self):
@@ -81,6 +82,8 @@ class AirplayScreen:
         r = self.air
         if r is None:
             return
+        if bool(r.problem) != self.air_ill:            # (Settings says so)
+            self.air_ill, self.dirty = bool(r.problem), True
         if self.kind == "airplay":
             self.airplay_on_tick(r, now)
         elif self.air_game is not None:
@@ -359,12 +362,17 @@ class AirplayScreen:
             self.air_bars = AirBars()                  # (fed from here on: airplay_sound)
         return self.air_bars.levels(time.monotonic())
 
+    def airplay_value(self):
+        """Its row in Settings: On or Off, or that it's on and isn't running (airplay_note says why)."""
+        value, r = self.setting("airplay"), self.air
+        return "On, not running" if value != "Off" and r is not None and r.problem else value
+
     def airplay_note(self):
         """Its row on the web page's Settings: what to do on the phone; or why it isn't there."""
         r = self.air
         if self.setting("airplay") == "Off":
             return "An iPhone, an iPad or a Mac on your network plays its sound through this Pietato."
         if r is not None and r.problem:
-            return f"It isn't running: {r.problem[:160]}"
+            return f"It isn't running: {r.problem[:240]}"
         return (f"On an iPhone, iPad or Mac on your network, pick “{self.own_name()}” where it picks a speaker "
                 "(AirPlay, in Control Center): its sound plays here.")

@@ -3,10 +3,10 @@ decides who says what, and when); a line said popping up on the one you're at; a
 controller or keyboard pressed, or its camera seeing someone move. In a party (party mode), the one whose camera's
 looking is its bouncer: someone moving where nobody had for a while is someone come in, and it says so.
 
-Bot chat (Settings' row, the web page's, and Y on the page) turns their talking among themselves on or off, on all of
-them: off, nothing pops up either, and they still answer you on the page. Each keeps when you last said so, and its
-beacon says it, so the latest said holds on every one of them: one that was off then, or is new, takes it as it comes
-on (group_talk_pick, group_talk_take)."""
+Bot chat (in Settings > Bot, there on the web page too, and Y on the page) turns their talking among themselves on or
+off, on all of them: off, nothing pops up either, and they still answer you on the page. Each keeps when you last said
+so, and its beacon says it, so the latest said holds on every one of them: one that was off then, or is new, takes it
+as it comes on (group_talk_pick, group_talk_take)."""
 import collections
 import io
 import math
@@ -257,7 +257,7 @@ class GroupScreen:
         return float(at) if ok else 0.0
 
     def group_talk_pick(self, value):
-        """Bot chat turned on or off here (Settings' row, the web page's, Y in Group chat): on all of yours. Said in
+        """Bot chat turned on or off here (Settings > Bot, the web page's, Y in Group chat): on all of yours. Said in
         the group (this one says okay; your others that are on take it from that line), and kept with when, later
         than any word of it before: this one's beacon says so (share_beacon), for one that's off now, or new. Off:
         what was popping up, or waiting to, is gone."""
@@ -495,7 +495,7 @@ class GroupScreen:
             self.group_scroll, self.group_choice = 0, 0
         elif name in ("a", "x"):
             self.open_keyboard("Say something to your Pietatos", "", self.group_say, limit=200)
-        elif name == "y":                             # (Settings > Bot chat's switch, from here)
+        elif name == "y":                             # (Settings > Bot > Bot chat's switch, from here)
             quiet = c.talk()
             self.group_talk_pick("Off" if quiet else "On")
             self.group_scroll = 0

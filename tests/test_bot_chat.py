@@ -1,7 +1,7 @@
-"""Bot chat, on or off (Settings > Bot chat; screens/group.py): your Pietatos talking among themselves in Apps > Group
-chat, and popping up where you are. The row: on Settings' first page, under Share with other Pietatos (there while
-they share), on to start with, the foot of the page saying whose it is. Off: said in the group, as Y there says it,
-and told to your others; kept, with when;
+"""Bot chat, on or off (Settings > Bot > Bot chat; screens/group.py): your Pietatos talking among themselves in Apps >
+Group chat, and popping up where you are. The row: with the Bot's own settings, not on Settings' first page (there
+while they share), on to start with, the foot of the page saying whose it is. Off: said in the group, as Y there says
+it, and told to your others; kept, with when;
 nothing pops up (one that was up is gone, the okay it gets doesn't, nor a line from one of yours that hasn't heard,
 which stays in the conversation); on again, they do. The same on all of yours: each one's beacon (the one told
 straight to yours, not the one to everyone) says how it's set and since when, and the latest said is taken, on one
@@ -73,26 +73,37 @@ def kept():
     return json.load(open(g.STATE_FILE))["settings"]
 
 
-def web_row():
-    sec = next(x for x in m.web_settings()["sections"] if x["id"] == "share")
+def web_row(where="bot"):
+    sec = next(x for x in m.web_settings()["sections"] if x["id"] == where)
     return next((r for r in sec["rows"] if r["key"] == "group_talk"), None)
 
 
-def root_keys():
-    return [k for k, _, _ in m.settings_root_rows()]
+def bot_keys():
+    """The rows of Settings > Bot."""
+    was, m.set_page = m.set_page, "friend"
+    try:
+        return [r[0] for r in m.settings_rows()]
+    finally:
+        m.set_page = was
 
 
 # ---- Settings' row -------------------------------------------------------------------------------------------------
-keys = root_keys()
-row = m.settings_root_rows()[keys.index("group_talk")] if "group_talk" in keys else None
-check(f"Settings' first page has Bot chat, under Share with other Pietatos: On or Off, on to start with ({row})",
-      row == ("group_talk", "Bot chat", ["On", "Off"]) and keys[keys.index("share") + 1] == "group_talk"
+m.view, m.tab = "list", next(i for i, t in enumerate(g.LIBRARY) if t["type"] == "settings")
+m.set_page = "root"
+check("Settings' first page hasn't got Bot chat, nor any other page but the Bot's",
+      "group_talk" not in [k for k, _, _ in m.settings_all_rows()] and "group_talk" in bot_keys()
+      and web_row("share") is None and web_row() is not None)
+m.set_sel = [k for k, _, _ in m.settings_root_rows()].index("friend")
+m.press("a")
+keys = [r[0] for r in m.settings_rows()]
+row = m.settings_rows()[keys.index("group_talk")] if "group_talk" in keys else None
+check(f"...Settings > Bot has it, last: On or Off, on to start with ({m.set_page}: {keys})", m.set_page == "friend"
+      and row == ("group_talk", "Bot chat", ["On", "Off"]) and keys[-1] == "group_talk"
       and m.setting("group_talk") == "On" and at_of() == 0)
 full, basic = m.share_beacon("Den", full=True), m.share_beacon("Den")
 check(f"its beacon, the one told straight to yours, says how it's set, and that it's never been said "
       f"({full.get('talk')}); the one to everyone says no more than it did", full.get("talk") == [0.0, 1]
       and set(basic) == {"pietato", "id", "port", "host", "accent"})
-m.view, m.tab = "list", next(i for i, t in enumerate(g.LIBRARY) if t["type"] == "settings")
 m.set_sel = keys.index("group_talk") if row else 0
 feet = []
 m.footer = (lambda real: lambda d, hints, right=None: (feet.append((hints, right)), real(d, hints, right=right))[1])(
@@ -111,8 +122,8 @@ check(f"...said in the group as Y there says it, and told to your others: the li
       f"one's beacon now ({len(news)}), which says so too ({m.share_beacon('Den', full=True).get('talk')})",
       line.get("kind") == "talk" and line.get("on") is False and line.get("who") == "you" and said[-1][0] == K
       and line.get("t") == at1 and len(news) == 1 and m.share_beacon("Den", full=True).get("talk") == [at1, 0])
-check(f"...the row says so, and nothing's put up over it ({m.settings_now('group_talk')}, {m.msg})",
-      m.settings_now("group_talk") == "Off" and not m.msg)
+check(f"...the row says so, and nothing's put up over it ({m.friend_value('group_talk')}, {m.msg})",
+      m.friend_value("group_talk") == "Off" and not m.msg)
 m.circle.tick(time.time() + 5)                         # (this one says okay, a moment after)
 m.tick()
 okay = [x for x in m.circle.lines() if x.get("re") == line.get("id")]
@@ -126,10 +137,10 @@ m.press("a")
 check("A switches it too", m.setting("group_talk") == "Off" and at_of() > at2)
 m.press("a")
 m.set_setting("share", "Off")
-gone = "group_talk" not in root_keys() and web_row() is None
+gone = "group_talk" not in bot_keys() and web_row() is None
 m.set_setting("share", "On")
 check("Share with other Pietatos off: the row's not there, nor on the web page; on again: back", gone
-      and "group_talk" in root_keys() and web_row() is not None)
+      and "group_talk" in bot_keys() and web_row() is not None)
 
 # ---- nothing pops up while it's off --------------------------------------------------------------------------------
 LINE = {"t": time.time() - 5, "by": "bbbbbbbbbbbb", "name": "Kitchen", "who": "bot", "kind": "chat", "text": "Hm."}
@@ -228,7 +239,7 @@ check("Y in Group chat is the same switch: on again, kept with when, told",
       and said[-1][1]["kind"] == "talk" and said[-1][1]["on"] is True and kept().get("group_talk_at") == at_of())
 m.dirty = True; m.flush()
 r = web_row() or {}
-check(f"the web page's Settings > Other Pietatos has it by the same name ({r.get('label')}: {r.get('choices')}; "
+check(f"the web page's Settings > Bot has it by the same name ({r.get('label')}: {r.get('choices')}; "
       f"{r.get('note')})", r.get("label") == "Bot chat" and r.get("choices") == ["On", "Off"]
       and r.get("value") == "On" and "nothing pops up" in (r.get("note") or ""))
 was, n_said = at_of(), len(said)

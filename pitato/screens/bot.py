@@ -1055,6 +1055,8 @@ class BotScreen:
             return self.bot_back()
         if key == "f_lashes":
             return "On" if self.bot_lashes() else "Off"
+        if key == "group_talk":
+            return self.setting("group_talk")
         if key == "f_listen":
             job = self.ears.job
             return f"Getting it… {job['pct']}%" if job else self.bot_listen_mode().capitalize()   # (Auto, On, Off)
@@ -1152,6 +1154,8 @@ class BotScreen:
                                                  % len(names)])
             elif key == "f_lashes" and name in ("left", "right", "a"):
                 self.friend_set(lashes="off" if self.bot_lashes() else "on")
+            elif key == "group_talk" and name in ("left", "right", "a"):   # (Bot chat: screens/group.py)
+                self.group_talk_pick("Off" if self.circle.talk() else "On")
         elif name == "a" and key == "f_pick":
             self.friend_set(model=extra)
             self.toast(f"Using {extra}", 2)

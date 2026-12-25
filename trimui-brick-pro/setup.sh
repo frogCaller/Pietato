@@ -585,15 +585,23 @@ brick_bluetooth() {
 # AirPlay on a Brick: Shairport Sync, and what says it's there on your network (Avahi), which Pietato starts itself
 # (pitato/airplay.py): there's no systemd to. Neither starts as it's put in, nor Shairport Sync by itself after
 brick_airplay() {
-  local policy=/usr/sbin/policy-rc.d held=no
-  if command -v shairport-sync > /dev/null 2>&1; then return 0; fi
-  if [ ! -e "$policy" ] || grep -qs "Pietato's setup.sh" "$policy"; then
-    printf '#!/bin/sh\n# (Pietato'\''s setup.sh, while it installs AirPlay)\nexit 101\n' > "$policy" && held=yes
-    chmod 755 "$policy"
+  local policy=/usr/sbin/policy-rc.d held=no net user
+  if ! command -v shairport-sync > /dev/null 2>&1; then
+    if [ ! -e "$policy" ] || grep -qs "Pietato's setup.sh" "$policy"; then
+      printf '#!/bin/sh\n# (Pietato'\''s setup.sh, while it installs AirPlay)\nexit 101\n' > "$policy" && held=yes
+      chmod 755 "$policy"
+    fi
+    apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
+    if [ "$held" = yes ]; then rm -f "$policy"; fi
+    if command -v update-rc.d > /dev/null 2>&1; then update-rc.d shairport-sync disable > /dev/null 2>&1 || true; fi
   fi
-  apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
-  if [ "$held" = yes ]; then rm -f "$policy"; fi
-  if command -v update-rc.d > /dev/null 2>&1; then update-rc.d shairport-sync disable > /dev/null 2>&1 || true; fi
+  # The Brick's kernel has Android's rule for the network: only root, and group 3003, may use it. These two each run
+  # as a user of their own, so without this no phone finds the Brick
+  net="$(getent group 3003 | cut -d: -f1)"
+  if [ -z "$net" ]; then net=aid_inet; groupadd -g 3003 "$net" || return 0; fi
+  for user in avahi shairport-sync; do
+    if id "$user" > /dev/null 2>&1; then usermod -aG "$net" "$user" || true; fi
+  done
 }
 brick_install() {
   local f="" d

@@ -87,9 +87,6 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("start_song", "Random song at start-up", ["Off", "On"]),   # one of yours from ~/Music, as it starts
     ("share", "Share with other Pietatos", ["On", "Off"]),   # prices and the weather fetched once for them all, and
                                                             # a game carried on on another of them (savesync.py)
-    ("group_talk", "Bot chat", ["On", "Off"]),   # your Pietatos talking among themselves (Apps > Group chat) and
-                                                 # popping up where you are: on or off on all of them, while they
-                                                 # share (screens/group.py's group_talk_pick)
     ("copy", "Copy settings", None),             # another of your Pietatos' sign-ins and settings, copied to this one
                                                  # (screens/settingscopy.py)
 ]

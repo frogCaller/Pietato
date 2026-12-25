@@ -9,7 +9,9 @@ Then a whole Pietato: Now playing comes up over the home screen with the song, i
 on the phone shows; A, ◀ and ▶ tell the phone (and what's said when it won't); a song started here pauses the phone,
 and the phone takes the speaker back when it plays again; a game goes on without its sound till the phone's done; the
 intercom and the Bot borrow the speaker; off in Settings, its new name, and one that's stopped by itself, started
-again."""
+again. A machine with no systemd to start what tells a phone it's there (Avahi), and a kernel that lets only root and
+one group use the network (a TrimUI Brick Pro has both): what's done about it, and what Settings says when it can't
+be put right."""
 import base64
 import json
 import os
@@ -154,7 +156,7 @@ with open(S + "/bin/shairport-sync", "w") as f:
 os.chmod(S + "/bin/shairport-sync", 0o755)
 sound_card(S + "/bin")
 os.environ["FAKE_APLAY_LOG"] = LOG
-A.air_net = lambda: True                              # (no Avahi here to start)
+air_net, A.air_net = A.air_net, lambda: ""              # (no Avahi here to start)
 A.AIR_DIR = S + "/air"
 A.AIR_AGAIN = (0.3, 0.3, 0.3, 0.3)
 orders = [0]
@@ -215,6 +217,57 @@ check("its settings: the name, quoted; the sound to Pietato, a second early, not
 pre, who = A.air_as()
 check(f"it runs as the user its package made, or nobody, with no way up ({' '.join(pre)})",
       os.geteuid() != 0 or ("--no-new-privs" in pre and "--clear-groups" in pre and who and who[0] != 0))
+
+
+class Groups:
+    """The machine's groups, where the network's for root and group 3003 alone, with these in it."""
+    def __init__(self, *names):
+        self.names = list(names)
+
+    def getgrgid(self, gid):
+        if gid != 3003 or not self.names:
+            raise KeyError(gid)
+        return type("Group", (), {"gr_mem": self.names})
+
+
+real_grp = A.grp
+A.grp = Groups("_apt", "root", "avahi", "shairport-sync", "nobody")
+pre, who = A.air_as()
+check("...a TrimUI Brick Pro's kernel lets one group use the network: with that group, once setup.sh's put it there",
+      os.geteuid() != 0 or ("--groups=3003" in pre and "--clear-groups" not in pre and "--no-new-privs" in pre))
+A.grp = Groups("_apt", "root")
+pre, who = A.air_as()
+check("...and no other group's", os.geteuid() != 0 or ("--clear-groups" in pre and "--groups=3003" not in pre))
+A.grp = real_grp
+
+# what tells a phone it's there, where there's no systemd to start it
+SAYS = (b"avahi-daemon 0.8 starting up.\nsocket() failed: Permission denied\n"
+        b"Failed to create server: No suitable network protocol available\navahi-daemon 0.8 exiting.\n")
+real_isdir, bus_there = os.path.isdir, A.bus_there
+A.os.path.isdir = lambda p: p != "/run/systemd/system" and real_isdir(p)
+A.bus_there = lambda: True
+
+
+def avahi(on=False, starts=True, here=True):
+    """air_net, with Avahi on already, or starting, or not: (what it says, what it ran)."""
+    ran = []
+
+    def run(cmd, **k):
+        ran.append(cmd[1:] if cmd[0] == "avahi-daemon" else cmd)
+        if not here:
+            raise FileNotFoundError(2, "No such file or directory", "avahi-daemon")
+        well = on if "--check" in cmd else starts
+        return subprocess.CompletedProcess(cmd, 0 if well else 255, b"", b"" if well else SAYS)
+    return air_net(run), ran
+
+
+check("Avahi, on already: left as it is", avahi(on=True) == ("", [["--check"]]))
+check("...not on: started", avahi() == ("", [["--check"], ["--daemonize", "--syslog"]]))
+why = avahi(starts=False)[0]
+check(f"...it won't start: that's said, and why, in its own words ({why})", why.startswith("Avahi, which tells a phone")
+      and why.endswith("(Failed to create server: No suitable network protocol available)"))
+check(f"...there's none: said ({avahi(here=False)[0]})", "No such file" in avahi(here=False)[0])
+A.os.path.isdir, A.bus_there = real_isdir, bus_there
 
 
 # ---- what's heard ----------------------------------------------------------------------------------------------------
@@ -631,6 +684,18 @@ check("off in Settings: it's gone", ticks(lambda: m.air is None, 3) and until(la
 check("...said on the web page", web_row()["value"] == "Off")
 m.settings_pick("airplay", "On")
 check("...and on again", ticks(lambda: open(DO + "/started").read() == "Kitchen\nDen\nDen\n", 5))
+m.airplay_off(time.monotonic())
+
+# on, and it can't run: Settings says so, here and on the web page
+A.air_net = lambda: "Avahi, which tells a phone that Pietato's there, won't start (Failed to create server: x)"
+check("AirPlay that can't run", ticks(lambda: m.air is not None and m.air.problem and m.air_ill, 6))
+check(f"...is said in Settings ({m.airplay_value()}), and why on the web page ({web_row()['note']})",
+      m.airplay_value() == "On, not running" and "It isn't running: Avahi" in web_row()["note"]
+      and web_row()["note"].endswith("(Failed to create server: x)"))
+fresh()
+A.air_net = lambda: ""
+check("...till it does", ticks(lambda: m.air is not None and not m.air.problem and not m.air_ill, 6)
+      and m.airplay_value() == "On")
 m.airplay_off(time.monotonic())
 phone.shutdown()
 

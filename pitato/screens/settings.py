@@ -67,6 +67,10 @@ class SettingsScreen:
             rows += [r for r in (("f_listen", "Listens for you", ["Auto", "On", "Off"]), ("f_wake", "Wake phrase", None),
                                  ("f_mic", "Microphone", ["Auto"] + [c["name"] for c in found])) if r[0] in listen]
             rows += [("f_face", "Just its face", ["On", "Off"])]
+            if self.setting("share") != "Off":
+                # your Pietatos talking among themselves (Apps > Group chat) and popping up where you are: on or off on
+                # all of them, while they share (screens/group.py's group_talk_pick)
+                rows.append(("group_talk", "Bot chat", ["On", "Off"]))
             return rows
         if self.set_page == "f_voices":
             ours = [i for i, _, _ in BOT_VOICES]
@@ -98,8 +102,6 @@ class SettingsScreen:
             elif key == "start" and has_desktop():     # (a system with a desktop: it can start in that)
                 choices = choices + ["Desktop"]
             elif key == "resolution" and not self.res_info():
-                continue
-            elif key == "group_talk" and self.setting("share") == "Off":   # (Bot chat: Group chat's, while they share)
                 continue
             elif key == "airplay" and not self.airplay_can():   # (a phone's sound here: no Shairport Sync, or no sound)
                 continue
@@ -228,8 +230,6 @@ class SettingsScreen:
             self.dual_set(key, value)                  # (...how they look: the web page's Library > Eyes)
         elif key == HAT_FLIP:
             self.hat_flip_pick(value)                  # (...whichever's on, which way up)
-        elif key == "group_talk":
-            self.group_talk_pick(value)                # (Bot chat: on or off on all of yours, screens/group.py)
         elif key == "airplay":
             self.set_setting(key, value)
             self.airplay_picked()                      # (a phone's sound through this one: on, or off, now)
@@ -956,6 +956,7 @@ class SettingsScreen:
                      self.ha_value() if key == "homeassistant" else
                      "From another Pietato" if key == "copy" else
                      self.sound_value() if key == "sound" else
+                     self.airplay_value() if key == "airplay" else
                      self.saver_value() if key == "battery" else
                      self.oled_value() if key == "oled" else
                      self.eink_value() if key == "eink" else
@@ -1000,10 +1001,12 @@ class SettingsScreen:
         elif self.set_page == "friend":
             k = rows[sel][0]
             hints = ([("◀▶", "Change")] if k in ("f_style", "f_chatter", "f_speak", "f_listen", "f_mic", "f_face",
-                                                 "f_colour", "f_back", "f_lashes")
+                                                 "f_colour", "f_back", "f_lashes", "group_talk")
                      else [("A", "Open")] if k == "f_char"
                      else [("A", "Choose")] if k in ("f_model", "f_voice") else [("A", "Type")])
             hints += [("X", "Check"), ("B", "Back")]
+            if k == "group_talk":                      # (Bot chat: whose it turns on or off)
+                right = "For all your Pietatos"
         elif self.set_page == "f_voices":
             k, _, vid = rows[sel]
             here = vid in voices_here()
@@ -1028,8 +1031,6 @@ class SettingsScreen:
                 hints = [("A", "Set up buttons"), ("X", "Reset"), ("L R", "Tabs"), ("B", "Home")]
             elif key == "pad_swap" and self.pad_in_hand() is not None:   # (which controller: on the right)
                 right = self.fit(d, self.pad_in_hand().dev.name.strip(), F["small"], 220)
-            elif key == "group_talk":                  # (Bot chat: whose it turns on or off)
-                right = "For all your Pietatos"
             elif key == "wallpaper":
                 hints.insert(1, ("A", "See them all"))
         self.footer(d, hints, right=right)
