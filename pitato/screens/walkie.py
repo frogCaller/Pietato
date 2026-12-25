@@ -682,13 +682,16 @@ class WalkieScreen:
             self.voice.stop()
         if w.put_by is not None:
             return
-        if run is not None:
+        if self.air_game is not None:                  # (a phone's sound over a game: the phone's, silent a moment)
+            self.air_game["player"].rest(True)
+            w.put_by = {"player": self.air_game["player"]}
+        elif run is not None:
             if not getattr(run, "attract", False):
                 run.send("sound null")
                 w.put_by = {"game": run}
-        elif self.party is not None and isinstance(p, PartyProc):   # (it stays in step, silent here)
-            p.player.rest(True)
-            w.put_by = {"party": p}
+        elif isinstance(p, PartyProc) and (self.party is not None or self.kind == "airplay"):   # (it stays in step,
+            p.player.rest(True)                                                                 #  silent here)
+            w.put_by = {"player": p.player}
         elif p is not None and not self.hold_music(talk=True, must=True):
             w.put_by = {"queue": self.queue, "qi": self.qi, "paused": self.paused, "live": self.kind == "live",
                         "pos": max(self.pos or 0, 0)}   # (a video: from there again. Plex's knows for itself)
@@ -703,8 +706,8 @@ class WalkieScreen:
             if was["game"] is self.game:
                 place = self.game_sound[0] if self.game_sound else None
                 self.game.send("sound " + (aplay_device(None, place) or "-"))
-        elif was.get("party") is not None:
-            was["party"].player.rest(False)
+        elif was.get("player") is not None:
+            was["player"].rest(False)
         elif self.proc is None and self.game is None and self.active and 0 <= was["qi"] < len(was["queue"]):
             self.start_paused = was["paused"]          # (unless something else has started since)
             try:

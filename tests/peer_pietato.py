@@ -86,6 +86,7 @@ S = HOME + "/.pietato"
 os.makedirs(S, exist_ok=True)
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"; g.PADS_FILE = S + "/pads.json"
 g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"; g.GROUP_LOG = S + "/group.json"
+g.JELLYFIN_FILE = S + "/jellyfin.json"; g.KNOWN_HOSTS = S + "/known_hosts"
 g.home_dir = lambda: HOME
 import gk_static  # noqa: E402
 gk_static.use_home(g, HOME)
@@ -294,7 +295,9 @@ def state_now():
                        "note": m.together_note() if run else "",
                        "invite": {"host": inv.get("host"), "title": (inv.get("ident") or {}).get("title"),
                                   "rotten": inv.get("rotten"), "link": inv.get("link"), "pick": inv.get("pick"),
-                                  "games": [x["title"] for x in inv.get("games") or []]} if inv else None})
+                                  "games": [x["title"] for x in inv.get("games") or []],
+                                  "copying": (inv.get("copying") or {}).get("number"),   # (its settings: the number,
+                                  "sure": m.confirm[0] == "copying"} if inv else None})   # and whether it's "Sure?")
 
 
 print(f"READY http://{ADDR}:{web.server_port}", file=SAY, flush=True)

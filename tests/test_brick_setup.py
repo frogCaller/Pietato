@@ -147,10 +147,10 @@ def part(out, key):
 out = run("card", f"""
 brick_spruce; echo "UNDER: $?"
 brick_systemctl; echo "SYSTEMCTL: $?"
+ln -s brick_sound.py "$BRICK_LIB/brick_band.py"
 brick_install; echo "INSTALL: $?"
 echo "MNT: [$(ls -A /mnt | tr '\\n' ' ')]"
 echo "LINK: $(readlink /usr/local/bin/systemctl)"
-echo "BAND: $(readlink "$BRICK_LIB/brick_band.py")"
 python3 -m py_compile "$BRICK_LIB"/brick.py "$BRICK_LIB"/brick_emu.py "$BRICK_LIB"/brick_term.py \
   "$BRICK_LIB"/brick_sound.py "$BRICK_LIB"/brick_wifi.py "$BRICK_LIB"/brick_bt.py "$BRICK_LIB"/brick_bus.py
 echo "COMPILES: $?"
@@ -248,14 +248,14 @@ check(f"...nothing looked for or left on spruce's card (/mnt: {said(out, 'MNT')}
       said(out, "MNT") == "[]" and "spruce" not in out.lower() and "SDCARD" not in out)
 modes = dict(x.split("=") for x in (said(out, "MODES") or "").split())
 check(f"...what it put in ({modes}): its systemctl the one that's found ({said(out, 'LINK')})",
-      modes == {"brick.py": "644", "brick_band.py": "755", "brick_bt.py": "644", "brick_bus.py": "755",
+      modes == {"brick.py": "644", "brick_bt.py": "644", "brick_bus.py": "755",
                 "brick_emu.py": "755", "brick_sound.py": "755", "brick_term.py": "644", "brick_wifi.py": "644",
                 "busctl": "755", "run": "755", "sound.conf": "644", "systemctl": "755", "systemd-run": "755"}
       and said(out, "LINK") == LIB + "/systemctl")
-check(f"...its starter for Pietato's sound players, and its other name for the Band's ({said(out, 'BAND')}); its "
+check(f"...its starter for Pietato's sound player (the other name it had is gone); its "
       f"WiFi's part and its Bluetooth's (test_brick_wifi and test_brick_bluetooth try them); Python reads each of its "
       f"files (exit {said(out, 'COMPILES')})",
-      said(out, "BAND") == "brick_sound.py" and said(out, "COMPILES") == "0")
+      "brick_band.py" not in modes and said(out, "COMPILES") == "0")
 how1, how2 = part(out, "HOW1"), part(out, "HOW2")
 check("how to open it, at the end: by typing systemctl start pitato, on any Debian; with START, on a card made for "
       "the Brick; and how to close it, and where its log is",
@@ -680,6 +680,17 @@ rm -f "$P"
 echo bluez-alsa-utils > {S}/apt.no; put_in QUIET
 echo p7zip-full > {S}/apt.no; put_in PACKED
 echo bluez > {S}/apt.no; put_in NONE
+air() {{                                   # AirPlay's part, the same way
+  : > {S}/apt.calls
+  echo "$1 SAID: [$(brick_airplay | tr '\n' '|')] $?"
+  echo "$1 APT: $(tr '\n' '|' < {S}/apt.calls)"
+  echo "$1 POLICY: [$(cat "$P" 2> /dev/null | tail -n 1)]"
+}}
+printf '#!/bin/sh\necho "$*" >> {S}/rc.calls\n' > /usr/local/bin/update-rc.d; chmod 755 /usr/local/bin/update-rc.d
+: > {S}/apt.no; air AIR
+echo "RC: $(tr '\n' '|' < {S}/rc.calls)"
+echo shairport-sync > {S}/apt.no; air AIRNONE
+printf '#!/bin/sh\n' > /usr/local/bin/shairport-sync; chmod 755 /usr/local/bin/shairport-sync; air AIRHERE
 """)
 PAIR = ("Turn it on in Settings > Bluetooth, or on the web page, then pair controllers, keyboards and headphones.|"
         "(The first time, it downloads TrimUI's firmware, 127 MB, for the one program in it that its chip needs.)|")
@@ -708,6 +719,14 @@ check(f"...what couldn't be put in is said, and setup.sh goes on ({said(out, 'QU
       == "(Couldn't install BlueALSA: sound won't play through Bluetooth headphones.)|" + PAIR + " 0"
       and said(out, "NONE SAID") == "(Couldn't install BlueZ: Bluetooth won't work.)| 0"
       and said(out, "NONE APT") == APT and said(out, "NONE POLICY") == "[]")
+check(f"AirPlay's Shairport Sync put in the same way, nothing of it let start ({said(out, 'AIR APT')}), nor by itself "
+      f"after ({said(out, 'RC')}); it can't be: said ({said(out, 'AIRNONE SAID')}); there already: left as it is",
+      said(out, "AIR APT") == "install -y shairport-sync (may it start: 101)|" and said(out, "AIR SAID") == "[] 0"
+      and said(out, "AIR POLICY") == "[]" and said(out, "RC") == "shairport-sync disable|"
+      and said(out, "AIRNONE SAID") == "[(Couldn't install shairport-sync: no AirPlay.)|] 0"
+      and said(out, "AIRNONE POLICY") == "[]" and not said(out, "AIRHERE APT") and said(out, "AIRHERE SAID") == "[] 0")
+check("...on a Brick, its own way; anywhere else, the folder's own setup.sh's",
+      'if [ "$BRICK" = yes ]; then brick_airplay; else airplay_in; fi' in setup)
 step_at = setup.index('    echo "(Bluetooth and WiFi stay spruce\'s: set them up in its settings.')
 check("...and none of it where spruce runs the Brick", setup.count("\n    brick_bluetooth\n") == 1
       and setup.rindex("if brick_spruce; then", 0, step_at) < step_at
@@ -743,10 +762,10 @@ for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, own, lines, autojunk=Fa
         gone += [ln for ln in own[i1:i2] if ln.strip()]
 KNOWN = ("apt_has libretro-snes9x", "(NAME.local, for the web page", "games aren't Pietato's on the $HANDHELD_NAME",
          "--default puts everything in.)", "stopped before it was done")
-strange = [ln for ln in gone if not any(k in ln for k in KNOWN)]
+strange = [ln for ln in gone if ln != "airplay_in" and not any(k in ln for k in KNOWN)]   # (AirPlay: its own way in)
 check(f"in step with the Pietato folder's own setup.sh: every line of that is in it as it is, in order, but the "
       f"{len(gone)} the Brick's has its own way with (remade whenever setup.sh changes: {strange[:3]})",
-      len(gone) == 8 and not strange and len(lines) > len(own) + 1500)
+      len(gone) == 9 and not strange and len(lines) > len(own) + 1500)
 check("...the Brick's found as the Pietato folder's own finds everything else: by what the machine says it is",
       "grep -qx 'arm,sun50iw10p1'" in setup and "${PITATO_COMPATIBLE_FILE:-/proc/device-tree/compatible}" in setup
       and setup.index("BRICK=yes") < setup.index("brick_systemctl() {"))

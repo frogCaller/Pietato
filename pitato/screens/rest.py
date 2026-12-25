@@ -127,7 +127,7 @@ class RestScreen:
             print("resting: no screen, and nobody at the web page", flush=True)
             return
         dev = wifi_dev()
-        was = wifi_power_save(dev)
+        was = wifi_power_save(dev) if self.kind != "airplay" else None   # (a phone's sound: the WiFi as it is for it)
         self.rest_wifi = dev if was is False else None   # (it's put back as it was, after)
         if self.rest_wifi:
             wifi_power_save(dev, True)

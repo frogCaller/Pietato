@@ -96,5 +96,6 @@ be shown on the Pi's screen, downloaded or deleted. The Computers tab has your o
 **Settings** has everything the Pi's Settings has, and each app's own: Home Assistant's address and
 token, WiFi and its hotspot, Weather's place, the Bot's computer, your stocks and coins, and this page's password.
 It's easier than the Pi's keyboard for pasting a token. Passwords and tokens can be put in or taken
-off there, but the page never shows them. The home screen's backgrounds are there as little pictures to
-pick from.
+off there, but the page never shows them. Under Other Pietatos, it can copy
+[another Pietato's settings](settings.md#another-pietatos-settings) to this one. The home screen's
+backgrounds are there as little pictures to pick from.

@@ -77,6 +77,9 @@
   inputs.py         controllers, keys, the power switch (a GPi Case's buttons looked for again if they don't come on)
   pilot.py          one of your Pietatos controlling another: its buttons as a controller plugged into the other one
   walkie.py         the intercom: what's said into one Pietato's microphone, or typed, heard on your others
+  airplay.py        your phone's sound played here (AirPlay): Shairport Sync, what it says, and the sound kept in time
+  settingscopy.py   another of your Pietatos' sign-ins and settings, copied to this one: what there is, and how it's
+                    sealed on the way
   control.py        the web page's requests
   term.py           the Pi's terminal on the web page: its console as it is, typed into, after your Pi password
   media.py          media mode: class Media

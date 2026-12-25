@@ -14,7 +14,9 @@ SPI on for it, and turns off PiSugar's `whisplay-daemon`, which draws on the sam
 `--no-whisplay` answer that without asking. Then Default puts in everything your Pi can run, and Custom lets you
 pick, each part with how long it takes, so you can leave the big emulator builds out (the PSP's takes about an
 hour on a Pi 4) and put them in another time. You can connect your Home Assistant, Pi-hole, Ollama, Plex,
-Jellyfin and RetroAchievements there too, and give the web page a password, or do all that later in Settings.
+Jellyfin and RetroAchievements there too, and give the web page a password, or do all that later in Settings. If
+another of your Pietatos is set up already, the new one can copy its sign-ins and settings instead
+([Another Pietato's settings](settings.md#another-pietatos-settings)).
 
 Then it works by itself, a line for each step (all it does is in `/var/log/pietato-setup.log`): it installs
 `pitato.py` and the web page as services, sets the Pi to sign you in by itself at start-up (untick that in

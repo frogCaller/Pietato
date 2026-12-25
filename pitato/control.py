@@ -242,6 +242,12 @@ def serve_control(media, control, port=CONTROL_PORT, key=None):
                 except Exception as ex:
                     print(f"party: {ex!r}", flush=True)
                     return self.reply(500, {"error": "Something went wrong on the Pi"})
+            if cmd["cmd"] == "settingscopy" and cmd.get("kind") != "ask":   # another that's asked for this one's
+                try:                                   # settings, looking whether it's been said yes to: here too
+                    return self.reply(200, media.web_copy(cmd))
+                except Exception as ex:
+                    print(f"copy settings: {ex!r}", flush=True)
+                    return self.reply(500, {"error": "Something went wrong on the Pi"})
             if cmd["cmd"] == "computer":               # another computer's files: it can take a while, so here
                 try:
                     return self.reply(200, media.web_computer(cmd))

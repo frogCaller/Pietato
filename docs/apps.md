@@ -18,7 +18,8 @@ Pietato starts on a home screen of apps:
   your account's servers, free on Plex, or not from here. Live channels and Plex videos are
   fetched up to half a minute ahead, so a short drop in the WiFi doesn't have to freeze the picture
 - **Music** and **Radio**. Music is a grid of your songs' covers; going right from the last song takes you back
-  to the first. Now playing shows the cover big, with a soft glow in its colour. On a Pi 4 or 5 or a PC, bars
+  to the first. An iPhone, an iPad or a Mac can play its sound here too ([AirPlay](#airplay)).
+  Now playing shows the cover big, with a soft glow in its colour. On a Pi 4 or 5 or a PC, bars
   beside it move with the music, a station's too, on a battery as well (where there's room under the name).
   A song's cover is a `cover.jpg` or `folder.jpg` in its folder, or the picture inside its
   file. For songs with neither, press Y on Music. Covers your other Pietatos have for the same songs (the same
@@ -174,6 +175,22 @@ in, after nobody had moved for a while, it says what a bouncer at the door would
 ("Hold it. Are you on the list?"), no more than once every five minutes, and the others may answer. That pops up
 on its screen like any line of theirs. These are words of their own: the Bot's model isn't asked. Y in Group
 chat keeps them quiet, and SELECT there stops the camera looking.
+
+## AirPlay
+
+An iPhone, an iPad or a Mac can play its sound on a Pietato. Where it picks a speaker (the AirPlay button in
+Control Center, or in the app that's playing), pick the Pietato by its name. The sound comes out of whatever
+Settings > Sound has: a TV, a case's own speaker, Bluetooth headphones. It's the sound only, so a video's picture
+stays on the phone, in time with it.
+
+Now playing shows the song and its cover. A pauses it and ◀▶ go to the next song or the one before, all on the
+phone itself, and ▲▼ change this Pietato's volume. What was playing makes way for the phone (a video keeps its
+place). Something you start on the Pietato pauses the phone. In a game, the game goes on with its sound off until
+the phone's done.
+
+It's on from the start, and Settings > AirPlay turns it off. A phone plays on one Pietato at a time, and another
+phone can take over. [Shairport Sync](https://github.com/mikebrady/shairport-sync) does the work, and setup.sh
+puts it in. If you'd set it up yourself before, yours is left as it is, and Pietato's AirPlay stays off.
 
 ## Hotspot
 

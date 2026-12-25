@@ -83,7 +83,7 @@ class PartyScreen:
             return "End party mode"
         if self.party_on():
             return "Leave the party"
-        return "Party mode" if self.kind in LISTEN_KINDS and self.saves_peers() else None
+        return "Party mode" if self.kind in ("audio", "radio") and self.saves_peers() else None
 
     def party_job(self):
         """Its row picked: party mode started, ended, or left."""
@@ -98,7 +98,7 @@ class PartyScreen:
     def party_start(self, bored=False):
         """Your others that are on asked to join; then what's playing here starts again on all of them at once, in
         step, from where it is. bored: the Bot's, left alone (screens/attract.py): only those left alone too join it."""
-        if self.kind not in LISTEN_KINDS or not self.cur or not self.proc:
+        if self.kind not in ("audio", "radio") or not self.cur or not self.proc:
             self.toast("Play some music first", 3)
             return
         peers = self.saves_peers()
@@ -450,6 +450,8 @@ class PartyScreen:
             return "It's playing a game"
         if self.proc and self.kind not in LISTEN_KINDS and self.proc.poll() is None:
             return "It's playing a video"
+        if self.kind == "airplay" and not self.paused:
+            return "A phone's playing on it"
         if not self.active:
             return "It's in the terminal"
         return None

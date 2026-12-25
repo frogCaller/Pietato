@@ -57,6 +57,8 @@ class SettingsScreen:
             return rows
         if self.set_page == "hotspot":
             return self.hotspot_rows()
+        if self.set_page == "copy":                    # (another of yours' settings, to copy: screens/settingscopy.py)
+            return self.copy_rows()
         if self.set_page == "friend":
             rows = [("f_char", "Character", None), ("f_server", "Computer with Ollama", None),
                     ("f_model", "Model", None)]
@@ -98,6 +100,8 @@ class SettingsScreen:
             elif key == "resolution" and not self.res_info():
                 continue
             elif key == "group_talk" and self.setting("share") == "Off":   # (Bot chat: Group chat's, while they share)
+                continue
+            elif key == "airplay" and not self.airplay_can():   # (a phone's sound here: no Shairport Sync, or no sound)
                 continue
             elif key == "turn" and getattr(self, "case", None) and not self.res_info() \
                     and self.setting("turn") in (None, "Off"):
@@ -226,6 +230,9 @@ class SettingsScreen:
             self.hat_flip_pick(value)                  # (...whichever's on, which way up)
         elif key == "group_talk":
             self.group_talk_pick(value)                # (Bot chat: on or off on all of yours, screens/group.py)
+        elif key == "airplay":
+            self.set_setting(key, value)
+            self.airplay_picked()                      # (a phone's sound through this one: on, or off, now)
         elif key == "accent" and value == CUSTOM and not self.setting("accent_rgb"):   # (your own, the first time:
             self.set_setting("accent_rgb", rgb_text(accent_for(self.setting("accent"), "Dark")))   # the one you had)
             self.set_setting(key, value)
@@ -265,6 +272,8 @@ class SettingsScreen:
             return self.press_bluetooth(name, repeat)
         if self.set_page == "wallpaper":
             return self.press_wall(name, repeat)
+        if self.set_page == "copy":
+            return self.press_copy(name, repeat)
         rows = self.settings_rows()
         self.set_sel %= len(rows)
         key, label, extra = rows[self.set_sel]
@@ -312,6 +321,8 @@ class SettingsScreen:
                 self.set_sel = next((k for k, (_, _, s) in enumerate(self.settings_rows()) if s == boot), 0)
             elif key == "homeassistant":
                 self.ha_open()
+            elif key == "copy":
+                self.copy_open()
             elif key == "friend":
                 self.friend_page()
                 if self.friend.server and self.friend.models_at != self.friend.server:
@@ -816,6 +827,8 @@ class SettingsScreen:
             return self.render_character()
         if self.set_page == "wallpaper":
             return self.render_wall()
+        if self.set_page == "copy":
+            return self.render_copy()
         F = self.fonts
         img, d = self.canvas()
         W, H = self.fb.w, self.fb.h
@@ -941,6 +954,7 @@ class SettingsScreen:
                      self.pad_swap_value() if key == "pad_swap" else
                      self.friend_summary() if key == "friend" else
                      self.ha_value() if key == "homeassistant" else
+                     "From another Pietato" if key == "copy" else
                      self.sound_value() if key == "sound" else
                      self.saver_value() if key == "battery" else
                      self.oled_value() if key == "oled" else
@@ -1005,10 +1019,10 @@ class SettingsScreen:
             key = rows[sel][0]
             back = ("B", "Back" if self.set_page in SETTINGS_PAGES else "Home")
             hints = [("◀▶", "Change"), ("L R", "Tabs"), back]
-            if key in ("wifi", "bluetooth", "friend", "resolution", "homeassistant") or key in SETTINGS_PAGES:
+            if key in ("wifi", "bluetooth", "friend", "resolution", "homeassistant", "copy") or key in SETTINGS_PAGES:
                 hints = [("A", {"friend": "Set up", "homeassistant": "Set up", "wifi": "Networks",
                                 "bluetooth": "Devices", "appearance": "Open", "display": "Open",
-                                "hats": "Open"}.get(key, "Change")),
+                                "hats": "Open", "copy": "Open"}.get(key, "Change")),
                          ("L R", "Tabs"), back]
             elif key == "pad":
                 hints = [("A", "Set up buttons"), ("X", "Reset"), ("L R", "Tabs"), ("B", "Home")]

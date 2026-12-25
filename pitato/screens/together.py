@@ -419,7 +419,8 @@ class TogetherScreen:
         if name in ("left", "right") and inv.get("link") and len(inv["games"]) > 1:
             inv["pick"] = (inv["pick"] + (1 if name == "right" else -1)) % len(inv["games"])
         elif name in ("a", "start") and not repeat:
-            self.invite_answer(True)
+            if not inv.get("copying") or self.copy_yes(inv):   # (its settings: asked twice, and on itself)
+                self.invite_answer(True)
         elif name == "b" and not repeat:
             self.invite_answer(False)
         self.dirty = True
@@ -428,7 +429,7 @@ class TogetherScreen:
     def invite_answer(self, yes, back=True, why="no"):
         """The answer: told to the one that asked (on a thread of its own); yes, and its game's opened (copied from it
         first, if this one hasn't got it). A game of Rotten's ask: screens/rotten.py's rotten_answer (why: "no", B;
-        "late", no answer in time)."""
+        "late", no answer in time). This one's settings, to copy: screens/settingscopy.py's copy_answer."""
         inv, self.invite = self.invite, None
         if inv is None:
             return
@@ -437,6 +438,9 @@ class TogetherScreen:
         self.dirty = True
         if inv.get("rotten"):                          # (screens/rotten.py's)
             self.rotten_answer(inv, yes, why)
+            return
+        if inv.get("copying"):                         # (this one's settings: screens/settingscopy.py's)
+            self.copy_answer(inv, yes, why)
             return
         threading.Thread(target=together_post, args=(inv["url"], {"kind": "answer", "yes": yes}, HANDOFF_ASK),
                          daemon=True, name="together-answer").start()
@@ -486,6 +490,8 @@ class TogetherScreen:
             rows = [(f"{host} asks you to play", F["small"], MUTED),
                     ("Rotten", F["big"], TEXT),
                     ("One or two of you are rotten, and nobody knows who", F["small"], BODY)]
+        elif inv.get("copying"):
+            rows = self.copy_invite_rows(inv, left)
         elif inv.get("link"):
             games = inv.get("games") or []
             yours = games[inv.get("pick", 0)]["title"] if games else ""
@@ -498,7 +504,8 @@ class TogetherScreen:
             rows = [(f"{host} asks you to play", F["small"], MUTED),
                     (ident.get("title", ""), F["big"], TEXT),
                     ("together, from its game as it is now: you're player 2", F["small"], BODY)]
-        rows.append((f"No thanks in {left} s", F["small"], MUTED))
+        if not inv.get("copying"):
+            rows.append((f"No thanks in {left} s", F["small"], MUTED))
         gaps = {id(F["big"]): 44, id(F["row_b"]): 34}
         total = sum(gaps.get(id(f), 26) for _, f, _ in rows)
         cw = min(W - 40, 560)
@@ -517,7 +524,7 @@ class TogetherScreen:
             else:
                 d.text((W / 2, y + h / 2), shown, font=font, fill=colour, anchor="mm")
             y += h
-        hints = [("A", "Play")] + (
+        hints = self.copy_invite_hints() if inv.get("copying") else [("A", "Play")] + (
             [("◀▶", "Your game")] if inv.get("link") and len(inv.get("games") or []) > 1 else []) + [("B", "No thanks")]
         self.footer(d, hints, always=True)
         self.fb.show(img)

@@ -75,6 +75,8 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("battery", "Battery saver", ["Auto", "On", "Off"]),   # the screen dark after a few minutes with nothing happening
                                                          # (Auto: while it runs on its battery; screens/rest.py)
     ("sound", "Sound", None),
+    ("airplay", "AirPlay", ["On", "Off"]),   # an iPhone's sound through this one (screens/airplay.py): there when
+                                             # Shairport Sync is
     ("pad", "Controller", None),
     ("pad_swap", "Swap A and B", ["Off", "On"]),   # on the controller in hand (kept with its buttons, not here)
     ("friend", "Bot", None),
@@ -88,6 +90,8 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
     ("group_talk", "Bot chat", ["On", "Off"]),   # your Pietatos talking among themselves (Apps > Group chat) and
                                                  # popping up where you are: on or off on all of them, while they
                                                  # share (screens/group.py's group_talk_pick)
+    ("copy", "Copy settings", None),             # another of your Pietatos' sign-ins and settings, copied to this one
+                                                 # (screens/settingscopy.py)
 ]
 SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on the first page: their rows, as above
     "appearance": [
@@ -135,7 +139,7 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "screen": "Fit", "sound": "Auto", "sim_full": "Off", "cam_full": "Off", "bot_mode": "chat",
                     "game_picture": "Fit", "start_song": "Off", "home_style": "Bright",
                     "ds_screens": "Left/Right", "ds_touch": "Right stick, R2", "app_full": "Off", "turn": "Off",
-                    "sys_view": "Dashboard", "battery": "Auto", "share": "On",
+                    "sys_view": "Dashboard", "battery": "Auto", "share": "On", "airplay": "On",
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
                     "pointer_speed": "100",           # (a computer's pointer, through an ESP32 board: the web page's
                                                       # slider, a percentage of the board's own speed: mouse.py)

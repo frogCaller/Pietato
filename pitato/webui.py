@@ -311,7 +311,8 @@ PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "comp
              "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten")
+              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten",
+              "/api/settings_copy")
 PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
                                             # password if it has one (another of yours controlling this one can do what
                                             # the page's remote can; or rename it; or pause what it's playing)
@@ -1058,6 +1059,19 @@ def shared():
     resp = Response(got[1], 200, content_type="application/json")
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@app.post("/api/settings_copy")
+def settings_copy():
+    """Another of your Pietatos asks to copy this one's settings and sign-ins (Settings > Copy settings there:
+    pitato/screens/settingscopy.py): nothing's handed out till somebody says yes on this one, and then only sealed for
+    the one that asked, which alone can open it. Then whether that's been said yet (look), or it's not wanted (stop)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("kind") not in ("ask", "look", "stop"):
+        return jsonify(ok=False, error="What's that?"), 400
+    cmd = {k: body[k][:5000] for k in ("kind", "ask", "cert") if isinstance(body.get(k), str)}
+    cmd["from"] = request.remote_addr
+    return pi_reply(ask_pi("POST", "/settingscopy", cmd, timeout=12))
 
 
 @app.get("/api/hotspot")

@@ -884,6 +884,8 @@ class WebScreen:
             return self.web_together(cmd)
         if c == "party":                               # (party mode: what its leader says, or another of it asks)
             return self.web_party(cmd)
+        if c == "settingscopy":                        # (...or asks to copy this one's settings)
+            return self.web_copy_ask(cmd)
         if c == "walkie":                              # (the intercom: another's about to say something)
             return self.web_walkie(cmd)
         if c == "walkiesay":                           # (...or typed on the web page's: said on your others, or one;
@@ -1363,7 +1365,7 @@ class WebScreen:
             step = -10 if do == "back" else 10
             if self.kind == "plex":
                 self.plex_seek(step)
-            elif self.kind not in ("radio", "live"):
+            elif self.kind not in ("radio", "live", "airplay"):
                 self.cmd(f"seek {step} 0")
                 self.paused = False
         elif do == "screen" and self.kind in SCREEN_KINDS:

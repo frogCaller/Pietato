@@ -33,7 +33,8 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
           "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.rotten",
-          "walkie", "screens.walkie", "hotspot", "screens.hotspot",
+          "walkie", "screens.walkie", "hotspot", "screens.hotspot", "airplay", "screens.airplay",
+          "settingscopy", "screens.settingscopy",
           "media", "app",
           "assist", "face", "screens.assist"]   # (last: their names never hide another module's, as computers' parse)
 _MAYBE = {"screens.hasettings", "screens.websettings", "www", "chromium", "screens.www", "screens.chromium",

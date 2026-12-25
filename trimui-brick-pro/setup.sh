@@ -26,8 +26,8 @@
 #     the web (a browser of its own, and Chromium on a Pi 4 or 5),
 #     a file browser for PDFs/documents/text, cameras on your other Pis (see
 #     --camera below) with OBSBOT steering and pictures, a bot (Ollama on another
-#     computer, a Piper voice on the Pi), Apps (a clock, notes, a fish tank, a soundboard,
-#     cmatrix, hollywood, nyancat, cacafire, htop), Snake
+#     computer, a Piper voice on the Pi), Apps (a clock, notes, a soundboard, cmatrix,
+#     hollywood, nyancat, cacafire, htop), Snake
 #     and your own Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear,
 #     PlayStation and (on a Pi 4 or
 #     5) N64, PSP, DS and Dreamcast games, two players on two controllers (mGBA, Nestopia, Snes9x,
@@ -40,6 +40,8 @@
 #   - the console signs you in by itself at start-up, so it's ready after a reboot
 #   - Bluetooth on: pair controllers, keyboards, headphones and the rest in Settings >
 #     Bluetooth, or on the web page; sound plays through headphones and speakers (BlueALSA)
+#   - AirPlay: an iPhone, an iPad or a Mac plays its sound through it (Shairport Sync, which
+#     Pietato runs itself; Settings > AirPlay turns it off)
 #
 # Your settings files (radio.txt, bot.txt, finance.txt...) go in this folder's static folder, so
 # keep the folder where it is. Ones left in your home folder by an earlier version move there.
@@ -580,6 +582,19 @@ brick_bluetooth() {
   echo "Turn it on in Settings > Bluetooth, or on the web page, then pair controllers, keyboards and headphones."
   echo "(The first time, it downloads TrimUI's firmware, 127 MB, for the one program in it that its chip needs.)"
 }
+# AirPlay on a Brick: Shairport Sync, and what says it's there on your network (Avahi), which Pietato starts itself
+# (pitato/airplay.py): there's no systemd to. Neither starts as it's put in, nor Shairport Sync by itself after
+brick_airplay() {
+  local policy=/usr/sbin/policy-rc.d held=no
+  if command -v shairport-sync > /dev/null 2>&1; then return 0; fi
+  if [ ! -e "$policy" ] || grep -qs "Pietato's setup.sh" "$policy"; then
+    printf '#!/bin/sh\n# (Pietato'\''s setup.sh, while it installs AirPlay)\nexit 101\n' > "$policy" && held=yes
+    chmod 755 "$policy"
+  fi
+  apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
+  if [ "$held" = yes ]; then rm -f "$policy"; fi
+  if command -v update-rc.d > /dev/null 2>&1; then update-rc.d shairport-sync disable > /dev/null 2>&1 || true; fi
+}
 brick_install() {
   local f="" d
   if brick_spruce; then step "Putting Pietato in spruce's Apps menu"; else step "Putting in the Brick's own pieces"; fi
@@ -950,11 +965,11 @@ class GameProcs:
 
 games.subprocess = GameProcs()
 
-# Pietato's own sound players (the one Apps' Sequencer, Bounce and Soundboard play through; the Band's): processes of
-# their own too, each with an aplay of its own. Started through brick_sound.py (beside this; brick_band.py is its name
-# for the Band's), which asks the sound card for a buffer it will give: the short one Pietato asks for, or a longer
+# Pietato's own sound player (the one Apps' Sequencer, Bounce and Soundboard play through): a process of its own too,
+# with an aplay of its own. Started through brick_sound.py (beside this), which asks the sound card for a buffer it
+# will give: the short one Pietato asks for, or a longer
 SOUND_PLAYERS = []                                 # the ones started so (in Pietato's log, as it starts)
-for screen_name, file in (("soundboard", "brick_sound.py"), ("band", "brick_band.py")):
+for screen_name, file in (("soundboard", "brick_sound.py"),):
     try:
         its_screen = importlib.import_module("pitato.screens." + screen_name)
     except ImportError:                            # (a Pietato from before it)
@@ -2630,14 +2645,14 @@ class Term:
 BRICK_TERM
   cat > "$BRICK_LIB/brick_sound.py" <<'BRICKPLAY'
 #!/usr/bin/env python3
-"""Pietato's sound players on a TrimUI Brick Pro: the one Apps' Sequencer, Bounce and Soundboard play through
-(pitato/soundplay.py), and the Band's (bandplay.py: this, by its other name, brick_band.py). They're Pietato's own, as
-they are, but for how the sound card's asked. Pietato asks aplay for a short buffer (32 ms), so a sound's heard as its
-button's pressed. A card that turns that down ("Unable to install hw params": aplay goes at once) would be no sound at
-all: Pietato's player tries the same again. Here the next longer of its buffers is asked for instead (64 ms, then
-120 ms), and after those the one aplay picks itself. And Pietato's told the buffer the card's really run with (the
-kernel says), so what it draws stays in step with what's heard. A card that's in use is left as Pietato has it: said,
-and tried again. brick.py, beside this, starts Pietato's players through this. (setup.sh put it here.)"""
+"""Pietato's sound player on a TrimUI Brick Pro: the one Apps' Sequencer, Bounce and Soundboard play through
+(pitato/soundplay.py). It's Pietato's own, as it is, but for how the sound card's asked. Pietato asks aplay for a short
+buffer (32 ms), so a sound's heard as its button's pressed. A card that turns that down ("Unable to install hw params":
+aplay goes at once) would be no sound at all: Pietato's player tries the same again. Here the next longer of its
+buffers is asked for instead (64 ms, then 120 ms), and after those the one aplay picks itself. And Pietato's told the
+buffer the card's really run with (the kernel says), so what it draws stays in step with what's heard. A card that's in
+use is left as Pietato has it: said, and tried again. brick.py, beside this, starts Pietato's player through this.
+(setup.sh put it here.)"""
 import glob
 import importlib.util
 import os
@@ -2646,14 +2661,13 @@ import subprocess
 import sys
 
 SHARE = os.environ.get("PITATO_SHARE", "/usr/local/share/pitato")
-BAND = "band" in os.path.basename(sys.argv[0])     # (started as brick_band.py: the Band's player)
 SOON = 1.0                   # seconds: aplay gone sooner than this never played: it turned down what it was asked
 PLAIN_MS = 500               # the buffer aplay picks itself, when the kernel won't say: half a second at most
 CARD_RUNS = os.environ.get("PIETATO_BRICK_CARD") or "/proc/asound/card*/pcm*p/sub*/hw_params"   # how the card's run
 
 
 def beside(name):
-    """One of Pietato's players, loaded as Pietato loads them itself (run with -I, they aren't in a package)."""
+    """Pietato's player, loaded as Pietato loads it itself (run with -I, it isn't in a package)."""
     spec = importlib.util.spec_from_file_location("pitato_" + name, os.path.join(SHARE, "pitato", name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -2662,7 +2676,7 @@ def beside(name):
 
 def note(words):
     """In Pietato's log (what this says goes where Pietato's own words go)."""
-    print(f"{'band' if BAND else 'soundboard'}: {words}", file=sys.stderr, flush=True)
+    print(f"soundboard: {words}", file=sys.stderr, flush=True)
 
 
 class Sub:
@@ -2758,17 +2772,15 @@ def brick_player(SP, base):
 
 
 def main():
-    mod = beside("bandplay" if BAND else "soundplay")
+    SP = beside("soundplay")
     try:
-        SP = mod.SP if BAND else mod
-        if not (hasattr(SP, "BUFFERS") and hasattr(SP.Out, "alive") and hasattr(mod.Player, "watch")
-                and hasattr(mod.Player, "sound") and hasattr(mod.Player, "open")):
+        if not (hasattr(SP, "BUFFERS") and hasattr(SP.Out, "alive") and hasattr(SP.Player, "watch")
+                and hasattr(SP.Player, "sound") and hasattr(SP.Player, "open")):
             raise AttributeError("its player's another kind")
         SP.subprocess = Sub()
-        SP.Player = brick_player(SP, mod.Player)
+        SP.Player = brick_player(SP, SP.Player)
     except AttributeError as ex:                       # (a Pietato whose player isn't this kind: as it is)
         note(f"its player as it is ({ex})")
-        return mod.main()
     return SP.main()
 
 
@@ -2776,7 +2788,7 @@ if __name__ == "__main__":
     sys.exit(main())
 BRICKPLAY
   chmod 755 "$BRICK_LIB/brick_sound.py"
-  ln -sfn brick_sound.py "$BRICK_LIB/brick_band.py"   # (its name for the Band's player)
+  rm -f "$BRICK_LIB/brick_band.py"                    # (its other name, in an earlier Pietato)
   cat > "$BRICK_LIB/brick_wifi.py" <<'BRICKWIFI'
 """A TrimUI Brick Pro's WiFi, for Pietato's own WiFi page (Settings > WiFi; the web page's), on a Brick whose own
 system is Debian from an SD card (setup.sh put this here, beside brick.py, which hands Pietato's questions on to it).
@@ -5209,6 +5221,17 @@ if [ "$PC" != yes ] && [ "$HANDHELD" != yes ] && ! command -v rpicam-vid > /dev/
     && ! command -v libcamera-vid > /dev/null && apt_has rpicam-apps-lite; then
   apt-get install -y rpicam-apps-lite || echo "(Couldn't install rpicam-apps-lite: a camera module won't work.)"
 fi
+# Settings > AirPlay: a phone's sound through Pietato, which runs Shairport Sync itself (pitato/airplay.py), so its own
+# service stays off. One you'd set up before Pietato is yours: it's left as it is, and Pietato's AirPlay stays off
+airplay_in() {
+  if command -v shairport-sync > /dev/null 2>&1; then return 0; fi
+  systemctl mask shairport-sync > /dev/null 2>&1 || true        # (so it isn't started as it's put in)
+  apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
+  systemctl unmask shairport-sync > /dev/null 2>&1 || true
+  systemctl disable --now shairport-sync > /dev/null 2>&1 || true
+}
+doing "AirPlay"
+if [ "$BRICK" = yes ]; then brick_airplay; else airplay_in; fi
 # Apps' cmatrix, nyancat, htop and hollywood: Linux's own. hollywood with what its panes show, but not
 # atop or plocate, which would keep running in the background
 if wanted toys; then

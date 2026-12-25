@@ -91,7 +91,7 @@ rm -f /usr/local/bin/pietato /etc/profile.d/pietato.sh     # (an earlier Pietato
 rm -f /usr/local/bin/pietato-back /usr/local/share/applications/pietato.desktop \
   /usr/share/polkit-1/actions/org.pietato.back.policy    # (Pietato in a desktop's menu: setup.sh's)
 rmdir /usr/local/share/applications 2> /dev/null || true
-rm -rf /usr/local/share/pitato /usr/local/lib/pitato /var/lib/pitato /var/cache/pitato
+rm -rf /usr/local/share/pitato /usr/local/lib/pitato /var/lib/pitato /var/cache/pitato /run/pietato-airplay
 for core in pcsx_rearmed mupen64plus_next ppsspp melonds flycast mednafen_ngp gambatte fbneo_neogeo dolphin pcsx2; do
   rm -f "/usr/local/lib/libretro/${core}_libretro.so" "/usr/local/lib/libretro/$core.version"
 done

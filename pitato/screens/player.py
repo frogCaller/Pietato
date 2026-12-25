@@ -201,7 +201,7 @@ class PlayerScreen:
             return
         self.sound_look = now + SOUND_LOOK
         place = sound_place(self.setting("sound"))
-        if place == was or not (sound_moves(place[0]) or sound_moves(was[0])):
+        if place == was or not (sound_moves(place[0]) or sound_moves(was[0]) or self.kind == "airplay"):
             return                                     # (as it was: a TV unplugged, say, changes nothing)
         if was[0] == "bluetooth":
             gone = was[1] not in [dev for dev, _ in bt_outputs()]
@@ -458,6 +458,8 @@ class PlayerScreen:
         """Plays queue[i]. Music and radio open Now playing, unless show is False (the next song, or one at
         start-up): you stay where you are. note: what a video's curtain says as it starts, instead. (Picked on the
         web page with Play here on: it plays there instead, if it can.)"""
+        if queue[i]["kind"] == "airplay":              # (a phone's sound: on again, where it's got to)
+            return self.airplay_again()
         if self.here_take(queue, i):
             return
         if queue[i]["kind"] not in LISTEN_KINDS and self.needs_screen("a video"):
@@ -583,7 +585,8 @@ class PlayerScreen:
             m, self.media_menu = getattr(self, "media_menu", None) or {}, None
             self.view = m.get("view") or "list"
         if (self.proc and self.proc.poll() is None and self.kind in LISTEN_KINDS and self.cur and not self.paused
-                and self.music_loops() and not str(self.cur.get("src") or "").startswith("party:")):
+                and self.music_loops() and self.kind != "airplay"
+                and not str(self.cur.get("src") or "").startswith("party:")):
             # (to come back once whatever stopped it is over. Not a song of another's party: what the party stopped
             # here stays the one to come back)
             self.resume_later = (self.queue, self.qi, self.pos if self.kind == "audio" else 0)
@@ -598,6 +601,8 @@ class PlayerScreen:
                 p.wait(timeout=2)
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 p.kill()
+        if self.kind == "airplay":
+            self.airplay_stopped()                     # (a phone's sound: it's told to pause)
         if self.kind == "plex" and self.cur:
             pos, length = self.plex_now(), self.cur.get("dur") or 0
             if not self.free_finding():                # (a free film that hasn't been found yet: nothing to tell)
@@ -654,6 +659,8 @@ class PlayerScreen:
                 self.play(queue, qi, start=pos if pos > 5 else 0, show=False)
 
     def skip(self, d):
+        if self.kind == "airplay":
+            return self.airplay_skip(d)                # (on the phone)
         i = self.next_index(d)
         if i is not None:
             self.play(self.queue, i)
@@ -738,7 +745,7 @@ class PlayerScreen:
         levels = self.now_heard() or ()
         radio = self.kind == "radio"
         if not self.paused:
-            if radio:
+            if radio or self.kind == "airplay":
                 g.hear(levels, now)
             for when, hard in self.game_beats(now):
                 g.beat(when, hard, now)

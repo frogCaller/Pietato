@@ -22,8 +22,8 @@
 #     the web (a browser of its own, and Chromium on a Pi 4 or 5),
 #     a file browser for PDFs/documents/text, cameras on your other Pis (see
 #     --camera below) with OBSBOT steering and pictures, a bot (Ollama on another
-#     computer, a Piper voice on the Pi), Apps (a clock, notes, a fish tank, a soundboard,
-#     cmatrix, hollywood, nyancat, cacafire, htop), Snake
+#     computer, a Piper voice on the Pi), Apps (a clock, notes, a soundboard, cmatrix,
+#     hollywood, nyancat, cacafire, htop), Snake
 #     and your own Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear,
 #     PlayStation and (on a Pi 4 or
 #     5) N64, PSP, DS and Dreamcast games, two players on two controllers (mGBA, Nestopia, Snes9x,
@@ -36,6 +36,8 @@
 #   - the console signs you in by itself at start-up, so it's ready after a reboot
 #   - Bluetooth on: pair controllers, keyboards, headphones and the rest in Settings >
 #     Bluetooth, or on the web page; sound plays through headphones and speakers (BlueALSA)
+#   - AirPlay: an iPhone, an iPad or a Mac plays its sound through it (Shairport Sync, which
+#     Pietato runs itself; Settings > AirPlay turns it off)
 #
 # Your settings files (radio.txt, bot.txt, finance.txt...) go in this folder's static folder, so
 # keep the folder where it is. Ones left in your home folder by an earlier version move there.
@@ -841,6 +843,17 @@ if [ "$PC" != yes ] && [ "$HANDHELD" != yes ] && ! command -v rpicam-vid > /dev/
     && ! command -v libcamera-vid > /dev/null && apt_has rpicam-apps-lite; then
   apt-get install -y rpicam-apps-lite || echo "(Couldn't install rpicam-apps-lite: a camera module won't work.)"
 fi
+# Settings > AirPlay: a phone's sound through Pietato, which runs Shairport Sync itself (pitato/airplay.py), so its own
+# service stays off. One you'd set up before Pietato is yours: it's left as it is, and Pietato's AirPlay stays off
+airplay_in() {
+  if command -v shairport-sync > /dev/null 2>&1; then return 0; fi
+  systemctl mask shairport-sync > /dev/null 2>&1 || true        # (so it isn't started as it's put in)
+  apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
+  systemctl unmask shairport-sync > /dev/null 2>&1 || true
+  systemctl disable --now shairport-sync > /dev/null 2>&1 || true
+}
+doing "AirPlay"
+airplay_in
 # Apps' cmatrix, nyancat, htop and hollywood: Linux's own. hollywood with what its panes show, but not
 # atop or plocate, which would keep running in the background
 if wanted toys; then

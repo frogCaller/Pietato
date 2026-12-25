@@ -145,7 +145,8 @@ class WebSettingsScreen:
         sound = choice("sound", "Sound", root["sound"][1], value=self.sound_shown())   # (Bluetooth headphones, by
         if sound["value"] == "Auto" and self.sound_value() != "Auto":                   # name, while they have it)
             sound["note"] = self.sound_value()     # (Auto: HDMI, say)
-        sec("general", "General", [choice("clock"), battery, sound])
+        air = choice("airplay", note=self.airplay_note()) if "airplay" in root else None   # (a phone's sound here)
+        sec("general", "General", [choice("clock"), battery, sound, air])
         sec("start", "Starting up", [choice("start"), choice("start_song")])
         sec("share", "Other Pietatos", [
             {"key": "name", "label": "This Pietato's name", "kind": "text", "value": self.setting("name") or "",
@@ -158,8 +159,8 @@ class WebSettingsScreen:
             choice("group_eyes", "Its camera notices you", ["On", "Off"],
                    note="A camera plugged into this Pi looks for someone moving, so your others know you're here.")]
             if self.setting("share") != "Off" else [])
-            + self.web_peer_rows(), "Prices and the weather fetched once for them all, a game carried on on "
-            "another of them (each keeps its own saves), and Group chat.")
+            + self.web_peer_rows() + self.web_copy_rows(), "Prices and the weather fetched once for them all, a game "
+            "carried on on another of them (each keeps its own saves), and Group chat.")
 
         # WiFi
         w, went = self.wifi, self.wifi.get("said")
@@ -420,10 +421,12 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led",
+                   "share", "airplay", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led",
                    "lcd_led_colour") \
                 or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
+        if key.startswith("copy_take_"):               # (one of the things to copy from another of yours, or not)
+            return self.web_copy_take(key[len("copy_take_"):], value)
         handler = getattr(self, "web_set_" + key, None)
         if not key.isidentifier() or handler is None:
             return {"error": "No such setting"}

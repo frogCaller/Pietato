@@ -182,7 +182,7 @@ def fit_box(size, w=640, h=480, inset=2):
     return (int(x0) + inset, int(y0) + inset, int(x0 + pw) - inset, int(y0 + ph) - inset)
 
 
-LISTEN_KINDS = ("audio", "radio")          # keep playing in the terminal
+LISTEN_KINDS = ("audio", "radio", "airplay")   # keep playing in the terminal (airplay: a phone's, screens/airplay.py)
 BOOT_SONG_WAIT = 2.0                       # Settings > Random song at start-up: seconds in, once the screen's up
 NOW_POP_SECS = 5.0                         # the home screen's card of what's playing: up this long when a song starts
 SCREEN_KINDS = ("video", "live", "plex")  # the player owns the screen

@@ -96,6 +96,8 @@ from .screens.together import TogetherScreen
 from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
 from .screens.walkie import WalkieScreen
+from .screens.airplay import AirplayScreen
+from .screens.settingscopy import CopyScreen
 from .screens.mouse import MouseScreen
 from .screens.group import GroupScreen
 from .screens.timeset import TimeSetScreen
@@ -131,7 +133,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, MouseScreen, GroupScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
             SoundboardScreen, BounceScreen, SequencerScreen, RottenScreen, MusicScreen,
-            WalkieScreen):
+            WalkieScreen, AirplayScreen, CopyScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
 
@@ -1920,6 +1922,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.sound_tick(now)                          # (Bluetooth headphones come or go: the sound goes with them)
         self.settle_tick(now)                         # (a player started paused: paused once it listens)
         self.music_back(now)                          # (music a game or a video stopped, back after it)
+        self.airplay_tick(now)                        # (AirPlay: a phone's sound, begun here, paused, or done)
         self.res_tick(now)                            # (a new resolution nobody said to keep: back it goes)
         self.bt.watch("screen", self.on_bt_page())    # (Bluetooth looked at while its page is open)
         if self.boot_song and now >= self.boot_song:   # Settings > Random song at start-up
@@ -1933,6 +1936,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             self.attract_tick(now)                     # (left alone: the Bot's face, then something to do)
         if self.invite is not None:
             self.invite_tick(now)                      # (asked to play together, and not answered: no thanks)
+        self.copy_tick(now)                            # (Settings > Copy settings: how it's going, here or there)
         if self.konami_in is not None or self.konami_rec is not None or self.konami_pick is not None \
                 or self.konami_ha:
             self.konami_tick(now)                      # (a code being put in: done once you stop a moment)
@@ -2119,6 +2123,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             else:
                 self.view = "list"
                 self.dirty = True
+            return
+        if self.kind == "airplay":                     # (a phone's: its own tick looks after it)
             return
         if self.proc.poll() is not None:
             was = self.kind
@@ -2327,7 +2333,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                     return None
             if self.party_press(name):                 # (party mode: pausing and skipping, for all of them)
                 return None
-            radio = self.kind == "radio"
+            radio = self.kind in ("radio", "airplay")  # (◀▶ go to the next one, not along it)
             if name == "a":
                 self.cmd("pause")
                 self.paused = not self.paused

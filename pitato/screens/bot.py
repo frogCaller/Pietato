@@ -266,6 +266,12 @@ class BotScreen:
         keeps the sound card), to start again where it was. Music you'd paused yourself is stopped for its talking
         too, Pauses music on or off, and is back paused after. must: whatever Pauses music says (for the
         intercom). True when it's held (or nothing's playing)."""
+        if self.kind == "airplay" and self.proc is not None:   # (a phone's: silent here, and on wherever it's got to)
+            if not (must or self.bot_pauses_music() or (talk and self.paused)):
+                return False
+            self.proc.player.rest(True)
+            self.music_held = {"player": self.proc.player, "at": time.monotonic()}
+            return True
         h = self.music_held
         if h is not None and (h["proc"] is not self.proc or not self.paused if h.get("proc") is not None
                               else self.proc is not None):
@@ -305,6 +311,9 @@ class BotScreen:
         if now - h.get("at", now) < HOLD_AFTER:
             return
         self.music_held = None
+        if h.get("player") is not None:                # (a phone's)
+            h["player"].rest(False)
+            return
         p = h.get("proc")
         if p is not None:                              # (paused: played on)
             if p is self.proc and self.paused and not h.get("paused"):

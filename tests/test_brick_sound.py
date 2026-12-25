@@ -5,8 +5,7 @@ A card that takes the short buffer Pietato asks for: nothing's different. One th
 Pietato's in turn, then the one aplay picks itself, with Pietato told how long the buffer really is (the kernel says)
 and what was turned down kept in the log. A card that's in use, or that takes nothing: said, as Pietato says it. And
 Pietato's own player on such a card, which is what this is for: the same buffer asked for again and again, and no
-sound. Then the Brick's own lines that have Pietato start its player through this, as Pietato is now (they ask after a
-second one too, which is gone: the Band's)."""
+sound. Then the Brick's own lines that have Pietato start its player through this, as Pietato is now."""
 import ast, importlib, json, os, re, select, shutil, subprocess, sys, time
 from paths import SP, ROOT  # noqa: E402  (this test's folder of work; the Pietato folder)
 ROOT = os.environ.get("PITATO_ROOT", ROOT)
@@ -56,7 +55,6 @@ check("the Brick's setup.sh has the starter", starter is not None)
 if starter is None:
     sys.exit(1)
 open(S + "/brick_sound.py", "w").write(starter.group(1))
-os.symlink("brick_sound.py", S + "/brick_band.py")     # (as its setup.sh puts them: the one file, and its other name)
 
 
 def run(mode, nocard=False, wait_more=0.0, script=None):
@@ -168,8 +166,7 @@ sys.path.insert(0, ROOT)
 import pitato.screens.soundboard as board  # noqa: E402
 own, ns = board.PLAYER, {"importlib": importlib, "os": os, "HERE": S}
 exec(compile(ast.Module(body=tree.body[at:at + 2], type_ignores=[]), "brick.py", "exec"), ns)
-check(f"as Pietato starts on a Brick: its player's started through this ({ns['SOUND_PLAYERS']}, {board.PLAYER}); the "
-      f"Band's, which is gone from Pietato, is nothing to it",
+check(f"as Pietato starts on a Brick: its player's started through this ({ns['SOUND_PLAYERS']}, {board.PLAYER})",
       ns["SOUND_PLAYERS"] == ["soundboard"] and board.PLAYER == S + "/brick_sound.py"
       and own.endswith("/pitato/soundplay.py"))
 
