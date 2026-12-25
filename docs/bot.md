@@ -42,27 +42,30 @@ what's playing. Ask it to take a picture and your camera takes one, into Photos 
 
 It also looks through your camera now and then and says what it sees, and looks at pictures you
 send it: press X on the Bot page to pick one from Photos, or use the picture button on the web page
-to send one from your phone. Press SELECT on the Camera tab, or Describe on the web page's Cameras,
-and it says what that camera sees. It looks with the model you picked; if that model can't see
+to send one from your phone. Press X on the Camera tab (hold START on a camera that turns), or Describe
+on the web page's Cameras, and it says what that camera sees. It looks with the model you picked; if that model can't see
 pictures, it tells you.
 
-Left alone for five minutes while it's plugged in, it gets bored and finds something to do, something
-else every minute or so: it looks through your camera and says what it sees (a camera that turns, like
-an OBSBOT, it turns to look around, then back), or puts up the weather, your stocks and coins, one of
-Apps (the Fish Tank, the Clock), one of Apps' terminal toys that's installed (cmatrix,
-hollywood, nyancat, cacafire, htop), a slideshow of your photos or how the Pi's doing. When it has been
-through all of those, it plays one of your games, then starts round again. A game keeps your bot's
-computer busiest, because the AI player decides every move there, so it comes last.
+Left on the home screen for two minutes with nothing going on, its face comes up on the whole
+screen, looking around the room as Just its face does. On the battery that's all, till the screen
+goes dark. Plugged in, a minute later it finds something to do, something else every minute or two:
+one of Apps' terminal toys that's installed (cmatrix, hollywood, nyancat, cacafire, htop), a party
+(your songs on Now playing, with your other Pietatos that are left alone too playing along; one
+that's being used isn't asked), or the Sequencer (your tune, changed a little as it plays, and put
+back as it was after). When it has been through those, it plays one of your games, then its face
+comes back and it starts round again. A game keeps your bot's computer busiest, because the AI
+player decides every move there, so it comes last.
 
 Each time, it says something about it, on the screen and out loud between 8 in the morning and 10 at
-night. For the terminal toys and the Clock that's a line of its own, so its model isn't asked. A or START
-keeps what it's showing, and any other button takes you back to where you were. Settings > Bot > Attract
-mode turns it off, or keeps it to games.
+night. For the terminal toys that's a line of its own, so its model isn't asked. A or START keeps what
+it's showing, and any other button (on its face, any button) takes you back to the home screen.
 
 If that computer has a decision model (Ollama 0.35 or newer: `ollama pull nimble`), press X in
-Snake and the model plays. Beside the board you see its decisions as it makes them: the snake's moves,
-what it was told about each, and the one it picked. Pick which model in Snake's options (START), and
-Slow if it can't keep up.
+Snake and the model plays. Pick which model in Snake's options (START), and Slow if it can't keep up.
+If this Pietato runs Ollama itself (a Pi 4 or 5, or a PC), its own decision models are there to pick
+too, marked "on this Pi", for Snake and the AI player alike. A model Ollama won't run, it skips for the
+next one. When none will play, what went wrong (in Ollama's own words) shows in full on a card over the
+board, till the AI plays again or you do.
 
 It can also play your games for you: in a game, open its menu with Home and press ▶ on AI player to
 pick a decision model. Your buttons wait while it plays. It gets a game going by itself, the way you
@@ -82,6 +85,11 @@ knows the story (out of the truck, the clock, your rival, Professor Birch, and o
 walks there by itself. It battles, reads, answers, heals when your team's badly hurt and trains in
 tall grass when it's too weak for the next Gym, though it can't shop, catch Pokémon or solve every
 puzzle yet.
+
+It plays Housewalk by itself as well, from the game's memory and the house in it. It walks the house the
+shortest way, round anyone in it, reads things, looks over the home menu and says hello to your other
+Pietatos playing the same house, your Bot's model picking where to go next. It switches nothing in your
+house.
 
 In other games, your Bot's model coaches it. The first time, it says what kind of game it is, what each
 button does and how it's played well; then every so often, and whenever it gets stuck, it looks at the
@@ -108,11 +116,14 @@ it's done. In party mode it leaves the party's song alone, and answers on the sc
 
 If you plug a USB microphone into the Pi (one with a free USB port: in a GPi Case, only the GPi Case 2's
 dock has one) or a PC, you can talk to it: say "hey potato" and what you want. A USB sound card with a
-microphone plugged into it counts too. It makes out what you say on
-the Pi itself with [Vosk](https://alphacephei.com/vosk/), which it downloads the first time you plug one in
-(about 45 MB). It listens while music plays or is paused: over music it only listens for its name, so
-say "hey potato" and, once the music pauses or goes quieter, what you want. It doesn't listen while it's
-talking, while you play a game, or while a video plays on a Pi Zero, 1, 2 or 3.
-Renaming it in its Character changes what you say, or set any wake phrase in Settings > Bot. Or press X
-on the Bot page and Talk to it instead. Set Settings > Bot > Listens to Off to stop it, or to On to have it
-use a webcam's microphone or a PC's built-in one too.
+microphone plugged into it counts too. It makes out what you say on the Pi itself with
+[Vosk](https://alphacephei.com/vosk/), which it downloads the first time you plug one in (about 45 MB). It
+listens while music plays or is paused: over music it only listens for its name, so say "hey potato" and,
+once the music pauses or goes quieter, what you want. It doesn't listen while it's talking, while you play a
+game, or while a video plays on a Pi Zero, 1, 2 or 3. Renaming it in its Character changes what you say, or
+set any wake phrase in Settings > Bot. Or press X on the Bot page and Talk to it instead, or hold a
+[Whisplay HAT](apps.md#169-inch-lcd)'s button while you talk. With a Whisplay HAT, it doesn't listen for its
+wake phrase: press the button, or Talk to it, instead. Vosk's speech model takes about 300 MB of memory as
+it runs, so it's loaded only while you use it, which leaves a Pi Zero's memory free for everything else. Set
+Settings > Bot > Listens for you to Off to stop it, or to On to have it use a webcam's microphone or a PC's built-in
+one too.

@@ -140,8 +140,8 @@ def is_pc():
 
 def on_pc(text):
     """Words on the screen about the Pi, as they go on a PC: "the Pi restarts" says "the PC restarts" there (never
-    a Pi-hole, a Pi 4 or a Pi Zero); on an RK3326 handheld, "the handheld restarts"."""
-    if not isinstance(text, str):
+    a Pi-hole, a Pi 4 or a Pi Zero); on a handheld (an RK3326's, a TrimUI Brick Pro), "the handheld restarts"."""
+    if not isinstance(text, str) or " Pi" not in text:
         return text
     if is_pc():
         return PC_WORDS.sub(lambda m: m.group(1) + " PC", text)

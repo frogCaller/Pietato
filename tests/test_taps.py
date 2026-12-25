@@ -1,13 +1,12 @@
 """The web page's copy of the screen, tapped: what draw.py puts down as it draws (the buttons along the bottom, the
-tabs, a list's rows, the home screen's apps, Settings' rows and their ◀ ▶, the keyboard's keys, a menu's rows, a page's
-links), what a tap there does (a row picked and opened), a swipe and a mouse's wheel (a list scrolled, its
-pick kept where it is; ▲▼ elsewhere; a video's volume), typing into the box on the screen, and a picture put up some
-other way (its taps: none)."""
-import http.server, json, os, shutil, sys, threading, time
-from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
+tabs, a list's rows, the home screen's apps, Settings' rows and their ◀ ▶, the keyboard's keys, a menu's rows), what a
+tap there does (a row picked and opened), a swipe and a mouse's wheel (a list scrolled, its pick kept where it is; ▲▼
+elsewhere; a video's volume), typing into the box on the screen, and a picture put up some other way (its taps:
+none)."""
+import json, os, shutil, sys
+from paths import SP, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
-from pitato import www as WW
 
 S = SP + "/t_taps"
 shutil.rmtree(S, ignore_errors=True)
@@ -89,11 +88,20 @@ def spot(test):
 m.view = "home"; m.home_sel = 0
 draw()
 apps = [a for a, _ in m.home_apps()]
-tiles = [w for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
-check(f"the home screen: each app tappable ({len(tiles)} of {len(apps)})", len(tiles) == len(apps))
+tiles = [w[3] for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
+dots = [w[1] for _, w in m.taps if w[0] == "home_page"]
+check(f"the home screen: each app on its page tappable ({tiles} of {len(apps)}), and the dot of each page ({dots})",
+      tiles == list(range(8)) and dots == [0, 1])
 feet = [w for _, w in m.taps if w[0] == "keys"]
 check(f"...and its buttons along the bottom ({feet})", ("keys", "a") in feet and ("keys", "y") in feet)
 check("...the taps are this picture's", m.taps_at == m.fb.frames and m.taps_now() == m.taps)
+x, y = spot(lambda w: w == ("home_page", 1))
+names, out = tap(x, y)
+tiles = [w[3] for _, w in m.taps if w[:3] == ("sel", "attr", "home_sel")]
+check(f"a tap on the next page's dot: its apps come up, nothing opened ({names}, {apps[m.home_sel]}, {tiles})",
+      names == [] and out == {"ok": True} and m.view == "home" and m.home_sel == 8 and tiles == list(range(8, 15)))
+names, out = touch("swipe", x=0.3, y=0.02)
+check(f"a finger swept across it: the page before ({names}, {apps[m.home_sel]})", names == [] and m.home_sel == 0)
 tv = apps.index("TV")
 x, y = spot(lambda w: w == ("sel", "attr", "home_sel", tv))
 names, out = tap(x, y)
@@ -362,67 +370,13 @@ m.cmd = real_cmd
 m.proc, m.kind, m.cur, m.paused = None, None, None, False
 draw()
 
-# ---- a page in Web: its links, and a finger moving it -----------------------------------------------------------
-LINKS = "".join(f"<p>Paragraph {k}. Some words to fill the line up a little more. <a href='/p{k}.html'>Link {k}</a></p>"
-                for k in range(40))
-PAGES = {"/": f"<html><head><title>Front</title></head><body><h1>Front page</h1>{LINKS}</body></html>"}
-
-
-class Site(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-
-    def do_GET(self):
-        body = PAGES.get(self.path, f"<html><head><title>Page {self.path}</title></head><body><p>Hi</p></body></html>")
-        body = body.encode()
-        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body)))
-        self.end_headers(); self.wfile.write(body)
-
-
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-BASE = f"http://127.0.0.1:{srv.server_address[1]}"
-wi = m.tab_index("www")
-m.tab, m.view = wi, "list"; m.load_tab(wi)
-m.www_go(BASE + "/")
-
-
-def settle(cond, secs=10):
-    end = time.time() + secs
-    while time.time() < end:
-        m.tick(); m.flush()
-        if cond():
-            return True
-        time.sleep(0.03)
-    return False
-
-
-check("a page in Web", settle(lambda: m.www_on_page() and m.www_wait is None and WW.clean_title(m.www["page"]) == "Front"))
-draw()
-links = [w for _, w in m.taps if w[0] == "www"]
-check(f"...its links on the screen tappable ({len(links)})", len(links) >= 4)
-y0 = m.www["y"]
-touch("swipe", x=0, y=-0.25)
-check(f"a finger up a quarter of the screen: the page moves with it ({y0} -> {m.www['y']})",
-      abs(m.www["y"] - (y0 + 0.25 * m.fb.h)) <= 1)
-touch("scroll", y=2)
-check(f"the wheel, 2 notches: two rows' worth on ({m.www['y']})", abs(m.www["y"] - (y0 + 0.25 * m.fb.h + 2 * m.ROW_H)) <= 1)
-draw()
-t = next(w for _, w in m.taps if w[0] == "www")
-x, y = spot(lambda w: w == t)
-want = m.www["page"].links[m.www["targets"][t[1]]["ref"][1]]
-names, _ = tap(x, y)
-check(f"a link tapped: opened ({names}, {want})", names == ["a"]
-      and settle(lambda: m.www_on_page() and m.www_wait is None and m.www["page"].url == want))
-srv.shutdown()
-
 # ---- Apps: its buttons along the bottom, though they're drawn once and kept ------------------------------
-sim = next((i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "fish"), None)
-if sim is not None:
-    m.tab, m.view = sim, "list"; m.load_tab(sim)
-    for _ in range(3):
-        draw()
-    feet = [w for _, w in m.taps if w[0] == "keys"]
-    check(f"a sim, its third frame: its buttons still tappable ({feet[:4]})", ("keys", "a") in feet)
-    check("...and the tabs", any(w[0] == "tab" for _, w in m.taps))
+sim = next(i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "clock")
+m.tab, m.view = sim, "list"; m.load_tab(sim)
+for _ in range(3):
+    draw()
+feet = [w for _, w in m.taps if w[0] == "keys"]
+check(f"a sim, its third frame: its buttons still tappable ({feet[:4]})", ("keys", "a") in feet)
+check("...and the tabs", any(w[0] == "tab" for _, w in m.taps))
 
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}", flush=True)

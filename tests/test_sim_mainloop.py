@@ -2,7 +2,7 @@
 then 4 seconds of watching. Each must still be running, still drawing on its console (a pty here), with nothing of
 media mode's drawn over it and nothing stopping it. On an 800x480 HDMI screen turned 180 degrees (the Waveshare's),
 and on the GPi Case's 640x480."""
-import json, os, pty, shutil, sys, threading, time, traceback
+import fcntl, json, os, pty, shutil, struct, sys, termios, threading, time, traceback
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, SP); sys.path.insert(0, TESTS); sys.path.insert(0, ROOT)
 import pietato_all as g
@@ -111,7 +111,8 @@ class FB:
 
 g.Framebuffer = FB
 master, slave = pty.openpty()
-g.PROG_TTY = os.ttyname(slave)
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 80, 0, 0))   # (80 by 30, as a console has a size:
+g.PROG_TTY = os.ttyname(slave)                                              #  nyancat draws nothing on one with none)
 got = bytearray()
 
 

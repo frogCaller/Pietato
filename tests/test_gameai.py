@@ -158,9 +158,10 @@ m.toast = lambda text, secs=3: said.append(text)
 m.snake_server = lambda: ""
 m.press("right")
 check(f"...no Bot set up: it says so ({said[-1:]})", said and "Set up the Bot" in said[-1] and m.game_value("ai") == "Off")
+until(lambda: m.brain.job is None, 5)                # (this Pi's own, looked for meanwhile: none, done with)
 SERVER = "http://192.0.2.1:11434"
 m.snake_server = lambda: SERVER
-m.brain.models, m.brain.models_for, m.brain.models_at = ["tev1", "nimble"], SERVER, time.monotonic()
+m.brain.models, m.brain.models_for, m.brain.models_at = ["tev1", "nimble"], m.snake_servers(), time.monotonic()
 m.press("right")
 check(f"...right: on, with your bot's first decision model ({m.game_value('ai')}, {said[-1]!r})",
       m.game_value("ai") == "tev1" and m.game_ai.alive() and "back in the game" in said[-1])

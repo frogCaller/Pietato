@@ -5,9 +5,12 @@ stand-in that takes so long to answer (each move made right where it was picked 
 up with every move; a slow one told it can't; late answers not used), then X in media mode against a
 stand-in Ollama on 'your bot's computer' (only its decision models offered; the model woken first; the
 game never waiting for a slow one; one that keeps failing given up; another picked on START's card; no
-Bot set up, no decision models, an Ollama too old), in real time. Beside the board, its decisions as it makes
-them where Snake's description was: each move in a word or two, its pick bright, drawn again at once for each."""
-import json, os, random, re, shutil, sys, threading, time
+Bot set up, no decision models, an Ollama too old; this Pietato's own decision models offered too, beside your bot's
+computer's, each played where it is; a model Ollama won't run there skipped for the next, and with
+none that will, what Ollama said in full on a card over the board (put away when you play) and in the log, the line
+along the bottom cut short), in real time. Nothing beside the board: it's in the middle of the page, while you play
+and while the AI does."""
+import contextlib, io, json, os, random, re, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 try:
@@ -15,6 +18,8 @@ try:
 except ImportError:
     sys.path.insert(0, SP + "/evdevlib")
 sys.path.insert(0, TESTS)
+import socket
+import numpy as np
 import pietato_all as g
 from PIL import Image, ImageDraw
 S = SP + "/tsnakeai" + os.environ.get("RUN", "")
@@ -225,6 +230,10 @@ out = s.update(2.1)
 check(f"...then it plays again ({out})", out == "again" and s.phase == "on" and s.apples == 0 and not s.ai_moves)
 
 
+real_is_here = g.ollama_is_here
+HERES = ("localhost", "127.0.0.1:11434", "http://127.0.0.2:8080", socket.gethostname(), "10.0.0.20", "")
+
+
 # ---- a stand-in Ollama on your bot's computer ----------------------------------------------------------------
 class Fake:
     models = {"nimble:latest": ["decision"], "tev1:latest": ["decision", "completion"], "llama3.2:3b": ["completion", "tools"]}
@@ -235,6 +244,7 @@ class Fake:
     crash = False         # its moves: into whatever's there, or straight on till something is
     awake = set()
     asked = []            # (model, the request) for each move
+    broken = {}           # a model Ollama won't run there: what it says instead
 
 
 class Ollama(BaseHTTPRequestHandler):
@@ -250,32 +260,36 @@ class Ollama(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        F = getattr(self.server, "fake", Fake)        # (this one's, or the other's: a second computer)
         if self.path == "/api/tags":
-            return self.answer(200, {"models": [{"name": n} for n in Fake.models]})
+            return self.answer(200, {"models": [{"name": n} for n in F.models]})
         self.answer(404, {"error": "not found"})
 
     def do_POST(self):
+        F = getattr(self.server, "fake", Fake)
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         if self.path == "/api/show":
-            caps = Fake.models.get(body.get("model"))
+            caps = F.models.get(body.get("model"))
             if caps is None:
                 return self.answer(404, {"error": "model not found"})
-            return self.answer(200, {"capabilities": caps} if not Fake.old else {})
+            return self.answer(200, {"capabilities": caps} if not F.old else {})
         if self.path == "/v1/systemone":
-            if Fake.old:
+            if F.old:
                 return self.answer(404, {"error": "404 page not found"})
             model = body.get("model")
-            if "decision" not in Fake.models.get(model, []):
+            if model in F.broken:
+                return self.answer(400, {"error": F.broken[model]})
+            if "decision" not in F.models.get(model, []):
                 return self.answer(400, {"error": f"{model} does not support decisions"})
             q = (body.get("questions") or {}).get("pick") or {}
-            Fake.asked.append((model, body))
-            if Fake.fail:
+            F.asked.append((model, body))
+            if F.fail:
                 return self.answer(500, {"error": "scoring failed"})
-            time.sleep(Fake.wake if model not in Fake.awake else Fake.slow)
-            Fake.awake.add(model)
+            time.sleep(F.wake if model not in F.awake else F.slow)
+            F.awake.add(model)
             crit = q.get("criteria") or {}
             pick = policy(crit)
-            if Fake.crash:
+            if F.crash:
                 ahead = re.search(r"heading (\w+)", str(body.get("state"))).group(1)
                 pick = next((k for k, v in crit.items() if v.startswith("Deadly")), ahead if ahead in crit else pick)
             return self.answer(200, {"model": model, "answers": {"pick": {"type": "choice", "choice": pick,
@@ -527,7 +541,7 @@ m.press("b")
 g.Snake.step, g.Snake.decide = real_step, real_decide
 
 
-# beside the board: a word about the AI while you play; while it does, its decisions as it makes them
+# nothing beside the board: the board in the middle of the page, while you play and while the AI does
 def beside(m):
     """What's drawn beside the board from here on ([(the words, their font, their colour)]), and each part of the
     screen sent."""
@@ -546,19 +560,35 @@ def frame(m):
     m.render_sim()
 
 
-def moves_drawn():
-    """The snake's moves as they're drawn there: {move: (font, colour)}, and [(what's beside each, its colour)]."""
-    return ({t.lower(): (f, c) for t, f, c in words if t.lower() in g.SNAKE_DIRS},
-            [(t, c) for t, f, c in words if f == "small" and (t in WORDS or t == "–")])
+def card_words(m, s):
+    """The words on the card over the board, drawn afresh: [(the words, their font, their colour)]."""
+    got, real = [], m.sim_tile
+    m.sim_tile = lambda text, font, fill, bg: (got.append((text, font, fill)), real(text, font, fill, bg))[1]
+    m.sim_card = (None, None)
+    m.sim_overlay(s)
+    m.sim_tile = real
+    return got
+
+
+def card_now(m, s):
+    """Which card's over the board now (its kind: "said", "paused", "note", "opts"), or None."""
+    return m.sim_card[0][0] if m.sim_overlay(s) else None
+
+
+def page_sides(m):
+    """The page either side of the board: (left, right) as arrays, between its bars."""
+    a = np.asarray(m.fb.last.convert("RGB"))
+    return a[90:410, 4:92], a[90:410, 548:636]
 
 
 m, s = media()
 words, boxes = beside(m)
 frame(m)
-said = " ".join(t for t, f, _ in words if f == "status")
-check(f"while you play, beside the board: a word about the AI where Snake's description was ({said!r})",
-      said == g.SNAKE_AI_HINT and all(c == g.MUTED for _, f, c in words if f == "status")
-      and not any("Steer" in t or "longer" in t for t, _, _ in words) and not moves_drawn()[0])
+box = m.sim_layout()[0]
+left, right = page_sides(m)
+check(f"nothing beside the board: its box in the middle of the page ({box}), no words there, the page plain either "
+      f"side of it", box == (100, 78, 540, 424) and not m.sim_beside() and not words
+      and (left == np.array(g.BG)).all() and (right == np.array(g.BG)).all())
 wrapped = []
 real_wrap = m.wrap
 m.wrap = lambda d, text, *a, **k: (wrapped.append(text), real_wrap(d, text, *a, **k))[1]
@@ -571,61 +601,22 @@ m.wrap = real_wrap
 m.brain, m.snake_ai_model = Brain(0.01), lambda: "nimble:latest"
 m.snake_ai_start(s)
 frame(m)
-names, vals = moves_drawn()
-check(f"X, while the AI wakes: the snake's four moves there instead, none picked yet ({names})",
-      list(names) == list(g.SNAKE_DIRS) and all(v == ("label", g.MUTED) for v in names.values()) and not vals
-      and not any(f == "status" for _, f, _ in words))
 m.brain.tick(1.0)
 frame(m)
-pick, told = s.decided or (None, ())
-told = dict(told)
-names, vals = moves_drawn()
-TINTS = {"the apple": g.DONE, "risky": g.accent_for("Gold"), "dead end": g.accent_for("Gold"), "deadly": g.WARN}
-check(f"its first decision: drawn that very frame, its pick bright and the rest not ({pick}: {[t for t, _ in vals]})",
-      pick in told and names.get(pick) == ("label_b", g.TEXT)
-      and all(names.get(n) == ("label", g.MUTED) for n in g.SNAKE_DIRS if n != pick)
-      and vals == [(told.get(n, "–"), TINTS.get(told[n], g.TEXT) if n == pick else g.MUTED) for n in g.SNAKE_DIRS])
-check(f"...each move with what it was told about it, in a word; back the way it came isn't one ({told})",
-      len(told) == 3 and "left" not in told and [t for t, _ in vals][2] == "–")
-frame(m)                                           # (its buttons changed as it woke: the whole screen, once)
-box, _, dirty = m.sim_layout()
 frame(m)
-check(f"a frame with no new decision: nothing beside the board drawn again, the board alone sent ({boxes})",
-      not words and boxes == [box])
-other = next(n for n in told if n != pick)
-s.decide(other, m.brain_told[1])
-frame(m)
-names, vals = moves_drawn()
-check(f"another decision, a hundredth of a second later: drawn again at once, sent with the board ({other}, {boxes})",
-      names.get(other) == ("label_b", g.TEXT) and names.get(pick) == ("label", g.MUTED) and boxes == [dirty])
-s.decide(other, m.brain_told[1])
-frame(m)
-check("...the same again: nothing to draw", not words and boxes == [box])
-s.apples += 1
-frame(m)
-check("...its numbers alone are drawn every quarter of a second, as ever", not words and boxes == [box])
-s.decided = ("up", (("up", "the apple"), ("left", "deadly"), ("right", "risky")))
-frame(m)
-_, vals = moves_drawn()
-check(f"the apple, picked: in green ({vals})", vals == [("the apple", g.DONE), ("–", g.MUTED), ("deadly", g.MUTED),
-                                                         ("risky", g.MUTED)])
-for name, word, colour in (("left", "deadly", g.WARN), ("right", "risky", g.accent_for("Gold"))):
-    s.decided = (name, s.decided[1])
-    frame(m)
-    _, vals = moves_drawn()
-    check(f"...a {word} move, picked: in a colour of its own ({[c for t, c in vals if t == word]})",
-          (word, colour) in vals and colour not in (g.TEXT, g.MUTED) and ("the apple", g.MUTED) in vals)
+left, right = page_sides(m)
+check(f"...while the AI plays too: nothing drawn beside it, the board alone sent ({boxes}, "
+      f"{s.decided and s.decided[0]})",
+      s.ai and s.decided and not words and boxes == [box] and (right == np.array(g.BG)).all())
 m.press("x")
-frame(m)
-said = " ".join(t for t, f, _ in words if f == "status")
-check("X again, yours: the word about the AI is back", not s.ai and said == g.SNAKE_AI_HINT and not moves_drawn()[0])
 m.press("b")
 
 # ---- X, against the stand-in Ollama, in real time ---------------------------------------------------------------
 # no Bot set up
 m, s = media()
 m.press("x")
-check(f"X, no Bot set up: it says so ({m.msg!r})", not s.ai and "Set up the Bot" in (m.msg or ""))
+check(f"X, no Bot set up: it says so, on a card over the board too ({m.msg!r})", not s.ai
+      and "Set up the Bot" in (m.msg or "") and s.ai_said == m.msg)
 m.press("b")
 
 # your bot's computer, with decision models
@@ -726,6 +717,13 @@ Fake.fail = True
 until(m, lambda: not s.ai, 10)
 check(f"moves that keep failing: it gives up, and says why ({m.msg!r})", not s.ai and "The AI stopped" in (m.msg or "")
       and not s.plan)
+cw = card_words(m, s)
+check(f"...on a card over the board, in full ({cw})", cw and cw[0] == ("The AI stopped", "head", g.TEXT)
+      and " ".join(t for t, _, _ in cw[1:]) == m.msg[len(g.SNAKE_STOPPED):] and m.sim_card[0] == ("said", m.msg))
+m.press("a")
+frames(m, 0.1)
+now = card_now(m, s)
+check(f"...A, you play: the card's put away ({now})", not s.ai_said and now != "said")
 Fake.fail = False
 m.press("b")
 
@@ -735,7 +733,10 @@ m, s = media()
 frames(m, 0.5)
 m.press("x")
 until(m, lambda: "pull" in (m.msg or ""), 5)
-check(f"no decision models: it says so ({m.msg!r})", not s.ai and "ollama pull nimble" in (m.msg or "")
+cw = card_words(m, s)
+check(f"no decision models: it says so, and where it looked ({m.msg!r}), on a card over the board too ({cw[:1]})",
+      not s.ai and m.msg == f"No decision models on 127.0.0.1:{PORT}. Try: ollama pull nimble" == s.ai_said
+      and cw[0] == ("The AI can't play", "head", g.TEXT) and " ".join(t for t, _, _ in cw[1:]) == m.msg
       and len(g.Snake.options) == len(g.SNAKE_OPTIONS))
 m.press("b")
 Fake.models = {"nimble:latest": ["decision"]}
@@ -745,5 +746,110 @@ frames(m, 0.5)
 m.press("x")
 frames(m, 1.0)
 check(f"an Ollama from before decision models: none found ({m.msg!r})", not s.ai and "decision" in (m.msg or ""))
+m.press("b")
+
+# a decision model Ollama won't run there (and says why, at length): the next one instead; none that will: it stops
+Fake.old = False
+Fake.models = {"tev1:0.8b": ["decision"], "tev1:4b": ["decision", "completion"], "llama3.2:3b": ["completion"]}
+LONG = ("tev1:0.8b was downloaded in a format this version of Ollama no longer reads. Pull it again to use it: "
+        "ollama pull tev1:0.8b")
+Fake.broken = {"tev1:0.8b": LONG}
+Fake.asked.clear()
+m, s = media()
+until(m, lambda: len(g.Snake.options) > len(g.SNAKE_OPTIONS), 5)
+m.set_setting("sim_snake_ai", "tev1:0.8b")
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    m.press("x")
+    until(m, lambda: s.ai and s.ai_model == "tev1:4b" and not s.ai_waking and s.phase == "on", 10)
+    said = m.msg
+    frames(m, 0.5)
+check(f"a model Ollama won't run there: the next one instead, said so ({said!r}), picked on START's card too "
+      f"({m.setting('sim_snake_ai')}), and it plays ({[x for x, _ in Fake.asked][-1:]})", s.ai
+      and s.ai_model == "tev1:4b" and said == "tev1:0.8b won't run there. Trying tev1:4b"
+      and m.setting("sim_snake_ai") == "tev1:4b" and Fake.asked and Fake.asked[-1][0] == "tev1:4b"
+      and f"tev1:0.8b won't run ({LONG}). Trying tev1:4b" in log.getvalue())
+m.press("x")
+Fake.broken = {"tev1:0.8b": LONG, "tev1:4b": "tev1:4b needs more memory than this computer has free"}
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    m.press("x")
+    until(m, lambda: not s.ai and "stopped" in (m.msg or ""), 10)
+frames(m, 0.1)
+cw = card_words(m, s)
+said = " ".join(t for t, _, _ in cw[1:])
+fits = m.fit(ImageDraw.Draw(Image.new("RGB", (9, 9))), m.msg or "", m.fonts["small"], m.fb.w - 72)
+check(f"...none that will: it stops, the line along the bottom cut short ({fits!r}), the whole of what Ollama said "
+      f"on a card over the board ({said!r}), and in the log", not s.ai and m.msg == f"The AI stopped: {LONG}"
+      and fits.endswith("…") and said == LONG and len(cw) <= 6 and f"snake ai: {m.msg}" in log.getvalue()
+      and m.sim_card[0] == ("said", m.msg))
+Fake.broken = {}
+m.press("x")
+until(m, lambda: s.ai and not s.ai_waking and s.phase == "on", 10)
+frames(m, 0.1)
+now = card_now(m, s)
+check(f"...X again, a model that runs: it plays, the card put away ({s.ai_model}, {now})",
+      s.ai and not s.ai_said and now != "said")
+m.press("x")
+m.press("b")
+
+# your own decision models too: this Pietato's own Ollama (if it has one), beside your bot's computer's
+class Here(Fake):
+    models = {"tev1:0.8b": ["decision"], "qwen3:1.7b": ["completion"]}
+    awake, asked, broken = set(), [], {}
+
+
+here = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+here.fake = Here
+threading.Thread(target=here.serve_forever, daemon=True).start()
+g.HERE_OLLAMA = f"127.0.0.1:{here.server_address[1]}"
+g.ollama_is_here = lambda server: False              # (your bot's computer: another, here as on a network)
+Fake.models = {"nimble:latest": ["decision"], "clef:27b": ["decision", "vision"], "llama3.2:3b": ["completion"]}
+Fake.asked.clear()
+g.Snake.options = g.SNAKE_OPTIONS                    # (as it was before any were found)
+m, s = media()
+until(m, lambda: len(g.Snake.options) > len(g.SNAKE_OPTIONS), 5)
+rows = [r for r in m.sim_rows(g.Snake) if r[0] == "ai"]
+check(f"your bot's computer's decision models on START's card, and this Pietato's own after them, said so "
+      f"({rows[0][2] if rows else None})", rows and rows[0][2] == ("clef:27b", "nimble:latest", "tev1:0.8b on this Pi")
+      and m.snake_ai_where("tev1:0.8b on this Pi") == (g.HERE_OLLAMA, "tev1:0.8b")
+      and m.snake_ai_where("clef:27b") == (f"127.0.0.1:{PORT}", "clef:27b"))
+m.set_setting("sim_snake_ai", "tev1:0.8b on this Pi")
+m.press("x")
+until(m, lambda: s.ai and not s.ai_waking and s.phase == "on", 10)
+frames(m, 0.5)
+check(f"...yours picked: it plays here ({len(Here.asked)} moves asked here, of "
+      f"{Here.asked[-1][0] if Here.asked else None};"
+      f" {len(Fake.asked)} at your bot's computer)", s.ai and Here.asked and {x for x, _ in Here.asked} == {"tev1:0.8b"}
+      and not Fake.asked)
+m.press("x")
+m.set_setting("sim_snake_ai", "clef:27b")
+asked_here = len(Here.asked)
+m.press("x")
+until(m, lambda: s.ai and not s.ai_waking and s.phase == "on" and s.ai_model == "clef:27b", 10)
+frames(m, 0.5)
+check(f"...a bigger one on your bot's computer: it plays there ({len(Fake.asked)} moves asked there, "
+      f"{len(Here.asked) - asked_here} here)", s.ai and Fake.asked and {x for x, _ in Fake.asked} == {"clef:27b"}
+      and len(Here.asked) == asked_here)
+m.press("x")
+import pitato.screens.games as SG  # noqa: E402
+made = []
+real_ai, SG.GameAI = SG.GameAI, lambda *a, **k: made.append((a, k)) or type("A", (), {"start": lambda self: None})()
+m.game = type("Run", (), {"game": {"path": S + "/home/u/Games/x.gba"}})()
+options = m.game_ai_models()
+m.game_ai_set("tev1:0.8b on this Pi")
+SG.GameAI, m.game, m.game_ai = real_ai, None, None
+a, k = made[-1] if made else ((None,) * 3, {})
+check(f"the AI player in your games: the same choice ({options}); yours plays here, coached by your Bot on its "
+      f"computer ({a[1]}, {a[2]}, {k.get('coach_server')}, {k.get('label')})",
+      options == ["Off", "clef:27b", "nimble:latest", "tev1:0.8b on this Pi"] and a[1] == g.HERE_OLLAMA
+      and a[2] == "tev1:0.8b" and k.get("label") == "tev1:0.8b on this Pi"
+      and k.get("coach_server") == f"127.0.0.1:{PORT}")
+m.press("b")
+here.shutdown()
+g.HERE_OLLAMA = "127.0.0.1"
 srv.shutdown()
+g.ollama_is_here = real_is_here
+check(f"this Pietato's own Ollama: told apart from another computer's ({[g.ollama_is_here(x) for x in HERES]})",
+      [g.ollama_is_here(x) for x in HERES] == [True, True, True, True, False, False])
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}")

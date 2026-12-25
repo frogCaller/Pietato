@@ -84,7 +84,6 @@ SETTINGS = {"name": "den", "wallpaper": "Aurora", "accent": "Teal", "home_style"
             "clock": "24-hour", "units": "°C", "sound": "HDMI", "screen": "Fill", "ha_tv": "media_player.den",
             "location": {"name": "Springfield", "region": "Illinois", "lat": 39.8, "lon": -89.64},
             "konami": [{"keys": ["up", "up", "a"], "do": "tv:on"}]}
-MARKS = [{"url": "https://example.com/", "title": "Example"}, {"url": "https://example.org/a", "title": "Another"}]
 
 
 def home(name, full=False):
@@ -103,8 +102,8 @@ def home(name, full=False):
                                   "login": "sam", "typed": "localhost:8096"},
                 "computers.json": [{"host": "nas.lan", "port": 0, "how": "smb", "user": "sam", "password": "nas-secret",
                                     "home": "Films", "addr": "nas.lan"}],
-                "state.json": {"settings": SETTINGS, "www": {"marks": MARKS},
-                               "cam_turn": {"10.0.0.8": 90}, "cam_flip": {"10.0.0.9:8080": True}}}
+                "state.json": {"settings": SETTINGS, "cam_turn": {"10.0.0.8": 90},
+                               "cam_flip": {"10.0.0.9:8080": True}}}
         for n, v in kept.items():
             with open(f"{s}/{n}", "w") as f:
                 json.dump(v, f)
@@ -204,8 +203,8 @@ st = new.state["settings"]
 check("...how it looks, where Weather is, the TV Home Assistant has, your codes", all(st.get(k) == SETTINGS[k]
         for k in (
     "wallpaper", "accent", "home_style", "look", "clock", "units", "location", "ha_tv", "konami")))
-check("...bookmarks, and each camera turned as it is there", new.www_marks() == MARKS
-      and new.state["cam_turn"] == {"10.0.0.8": 90} and new.state["cam_flip"] == {"10.0.0.9:8080": True})
+check("...each camera turned as it is there", new.state["cam_turn"] == {"10.0.0.8": 90}
+      and new.state["cam_flip"] == {"10.0.0.9:8080": True})
 check("...its own name, sound and screen as they were", (new.setting("name"), new.setting("sound"),
                                                          new.setting("screen"))
       == ("attic", "Headphones", "Fit"))
@@ -215,7 +214,7 @@ check("all of it, put back as it was", C.put_in(new, before, back=True) == [])
 new = media(NEW)
 check("...a new one again: signed out, no files, nothing kept", not new.plex.signed_in
       and not new.jellyfin.cfg.get("token")
-      and not new.computers.list and not new.www_marks() and C.pack(new)["items"] == {}
+      and not new.computers.list and C.pack(new)["items"] == {}
       and not any(os.path.exists(f"{NEW}/{n}") for n in FILES if n != "webui.txt")
       and new.setting("wallpaper") == g.SETTINGS_DEFAULT["wallpaper"] and new.setting("name") == "attic")
 
@@ -271,10 +270,14 @@ junk = {"plex": {"cfg": {"token": ["x"]}}, "jellyfin": "x", "homeassistant": {"f
         "pihole": {"files": {"../../etc/passwd": "x"}}, "cheevos": {"files": {"retroachievements.txt": "a\0b = c"}},
         "computers": {"list": [{"host": "x\nProxyCommand evil", "how": "ssh"}]}, "radio": {"files": []},
         "streams": {"files": {"streams.txt": "x" * 1_000_001}}, "cameras": None, "weather": {"location": {"lat": 200}},
-        "marks": [{"url": "javascript:alert(1)"}, {"url": 5}, "x"], "look": {"wallpaper": "Nowhere", "accent": 5},
+        "look": {"wallpaper": "Nowhere", "accent": 5},
         "codes": {"konami": [{"do": 5}]}, "whatever": {"x": 1}, "bot": {"files": {"bot.txt": "mic = x\n"}}}
 check("nonsense isn't taken", C.unpack({"v": 1, "items": junk}) == {} and C.unpack([]) == {} and C.unpack({}) == {}
       and C.unpack({"items": 5}) == {})
+older = C.unpack({"v": 1, "items": {"marks": [{"url": "https://example.com/", "title": "Example"}],
+                                    "look": {"accent": "Teal"}}})
+check("an older Pietato's bookmarks (its own web browser's, which this one hasn't): left, the rest taken",
+      "marks" not in C.BY_KEY and older == {"look": {"accent": "Teal"}})
 got = C.unpack({"items": {"plex": {"cfg": {"token": "t", "client": "x", "__class__": "y", "server": {"a": 1}}},
                           "radio": {"files": {"radio.txt": "A | http://a\x1b[2J\r\nB | http://b\n",
                                               "webui.txt": "p"}}}})

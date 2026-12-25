@@ -39,3 +39,66 @@ you press. To have your buttons back, hold Home (or Select and Start together) f
   back.
 - Like the web page's remote, it can't use the other one's terminal (Home brings its menus back).
 - Up to four can control the same one at once, each a player of its own in a game.
+
+## A computer or a TV
+
+A computer or a TV with an ESP32-S3 board plugged into it is on the same list. The board is a USB mouse and
+keyboard to it, so it needs nothing installed. [esp32/README.md](../esp32/README.md) has how to set one up. Open
+Home > Control another Pietato and pick it with A. In that list, X switches it between a computer and a TV, and Y
+gives it a name.
+
+The screen then shows what every button does, lit as you press it.
+
+- On a computer, the left stick moves the pointer and the right one scrolls. A controller with no sticks, like
+  the GPi Case's, moves the pointer with the d-pad (tap for a small step, hold to go faster) and scrolls with L
+  and R. A is the left button and B the right one.
+- On a TV, the d-pad moves through its menus, A selects and B goes back. Volume, channel, source and home are on
+  the other buttons.
+- Tap Home for a menu: the keyboard, the shortcuts, a computer or a TV, and the pointer's speed. Tap it twice to
+  switch between a computer and a TV. Hold it for two seconds to have your buttons back.
+- The keyboard types on the computer or TV. Pressing the left stick in opens it on a computer. While it's open, a
+  keyboard plugged into the Pietato types there too, and so does the box under the screen on the
+  [web page](web-page.md).
+- The shortcuts are pages of keys to send, like Copy, Close tab and Task manager. Pressing the right stick in opens
+  them on a computer. L and R turn the pages, and A sends one.
+- The web page works it too. Pick it on the page's picture of the screen, and the page's remote is its remote. You
+  can also tap any button, key or shortcut on the picture. Home under the screen lets go of it.
+- The pointer's speed goes from a fifth of the usual to three times. It's in the menu, and on a slider under the web
+  page's remote, and it's kept.
+- It doesn't need Share with other Pietatos, only the same WiFi. A board works for one Pietato at a time: the list
+  says which one has it, and A takes it over.
+- A board with an older sketch on it still works, but without the keyboard and the shortcuts. Put `pietato_mouse`
+  on it again to have them.
+
+### Your own shortcuts and buttons
+
+Put them in a text file called `shortcuts.txt`, and drop it on the [web page](web-page.md): it goes in the `static`
+folder. It's read each time you start controlling a computer or a TV.
+
+```
+[Work]
+Lock = win+l
+Sign off = text:Thanks, talk soon; enter
+Weather = win+r; wait:500; text:https://www.weather.gov; enter
+
+[PC buttons]
+Y = space
+L3 = win+d
+
+[TV buttons]
+START = home
+```
+
+- A name in `[brackets]` starts a page, and each line in it is a shortcut: its name, then its keys. Your pages take
+  the place of the ones that come with it. One whose name starts with TV comes first on a TV.
+- Keys pressed together have a `+` between them. Steps done one after the other have a `;` between them: keys,
+  `text:` and what to type (`\;` for a `;` in it), or `wait:` and how many milliseconds.
+- `[PC buttons]` and `[TV buttons]` change what a button does. The buttons are `A`, `B`, `X`, `Y`, `UP`, `DOWN`,
+  `LEFT`, `RIGHT`, `L1`, `R1`, `L2`, `R2`, `L3`, `R3`, `SELECT` and `START`. Give each one keys or steps, or one of
+  `left_click`, `right_click`, `middle_click`, `slow`, `fast`, `keyboard`, `shortcuts`, `mode` and `menu`.
+- The TV's buttons are set for a Samsung TV. If yours is another make and a button does nothing, or the wrong thing,
+  give it another key under `[TV buttons]`.
+- The keys are the letters and numbers, `f1` to `f12`, `enter`, `esc`, `tab`, `space`, `backspace`, `delete`,
+  `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `ctrl`, `alt`, `shift`, `win`,
+  `minus`, `equals`, `comma`, `period`, `slash`, `printscreen`, `playpause`, `nexttrack`, `prevtrack`, `volumeup`,
+  `volumedown`, `mute`, `back` and `forward`.

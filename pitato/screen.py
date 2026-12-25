@@ -12,6 +12,7 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import time
 
 from .handheld import is_handheld
@@ -901,6 +902,21 @@ def bgrx(img):
     return v.tobytes()
 
 
+class Later:
+    """A picture of the menus that's only drawn if it's asked for (draw: what draws it, the once): the web page's, of a
+    page that goes on the screen another way (Framebuffer.show_own). Asked for from the web page's own threads too."""
+
+    def __init__(self, draw):
+        self.draw, self.img, self.lock = draw, None, threading.Lock()
+
+    def picture(self):
+        with self.lock:
+            if self.img is None:
+                self.img = self.draw()
+                self.draw = None
+            return self.img
+
+
 class Framebuffer:
     """Draws a PIL image onto /dev/fb0 in whatever format it uses. The menus are drawn 640x480 on the
     GPi Case's screen. On a big one (1080p, 4K) they're drawn a little bigger, 960x540 on a 1080p
@@ -1097,6 +1113,70 @@ class Framebuffer:
         for r in range(h):
             self.f.seek(at + r * stride)
             self.f.write(data[r * row:(r + 1) * row])
+
+    @property
+    def last(self):
+        """The last picture of the menus, for the web page (one that went on the screen another way, show_own: drawn
+        as it's asked for)."""
+        got = getattr(self, "last_shown", None)
+        return got.picture() if isinstance(got, Later) else got
+
+    @last.setter
+    def last(self, img):
+        self.last_shown = img
+
+    def own_box(self, box):
+        """Where a box of the menus (x0, y0, x1, y1, in their pixels) is on the screen, for something drawn straight in
+        the screen's own pixels (show_own): (x, y, w, h, kx, ky, rep). w x h pixels from x, y (counted from where the
+        menus start), kx of them to one of the menus' across and ky down, each of them put on the screen rep x rep: a
+        4K TV's, drawn as finely as its menus are, or a slow Pi's TV."""
+        if self.same:
+            kx, ky, rep = 1, 1, 1
+        elif self.sharp:                               # (a whole number of times the menus' size)
+            kx = ky = self.s
+            rep = max(1, self.tw // (self.w * self.s))
+        else:
+            kx, ky, rep = self.tw / self.w, self.th / self.h, 1
+        near = 1e-6                                    # (a whole pixel, give or take what the sum's out by)
+        x, y = max(0, math.floor(box[0] * kx + near)), max(0, math.floor(box[1] * ky + near))
+        x1, y1 = min(self.tw // rep, math.ceil(box[2] * kx - near)), min(self.th // rep, math.ceil(box[3] * ky - near))
+        return x, y, x1 - x, y1 - y, kx, ky, rep
+
+    def own_pixels(self, img, own):
+        """What a picture of the menus has there (own: own_box's), as the screen's own pixels: rows of them, packed,
+        the same ones show puts there."""
+        import numpy as np
+        from PIL import Image
+        x, y, w, h, kx, ky, _ = own
+        s = detail(img)
+        pic = img.pic if s > 1 else img
+        if (s, s) == (kx, ky):
+            part = pic.crop((x, y, x + w, y + h))
+        elif self.same or self.sharp:                  # (drawn finer than the screen has pixels for, for the web page:
+            k = s // kx                                # each of the screen's, theirs averaged)
+            part = pic.crop((x * k, y * k, (x + w) * k, (y + h) * k)).reduce(k)
+        else:
+            blocky = s == 1 and getattr(self, "blocky", self.sharp)
+            part = pic.resize((w, h), Image.NEAREST if blocky else Image.BILINEAR,
+                              box=(x * s / kx, y * s / ky, min(pic.width, (x + w) * s / kx),
+                                   min(pic.height, (y + h) * s / ky)))
+        return np.frombuffer(self.pack(part), "<u2" if self.bpp == 16 else "<u4").reshape(h, w)
+
+    def show_own(self, a, own, later=None):
+        """Rows of the screen's own pixels (a: packed, as own_pixels has them) put where they go (own: own_box's), and
+        nothing else touched: a page that moves only there, a small part of the work of show_part's picture of it.
+        later: draws the menus as the screen has them now, for the web page if it asks (last). None: it's no new
+        picture, just what's there already put there again."""
+        x, y, w, h, _, _, rep = own
+        data = memoryview(a).cast("B")
+        if rep > 1:
+            self.put_repeated(data, x, y, w, h, rep)
+        else:
+            self.put(data, self.ox + x, self.oy + y, w, h)
+        if later is not None:
+            self.last = Later(later)
+            type(self).count += 1
+            self.frames = type(self).count
 
     def fileno(self):
         """The screen's file, by number, for writing a row straight where it goes (None: it hasn't one, or can't

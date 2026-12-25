@@ -2,6 +2,8 @@
 from ..theme import ACCENT, BG, LINE, MUTED, ROW, TEXT
 from ..inputs import KEY_BOTTOM, KEY_ROWS, KEY_SYMBOLS
 
+KEYS_EDGE = 12               # the keys keep this far in from the screen's sides, where it's too narrow for them
+
 
 class KeyboardScreen:
     """The on-screen keyboard (and a real one, while it's up)."""
@@ -109,7 +111,8 @@ class KeyboardScreen:
         cx = 42 + d.textlength(shown, font=F["big"]) + 3
         d.rectangle((cx, 94, cx + 2, 122), fill=ACCENT)
         kw, kh, gap = 54, 46, 6
-        x0 = (W - (10 * kw + 9 * gap)) / 2
+        kw = min(kw, (W - 2 * KEYS_EDGE - 9 * gap) / 10)   # (a screen narrower than the GPi Case's, a 1.69 inch LCD's
+        x0 = (W - (10 * kw + 9 * gap)) / 2                 # menus: narrower keys, all of them on it)
         y0 = 150
         for r, row in enumerate(KEY_SYMBOLS if kb.get("sym") else KEY_ROWS):
             for c, ch in enumerate(row):
@@ -134,6 +137,6 @@ class KeyboardScreen:
             d.text((x + w / 2, y + kh / 2), label, font=F["keycap"] if len(label) < 3 else F["small"],
                    fill=BG if on else TEXT, anchor="mm")
             x += w + gap
-        self.footer(d, [("A", "Type"), ("X", "Delete"), ("Y", "Space"), ("SEL", "Caps", kb.get("caps")),
-                        ("START", "Done"), ("B", "Cancel")])
+        self.footer(d, self.hints_room([("A", "Type"), ("X", "Delete"), ("Y", "Space"), ("SEL", "Caps", kb.get("caps")),
+                                        ("START", "Done"), ("B", "Cancel")], keep=("A", "START", "B")))
         self.fb.show(img)

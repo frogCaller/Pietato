@@ -11,8 +11,7 @@ between them: a beacon told straight to each says which it has, and one with an 
 with the newer one for it, at its web page (from your network only: another of yours, its own process here); once a
 question at a time, a Pietato that didn't give it not asked again for a while, nothing asked with sharing off, nor of
 an address outside your network, nor of one that sends it elsewhere. On the web page, Settings > WiFi has it (its
-password only as there being one), and the networks go while it's on. The Fish Tank's and an ESP32's parts of this are
-test_fishtank's and test_esp32_led's."""
+password only as there being one), and the networks go while it's on. An ESP32's part of this is test_esp32_led's."""
 import http.server, json, os, re, shutil, socket, stat, subprocess, sys, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, SP); sys.path.insert(0, TESTS); sys.path.insert(0, ROOT)

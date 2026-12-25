@@ -23,6 +23,7 @@ from ..handoff import (clean_file, clean_ident, clean_media, copy_file, copy_gam
                        local_game, MEDIA_KINDS, not_sent, TOKEN, Tokens, VIDEO_KEEP_MOST)
 from ..library import LIBRARY, LISTEN_KINDS, SCREEN_KINDS
 from ..screen import grab_screen
+from ..system import on_pc
 from ..theme import ACCENT, BG, BODY, LINE, MUTED, ROW, TEXT
 from ..util import clock, home_dir, home_folder, in_home, move_new
 from .. import savesync
@@ -510,7 +511,7 @@ class HandoffScreen:
         m = getattr(self, "file_menu", None) or {}
         back = ("Back to the pictures" if m.get("row") is not None
                 else FILE_BACK.get(m.get("view") or self.v.get("type"), "Back to it"))
-        save = [("save", "Save to this Pi")] if m.get("row") is None and self.file_net_path() else []
+        save = [("save", on_pc("Save to this Pi"))] if m.get("row") is None and self.file_net_path() else []
         peers = ([("send", "View on another Pietato"), ("keep", "Send to another Pietato")]
                  if self.handoff_target() is not None or not save else [])
         return [("back", back)] + save + peers
@@ -838,7 +839,7 @@ class HandoffScreen:
             return "It doesn't know that kind of game"
         name = next(s for s in GAME_SYSTEMS if s[0] == key)[2]
         if not playable(key):
-            return f"{name} games don't play on this Pi"
+            return f"{name} games don't play on this device"
         why = self.game_cant({"path": "", "system": key})
         return why[0] if why else None
 
@@ -949,7 +950,7 @@ class HandoffScreen:
         if got is None:
             return {"ok": False, "error": "What's that?"}
         kind, title, src, pos = got
-        if not self.web_ready() or (self.no_screen() and kind not in LISTEN_KINDS):   # (none, or none for a video)
+        if not self.web_ready() or (self.no_video() and kind not in LISTEN_KINDS):   # (none, or none for a video)
             return {"ok": False, "error": "There's no screen to show it on"}
         it = {"kind": kind, "src": src, "title": title, "key": "handoff:" + title, "label": f"{title} (from {host})"}
         if kind == "audio":                            # (a song: its cover there comes too, for Now playing)

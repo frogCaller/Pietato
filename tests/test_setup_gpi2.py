@@ -139,6 +139,7 @@ def run(args, model=CM4, config=BOOKWORM, answers=None, git=False, timeout=900):
 
 
 HA, REBOOT = ("Home Assistant address", b"\n"), ("Reboot now?", b"n\n")
+WHISPLAY = ("Is a PiSugar Whisplay HAT on this Pi?", b"\n")   # (not in a case: asked about one, after it)
 
 
 def report(out, key):
@@ -201,7 +202,7 @@ check(f"a CM4: asked about the GPi Case 2 (no unless you say: it's often on a bo
       f"set up for it (exit {report(out, 'SETUP EXIT')})",
       "Is this Pi in a RetroFlag GPi Case 2? [y/N]" in out and "GPi Case 2W?" not in out
       and "Setting up for the GPi Case 2: its screen (or a TV, in its dock), sound and buttons." in out
-      and report(out, "SETUP EXIT") == "0")
+      and report(out, "SETUP EXIT") == "0" and "Whisplay" not in out)
 check(f"...its overlays built ({report(out, 'GPI OVERLAY')})",
       report(out, "GPI OVERLAY").split() == ["gpicase2-3d.dtbo", "gpicase2-dpi.dtbo", "gpicase2-tv.dtbo"])
 d3 = (report(out, "DTS gpicase2-3d") or "").replace("|", "\n")
@@ -260,17 +261,17 @@ check("...its part of config.txt the same, not twice", cfg2.count("# >>> gpi-cas
       and cfg2.count("otg_mode=1") == 1)
 
 # ---- no: none of it ----------------------------------------------------------------------------------------------------
-out3 = run("", config=cfg + "\n", answers=[("Is this Pi in a RetroFlag GPi Case", b"n\n"), HA, REBOOT])
+out3 = run("", config=cfg + "\n", answers=[("Is this Pi in a RetroFlag GPi Case", b"n\n"), WHISPLAY, HA, REBOOT])
 open(T + "/no.out", "w").write(out3)
 cfg3 = config_of(out3)
 o3, s3 = effective(cfg3, 0)
 check(f"set up again, no: none of the case's settings, KMS back ({o3})",
-      "Is this Pi in a RetroFlag GPi Case 2? [Y/n]" in out3
+      "Is this Pi in a RetroFlag GPi Case 2? [Y/n]" in out3 and "Is a PiSugar Whisplay HAT on this Pi? [y/N]" in out3
       and "gpi-case setup" not in cfg3 and o3 == ["vc4-kms-v3d"] and "enable_dpi_lcd" not in s3
       and effective(cfg3, 1)[0] == ["vc4-kms-v3d"])
 
 # ---- a CM4 on a board of its own: Enter is no ------------------------------------------------------------------------
-out3b = run("", answers=[("Is this Pi in a RetroFlag GPi Case", b"\n"), HA, REBOOT])
+out3b = run("", answers=[("Is this Pi in a RetroFlag GPi Case", b"\n"), WHISPLAY, HA, REBOOT])
 check("a CM4, Enter at the question: no case, HDMI as it was", "Setting up for a screen on HDMI" in out3b
       and "gpi-case setup" not in config_of(out3b) and effective(config_of(out3b), 0)[0] == ["vc4-kms-v3d"])
 
@@ -330,7 +331,7 @@ cfg12 = config_of(out12)
 check(f"...--update alone: left as it is, as it was set up (exit {report(out12, 'SETUP EXIT')})",
       "Is this Pi in" not in out12 and "Setting up for a screen on HDMI" in out12 and report(out12, "SETUP EXIT") == "0"
       and cfg12.strip() == HAND.strip())
-out13 = run("", config=HAND, answers=[("Is this Pi in a RetroFlag GPi Case", b"n\n"), HA, REBOOT])
+out13 = run("", config=HAND, answers=[("Is this Pi in a RetroFlag GPi Case", b"n\n"), WHISPLAY, HA, REBOOT])
 check("...no: left as it is", "Setting up for a screen on HDMI" in out13 and config_of(out13).strip() == HAND.strip())
 
 # ---- a Pi Zero: asked about the 2W, as before ---------------------------------------------------------------------------
@@ -344,6 +345,6 @@ check("a Pi Zero 2 W: asked about the 2W, set up for it as before", "Is this Pi 
       and "[gpio18" not in cfg7 and "GPi Case 2 (CM4)" not in cfg7)
 out8 = run("--update", model=ZERO, config=cfg7 + "\n", git=True)
 check("...--update: the 2W still", "Setting up for the GPi Case 2W" in out8 and "GPi Case 2 (CM4)" not in config_of(out8))
-out9 = run("", model="Raspberry Pi 4 Model B Rev 1.5\x00", answers=[HA, REBOOT])
+out9 = run("", model="Raspberry Pi 4 Model B Rev 1.5\x00", answers=[WHISPLAY, HA, REBOOT])
 check("a Pi 4: not asked about either case", "Is this Pi in" not in out9 and "Setting up for a screen on HDMI" in out9)
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}", flush=True)

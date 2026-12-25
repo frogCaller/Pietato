@@ -512,7 +512,7 @@ try:
     m.pie.heard[THEIRS] = {"host": "tv", "seen": time.time() + 3600, "peer": True}
     m.game_send()
     check(f"a console the TV can't play: said, and it plays on here ({toasts[-1:]}, {quits})",
-          toasts[-1:] == ["tv: Nintendo 64 games don't play on this Pi"] and quits == [] and m.game is not None)
+          toasts[-1:] == ["tv: Nintendo 64 games don't play on this device"] and quits == [] and m.game is not None)
     m.game_end()
 
     # ---- a video: X, then X again --------------------------------------------------------------------------------------

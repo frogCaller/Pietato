@@ -25,6 +25,7 @@ GM = sys.modules["pitato.games"]
 E = sys.modules["pitato.emulator"]
 D = sys.modules["pitato.discs"]
 g.CACHE_DIR = S + "/cache"; g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.CORE_DIRS = (S + "/cores",)
 ok_all = []
 

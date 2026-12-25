@@ -399,6 +399,13 @@
   .pads li.none { color: var(--muted); font-size: 13.5px; }
   .pads li .swap { flex: none; font-size: 13px; }
   .pads li .swap:disabled { color: var(--faint); text-decoration: none; }
+  /* a computer the Pi's controlling through an ESP32 board (Home > Control another Pietato): its pointer's speed */
+  .mouse-speed {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; font-size: 14.5px;
+  }
+  .mouse-speed .range { flex: 1; min-width: 0; width: auto; max-width: 300px; }
+  .mouse-speed .range-v { min-width: 4.5ch; }
+  .mouse-note { margin: 8px 0 0; font-size: 13.5px; color: var(--body); }
   /* this phone or computer's own part: Play here, Sound here and Mic here, each a switch */
   .here-set .pads-h { margin-bottom: 4px; }
   .tg {
@@ -634,6 +641,32 @@
   .fr-open { display: block; }
   .fr-gone { display: block; margin-bottom: 6px; font-size: 13px; color: var(--muted); }
   .fr-foot { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .wk-on { align-items: stretch; text-align: left; gap: 12px; }
+  .wk-on h4 { margin: 0; font: 600 15px/1.3 var(--display); }
+  .wk-on p { margin: 0; font-size: 13px; color: var(--muted); }
+  .wk-one { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 2px 9px; align-items: center;
+    font-size: 14px; }
+  .wk-one i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--muted); }
+  .wk-one b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wk-one span { grid-column: 2; font-size: 12.5px; color: var(--body); }
+  .wk-one span:empty { display: none; }
+  .wk-one.bad span { color: var(--muted); }
+  .wk-one .all { border: 0; }
+  .wk-pick { display: flex; flex-direction: column; gap: 4px; margin: 0 -6px; }
+  button.wk-one { padding: 7px 10px; border: 0; border-radius: 11px; background: none; color: inherit;
+    font-family: inherit; line-height: 1.35; text-align: left; }
+  button.wk-one:hover { background: var(--hover); }
+  button.wk-one[aria-pressed="true"] { background: rgba(var(--accent-rgb), .13);
+    box-shadow: 0 0 0 2px var(--accent) inset; }
+  .wk-who { display: flex; justify-content: space-between; gap: 14px; font-size: 12.5px; margin-bottom: 3px; }
+  .wk-who span { font-weight: 400; opacity: .75; color: var(--body); }
+  .bub.you .wk-who span { color: inherit; }
+  .wk-play { display: inline-grid; place-items: center; width: 30px; height: 30px; margin: -3px -6px -5px 10px;
+    padding: 0; border: 0; border-radius: 50%; color: inherit; vertical-align: middle;
+    background: color-mix(in srgb, currentColor 14%, transparent); }
+  .wk-play svg { width: 15px; height: 15px; }
+  .wk-play + .wk-send { margin-left: 12px; }
+  .wk-under { align-self: flex-end; margin-top: -5px; font-size: 12.5px; color: var(--muted); }
   .fr-say { display: flex; gap: 8px; }
   .fr-say .ib { width: 40px; height: 40px; flex: none; border: 1px solid var(--line-2); border-radius: 11px; }
   .fr-say .ib[aria-expanded="true"] { background: var(--press); color: var(--text); }
@@ -701,20 +734,6 @@
   .dr-go { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .dr-go .chip { padding: 8px 14px; }
 
-  /* ---- the fish tank: your Pietatos' tanks, joined up in a grid ---- */
-  .ft { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .ft-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-width: 0; }
-  .ft-hint { flex: 1; min-width: 200px; margin: 0; font-size: 13.5px; color: var(--muted); }
-  .ft-stage { display: grid; justify-items: center; min-width: 0; }
-  .ft-stage canvas { display: block; max-width: 100%; cursor: pointer; touch-action: manipulation; }
-  .ft-stage canvas.arranging { cursor: grab; touch-action: none; }
-  .ft-stage canvas.dragging { cursor: grabbing; }
-  .ft-gaps { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; font-size: 13.5px; color: var(--muted); }
-  .ft-gaps[hidden] { display: none; }
-  .ft-gaps-h { color: var(--body); font-weight: 600; }
-  .ft-gap { display: flex; align-items: center; gap: 8px; }
-  .ft-gap input { width: 140px; accent-color: var(--accent); }
-  .ft-gap-v { min-width: 3.2em; font-variant-numeric: tabular-nums; color: var(--body); }
   /* the LED backlight: its LEDs as they're lit (a board of them, dark whatever the page's colours), its settings */
   .gl { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .gl-board { background: #0c0e11; border: 1px solid #2c3239; border-radius: 18px; }
@@ -723,6 +742,13 @@
   .gl-board.is-strip canvas { display: block; width: 100%; height: 100%; }
   .gl-led { position: relative; }
   .gl-led::before { content: ""; position: absolute; inset: 18%; border-radius: 50%; background: #282c33; }
+  .dl-eyes { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 6%; align-items: center;
+             padding: 18px; background: #0c0e11; border: 1px solid #2c3239; border-radius: 18px; }
+  .dl-eye { aspect-ratio: 1; border-radius: 50%; background: #15181d; box-shadow: inset 0 0 0 1px #2c3239; }
+  .dl-eyes img { position: absolute; inset: 18px; width: calc(100% - 36px); height: calc(100% - 36px); object-fit: contain; }
+  .dl-eyes img[hidden] { display: none; }
+  .set-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  @media (min-width: 761px) { .dl .gl-side { position: sticky; top: 16px; } }   /* (the eyes stay in sight) */
   .gl-led.lit::before { background: var(--c); box-shadow: 0 0 12px 3px var(--c); }
   .gl-set { padding-top: 4px; }
   .gl-set > .set-row:first-child { border-top: 0; }
@@ -766,6 +792,8 @@
   .content-h .src.bad { color: var(--bad); }
   @media (max-width: 760px) { .gl { grid-template-columns: minmax(0, 1fr); } .gl-board { max-width: 340px; width: 100%; justify-self: center; } }
 
+  /* ---- Housewalk: its house editor (housewalk/editor.html), as a page of its own in a frame ---- */
+  .hw-frame { display: block; width: 100%; height: max(560px, calc(100vh - 150px)); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
   /* ---- the Soundboard: a bank's buttons as keys, and the sounds to put on them ---- */
   .sb { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); border-radius: 18px; }
   .sb.files-over { outline: 2px dashed rgba(var(--accent-rgb), .75); outline-offset: 8px; }
@@ -873,9 +901,11 @@
   @media (hover: none) { .sb-off { opacity: .75; } }
   .sb-hint { margin: 14px 0 0; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--muted); }
   .sb-do, .sb-rec { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sb-list-h .sb-do { flex: 0 1000 auto; min-width: min-content; }   /* (the meter's narrower, not Cancel cut off) */
   .sb-do .btn2 { display: inline-flex; align-items: center; }
   .sb-dot { flex: none; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--bad); }
-  .sb-meter { flex: none; width: 76px; height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+  .sb-meter { flex: 0 1 76px; min-width: 28px; height: 8px; border-radius: 4px; background: var(--raised);
+    overflow: hidden; }
   .sb-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--ok); }
   .sb-time { min-width: 2.4em; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--body); }
   .sb-rec .linkbtn { font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -1035,6 +1065,8 @@
   .set-row.wide { grid-template-columns: minmax(0, 1fr); }
   .set-l { min-width: 0; }
   .set-l b { display: block; font-size: 15px; font-weight: 600; }
+  .set-swatch { display: inline-block; width: 18px; height: 18px; margin-left: 10px; border-radius: 50%;
+                vertical-align: -4px; box-shadow: 0 0 0 1.5px var(--line-3) inset; }
   .set-note { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
   .set-status { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
   .set-status.ok { color: var(--ok); }
@@ -1042,7 +1074,7 @@
   .set-status.busy { color: var(--accent); }
   .set-c { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
   .set-row.wide .set-c { justify-content: flex-start; }
-  .set-c .seg { flex-wrap: wrap; }
+  .set-c .seg { flex-wrap: wrap; max-width: 100%; }
   .set-c .select-wrap { width: min(100%, 320px); }
   .set-c .in-row { width: 100%; max-width: 460px; }
   .set-c .in-row .btn { height: 40px; }
@@ -1063,6 +1095,7 @@
   .range { display: flex; align-items: center; gap: 12px; width: min(100%, 320px); }
   .range input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
   .range-v { min-width: 2ch; text-align: right; color: var(--body); font-variant-numeric: tabular-nums; }
+  .range-v.wide3 { min-width: 3ch; }                     /* (0 to 255: the three sliders' tracks the same length) */
   .swatch { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px var(--line-2) inset; }
   .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
   .set-walls { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 12px; padding: 4px; }   /* in fives, as they're arranged: the dark ones, strong colours, pale ones, the rest */
@@ -1147,6 +1180,9 @@
     .grid.cams { --min: 220px; }
     .fr-view { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; gap: 14px; }
     .fr-face { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px 14px; padding: 12px 16px; text-align: left; }
+    .wk-on { align-items: flex-start; }
+    .wk-on h4, .wk-on p, .wk-pick { flex: 1 0 100%; }
+    .wk-pick { flex-flow: row wrap; align-items: flex-start; }
     .fr-links { flex-direction: row; flex-wrap: wrap; gap: 6px 16px; }
     .fr-today { flex-basis: 100%; }
     .face { font-size: 26px; }
@@ -1369,6 +1405,20 @@
           <button type="button" data-mode="terminal" aria-pressed="false">Terminal</button>
         </div>
         <p class="kbd-hint">Your keyboard works too: arrows, Enter, Esc</p>
+      </div>
+      <div class="pads" id="mouseCard" hidden>
+        <div class="pads-h"><h2 id="mouseName">Computer</h2></div>
+        <div class="mouse-speed" id="mouseSpeedRow">
+          <span id="mouseSpeedL">Pointer speed</span>
+          <div class="range">
+            <input type="range" id="mouseSpeed" min="20" max="300" step="10" value="100" list="mouseMarks"
+                   aria-labelledby="mouseSpeedL">
+            <span class="range-v" id="mouseSpeedV">100%</span>
+          </div>
+        </div>
+        <datalist id="mouseMarks"><option value="100"></option></datalist>
+        <p class="mouse-note" id="mouseOld" hidden>Its board has an older sketch on it. Put <b>esp32/pietato_mouse</b>
+          on the board, and the pointer's speed is set here.</p>
       </div>
       <div class="pads here-set" id="modes">
         <div class="pads-h"><h2 id="hereTitle">On this computer</h2></div>
@@ -1871,8 +1921,43 @@ function drawState(st) {
   $("#remoteCard").classList.toggle("off", !media);
   drawPlayer(st);
   drawPads(st.controllers || [], st.learning);
+  drawMouse(media ? st.mouse : null);
   markPlaying();
 }
+// a computer the Pi's controlling through an ESP32 board (Home > Control another Pietato): how fast its pointer goes,
+// a slider under the remote for as long as it has the computer. (An older sketch on the board: it says so instead.)
+const MOUSE = { moved: 0, pointer: false };              // when the slider was last moved here, and whether by hand
+function drawMouse(m) {
+  const on = !!m && !m.tv;
+  $("#mouseCard").hidden = !on;
+  if (!on) return;
+  $("#mouseName").textContent = m.name || "Computer";
+  $("#mouseSpeedRow").hidden = !m.speeds;
+  $("#mouseOld").hidden = !!m.speeds;
+  const inp = $("#mouseSpeed");
+  if (document.activeElement === inp || Date.now() - MOUSE.moved < 2500) return;   // (being moved here: left as it is)
+  inp.min = m.least; inp.max = m.most; inp.step = m.step;
+  $("#mouseMarks").firstElementChild.value = m.usual;
+  inp.value = m.speed;
+  $("#mouseSpeedV").textContent = m.speed + "%";
+}
+$("#mouseSpeed").addEventListener("pointerdown", () => { MOUSE.pointer = true; });
+$("#mouseSpeed").addEventListener("keydown", (e) => {    // (the keyboard's: it stays on the slider till Enter or Esc)
+  MOUSE.pointer = false;
+  if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.target.blur(); }
+});
+$("#mouseSpeed").oninput = () => {
+  MOUSE.moved = Date.now();
+  $("#mouseSpeedV").textContent = $("#mouseSpeed").value + "%";
+};
+$("#mouseSpeed").onchange = async () => {                 // (let go of: the Pi's told, and the computer with it)
+  const inp = $("#mouseSpeed");
+  MOUSE.moved = Date.now();
+  if (MOUSE.pointer) inp.blur();                          // (the keyboard's arrows are the Pi's remote again)
+  try { await pi("settings", { key: "pointer_speed", value: Number(inp.value) }); }
+  catch (e) { toast(e.message); MOUSE.moved = 0; }
+  kick();
+};
 function drawOffline() {
   $("#dot").className = "dot off";
   $("#status").textContent = "Not answering";
@@ -2170,7 +2255,8 @@ function wheel() {                                        // a row a notch (100:
 }
 
 // what the Pi's box (a search, an address, a password) has in it: typed here, on this keyboard
-const TY = { title: null, timer: 0, sent: null };
+// (typing on a computer it's controlling: Enter's a key there, and what's typed next goes on from it)
+const TY = { title: null, timer: 0, sent: null, computer: false };
 function drawTyper(kb) {
   const f = $("#typer"), inp = $("#typeIn");
   if (!kb) {
@@ -2179,6 +2265,9 @@ function drawTyper(kb) {
   }
   const fresh = f.hidden || TY.title !== kb.title;
   f.hidden = false;
+  TY.computer = !!kb.computer;
+  $("#typer .ty-go").textContent = TY.computer ? "Enter" : "Done";
+  $("#typeNo").textContent = TY.computer ? "Close" : "Cancel";
   $("#typeLabel").textContent = kb.title || "Type here";
   inp.maxLength = kb.limit || 60;
   if (fresh) {
@@ -2196,9 +2285,13 @@ function sendTyped(enter) {
   return touch("type", { text, enter });
 }
 $("#typeIn").addEventListener("input", () => { clearTimeout(TY.timer); TY.timer = setTimeout(() => sendTyped(false), 280); });
-$("#typer").addEventListener("submit", (e) => { e.preventDefault(); sendTyped(true); $("#typeIn").blur(); });
+$("#typer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendTyped(true);
+  if (TY.computer) $("#typeIn").value = TY.sent = ""; else $("#typeIn").blur();
+});
 $("#typeIn").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); $("#typeNo").click(); } });
-$("#typeNo").onclick = () => { clearTimeout(TY.timer); $("#typeIn").blur(); press("b"); };
+$("#typeNo").onclick = () => { clearTimeout(TY.timer); $("#typeIn").blur(); press(TY.computer ? "select" : "b"); };
 
 // ---- the Pi's terminal, here, where its screen's picture is: once you've typed your Pi password (the one you sign in
 // with), the Pi gives this page a key for it. Its letters and colours as the console has them, drawn here (sharp at any
@@ -2984,9 +3077,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) btKi
 const TABS = [                  // (the Pi's apps are on its screen: tapped there)
   ["cartoons", "Cartoons"], ["films", "Films"], ["news", "News"],
   ["sports", "Sports"], ["radio", "Radio"], ["streams", "Your streams"], ["cameras", "Cameras"], ["friend", "Bot"],
-  ["draw", "Draw"], ["fish", "Fish Tank"], ["glow", "LED backlight"], ["sound", "Soundboard"],
+  ["walkie", "Intercom"],
+  ["draw", "Draw"], ["glow", "LED backlight"], ["dual", "Eyes"], ["sound", "Soundboard"],
+  ["house", "Housewalk"],
 ];
-const OWN = new Set(["cameras", "friend", "draw", "fish", "glow", "sound"]);   // tabs that draw a page of their own
+const OWN = new Set(["cameras", "friend", "walkie", "draw", "glow", "dual", "sound", "house"]);
+                                // (tabs that draw a page of their own)
 const LICON = {                 // each one's picture, beside its name
   cartoons: I('<rect x="3" y="5" width="18" height="13" rx="3.5"/><path d="M9.2 10v2.4M14.8 10v2.4M10 14.6q2 1.5 4 0M8.5 21h7"/>', 20),
   films: I('<path d="M4 9.5h16V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="m4 9.5-.8-3.2 15.5-3.6.8 3.2zM8 5.1l2.4 3M12.9 4l2.4 3"/>', 20),
@@ -2996,12 +3092,16 @@ const LICON = {                 // each one's picture, beside its name
   streams: I('<path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l3.2-3.2a3.6 3.6 0 0 0-5.1-5.1l-1 1"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-3.2 3.2a3.6 3.6 0 0 0 5.1 5.1l1-1"/>', 20),
   cameras: I('<path d="M3 9a2 2 0 0 1 2-2h2.2l1.5-2.2h6.6L16.8 7H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.4"/>', 20),
   friend: I('<rect x="4.5" y="8" width="15" height="11.5" rx="3.5"/><path d="M12 8V4.5M9.3 12.6v2M14.7 12.6v2M2.5 12.5v3M21.5 12.5v3"/><circle cx="12" cy="3.6" r="1.1"/>', 20),
+  walkie: I('<rect x="6" y="7.5" width="9.5" height="13.5" rx="2"/><path d="M12.7 7.5V2.8M8.8 10.8h3.9M8.8 13.4h3.9"/>'
+    + '<circle cx="10.75" cy="17.3" r="1.5"/><path d="M18 9.2a4.6 4.6 0 0 1 0 6.2M20.3 7a7.8 7.8 0 0 1 0 10.6"/>', 20),
   draw: I('<path d="m4 20 1.2-4.6L16.4 4.2a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8z"/><path d="m14.5 6.1 3.4 3.4"/>', 20),
-  fish: I('<path d="M3 12c2.6-4 6-6 9.5-6 3 0 5.6 1.6 7.5 4.2L22 8v8l-2-2.2C18.1 16.4 15.5 18 12.5 18 9 18 5.6 16 3 12z"/><circle cx="8.2" cy="11" r=".9" fill="currentColor"/>', 20),
   glow: I('<rect x="5" y="8" width="14" height="9" rx="2"/><path d="M9.5 20.5h5M12 2.5v2.2M4.3 4.8l1.5 1.5M19.7 4.8l-1.5 1.5M2 11.5h1.5M20.5 11.5H22"/>', 20),
+  dual: I('<circle cx="7" cy="12" r="4.6"/><circle cx="17" cy="12" r="4.6"/><circle cx="8" cy="12.6" r="1.4" fill="currentColor"/><circle cx="18" cy="12.6" r="1.4" fill="currentColor"/>', 20),
   sound: I('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>', 20),
+  house: I('<path d="M4 11 12 4.5l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.8 20.5v-5.5h4.4v5.5"/>', 20),
 };
-const libHas = (key) => (key !== "streams" || L.cat.streams.length) && (key !== "glow" || !!L.cat.glow);
+const libHas = (key) => (key !== "streams" || L.cat.streams.length) && (key !== "glow" || !!L.cat.glow)
+  && (key !== "dual" || !!L.cat.dual) && (key !== "house" || !!L.cat.house);
 const WHERE = { cartoons: "Cartoons", films: "Free Movies", news: "News", sports: "Sports", radio: "Radio", streams: "Streams" };
 const PLEX = {
   cartoons: [["plex:anime", "Anime"], ["plex:toons", "Cartoon channels"]],
@@ -3047,7 +3147,8 @@ function drawLibTabs() {
   let lot = null;
   for (const [key, label] of TABS) {
     if (!libHas(key)) continue;             // (your streams, once there are some; the LED backlight, where it can go,
-                                            //  or once an ESP32 board's been found)
+                                            //  or once an ESP32 board's been found; Housewalk, once Home
+                                            //  Assistant's set up)
     const now = OWN.has(key) ? "More" : "Watch and listen";
     if (now !== lot) {
       const g = el("div", "lgrp", now);
@@ -3102,11 +3203,195 @@ function drawLibrary() {
   $("#search").placeholder = { radio: "Search stations", cartoons: "Search cartoons", films: "Search films" }[tab] || "Search";
   if (tab === "cameras") return drawCameras();
   if (tab === "friend") return drawFriend();
+  if (tab === "walkie") return drawWalkie();
   if (tab === "draw") return drawDraw();
-  if (tab === "fish") return drawFish();
   if (tab === "glow") return drawGlow();
+  if (tab === "dual") return drawDual();
   if (tab === "sound") return drawSound();
+  if (tab === "house") return drawHouse();
   drawRows();
+}
+
+// ---- the intercom: typed here, read by the bot's voice on your other Pietatos (screens/walkie.py): on all of them,
+// or on the one that's picked. What's been said is played here, or sent to them again
+const WK_SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.2 21 12 4 18.8 7 12z" '
+  + 'fill="currentColor"/></svg>';
+const WK = { data: null, timer: 0, sig: "", audio: null, on: 0, to: null };   // (to: that one, {id, name}; null: all)
+function drawWalkie() {
+  const token = ++libToken, box = $("#content");
+  box.textContent = "";
+  box.append(head("Intercom", "The bot reads it out"));
+  const wrap = el("div", "fr-view");
+  const on = el("aside", "fr-face wk-on"), chat = el("div", "fr-chat"), log = el("div", "fr-log");
+  log.setAttribute("role", "log");
+  const foot = el("div", "fr-foot"), say = el("form", "fr-say");
+  const input = el("input", "in wk-in");
+  input.maxLength = 200; input.autocomplete = "off"; input.enterKeyHint = "send";
+  const send = button("btn", "Say it");
+  send.type = "submit";
+  say.append(input, send);
+  foot.append(say);
+  chat.append(log, foot);
+  wrap.append(on, chat);
+  box.append(wrap);
+  say.onsubmit = async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    send.disabled = true;
+    try {
+      await pi("walkiesay", WK.to ? { text, to: WK.to.id, name: WK.to.name } : { text });
+      input.value = "";
+    } catch (err) { toast(err.message); }
+    send.disabled = false;
+    walkiePoll(token, 150);
+  };
+  WK.sig = "";
+  walkieWhere();
+  if (WK.data) renderWalkie();
+  walkiePoll(token, 0);
+}
+function walkieWhere() {                               // the box to type in says who hears it
+  const input = $("#content .wk-in"), words = "Say on " + (WK.to ? WK.to.name : "your other Pietatos");
+  if (input) { input.placeholder = words; input.setAttribute("aria-label", words); }
+}
+function walkieFound(on) {                             // the one that's picked, among those on (as the Pi finds it)
+  const plain = (name) => name.replace(/ \([0-9a-f.:]+\)$/, ""), to = WK.to;
+  return on.find((p) => p.name === to.name) || on.find((p) => p.id === to.id && plain(p.name) === plain(to.name));
+}
+function walkiePlay(n) {                               // what was said, played on this page (0, or it again: stopped)
+  const again = n && WK.on !== n;
+  if (WK.audio) WK.audio.pause();
+  WK.audio = null;
+  WK.on = again ? n : 0;
+  if (again) {
+    const a = WK.audio = new Audio("/api/pi/walkiesound?" + qs({ id: n }));
+    a.onended = () => { if (WK.audio === a) walkiePlay(0); };
+    a.play().catch(() => { if (WK.audio === a) { walkiePlay(0); toast("Couldn't play it"); } });
+  }
+  WK.sig = "";
+  renderWalkie();
+}
+async function walkieAgain(n, b) {                     // ...or sent again, to whoever's picked now
+  const to = WK.to;
+  b.disabled = true;
+  try {
+    await pi("walkiesay", to ? { again: n, to: to.id, name: to.name } : { again: n });
+    toast("Sent to " + (to ? to.name : "everyone"));
+  } catch (err) { toast(err.message); }
+  b.disabled = false;
+  walkiePoll(libToken, 150);
+}
+function walkiePoll(token, ms) {
+  clearTimeout(WK.timer);
+  WK.timer = setTimeout(async () => {
+    const here = token === libToken && L.tab === "walkie";
+    if (WK.on && (!here || S.view !== "library")) walkiePlay(0);    // (you've gone elsewhere)
+    if (!here) return;
+    if (document.hidden || S.view !== "library") return walkiePoll(token, 2000);
+    try { WK.data = await api("/api/pi/walkie"); }
+    catch (e) {
+      if (token === libToken && !WK.data) {
+        const c = $("#content");
+        c.textContent = "";
+        c.append(head("Intercom", ""));
+        noteInto(c, "Can't reach the Pi", e.message);
+      }
+      return walkiePoll(token, 5000);
+    }
+    if (token !== libToken) return;
+    renderWalkie();
+    walkiePoll(token, WK.data.now ? 700 : 2000);
+  }, ms);
+}
+function renderWalkie() {
+  const d = WK.data, on = $("#content .wk-on"), log = $("#content .fr-log"), sig = JSON.stringify(d);
+  if (!d || !on || sig === WK.sig) return;
+  WK.sig = sig;
+  const focus = document.activeElement && document.activeElement.dataset.who;
+  const here = WK.to && walkieFound(d.on), picks = d.on.length > 1 || (d.on.length && WK.to);
+  if (here) WK.to = { id: here.id, name: here.name };
+  walkieWhere();
+  on.textContent = "";
+  on.append(el("h4", "", d.now || (d.none ? d.none[0] : picks ? "Who hears it" : "Who's on")));
+  if (d.none) on.append(el("p", "", d.none[1]));
+  const list = el("div", picks ? "wk-pick" : ""), rows = d.on.slice();
+  if (picks) rows.unshift({ id: "", name: "Everyone", how: "" });
+  if (picks && WK.to && !here) rows.push({ id: WK.to.id, name: WK.to.name, how: "not on", off: true });
+  for (const p of rows) {
+    const r = picks ? button("wk-one", "") : el("div", "wk-one"), dot = el("i");
+    r.classList.toggle("bad", !!(p.bad || p.off));
+    if (p.colour) dot.style.background = dot.style.borderColor = p.colour;
+    if (picks && !p.id) {                              // (everyone: the first three's colours)
+      const c = [0, 1, 2].map((k) => (d.on[k] && d.on[k].colour) || "var(--muted)");
+      dot.className = "all";
+      dot.style.background = `conic-gradient(${c[0]} 0 33.3%, ${c[1]} 0 66.6%, ${c[2]} 0)`;
+    }
+    r.append(dot, el("b", "", p.name), el("span", "", p.how));
+    if (picks) {
+      r.dataset.who = p.id || "all";
+      r.setAttribute("aria-pressed", String((WK.to ? WK.to.id : "") === p.id));
+      r.onclick = () => {
+        WK.to = p.id ? { id: p.id, name: p.name } : null;
+        WK.sig = "";
+        renderWalkie();
+      };
+    }
+    list.append(r);
+    if (picks && focus === r.dataset.who) setTimeout(() => r.focus({ preventScroll: true }));
+  }
+  on.append(...(picks ? [list] : list.childNodes));
+  const at = log.scrollTop, picked = document.activeElement && document.activeElement.dataset.line;
+  const end = !log.childElementCount || log.scrollHeight - at - log.clientHeight < 60;
+  log.textContent = "";
+  if (!d.lines.length) {
+    const e = el("div", "fr-empty");
+    e.append(el("b", "", "Nothing said yet"),
+      document.createTextNode("Type below. Or on a Pietato, in Home > Intercom, hold A to talk live, or X for a "
+        + "voice message."));
+    log.append(e);
+  }
+  for (const x of d.lines) {
+    const b = el("div", "bub " + (x.mine ? "you" : "bot")), who = el("div", "wk-who");
+    if (x.colour) who.style.color = x.colour;
+    who.append(el("b", "", (x.mine ? "This one" : x.name) + (x.to ? " to " + (x.mine ? x.to : "this one") : "")),
+      el("span", "", x.at));
+    const time = Math.floor(x.secs / 60) + ":" + String(x.secs % 60).padStart(2, "0");
+    b.append(who, document.createTextNode(x.text || (x.message ? "Voice message, " : "Talked, ") + time));
+    if (x.sound) {
+      const p = button("wk-play", "");
+      p.innerHTML = WK.on === x.n ? ICONS.stop : ICONS.play;
+      p.setAttribute("aria-label", WK.on === x.n ? "Stop" : "Play it here");
+      p.dataset.line = x.n;
+      p.onclick = () => walkiePlay(x.n);
+      b.append(p);
+    }
+    if ((x.sound || x.text) && d.on.length) {
+      const s = button("wk-play wk-send", "");
+      s.innerHTML = WK_SEND;
+      s.title = "Send it again, to " + (WK.to ? WK.to.name : "everyone");
+      s.setAttribute("aria-label", s.title);
+      s.onclick = () => walkieAgain(x.n, s);
+      b.append(s);
+    }
+    log.append(b);
+    if (x.under) log.append(el("div", "wk-under", x.under));
+    if (x.sound && picked === String(x.n)) b.querySelector("[data-line]").focus({ preventScroll: true });
+  }
+  log.scrollTop = end ? log.scrollHeight : at;
+}
+
+// ---- Housewalk: its house editor (housewalk/editor.html, the Pi's own copy), here: its Save puts the game in the
+// Pi's Games (as housewalk.gba: the one listed, instead of the sample house), and keeps the house for next time
+function drawHouse() {
+  const box = $("#content");
+  ++libToken;
+  box.textContent = "";
+  box.append(head("Housewalk", "Your house for the game: Save to Pietato puts it in Games"));
+  const f = el("iframe", "hw-frame");
+  f.src = "/housewalk/editor.html?on=pietato";
+  f.title = "Housewalk's house editor";
+  box.append(f);
 }
 
 // the rows for a folder: a list now, or a promise of one (Plex's channels, Radio Browser)
@@ -4756,395 +5041,6 @@ async function drawDraw() {
   drBot(token);
 }
 
-// ---- the Fish Tank: your Pietatos' tanks joined up in a grid, each one's fish swimming through them all -------------
-// (pitato/fishtank.py: the Pi says where everything is a few times a second; this draws it, in between too)
-const FT = { data: null, got: 0, shown: {}, pics: {}, backs: {}, arrange: false, drag: null, last: 0, cv: null,
-             hint: null, btn: null, sub: null, gaps: null, gen: 0, held: 0, sendGap: 0 };
-const FT_ASPECT = 4 / 3, FT_LEN = 0.17, FT_TURN = 0.45;
-const FT_MOST = 6;              // cells across or down, at most
-const FT_GAP_MOST = 0.5;        // the gap between tanks: half a tank, at most
-const FT_WATER = { Day: [[96, 196, 230], [14, 64, 122]], Night: [[30, 70, 112], [4, 14, 34]] };   // (fishlook.py's)
-function ftHash(k, s) {         // (a number in [0, 1) from two whole numbers, the same every time)
-  let x = (Math.imul(k, 2654435761) ^ Math.imul(s, 2246822519)) >>> 0;
-  x ^= x >>> 15; x = Math.imul(x, 2246822507) >>> 0;
-  x ^= x >>> 13; x = Math.imul(x, 3266489909) >>> 0;
-  x ^= x >>> 16;
-  return (x >>> 0) / 4294967296;
-}
-function ftSeed(name) { let h = 0; for (const ch of name) h = (Math.imul(h, 31) + ch.codePointAt(0)) >>> 0; return h; }
-function ftRound(x, a, b, w, h, r) {   // (a rounded box; a plain one where the browser can't)
-  x.beginPath();
-  if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h);
-}
-const ftMix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-const ftRgb = (c, a) => a === undefined ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function ftGrid(d) {            // who's where: {at: "c,r" -> tank}, what's next to what, and the gaps between them
-  const at = {}, gap = d.gap || [0, 0];
-  for (const t of d.tanks) at[t.c + "," + t.r] = t;
-  return { at, has: (c, r) => !!at[c + "," + r], gx: gap[0] || 0, gy: gap[1] || 0 };
-}
-async function drawFish() {
-  const box = $("#content"), token = ++libToken;
-  box.textContent = "";
-  const h = head("Fish Tank", "");
-  FT.sub = h.querySelector(".src");
-  box.append(h);
-  const ft = el("div", "ft");
-  const bar = el("div", "ft-bar");
-  FT.hint = el("p", "ft-hint", "");
-  FT.btn = button("chip", "Arrange");
-  FT.btn.title = "Drag your tanks into a grid: the fish swim between the ones next to each other";
-  FT.btn.onclick = () => { FT.arrange = !FT.arrange; FT.drag = null; ftWords(); };
-  bar.append(FT.hint, FT.btn);
-  FT.gaps = ftGapsRow();
-  const stage = el("div", "ft-stage");
-  FT.cv = el("canvas");
-  FT.cv.setAttribute("role", "img");
-  FT.cv.setAttribute("aria-label", "Your Pietatos' fish tanks");
-  stage.append(FT.cv);
-  ft.append(bar, FT.gaps, stage);
-  box.append(ft);
-  ftPointer(FT.cv);
-  ftWords();
-  ftStart(token);
-}
-function ftGapsRow() {           // Arrange's: the space between your screens (their frames), across and down
-  const row = el("div", "ft-gaps");
-  row.append(el("span", "ft-gaps-h", "Space between screens"));
-  for (const [i, name] of [[0, "Across"], [1, "Down"]]) {
-    const lab = el("label", "ft-gap"), out = el("span", "ft-gap-v", "0%");
-    const range = el("input");
-    range.type = "range"; range.min = "0"; range.max = String(FT_GAP_MOST * 100); range.step = "1"; range.value = "0";
-    range.setAttribute("aria-label", "Space between screens, " + name.toLowerCase());
-    range.dataset.i = String(i);
-    range.oninput = () => {
-      const d = FT.data;
-      out.textContent = range.value + "%";
-      if (!d) return;
-      d.gap = (d.gap || [0, 0]).slice();
-      d.gap[i] = Number(range.value) / 100;       // (at once, here; the Pi told when you stop moving it)
-      FT.backs = {};
-      FT.held = performance.now() + 8000;
-      clearTimeout(FT.sendGap);
-      FT.sendGap = setTimeout(ftSendGrid, 250);
-    };
-    lab.append(el("span", "", name), range, out);
-    row.append(lab);
-  }
-  row.hidden = true;
-  return row;
-}
-function ftSendGrid() {          // (the grid as it is here, and the gaps: to the Pi, which tells your others)
-  const d = FT.data;
-  if (!d) return;
-  const cells = {};
-  for (const t of d.tanks) cells[t.name] = [t.c, t.r];
-  FT.held = performance.now() + 8000;
-  pi("fishgrid", { cells, gap: d.gap || [0, 0] }).then(() => { FT.held = performance.now(); },
-                                                       (err) => { FT.held = 0; toast(err.message); });
-}
-function ftStart(token) {        // (again when the page is back from being hidden: the old ones stop)
-  const gen = ++FT.gen;
-  FT.last = 0;
-  ftPoll(token, gen);
-  requestAnimationFrame((t) => ftFrame(token, gen, t));
-}
-function ftWords() {
-  const d = FT.data;
-  FT.btn.textContent = FT.arrange ? "Done" : "Arrange";
-  FT.btn.setAttribute("aria-pressed", String(FT.arrange));
-  FT.cv.classList.toggle("arranging", FT.arrange);
-  const n = d ? d.tanks.length : 0;
-  FT.sub.textContent = !d ? "" : n === 1 ? "Just this one" : n + " tanks, joined up";
-  FT.hint.textContent = FT.arrange ? "Drag a tank to where you want it. Fish swim between tanks that touch."
-    : d && d.sharing === false ? "Sharing with your other Pietatos is off (Settings), so it's just this one."
-    : n > 1 ? "Tap a tank to feed it." : "Tap the tank to feed it. Your other Pietatos' tanks join it here.";
-  FT.gaps.hidden = !FT.arrange || n < 2;
-  if (d && !FT.gaps.hidden) {                    // (the sliders: as the grid has it)
-    for (const r of FT.gaps.querySelectorAll("input")) {
-      if (document.activeElement === r) continue;
-      r.value = String(Math.round(((d.gap || [0, 0])[Number(r.dataset.i)] || 0) * 100));
-      r.nextElementSibling.textContent = r.value + "%";
-    }
-  }
-}
-async function ftPoll(token, gen) {
-  while (ftLive(token, gen)) {
-    try {
-      const asked = performance.now();
-      const d = await api("/api/pi/fish");
-      if (!ftLive(token, gen)) return;
-      if (asked < FT.held) { await sleep(100); continue; }   // (asked before the grid you just made was in)
-      const was = FT.data;
-      FT.data = d; FT.got = performance.now();
-      if (!was || was.tanks.length !== d.tanks.length || was.sharing !== d.sharing || String(was.gap) !== String(d.gap)) ftWords();
-    } catch (e) {}
-    await sleep(250);
-  }
-}
-function ftLive(token, gen) {
-  return gen === FT.gen && token === libToken && L.tab === "fish" && !!FT.cv && FT.cv.isConnected && !document.hidden;
-}
-
-// -- sizes: each tank as big as fits, the gaps between them, and in Arrange, a ring of empty places round it ----------
-function ftLayout() {
-  const d = FT.data;
-  let cols = d ? d.cols : 1, rows = d ? d.rows : 1, off = 0;
-  const gap = FT.arrange || !d ? [0, 0] : d.gap || [0, 0], gx = gap[0] || 0, gy = gap[1] || 0;
-  if (FT.arrange) { off = 1; cols += 2; rows += 2; }   // (and a place free all round)
-  const across = cols + (cols - 1) * gx, down = rows + (rows - 1) * gy;
-  const room = FT.cv.parentElement.clientWidth || 600;
-  const tall = Math.max(240, window.innerHeight * 0.66);
-  const cw = Math.max(60, Math.floor(Math.min(room / across, tall / down * FT_ASPECT)));
-  const ch = Math.round(cw / FT_ASPECT);
-  return { cols, rows, off, cw, ch, gx, gy, w: Math.round(across * cw), h: Math.round(down * ch) };
-}
-function ftSize(lay) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1), cv = FT.cv;
-  if (cv.width !== Math.round(lay.w * dpr) || cv.height !== Math.round(lay.h * dpr)) {
-    cv.width = Math.round(lay.w * dpr); cv.height = Math.round(lay.h * dpr);
-    cv.style.width = lay.w + "px"; cv.style.height = lay.h + "px";
-    FT.backs = {};
-  }
-  return dpr;
-}
-
-// -- each tank's water: drawn once, kept -----------------------------------------------------------------------------
-function ftBack(t, d, g, cw, ch, dpr) {
-  const light = (t.decor || {}).light === "Night" ? "Night" : "Day";
-  const top = !g.has(t.c, t.r - 1), sides = [!g.has(t.c - 1, t.r), !g.has(t.c + 1, t.r), top, !g.has(t.c, t.r + 1)];
-  const key = [cw, ch, dpr, d.rows, t.r, g.gy, light, sides].join("|");
-  const kept = FT.backs[t.name];
-  if (kept && kept.key === key) return kept.c;
-  const c = document.createElement("canvas");
-  c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr);
-  const x = c.getContext("2d");
-  x.scale(dpr, dpr);
-  const [hi, deep] = FT_WATER[light], depth = Math.max(1, d.rows * (1 + g.gy) - g.gy), y0 = t.r * (1 + g.gy);
-  const grad = x.createLinearGradient(0, 0, 0, ch);    // (darker the deeper it is in the grid)
-  for (let i = 0; i <= 6; i++) grad.addColorStop(i / 6, ftRgb(ftMix(hi, deep, Math.pow((y0 + i / 6) / depth, 0.8))));
-  x.fillStyle = grad; x.fillRect(0, 0, cw, ch);
-  const glow = x.createRadialGradient(cw / 2, 0, 0, cw / 2, 0, cw * 0.7);   // (lighter up the middle, near the top)
-  glow.addColorStop(0, `rgba(226,246,255,${(top ? 0.16 : 0.06) * Math.max(0, 1 - y0 / depth * 1.6)})`);
-  glow.addColorStop(1, "rgba(226,246,255,0)");
-  x.fillStyle = glow; x.fillRect(0, 0, cw, ch);
-  const seed = ftSeed(t.name), fade = Math.max(0, 1 - y0 / depth * 1.3);
-  for (let i = 0; i < 5 && fade > 0; i++) {      // (light from the surface, in soft beams, fading as it goes down)
-    const bx = (ftHash(i, seed) * 1.25 - 0.25) * cw, spread = (0.03 + 0.05 * ftHash(i, seed + 3)) * cw;
-    const lean = (0.1 + 0.25 * ftHash(i, seed + 5)) * ch, a = (light === "Night" ? 0.05 : 0.1) * fade;
-    const beam = x.createLinearGradient(0, 0, 0, ch);
-    beam.addColorStop(0, `rgba(226,246,255,${a})`); beam.addColorStop(1, "rgba(226,246,255,0)");
-    x.fillStyle = beam;
-    x.beginPath(); x.moveTo(bx, 0); x.lineTo(bx + spread, 0); x.lineTo(bx + spread * 1.8 + lean, ch); x.lineTo(bx + lean, ch);
-    x.closePath(); x.fill();
-  }
-  if (top) {                                     // (the surface, seen from below: silvery)
-    const s = x.createLinearGradient(0, 0, 0, ch * 0.035);
-    s.addColorStop(0, `rgba(240,250,255,${light === "Night" ? 0.35 : 0.6})`); s.addColorStop(1, "rgba(240,250,255,0)");
-    x.fillStyle = s; x.fillRect(0, 0, cw, ch * 0.035);
-  }
-  const edge = (x0, y0_, x1, y1) => {            // (darker towards its glass)
-    const e = x.createLinearGradient(x0, y0_, x1, y1);
-    e.addColorStop(0, "rgba(0,10,30,.22)"); e.addColorStop(1, "rgba(0,10,30,0)");
-    x.fillStyle = e; x.fillRect(0, 0, cw, ch);
-  };
-  if (sides[0]) edge(0, 0, cw * 0.12, 0);
-  if (sides[1]) edge(cw, 0, cw * 0.88, 0);
-  if (sides[3]) edge(0, ch, 0, ch * 0.85);
-  FT.backs[t.name] = { key, c };
-  return c;
-}
-
-// -- a frame ---------------------------------------------------------------------------------------------------------------
-function ftFrame(token, gen, now) {
-  if (!ftLive(token, gen)) return;
-  requestAnimationFrame((t) => ftFrame(token, gen, t));
-  const dt = FT.last ? Math.min(0.1, (now - FT.last) / 1000) : 0;
-  FT.last = now;
-  const d = FT.data, cv = FT.cv;
-  const lay = ftLayout(), dpr = ftSize(lay), x = cv.getContext("2d");
-  x.setTransform(dpr, 0, 0, dpr, 0, 0);
-  x.clearRect(0, 0, lay.w, lay.h);
-  if (!d) {
-    x.fillStyle = "#9a94a3"; x.font = "15px system-ui, sans-serif"; x.textAlign = "center";
-    x.fillText("Looking for your fish…", lay.w / 2, lay.h / 2);
-    return;
-  }
-  if (FT.arrange) return ftArrangeFrame(x, d, lay);
-  const g = ftGrid(d), cw = lay.cw, ch = lay.ch;
-  const at = (t) => [t.c * (1 + g.gx) * cw, t.r * (1 + g.gy) * ch];   // (a tank's top left on the page)
-  for (const t of d.tanks) { const [x0, y0] = at(t); x.drawImage(ftBack(t, d, g, cw, ch, dpr), x0, y0, cw, ch); }
-  x.save();
-  x.beginPath();                                   // (nothing drawn outside the tanks: a fish in a gap's unseen)
-  for (const t of d.tanks) { const [x0, y0] = at(t); x.rect(x0, y0, cw, ch); }
-  x.clip();
-  const fr = Math.max(1.5, ch * 0.007);            // (the food: little flakes, outlined like the fish)
-  x.fillStyle = "rgb(222,128,56)"; x.strokeStyle = "rgb(60,34,22)"; x.lineWidth = Math.max(0.8, fr * 0.4);
-  for (const [fx, fy] of d.food) {
-    x.beginPath(); x.ellipse(fx * cw, fy * ch, fr * 1.2, fr * 0.75, 0.4, 0, Math.PI * 2); x.fill(); x.stroke();
-  }
-  ftFishes(x, d, dt, cw, ch);
-  x.restore();
-  const framed = g.gx > 0 || g.gy > 0;             // (the glass: round them all, or with gaps, round each)
-  x.strokeStyle = "rgba(190,226,250,.45)"; x.lineWidth = 2; x.lineCap = "square";
-  x.beginPath();
-  for (const t of d.tanks) {
-    const [ax, ay] = at(t), x0 = ax + 1, y0 = ay + 1, x1 = ax + cw - 1, y1 = ay + ch - 1;
-    if (framed || !g.has(t.c, t.r - 1)) { x.moveTo(x0, y0); x.lineTo(x1, y0); }
-    if (framed || !g.has(t.c, t.r + 1)) { x.moveTo(x0, y1); x.lineTo(x1, y1); }
-    if (framed || !g.has(t.c - 1, t.r)) { x.moveTo(x0, y0); x.lineTo(x0, y1); }
-    if (framed || !g.has(t.c + 1, t.r)) { x.moveTo(x1, y0); x.lineTo(x1, y1); }
-  }
-  x.stroke();
-  x.font = "600 12px system-ui, sans-serif"; x.textAlign = "left"; x.textBaseline = "top";
-  for (const t of d.tanks) {                       // (whose tank is whose)
-    const [ax, ay] = at(t);
-    x.fillStyle = "rgba(8,22,40,.55)";
-    const label = t.name + (t.me ? " (this one)" : ""), w = x.measureText(label).width + 14;
-    ftRound(x, ax + 8, ay + 8, w, 20, 10); x.fill();
-    x.fillStyle = t.colour || "#e4e8ee"; x.fillText(label, ax + 15, ay + 12);
-  }
-}
-function ftPic(kind, frame, size) {
-  const key = kind + "|" + frame + "|" + size;
-  let img = FT.pics[key];
-  if (!img) {
-    img = FT.pics[key] = new Image();
-    img.src = "/api/pi/fishpic?" + qs({ name: kind, id: frame, size });
-  }
-  return img.complete && img.naturalWidth ? img : null;
-}
-function ftFishes(x, d, dt, cw, ch) {
-  const age = Math.min(0.5, (performance.now() - FT.got) / 1000), k = Math.min(1, dt * 8);
-  const seen = new Set(), joined = d.tanks.length > 1, wags = d.wags || 8, g = ftGrid(d);
-  const size = FT_LEN * ch * (window.devicePixelRatio || 1) > 100 ? 160 : 96;
-  for (const f of d.fish.slice().sort((a, b) => a.y - b.y)) {
-    const tx = f.x + f.vx * age, ty = f.y + f.vy * age;   // (where it is now: as fast as it was swimming)
-    let s = FT.shown[f.name];
-    if (!s || Math.abs(s.x - tx) + Math.abs(s.y - ty) > 0.8) s = FT.shown[f.name] = { x: tx, y: ty, face: f.face, turn: 0, wag: 0 };
-    s.x += f.vx * dt; s.y += f.vy * dt;                  // (on as it was swimming, and put right a little at a time)
-    s.x += (tx - s.x) * k; s.y += (ty - s.y) * k;
-    if (f.face !== s.face && s.turn <= 0) s.turn = FT_TURN;
-    if (s.turn > 0) { const was = s.turn; s.turn -= dt; if (s.turn <= FT_TURN / 2 && was > FT_TURN / 2) s.face = f.face; }
-    s.wag += dt * wags * (0.5 + 2.5 * Math.hypot(f.vx, f.vy));   // (fishtank.py's wag_rate)
-    seen.add(f.name);
-    const fr = Math.floor(s.wag) % wags, img = ftPic(f.kind, Math.min(fr, ((wags / 2 - fr) % wags + wags) % wags), size);
-    const px = s.x * cw, py = s.y * ch, len = FT_LEN * ch;
-    if (img) {
-      const sc = len / size, squash = s.turn > 0 ? Math.max(0.2, Math.abs(Math.cos(s.turn / FT_TURN * Math.PI))) : 1;
-      const tilt = Math.abs(f.vx) + Math.abs(f.vy) <= 0.02 ? 0       // (resting: level)
-        : Math.max(-0.35, Math.min(0.35, Math.atan2(f.vy * ch, Math.abs(f.vx) * cw + 1e-6) * 0.8));
-      x.save(); x.translate(px, py); x.scale(s.face * squash, 1); x.rotate(tilt);
-      x.drawImage(img, -img.naturalWidth * sc / 2, -img.naturalHeight * sc / 2, img.naturalWidth * sc, img.naturalHeight * sc);
-      x.restore();
-    }
-    const c = Math.floor(s.x / (1 + g.gx)), r = Math.floor(s.y / (1 + g.gy));   // (whose fish it is: while it's in a
-    if (joined && g.has(c, r) && s.x - c * (1 + g.gx) <= 1 && s.y - r * (1 + g.gy) <= 1) {   //  tank, not between)
-      x.font = "600 11px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
-      const w = x.measureText(f.name).width + 12;
-      x.fillStyle = "rgba(8,22,40,.6)";
-      ftRound(x, px - w / 2, py + len * 0.34, w, 17, 8.5); x.fill();
-      x.fillStyle = f.colour || "#e4e8ee"; x.fillText(f.name, px, py + len * 0.34 + 8.5);
-    }
-  }
-  for (const name of Object.keys(FT.shown)) if (!seen.has(name)) delete FT.shown[name];
-}
-
-// -- Arrange: the tanks as tiles, dragged to where they go (the space between your screens shown between them) --------
-function ftArrangeFrame(x, d, lay) {
-  const cw = lay.cw, ch = lay.ch, drag = FT.drag, css = getComputedStyle(document.documentElement);
-  const line = css.getPropertyValue("--line-3").trim() || "rgba(128,128,128,.3)";   // (the page's, light or dark)
-  const accent = css.getPropertyValue("--accent-rgb").trim() || "96, 170, 228";
-  const gap = d.gap || [0, 0], ix = 6 + (gap[0] || 0) * cw / 2, iy = 6 + (gap[1] || 0) * ch / 2;
-  x.setLineDash([6, 6]); x.lineWidth = 1.5;
-  for (let r = 0; r < lay.rows; r++) for (let c = 0; c < lay.cols; c++) {
-    const hot = drag && drag.cell && drag.cell[0] === c && drag.cell[1] === r;
-    x.strokeStyle = hot ? `rgba(${accent}, .95)` : line;
-    x.strokeRect(c * cw + ix, r * ch + iy, cw - 2 * ix, ch - 2 * iy);
-  }
-  x.setLineDash([]);
-  for (const t of d.tanks) {
-    if (drag && drag.name === t.name) continue;
-    ftTile(x, t, (t.c + lay.off) * cw, (t.r + lay.off) * ch, cw, ch, false, ix, iy);
-  }
-  if (drag) {
-    const t = d.tanks.find((q) => q.name === drag.name);
-    if (t) ftTile(x, t, drag.x - cw / 2, drag.y - ch / 2, cw, ch, true, ix, iy);
-  }
-}
-function ftTile(x, t, x0, y0, cw, ch, lifted, ix, iy) {
-  const [hi, deep] = FT_WATER.Day, g = x.createLinearGradient(0, y0, 0, y0 + ch);
-  g.addColorStop(0, ftRgb(hi)); g.addColorStop(1, ftRgb(deep));
-  x.save();
-  if (lifted) { x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 24; x.shadowOffsetY = 10; x.globalAlpha = 0.92; }
-  x.fillStyle = g;
-  ftRound(x, x0 + ix, y0 + iy, cw - 2 * ix, ch - 2 * iy, 10); x.fill();
-  x.restore();
-  x.fillStyle = t.colour || "#e4e8ee";
-  x.beginPath(); x.arc(x0 + cw / 2, y0 + ch / 2 - 14, 6, 0, Math.PI * 2); x.fill();
-  x.fillStyle = "#f4f1f7"; x.font = "600 14px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.fillText(t.name, x0 + cw / 2, y0 + ch / 2 + 8, cw - 2 * ix - 12);
-}
-function ftAt(e) {
-  const b = FT.cv.getBoundingClientRect();
-  return [e.clientX - b.left, e.clientY - b.top];
-}
-function ftTankAt(px, py) {      // (the tank under a place on the page, not in a gap: or none)
-  const d = FT.data, lay = ftLayout(), g = ftGrid(d);
-  const c = Math.floor(px / (lay.cw * (1 + g.gx))), r = Math.floor(py / (lay.ch * (1 + g.gy)));
-  if (px - c * lay.cw * (1 + g.gx) > lay.cw || py - r * lay.ch * (1 + g.gy) > lay.ch) return null;
-  return d.tanks.find((q) => q.c === c && q.r === r) || null;
-}
-function ftPointer(cv) {
-  cv.addEventListener("pointerdown", (e) => {
-    const d = FT.data;
-    if (!d) return;
-    const lay = ftLayout(), [px, py] = ftAt(e);
-    if (!FT.arrange) {
-      const t = ftTankAt(px, py);
-      if (!t) return;
-      pi("fishfeed", { tank: t.name }).then(() => toast(t.me ? "Food in the tank" : "Food in " + t.name + "'s tank"),
-                                             (err) => toast(err.message));
-      return;
-    }
-    const c = Math.floor(px / lay.cw) - lay.off, r = Math.floor(py / lay.ch) - lay.off;
-    const t = d.tanks.find((q) => q.c === c && q.r === r);
-    if (!t) return;
-    FT.drag = { name: t.name, x: px, y: py, cell: [c + lay.off, r + lay.off] };
-    cv.setPointerCapture(e.pointerId);
-    cv.classList.add("dragging");
-  });
-  cv.addEventListener("pointermove", (e) => {
-    if (!FT.drag) return;
-    const lay = ftLayout(), [px, py] = ftAt(e);
-    FT.drag.x = px; FT.drag.y = py;
-    FT.drag.cell = [Math.max(0, Math.min(lay.cols - 1, Math.floor(px / lay.cw))), Math.max(0, Math.min(lay.rows - 1, Math.floor(py / lay.ch)))];
-  });
-  const drop = () => {
-    const drag = FT.drag, d = FT.data;
-    FT.drag = null;
-    cv.classList.remove("dragging");
-    if (!drag || !d) return;
-    const lay = ftLayout(), cells = {};
-    for (const t of d.tanks) cells[t.name] = [t.c + lay.off, t.r + lay.off];
-    const from = cells[drag.name], to = drag.cell;
-    const there = Object.keys(cells).find((n) => cells[n][0] === to[0] && cells[n][1] === to[1]);
-    if (there) cells[there] = from;              // (one there already: they swap)
-    cells[drag.name] = to;
-    const c0 = Math.min(...Object.values(cells).map((v) => v[0])), r0 = Math.min(...Object.values(cells).map((v) => v[1]));
-    for (const n of Object.keys(cells)) cells[n] = [cells[n][0] - c0, cells[n][1] - r0];
-    const cols = Math.max(...Object.values(cells).map((v) => v[0])) + 1;
-    const rows = Math.max(...Object.values(cells).map((v) => v[1])) + 1;
-    if (cols > FT_MOST || rows > FT_MOST) { toast("Six across or down, at most"); return; }
-    for (const t of d.tanks) { t.c = cells[t.name][0]; t.r = cells[t.name][1]; }   // (at once, here)
-    d.cols = cols; d.rows = rows;
-    FT.backs = {};
-    ftSendGrid();
-  };
-  cv.addEventListener("pointerup", drop);
-  cv.addEventListener("pointercancel", () => { FT.drag = null; cv.classList.remove("dragging"); });
-}
-
 // ---- the LED backlight: the LEDs behind the TV, as they're lit now, and their colour and the rest ----------------------
 const GL = { gen: 0, data: null, sig: "", board: null, list: null, lamps: null, wrap: null, sub: null, lampSig: "",
              lampRows: {} };                           // (lampRows: each ESP32 board's row, its colour shown in it)
@@ -5254,6 +5150,72 @@ function glDraw() {
   GL.sig = sig;
   GL.list.textContent = "";
   for (const r of rows) if (SET_DRAW[r.kind]) GL.list.append(SET_DRAW[r.kind](r));
+}
+// ---- the eyes: Waveshare's DualEye module on the Pi's pins, as they look now, and how they're to look ---------------------
+const DL = { gen: 0, data: null, sig: "", box: null, img: null, list: null, sub: null, shown: -1, loading: false };
+function drawDual() {
+  const box = $("#content"), token = ++libToken;
+  box.textContent = "";
+  const h = head("Eyes", "");
+  DL.sub = h.querySelector(".src");
+  box.append(h);
+  const wrap = el("div", "gl dl");
+  DL.box = el("div", "dl-eyes");
+  DL.box.setAttribute("role", "img");
+  DL.box.setAttribute("aria-label", "The eyes, as they look now");
+  DL.img = el("img");
+  DL.img.alt = "";
+  DL.img.hidden = true;
+  DL.img.onload = () => { DL.loading = false; DL.img.hidden = !(DL.data && DL.data.on); };
+  DL.img.onerror = () => { DL.loading = false; DL.img.hidden = true; };
+  DL.box.append(el("span", "dl-eye"), el("span", "dl-eye"), DL.img);
+  const side = el("div", "gl-side");
+  side.append(DL.box);
+  DL.list = el("div", "set-sec gl-set");
+  wrap.append(side, DL.list);
+  box.append(wrap);
+  DL.sig = ""; DL.shown = -1; DL.loading = false;
+  if (DL.data) dlDraw();
+  dlStart(token);
+}
+function dlStart(token) {        // (again when the page is back from being hidden: the old one stops)
+  const gen = ++DL.gen;
+  dlPoll(token, gen);
+}
+function dlKick() { if (L.tab === "dual" && DL.box && DL.box.isConnected) dlStart(libToken); }
+function dlLive(token, gen) {
+  return gen === DL.gen && token === libToken && L.tab === "dual" && !!DL.box && DL.box.isConnected && !document.hidden;
+}
+async function dlPoll(token, gen) {
+  while (dlLive(token, gen)) {
+    try {
+      const d = await api("/api/pi/dualeye");
+      if (!dlLive(token, gen)) return;
+      DL.data = d;
+      dlDraw();
+    } catch (e) {
+      if (DL.sub) DL.sub.textContent = e.message;
+    }
+    await sleep(DL.data && DL.data.on ? 250 : 1500);
+  }
+}
+function dlDraw() {
+  const d = DL.data;
+  if (!d || !DL.box) return;
+  DL.sub.textContent = d.status || "";
+  DL.sub.classList.toggle("bad", !!d.warn);
+  if (!d.on) DL.img.hidden = true;
+  else if (d.shown !== DL.shown && !DL.loading) {   // (a new picture of them: one at a time)
+    DL.shown = d.shown;
+    DL.loading = true;
+    DL.img.src = "/api/pi/dualpic?" + qs({ n: d.shown });
+  }
+  const sig = JSON.stringify(d.rows);
+  const busy = DL.list.contains(document.activeElement) && document.activeElement.matches("select, input");
+  if (sig === DL.sig || busy) return;          // (not while you're choosing in it)
+  DL.sig = sig;
+  DL.list.textContent = "";
+  for (const r of d.rows) if (SET_DRAW[r.kind]) DL.list.append(SET_DRAW[r.kind](r));
 }
 // the ESP32 boards on your network, found by themselves: each one's colour (what's playing, or one of its own, which
 // the board keeps; or, with music, a new one each beat or one that changes slowly), how bright it is, what a beat
@@ -5457,7 +5419,7 @@ async function glLampSet(b, what) {
 // A bank's eight buttons, laid out as on a controller: one pressed plays its sound here. A sound goes on a button by
 // being dragged there (onto a bank: its first free button), or picked in the list and then the button pressed. Sounds
 // are added from files (the button, or dropped anywhere on the page) or recorded with this browser's microphone, and
-// renamed or deleted in the list. What's changed here, the Pi's Soundboard has at once.
+// renamed, recorded again or deleted in the list. What's changed here, the Pi's Soundboard has at once.
 const SB = { gen: 0, data: null, sig: "", byId: new Map(), bank: store.get("sbbank", 0), picked: null, playing: new Map(),
   drag: null, edit: null, rec: null, busy: "", insecure: false, root: null, sub: null, hint: null, tabs: null,
   board: null, list: null, pack: null, pick: null };
@@ -5859,7 +5821,8 @@ function sbDrawList() {
   const d = SB.data, box = SB.list;
   box.textContent = "";
   const h = el("div", "sb-list-h");
-  h.append(el("h4", "", "Your sounds"));
+  const over = SB.rec && SB.rec.over ? SB.byId.get(SB.rec.over) : null;   // (one of them, recorded again)
+  h.append(el("h4", "", over ? over.name : "Your sounds"));
   const acts = el("div", "sb-do");
   if (SB.rec) {                                             // recording: how long, how loud, and Stop
     const wrap = el("div", "sb-rec"), meter = el("span", "sb-meter"), stop = button("btn2");
@@ -5876,7 +5839,7 @@ function sbDrawList() {
     const add = button("btn2", "Add sounds"), rec = button("btn2");
     add.onclick = () => SB.pick.click();
     rec.append(el("i", "sb-dot"), "Record");
-    rec.onclick = sbRecStart;
+    rec.onclick = () => sbRecStart();
     add.disabled = rec.disabled = !!SB.busy;
     acts.append(add, rec);
   }
@@ -5935,6 +5898,13 @@ function sbRow(s) {              // a sound in the list: heard, picked up, dragg
     if (!s.starter) {
       const rename = button("linkbtn", "Rename");
       rename.onclick = (e) => { e.stopPropagation(); SB.edit = { id: s.id }; sbDraw(); };
+      if (/\.wav$/i.test(s.id)) {
+        const again = button("linkbtn", "Re-record");
+        again.setAttribute("aria-label", "Record " + s.name + " again");
+        again.disabled = !!(SB.rec || SB.busy);
+        again.onclick = (e) => { e.stopPropagation(); sbRecStart(s.id); };
+        acts.append(again);
+      }
       acts.append(rename, armedLink("Delete", "sb:sound:" + s.id, () => { sbHush(s.id); sbDo({ do: "delete", id: s.id }); }));
     }
     r.draggable = true;
@@ -6070,7 +6040,8 @@ function sbNew(d, also) {        // a sound that's just arrived: where it is sho
 }
 
 // a sound recorded here: this browser's microphone, as it comes (one channel), kept on the Pi with its silence trimmed
-async function sbRecStart() {
+// (over: in the place of that one of yours)
+async function sbRecStart(over = null) {
   if (SB.rec || SB.busy) return;
   if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
     SB.insecure = true;
@@ -6095,7 +6066,8 @@ async function sbRecStart() {
   }
   for (const id of Array.from(SB.playing.keys())) sbHush(id);
   const node = new AudioWorkletNode(ctx, "pietato-rec");
-  const rec = SB.rec = { ctx, stream, parts: [], n: 0, most: ((SB.data && SB.data.rec_secs) || 20) * ctx.sampleRate, time: null, bar: null };
+  const rec = SB.rec = { ctx, stream, over, parts: [], n: 0, time: null, bar: null,
+    most: ((SB.data && SB.data.rec_secs) || 20) * ctx.sampleRate };
   node.port.onmessage = (e) => {
     if (SB.rec !== rec) return;
     const x = new Float32Array(e.data);
@@ -6124,9 +6096,12 @@ async function sbRecStop(keep) {
   SB.busy = "Keeping your recording…";
   sbDrawList();
   try {
-    const d = await api("/api/soundboard/sound?rec=1", { method: "PUT", body: sbWav(rec.parts, Math.min(rec.n, rec.most), rate), headers: { "Content-Type": "audio/wav" } });
+    const q = Object.assign({ rec: 1 }, rec.over ? { over: rec.over } : {});
+    const d = await api("/api/soundboard/sound?" + qs(q), { method: "PUT", headers: { "Content-Type": "audio/wav" },
+      body: sbWav(rec.parts, Math.min(rec.n, rec.most), rate) });
     SB.busy = "";
-    sbNew(d);
+    if (rec.over) { sbTake(d, true); toast((SB.byId.get(d.id) || { name: "It" }).name + " is replaced"); }
+    else sbNew(d);
   } catch (e) {
     SB.busy = "";
     toast(e.message);
@@ -6196,6 +6171,7 @@ async function setSave(key, value, ctl, quiet) {    // (what the Pi said, or nul
   if (ctl && ctl.isConnected) ctl.disabled = false;
   setKick(200);
   glKick();                                             // (Library's LED backlight: its LEDs and rows, as they are now)
+  dlKick();                                             // (...and its Eyes)
   return ok;
 }
 // something that can't be taken back: pressed once it asks, pressed again within 4 seconds it's done
@@ -6218,6 +6194,11 @@ function setRow(r, wide) {
   row.dataset.key = r.key;
   const l = el("div", "set-l"), c = el("div", "set-c");
   if (r.label) l.append(el("b", "", r.label));
+  if (r.swatch) {                                       // (the colour it is, beside its name: the Whisplay's light's)
+    const sw = el("span", "set-swatch");
+    sw.style.background = r.swatch;
+    (l.firstChild || l).append(sw);
+  }
   if (r.note) l.append(el("span", "set-note", r.note));
   if (r.status) {
     const st = el("span", "set-status " + (r.tone || ""));
@@ -6247,6 +6228,30 @@ function setChoose(r, v, ctl) {
   if (r.key === "wallpaper" && v === "Picture" && !r.picture) { SET.open.pics = true; drawSettings(); return; }
   if (r.confirm) { SET.ask[r.key] = v; drawSettings(); return; }     // (asked first: the Pi restarts for it)
   setSave(r.key, v, ctl && ctl.tagName === "SELECT" ? ctl : null);
+}
+const PICKS = {};                                       // a picture picker's (the eyes'): open or not, and its pictures
+function picksBox(r, p) {                               // your pictures, newest first: one tapped is theirs
+  if (p.box) return p.box;
+  const box = p.box = el("div", "set-pics");
+  box.append(el("p", "fr-note", "Looking for pictures…"));
+  api("/api/recent?n=60").then((j) => {
+    box.textContent = "";
+    if (!j.pictures.length) box.append(el("p", "fr-note", "There are no pictures on the Pi yet. Add some in Files."));
+    for (const q of j.pictures) {
+      const t = button("fr-thumb", "");
+      t.title = q.path; t.setAttribute("aria-label", "Use " + q.name);
+      t.setAttribute("aria-pressed", String(q.path === r.path));
+      const img = new Image();
+      img.loading = "lazy"; img.alt = "";
+      img.src = "/api/thumb?" + qs({ folder: "pictures", path: q.path });
+      t.append(img);
+      t.onclick = async () => {
+        if (await setSave(r.key, { folder: "pictures", path: q.path }, t)) { p.open = false; p.box = null; box.remove(); }
+      };
+      box.append(t);
+    }
+  }, (err) => { box.textContent = ""; box.append(el("p", "fr-note", err.message)); });
+  return box;
 }
 function setPics(r) {                                   // your pictures, for the background
   const box = el("div", "set-pics");
@@ -6304,6 +6309,27 @@ function setGo(key) {
     const t = $("#remoteCard .pads");
     if (t) t.scrollIntoView({ block: "start", behavior: REDUCED ? "auto" : "smooth" });
   }, 60);
+}
+// your own accent's sliders (Settings > Appearance > Accent color: Custom), as they're moved: the colour at once on
+// Custom's swatch and all over this page, before it's kept on the Pi (as each is let go). "#rrggbb", or "" without them
+function mixPreview(of) {                              // a colour's sliders as they are, by its row's dot (the light's)
+  const rgb = [0, 0, 0];
+  for (const s of document.querySelectorAll("input[data-mix-of]")) {
+    if (s.dataset.mixOf === of) rgb[Number(s.dataset.mix)] = Math.max(0, Math.min(255, Number(s.value)));
+  }
+  for (const sw of document.querySelectorAll(".set-row .set-swatch")) {
+    if (sw.closest(".set-row").dataset.key === of) sw.style.background = "rgb(" + rgb.join(", ") + ")";
+  }
+}
+function accentPreview() {
+  const parts = [...document.querySelectorAll("input[data-accent]")].sort((a, b) => a.dataset.accent - b.dataset.accent);
+  if (parts.length !== 3) return "";
+  const hex = "#" + parts.map((p) => Math.max(0, Math.min(255, Number(p.value))).toString(16).padStart(2, "0")).join("");
+  for (const sw of document.querySelectorAll('.set-row[data-key="accent"] .swatch[title="Custom"]')) {
+    sw.style.setProperty("--c", hex);
+  }
+  setAccent(hex);
+  return hex;
 }
 const SET_DRAW = {
   choice(r) {
@@ -6408,7 +6434,7 @@ const SET_DRAW = {
     const inp = setInput(r.placeholder, r.max, false, r.key);
     if (SET.typed[r.key] === undefined) inp.value = was;
     inp.setAttribute("aria-label", r.label);
-    const save = button("btn", "Save");
+    const save = button("btn", r.button || "Save");      // (the eyes' message: Show)
     save.type = "submit"; save.hidden = inp.value === was;
     inp.oninput = () => {
       if (inp.value === was) delete SET.typed[r.key];
@@ -6506,6 +6532,40 @@ const SET_DRAW = {
     }, "bad"));
     return row;
   },
+  pics(r) {                                             // one of your pictures (the eyes'): its name, Pick one, Remove
+    const [row, c] = setRow(r);
+    const p = PICKS[r.key] || (PICKS[r.key] = { open: false, box: null });
+    c.append(el("span", "set-here", r.value || "None"));
+    const pick = button("btn2", p.open ? "Close" : "Pick one");
+    pick.setAttribute("aria-expanded", String(p.open));
+    pick.onclick = () => {
+      p.open = !p.open;
+      pick.textContent = p.open ? "Close" : "Pick one";
+      pick.setAttribute("aria-expanded", String(p.open));
+      if (p.open) row.append(picksBox(r, p)); else if (p.box) { p.box.remove(); p.box = null; }
+    };
+    c.append(pick);
+    if (r.value) {
+      const off = button("btn2", "Remove");
+      off.onclick = () => setSave(r.key, "", off);
+      c.append(off);
+    }
+    if (p.open) row.append(picksBox(r, p));            // (kept as it was, the row drawn again: not looked for again)
+    return row;
+  },
+  buttons(r) {                                          // a few buttons, each doing what it says (a blink: both, left, right)
+    const [row, c] = setRow(r);
+    const box = el("div", "set-btns");
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", r.label);
+    for (const [v, label] of r.buttons) {
+      const b = button("btn2", label);
+      b.disabled = !!r.disabled;
+      b.onclick = () => setSave(r.key, v, b, true);
+      box.append(b);
+    }
+    c.append(box);
+    return row;
+  },
   action(r) {
     const [row, c] = setRow(r);
     const go = (b) => setSave(r.key, true, b, true);
@@ -6529,11 +6589,23 @@ const SET_DRAW = {
       inp.setAttribute("list", marks.id);
       box.append(marks);
     }
-    const out = el("span", "range-v", String(r.value));
-    inp.oninput = () => { out.textContent = inp.value; };
+    const out = el("span", "range-v" + (r.max >= 100 ? " wide3" : ""), String(r.value));
+    if (r.accent !== undefined) inp.dataset.accent = String(r.accent);   // (your own accent's red, green or blue)
+    if (r.mix !== undefined) { inp.dataset.mix = String(r.mix); inp.dataset.mixOf = r.mix_of; }   // (...the light's)
+    inp.oninput = () => {
+      out.textContent = inp.value;
+      if (r.accent !== undefined) accentPreview();
+      if (r.mix !== undefined) mixPreview(r.mix_of);
+    };
     inp.onchange = async () => {
       const v = Number(inp.value);
-      if (v !== r.value && await setSave(r.key, v, null, true)) r.value = v;
+      if (v !== r.value && await setSave(r.key, v, null, true)) {
+        r.value = v;
+        if (r.accent !== undefined && S.info) S.info.accent = accentPreview();
+      } else if (r.accent !== undefined || r.mix !== undefined) {   // (not taken: the colour as it is on the Pi again)
+        inp.value = r.value; out.textContent = String(r.value);
+        if (r.accent !== undefined) accentPreview(); else mixPreview(r.mix_of);
+      }
       unfocus(box);
     };
     box.append(inp, out);
@@ -7332,7 +7404,6 @@ document.addEventListener("visibilitychange", () => {
   if (S.view === "settings") setPoll();
   if (L.cat && L.tab === "cameras") drawLibrary();         // the pictures again
   if (L.cat && L.tab === "friend") friendPoll(libToken, 0);  // (what you were typing stays)
-  if (L.cat && L.tab === "fish" && FT.cv && FT.cv.isConnected) ftStart(libToken);   // (the fish again)
   if (L.cat && L.tab === "glow" && GL.board && GL.board.isConnected) glStart(libToken);   // (the LEDs again)
   if (L.cat && L.tab === "sound" && SB.root && SB.root.isConnected) sbStart(libToken);    // (the Soundboard again)
 });

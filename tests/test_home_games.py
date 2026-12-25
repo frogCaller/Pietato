@@ -1,7 +1,8 @@
 """The home screen's Games icon: a console you have games for (its picture from the Games list's, in its colour), the
 next one each time you come to the home screen (from an app, from the terminal, as it starts), in the Games list's
-order, round and round; drawn again without coming anew (a toast, the clock), the same one. Each look (Glass, Bright,
-Cards) draws it its own way. No games: the controller, as ever; games for one console: always that one."""
+order, round and round; drawn again without coming anew (a toast, the clock), the same one. Each look (Glass here
+first, then Bright and Cards) draws it its own way. No games: the controller, as ever; games for one console: always
+that one."""
 import json, os, shutil, subprocess, sys
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -17,6 +18,7 @@ g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PADS_FILE = S + 
 g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"
 json.dump({"settings": {}}, open(g.STATE_FILE, "w"))
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.games_dir = lambda: GAMES
 for t in g.LIBRARY:
     for key in ("files", "dirs"):
@@ -59,6 +61,7 @@ game("gb", "Tetris (World).gb")
 game("gba", "Advance Wars (USA).gba")
 game("nes", "Zelda (USA).nes")
 m = g.Media()
+m.set_setting("home_style", "Glass")         # (Glass's way first: Bright starts)
 m.enter()
 gi = m.tab_index("games")
 have = m.games_systems()
@@ -120,5 +123,22 @@ m.load_tab(gi)
 face = away_and_back()
 check(f"no games: the controller, as ever ({face})", face is None
       and pixels(m.home_icon("Games")) == pixels(g.made_fine(g.draw_icon("Games", size), 1)))
+
+# ---- the controller itself: a grip reaching down at each side, a gap between them, the same left and right ----
+for style, draw in (("Bright", g.draw_bright_icon), ("Glass", g.draw_icon), ("Cards", g.draw_glyph)):
+    N = 252
+    im = draw("Games", N).convert("RGBA")
+    k, o = (0.74, N * 0.13) if style == "Glass" else (1, 0)    # (Glass: a smaller glyph, in the middle of its tile)
+    ink = im.getpixel((round(o + 126 * k), round(o + 118 * k)))    # (its body, between the d-pad and the buttons)
+
+    def body(x, y, im=im, k=k, o=o, ink=ink):
+        """This point of the 252 square is the controller's own, not a hole in it or what's behind it."""
+        return sum(abs(a - b) for a, b in zip(im.getpixel((round(o + x * k), round(o + y * k))), ink)) < 90
+    check(f"{style}: its grips reach down at each side, with nothing between them",
+          body(48, 190) and body(204, 190) and not body(126, 180) and not body(20, 190))
+    check(f"{style}: ...its d-pad and its four buttons cut out of it", body(126, 118) and not body(86, 114)
+          and not any(body(x, y) for x, y in ((166, 97), (183, 114), (166, 131), (149, 114))) and body(166, 114))
+    wrong = sum(body(x, y) != body(251 - x, y) for y in range(140, 206, 3) for x in range(20, 126, 3))
+    check(f"{style}: ...and one side's the other's mirror ({wrong} points of {22 * 36} aren't)", wrong <= 12)
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}", flush=True)
 os._exit(0)

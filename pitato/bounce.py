@@ -9,7 +9,10 @@ soundboard.py: its page, drawn with this.)
 
 The shape's corners are 1 from its middle, and everything's measured that way: the page draws it as big as it fits.
 A ball goes in a straight line at the speed it's set to, and comes off a wall as off a mirror; off one that's turning
-into it, a little sooner, but never faster than it's set to (the shape turning doesn't speed the balls up)."""
+into it, a little sooner, but never faster than it's set to (the shape turning doesn't speed the balls up).
+
+It's drawn two ways: draw, on a picture of the page (its card's up, or the web page is looking); and an Easel, straight
+in the screen's own pixels, just the shape and its balls, many times a second while they move."""
 import itertools
 import math
 import random
@@ -31,6 +34,8 @@ AGAIN = 0.06                           # seconds before a ball's heard on the sa
 LIT = 0.3                              # seconds a wall stays lit after a ball hits it
 DIM = 0.55                             # a wall's colour, not lit: this much of it (the rest the page's)
 WALL = (5, 7)                          # px thick, its walls: on the GPi Case's screen, and a bigger one
+MARGIN = 12                            # px from its corners to the edge of its part of the page, at least
+PHASES = 8                             # an Easel's balls: drawn at this many places across a pixel, and down one
 SLIDERS = (("spin", "Spin", -10, 10, 2), ("speed", "Speed", 1, 12, 4), ("space", "Reverb", 0, 10, 4),
            ("echo", "Echo", 0, 10, 3), ("tone", "Tone", 0, 10, 5), ("drone", "Drone", 0, 10, 0))
 SAYS = {"spin": "Which way it turns, how fast", "speed": "How fast the balls go", "space": "A small room to a big hall",
@@ -121,8 +126,7 @@ class World:
         return [(math.cos(a + math.pi * (2 * k + 1) / n), math.sin(a + math.pi * (2 * k + 1) / n)) for k in range(n)]
 
     def corners(self):
-        n, a = self.sides, self.angle
-        return [(math.cos(a + 2 * math.pi * k / n), math.sin(a + 2 * math.pi * k / n)) for k in range(n)]
+        return corners_of(self.sides, self.angle)
 
     def step(self, dt):
         """dt seconds on (a step at a time): [(the wall, when it was hit, the ball, how hard, where across)]: a ball
@@ -250,6 +254,25 @@ def draw_panel(d, box, view, fonts):
         d.ellipse((kx - k, ty - k, kx + k, ty + k), fill=TEXT if on else co_mix(BG, TEXT, 0.6))
 
 
+def place(box):
+    """Where the shape goes in its part of the page (box: x0, y0, x1, y1), as big as fits: (its middle's x, y, how far
+    its corners are from there, how thick its walls are, how far a ball's edge is from its middle), px."""
+    x0, y0, x1, y1 = box
+    r = min(x1 - x0, y1 - y0) / 2 - MARGIN
+    return (x0 + x1) / 2, (y0 + y1) / 2, r, WALL[r > 220], max(4, r * RADIUS)
+
+
+def glow_of(lit, now):
+    """How lit a wall is (lit: when a ball last hit it): 1 as it's hit, down to 0 LIT seconds after."""
+    return min(1.0, max(0.0, 1.0 - (now - lit) / LIT)) if lit else 0.0
+
+
+def corners_of(sides, angle):
+    """The shape's corners, turned to angle, 1 from its middle."""
+    return [(math.cos(angle + 2 * math.pi * k / sides), math.sin(angle + 2 * math.pi * k / sides))
+            for k in range(sides)]
+
+
 def wall_shapes(corners, cx, cy, r, width):
     """Each wall as the page draws it: a four-cornered piece of the shape's outline, `width` thick, cut along the
     line from the shape's middle through each of its corners, so two walls meet exactly, in a point (corners: the
@@ -267,21 +290,142 @@ def draw(d, box, view, fonts, now):
     (the page under its top line). Its walls are one outline, as thick all the way round: a wall that's hit is
     brighter from corner to corner, and nothing shows where two walls meet. view: what screens/soundboard.py says of
     it (soundboard.py's Soundboard.bounce)."""
-    from .theme import BG, co_mix, TEXT
-    x0, y0, x1, y1 = box
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    r = min(x1 - x0, y1 - y0) / 2 - 12
-    lit = view["lit"]
+    from .theme import BG, co_mix
+    cx, cy, r, wall, br = place(box)
     colour = view["colour"]
     dim = co_mix(BG, colour, DIM)
-    for k, shape in enumerate(wall_shapes(view["corners"], cx, cy, r, WALL[r > 220])):
-        glow = max(0.0, 1.0 - (now - lit[k]) / LIT) if lit[k] else 0.0
+    for shape, lit in zip(wall_shapes(view["corners"], cx, cy, r, wall), view["lit"]):
+        glow = glow_of(lit, now)
         d.polygon(shape, fill=co_mix(dim, colour, glow) if glow else dim)
-    br = max(4, r * RADIUS)
     for x, y in view["balls"]:
         bx, by = cx + r * x, cy - r * y
         d.ellipse((bx - br, by - br, bx + br, by + br), fill=colour)
+    draw_words(d, box, view, fonts)
+
+
+def draw_words(d, box, view, fonts):
+    """What's said in the middle of the shape: that it's paused, or that there are no balls in it."""
+    from .theme import BG, co_mix, TEXT
+    cx, cy = place(box)[:2]
     if view["paused"]:
         d.text((cx, cy), "Paused", font=fonts["bold"], fill=TEXT, anchor="mm")
     elif not view["balls"]:
         d.text((cx, cy), "A adds a ball", font=fonts["small"], fill=co_mix(BG, TEXT, 0.6), anchor="mm")
+
+
+def filled(mask):
+    """Rows of True and False: each row True all the way from its first to its last (a notice's shape, from where
+    it's changed the page: the words in it too)."""
+    import numpy as np
+    return (np.maximum.accumulate(mask, axis=1)
+            & np.maximum.accumulate(mask[:, ::-1], axis=1)[:, ::-1])
+
+
+class Easel:
+    """The shape and its balls drawn straight in the screen's own pixels, their edges smooth. On a piece of the page as
+    it stands (lay: rows of packed pixels, the page's own colour where the shape goes), each frame draws just the
+    pixels they're on: how much of each is the shape's is worked out for it (0 to 255), and table has the screen's
+    pixel for that much of the shape's colour over the page's. It costs a small part of what drawing the page and
+    scaling it up to the screen does, so a small chip draws it several times as often.
+
+    middle: where the shape's middle is on that piece; r, wall, ball: how far its corners are from there, how thick its
+    walls are and how far a ball's edge is from its middle: all in the screen's pixels."""
+
+    def __init__(self, table, middle, r, wall, ball):
+        import numpy as np
+        self.np = np
+        self.table, self.middle, self.r, self.half = table, middle, r, wall / 2
+        self.sides = 0
+        self.reach = math.ceil(ball) + 1               # a ball: a disc, ready drawn, at each place in a pixel its
+        span = np.arange(-self.reach, self.reach + 2) + 0.5            # middle can be (PHASES across, as many down)
+        off = span[None, :] - ((np.arange(PHASES) + 0.5) / PHASES)[:, None]
+        far = np.sqrt(off[:, None, :, None] ** 2 + off[None, :, None, :] ** 2)
+        self.disc = (np.clip(ball + 0.5 - far, 0.0, 1.0) * 255 + 0.5).astype(np.uint8)
+
+    def lay(self, paper, over=None):
+        """The piece of the page to draw on, from the next frame on; over: what's on top of it all there (a notice), as
+        rows of True where it is, or None."""
+        np = self.np
+        self.out = np.array(paper)                     # the picture: a copy, in one piece (each frame's drawn on it)
+        self.levels = np.zeros(self.out.shape, np.uint8)   # how much of the shape's colour each pixel has
+        self.pixels, self.shades = self.out.reshape(-1), self.levels.reshape(-1)   # (them again, one after another)
+        self.walls, self.discs = None, []              # what the last frame drew: where its walls are, and its balls
+        self.over = None
+        if over is not None and over.any():
+            rows, cols = np.nonzero(over.any(axis=1))[0], np.nonzero(over.any(axis=0))[0]
+            at = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+            self.over = (at, over[at], self.out[at].copy())
+
+    def shape(self, sides):
+        """Another shape: what's the same for each of its frames, however it's turned."""
+        np = self.np
+        self.sides = sides
+        self.out_at = math.pi * (2 * np.arange(sides) + 1) / sides    # each wall's way out, before it's turned
+        self.far, self.slope = self.r * math.cos(math.pi / sides), math.tan(math.pi / sides)
+        self.edge = self.half + 0.5                    # from the middle of a wall to where there's none of it
+        self.length = (self.far + self.edge) * self.slope             # from the middle of a wall to its end
+        self.along = np.arange(math.ceil(2 * (self.length + 0.7072 * self.edge)) + 2)   # (as far as one goes, turned
+        self.across = np.arange(math.ceil(2.8285 * self.edge) + 1)                      #  any way, and as thick)
+
+    def draw(self, sides, angle, balls, lit):
+        """The shape turned to angle, each wall lit so much (0 to 255), and the balls ((x, y), of its corners'
+        distance): the paper with them on it."""
+        np = self.np
+        if self.walls is not None:                     # (the last frame's, gone: the page's own colour there)
+            self.shades[self.walls] = 0
+            self.pixels[self.walls] = self.table[0]
+        for at in self.discs:
+            self.levels[at] = 0
+            self.out[at] = self.table[0]
+        self.draw_walls(sides, angle, lit)
+        self.discs = [at for x, y in balls for at in (self.draw_ball(x, y),) if at is not None]
+        if self.over is not None:
+            at, mask, top = self.over
+            np.copyto(self.out[at], top, where=mask)
+        return self.out
+
+    def draw_walls(self, sides, angle, lit):
+        """The walls. Each is gone along a line of pixels at a time (down the page a wall that's more upright than
+        not, across it one that isn't), and across it at each line: as far as each pixel is from the middle of the
+        wall, so much of it is the wall's; past a corner, the next one's. All of them at once: an array's row each."""
+        np = self.np
+        if sides != self.sides:
+            self.shape(sides)
+        turn = self.out_at + angle
+        ux, uy = np.cos(turn), -np.sin(turn)           # its way out, on the page (y goes down)
+        tall = np.abs(ux) >= np.abs(uy)                # (upright: gone along down the page)
+        cx, cy = self.middle
+        u, v = np.where(tall, ux, uy)[:, None], np.where(tall, uy, ux)[:, None]   # ...across a line, and along it
+        mid, on = np.where(tall, cx, cy)[:, None], np.where(tall, cy, cx)[:, None]
+        first = np.floor(on + self.far * v - self.edge * np.abs(v) - self.length * np.abs(u))
+        b = first + self.along + 0.5 - on              # each line, from the shape's middle
+        start = np.floor(mid + (self.far - b * v) / u - self.edge / np.abs(u))   # ...and its first pixel
+        a = start + 0.5 - mid
+        small = np.float32                             # (figures half as long: quicker, and near enough)
+        u32, v32 = u.astype(small)[:, :, None], v.astype(small)[:, :, None]
+        across = self.across.astype(small)
+        out = (a * u + b * v).astype(small)[:, :, None] + across * u32         # how far out each pixel is, that
+        side = (b * u - a * v).astype(small)[:, :, None] - across * v32        # wall's way; how far along the wall
+        much = small(self.edge) - np.abs(out - small(self.far))
+        its = (much > 0) & (np.abs(side) <= out * small(self.slope))
+        w = self.out.shape[1]
+        step, line = np.where(tall, 1, w)[:, None], np.where(tall, w, 1)[:, None]
+        at = (start.astype(np.intp) * step + (first.astype(np.intp) + self.along) * line)[:, :, None] \
+            + (self.across * step)[:, None, :]
+        self.walls = at = at[its]
+        level = (np.minimum(much, small(1)) * np.asarray(lit, small)[:, None, None])[its].astype(np.uint8)
+        self.shades[at] = level
+        self.pixels[at] = self.table[level]
+
+    def draw_ball(self, x, y):
+        """A ball, over what's there (where it is on the paper; None: off its edge)."""
+        px, py, k = self.middle[0] + self.r * x, self.middle[1] - self.r * y, self.reach
+        x0, y0 = math.floor(px), math.floor(py)
+        h, w = self.out.shape
+        if not (k <= x0 < w - k - 1 and k <= y0 < h - k - 1):
+            return None
+        at = (slice(y0 - k, y0 + k + 2), slice(x0 - k, x0 + k + 2))
+        tile = self.levels[at]
+        self.np.maximum(tile, self.disc[int((py - y0) * PHASES), int((px - x0) * PHASES)], out=tile)
+        self.out[at] = self.table[tile]
+        return at

@@ -90,7 +90,7 @@ KINDS = {   # what goes where when the page picks for you
 }
 SETTINGS_FILES = ["radio.txt", "streams.txt", "streams.m3u", "finance.txt", "crypto.txt", "camera.txt", "bot.txt",
                   "homeassistant.txt", "plex.txt", "jellyfin.txt", "pihole.txt",   # media mode's settings: in static/
-                  "soundboard.txt"]
+                  "soundboard.txt", "shortcuts.txt"]
 PRIVATE = {"webui.txt", "homeassistant.txt", "plex.txt", "jellyfin.txt", "pihole.txt",   # passwords and keys:
            "retroachievements.txt", "hotspot.txt"}                                             # never shown
 INLINE = set(KINDS["music"] + KINDS["videos"] + KINDS["pictures"] + [".pdf", ".txt", ".md"])
@@ -100,10 +100,11 @@ BAD_CHARS = re.compile(r"[\x00-\x1f\x7f/\\]")
 CONTROL = ("127.0.0.1", 5480)                   # pitato.py's media mode, on this Pi only
 CONTROL_KEY = "/run/pitato/control-key"       # ...and the key it asks for (made at its start)
 PI_GET = {"state", "screen", "catalog", "channels", "radio", "icon", "cameras", "camframe", "friend", "friendpic",
-          "computers", "bluetooth", "settings", "places", "fish", "fishpic", "glow", "wall"}
+          "computers", "bluetooth", "settings", "places", "glow", "wall", "dualeye", "dualpic",
+          "walkie", "walkiesound"}
 PI_POST = {"press", "open", "play", "show", "here_move", "here_back", "player", "learn", "mode", "reset_pads", "pad_swap",
            "camera", "friend",
-           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "fishfeed", "fishgrid"}
+           "computer", "bluetooth", "settings", "tap", "swipe", "scroll", "type", "term", "save", "walkiesay"}
 PI_ARGS = ("what", "genre", "q", "name", "size", "addr", "id", "after", "wait", "w")
 FRAME_WAIT = 20                                 # seconds the page's request for the screen's next picture waits, at most
 PI_BODY_MOST = 1 << 20                          # bytes a request for media mode can be, at most (all it takes itself)
@@ -273,7 +274,9 @@ def free_name(path):
 
 
 def natural(text):
-    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", text)]
+    """A name, to put names in the order you'd read them: 2 before 10. (Every other piece is a number: the ones cut
+    out as numbers. A raised 2 or a ringed 1 isn't one, though Python calls it a digit.)"""
+    return [int(t) if k % 2 else t.lower() for k, t in enumerate(re.split(r"(\d+)", text))]
 
 
 def count_files(root, limit=100000):
@@ -305,13 +308,14 @@ def host_ok():
 
 
 PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "computers",
-             "bluetooth", "settings", "places", "fish", "glow"}   # (pictures load without it)
+             "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/band", "/api/covers", "/api/covers/file", "/api/hotspot")
-PEER_LOCKED = ("/api/pilot", "/api/name")   # ...and these from your network only, and with the page's password if it
-                                            # has one (another of yours controlling this one can do what the page's
-                                            # remote can; or rename it)
+              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten",
+              "/api/settings_copy")
+PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
+                                            # password if it has one (another of yours controlling this one can do what
+                                            # the page's remote can; or rename it; or pause what it's playing)
 
 
 def loopback(addr):
@@ -389,17 +393,19 @@ def no_frames(resp):
 PI_MODEL = "/proc/device-tree/model"            # a Pi's model; a PC hasn't one...
 DMI = os.environ.get("PITATO_DMI") or "/sys/class/dmi/id"   # ...but its firmware's description of itself
                                                             # (pitato/system.py's is_pc: the tests' stand-in too)
-COMPATIBLE = "/proc/device-tree/compatible"    # an RK3326 handheld's chip, in its device tree (pitato/handheld.py's)
+COMPATIBLE = "/proc/device-tree/compatible"    # a handheld's chip, in its device tree...
+HANDHELD_CHIPS = (b"rockchip,rk3326", b"arm,sun50iw10p1")   # (an RK3326: pitato/handheld.py's; a TrimUI Brick Pro's)
 PC_WORDS = re.compile(r"\b([Tt]he|[Tt]his|[Yy]our|[Aa]) Pi\b(?![-\w]| \d| Zero| OS| Case)")
 
 
 def is_handheld():
-    """An RK3326 handheld (the R36S and its kind, on dArkOS) rather than a Pi or a PC."""
+    """A handheld (an RK3326's: the R36S and its kind, on dArkOS; a TrimUI Brick Pro) rather than a Pi or a PC."""
     try:
         with open(COMPATIBLE, "rb") as f:
-            return b"rockchip,rk3326" in f.read().split(b"\0")
+            chips = f.read().split(b"\0")
     except OSError:
         return False
+    return any(c in chips for c in HANDHELD_CHIPS)
 
 
 def is_pc():
@@ -419,32 +425,41 @@ def machine_word():
 
 
 def pc_said(text):
-    """What the server says, as it goes on a PC: "the PC", not "the Pi" (on an RK3326 handheld, "the handheld")."""
+    """What the server says, as it goes on a PC: "the PC", not "the Pi" (on a handheld, "the handheld")."""
     word = machine_word() if isinstance(text, str) else None
     return PC_WORDS.sub(lambda m: m.group(1) + " " + word, text) if word else text
 
 
+SAYS = ("error", "said", "note", "why", "confirm", "status", "about")   # an answer's words of Pietato's own
+
+
+def words_here(out):
+    """An answer, with Pietato's own words in it as they go here (pc_said): names, titles and paths stay as they are."""
+    if isinstance(out, dict):
+        return {k: pc_said(v) if k in SAYS and isinstance(v, str) else words_here(v) for k, v in out.items()}
+    return [words_here(v) for v in out] if isinstance(out, list) else out
+
+
 @app.after_request
-def pc_errors(resp):
-    """On a PC, an error's words say "the PC", not "the Pi" (the server's own, or media mode's passed on)."""
-    if resp.mimetype != "application/json" or resp.direct_passthrough or resp.is_streamed or resp.status_code < 400 \
-            and b'"error"' not in resp.get_data():
+def pc_words(resp):
+    """On a PC, an answer's words say "the PC", not "the Pi": an error's, a setting's note (the server's own, or media
+    mode's passed on)."""
+    if resp.mimetype != "application/json" or resp.direct_passthrough or resp.is_streamed or not machine_word() \
+            or b" Pi" not in resp.get_data():
         return resp
     try:
         data = json.loads(resp.get_data(as_text=True))
     except ValueError:
         return resp
-    if isinstance(data, dict) and isinstance(data.get("error"), str):
-        said = pc_said(data["error"])
-        if said != data["error"]:
-            data["error"] = said
-            resp.set_data(json.dumps(data))
+    said = words_here(data)
+    if said != data:
+        resp.set_data(json.dumps(said))
     return resp
 
 
 def page_file(path, mimetype=None):
     """One of the page's own files, handed out: on a PC, what it says about the Pi says "the PC" instead (never a
-    Pi-hole, a Pi 4 or a Pi Zero); on an RK3326 handheld, "the handheld"."""
+    Pi-hole, a Pi 4 or a Pi Zero); on a handheld, "the handheld"."""
     word = machine_word()
     if not word:
         return send_file(path, mimetype=mimetype)
@@ -1057,6 +1072,19 @@ def shared():
     return resp
 
 
+@app.post("/api/settings_copy")
+def settings_copy():
+    """Another of your Pietatos asks to copy this one's settings and sign-ins (Settings > Copy settings there:
+    pitato/screens/settingscopy.py): nothing's handed out till somebody says yes on this one, and then only sealed for
+    the one that asked, which alone can open it. Then whether that's been said yet (look), or it's not wanted (stop)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("kind") not in ("ask", "look", "stop"):
+        return jsonify(ok=False, error="What's that?"), 400
+    cmd = {k: body[k][:5000] for k in ("kind", "ask", "cert") if isinstance(body.get(k), str)}
+    cmd["from"] = request.remote_addr
+    return pi_reply(ask_pi("POST", "/settingscopy", cmd, timeout=12))
+
+
 @app.get("/api/hotspot")
 def hotspot():
     """This Pietato's hotspot's name and password (Settings > WiFi > Hotspot), for another of yours to join it by itself
@@ -1198,7 +1226,7 @@ def together():
 
 
 PARTY_KEYS = ("kind", "token", "port", "at", "pos", "item", "src", "what", "song", "n", "paused", "new", "clock",
-              "back")
+              "back", "bored")
 
 
 @app.post("/api/party")
@@ -1215,21 +1243,34 @@ def party():
     return pi_reply(ask_pi("POST", "/party", cmd, timeout=8))
 
 
-BAND_KEYS = ("kind", "token", "port", "members", "want", "plan", "seat", "who", "does", "person", "you", "what")
-
-
-@app.post("/api/band")
-def band():
-    """The Band (Apps > Band: pitato/band.py, screens/band.py): another of your Pietatos that's started one asks this
-    one to join it, then says the plan (the song, when it started, this one's instrument); or, to the one that started
-    it, another in it says what it's doing, asks for an instrument, or says it's left."""
+@app.post("/api/walkie")
+def walkie():
+    """The intercom (Home > Intercom: pitato/walkie.py, screens/walkie.py): something's about to be said on
+    another of your Pietatos, for this one to come and get (where, and the key to ask for it with) and play as it
+    comes (only: it's for this one alone). Pietato answers only one of yours (one it's heard lately, at this
+    address)."""
     body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body.get("kind") not in ("start", "join", "plan", "status", "seat", "ask",
-                                                              "leave", "stop"):
+    if not isinstance(body, dict) or body.get("kind") != "start":
         return jsonify(ok=False, error="What's that?"), 400
-    cmd = {k: body[k] for k in BAND_KEYS if k in body}
+    cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read", "message", "only") if k in body}
     cmd["from"] = request.remote_addr
-    return pi_reply(ask_pi("POST", "/band", cmd, timeout=8))
+    return pi_reply(ask_pi("POST", "/walkie", cmd, timeout=8))
+
+
+ROTTEN_KEYS = ("kind", "key", "port", "v", "why", "text")
+
+
+@app.post("/api/rotten")
+def rotten():
+    """Rotten (Games > Rotten: pitato/rotten.py, screens/rotten.py): another of your Pietatos asks this one to play
+    (it's asked on its screen), or not any more; to the one that asked, that it's no; or a line for this one to say
+    out loud, playing as the other's bot. (The game itself has a connection of its own: rottenlink.py.)"""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("kind") not in ("invite", "stop", "no", "say"):
+        return jsonify(ok=False, error="What's that?"), 400
+    cmd = {k: body[k] for k in ROTTEN_KEYS if k in body}
+    cmd["from"] = request.remote_addr
+    return pi_reply(ask_pi("POST", "/rotten", cmd, timeout=8))
 
 
 # ---- your Pietatos' group chat (pitato/circle.py, screens/group.py) -------------------------------------------------
@@ -1282,6 +1323,86 @@ def pilot():
         cmd["has"] = [b for b in body["has"][:32] if isinstance(b, str) and len(b) <= 12]
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/pilot", cmd, timeout=12))
+
+
+@app.post("/api/playing")
+def playing():
+    """Housewalk, played on another of your Pietatos (pitato/housewalk.py), with this one in its house: what this one's
+    playing (look), or that paused (pause) or played on (resume)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("do") not in ("look", "pause", "resume"):
+        return jsonify(ok=False, error="What's that?"), 400
+    return pi_reply(ask_pi("POST", "/playing", {"do": body["do"], "from": request.remote_addr}, timeout=8))
+
+
+# ---- Housewalk's house editor (Library > Housewalk): your house made into the game, in your Games here ------------
+HOUSE_EDITOR = os.path.join(TOP, "housewalk", "editor.html")   # (setup.sh puts it beside the page's own files)
+HOUSE_LAYOUT = "housewalk.json"     # your house as the editor has it, in the static folder (it opens with it)
+HOUSE_ROM = ("gba", "housewalk.gba")   # ...and the game made of it, in Games (listed instead of the sample house)
+HOUSE_MOST = 8 << 20                # (the game is a few hundred KB: a GBA game can't be more than 32 MB)
+
+
+@app.get("/housewalk/editor.html")
+def house_editor():
+    """The editor, as Library > Housewalk shows it (its Save puts the game here, in Games)."""
+    if not os.path.isfile(HOUSE_EDITOR):
+        return Response(pc_said("Housewalk's editor isn't on the Pi yet: System > Update software"), 404)
+    resp = page_file(HOUSE_EDITOR)
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.get("/api/housewalk")
+def house_layout():
+    """Your house as it was last saved here (layout: null, none yet)."""
+    if request.headers.get("X-Pitato-Page") != "1":
+        return jsonify(error="Only the page asks for that"), 403
+    try:
+        with open(os.path.join(STATIC, HOUSE_LAYOUT), encoding="utf-8") as f:
+            layout = json.load(f)
+    except (OSError, ValueError):
+        layout = None
+    return jsonify(layout=layout if isinstance(layout, dict) else None)
+
+
+@app.put("/api/housewalk")
+def house_save():
+    """The editor's Save: the game it made (Housewalk, by its cartridge's code) in Games/gba as housewalk.gba, and the
+    house it's made of kept, for the editor next time."""
+    if request.headers.get("X-Pitato-Page") != "1":
+        return jsonify(error="Only the page saves that"), 403
+    if (request.content_length or 0) > 2 * HOUSE_MOST:
+        return jsonify(error="That's too big for a house"), 413
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    try:
+        rom = base64.b64decode(str(body.get("rom") or ""), validate=True)
+    except ValueError:
+        rom = b""
+    layout = body.get("layout")
+    if not 0xC0 <= len(rom) <= HOUSE_MOST or rom[0xAC:0xB0] != b"HWLK":
+        return jsonify(error="That isn't Housewalk"), 400
+    if not isinstance(layout, dict) or not isinstance(layout.get("grid"), list):
+        return jsonify(error="That isn't a house"), 400
+    games = root_of("games")
+    folder = os.path.join(games, HOUSE_ROM[0])
+    try:
+        os.makedirs(folder, exist_ok=True)
+        if len(rom) > shutil.disk_usage(folder).free - SPARE:
+            return jsonify(error="Not enough space on the Pi"), 507
+        for path, data in ((os.path.join(folder, HOUSE_ROM[1]), rom),
+                           (os.path.join(STATIC, HOUSE_LAYOUT), json.dumps(layout).encode())):
+            tmp = os.path.join(os.path.dirname(path), f".{os.path.basename(path)}.{uuid.uuid4().hex[:8]}.part")
+            try:
+                with open(tmp, "wb") as f:
+                    f.write(data)
+                os.replace(tmp, path)
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+    except OSError:
+        return jsonify(error="Couldn't save it on the Pi"), 500
+    return jsonify(ok=True, game="/".join((FOLDERS["games"],) + HOUSE_ROM))
 
 
 @app.post("/api/name")
@@ -1378,7 +1499,7 @@ def pi_get(what):
         return resp
     slow = what in ("channels", "radio", "camframe", "computers", "places")   # these ask the internet, a camera or
                                                                                # a computer
-    cache = "private, max-age=86400" if what in ("icon", "friendpic", "fishpic") else \
+    cache = "private, max-age=86400" if what in ("icon", "friendpic") else \
         "private, max-age=3600" if what == "wall" else "no-store"   # (those never change; a background's little
                                                                     # picture might, with new software)
     return pi_reply(ask_pi("GET", path, timeout=40 if slow else 10), cache=cache)
@@ -1418,8 +1539,9 @@ def pi_post(what):
         if private(os.path.basename(full)):
             abort(403)
         data = {"path": full}
-    if what == "settings" and data.get("key") == "picture":   # a picture of yours for the background: where it is
-        pic = data.get("value")
+    if what == "settings" and (data.get("key") == "picture" or data.get("key") == "dual_picture"
+                               and data.get("value") not in ("", None)):   # a picture of yours for the background,
+        pic = data.get("value")                                            # or the eyes': where it is
         if not isinstance(pic, dict):
             return jsonify(error="Bad request"), 400
         root, full, parts = locate(pic.get("folder", ""), pic.get("path", ""))
@@ -1587,9 +1709,10 @@ def sound_state(B, banks, off, files, **more):
                  "starters_off": len(B.starters_off(banks, starters))}, **more)
 
 
-def sound_told():
-    """Media mode told something's changed: its Soundboard, if it's open, looks now (and in a second anyway)."""
-    ask_pi("POST", "/soundboard", {"changed": True}, timeout=2)
+def sound_told(renamed=None):
+    """Media mode told something's changed: its Soundboard, if it's open, looks now (and in a second anyway). renamed:
+    a sound of yours and its new name (None: it's deleted), for the Sequencer's rows that have it."""
+    ask_pi("POST", "/soundboard", {"changed": True, **({"renamed": renamed} if renamed else {})}, timeout=2)
 
 
 def sound_loop(got, part="loop"):
@@ -1664,11 +1787,12 @@ def soundboard_sound():
 def soundboard_add():
     """A sound added to your Soundboard folder (the request's body): a wav, mp3 or ogg file (?name=), put on My
     sounds' first free button, or on the one asked for (&bank=2&pad=a). ?rec=1: a recording the page made (a WAV),
-    its silence trimmed, called Recording 1, 2..."""
+    its silence trimmed, called Recording 1, 2... (&over=Recording 1.wav: in the place of that one of yours)"""
     if request.headers.get("X-Pitato-Page") != "1":
         return Response("Only the page asks for that", 403)
     B = soundbank()
     rec = request.args.get("rec") == "1"
+    over = request.args.get("over") if rec else None
     name = "recording.wav" if rec else clean_name(request.args.get("name", ""))
     if B.sound_name(name) is None:
         return jsonify(error="A sound's a wav, mp3 or ogg file"), 415
@@ -1701,10 +1825,15 @@ def soundboard_add():
             return jsonify(error=why), 422
         with SOUND_TURN:
             taken = os.listdir(folder)
-            if sum(1 for n in taken if B.sound_name(n)) >= B.FILES_MOST:
+            if over and not (over in taken and B.replaceable(over)):
+                os.remove(tmp)
+                return jsonify(error="That sound isn't there any more"), 404
+            if not over and sum(1 for n in taken if B.sound_name(n)) >= B.FILES_MOST:
                 os.remove(tmp)
                 return jsonify(error=f"That's as many sounds as it takes ({B.FILES_MOST})"), 409
-            if rec:
+            if over:
+                name = over
+            elif rec:
                 name = B.recording_name(taken)
             elif name.lower() in {n.lower() for n in taken}:
                 name = B.free_name(taken, *os.path.splitext(name))
@@ -1826,7 +1955,7 @@ def soundboard_do():
             sound_keep(B, banks, off)
     except OSError as ex:
         return jsonify(error=f"It couldn't be done ({ex.strerror or ex})"), 500
-    sound_told()
+    sound_told([sid, more.get("id")] if do in ("rename", "delete") else None)
     return jsonify(sound_state(B, banks, off, files, **more))
 
 

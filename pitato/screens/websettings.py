@@ -8,7 +8,7 @@ import threading
 import time
 import urllib.parse
 
-from ..config import (ACCENT_PARTS, ACCENTS, ATTRACT_CHOICES, WALLPAPERS, clean_name, edit_config, home_dir,
+from ..config import (ACCENT_PARTS, ACCENTS, WALLPAPERS, clean_name, edit_config, home_dir,
                       read_config, settings_glob)
 from ..theme import CUSTOM, custom_rgb, rgb_text
 from ..homeassistant import ha_typed_url, ha_url, save_ha
@@ -28,6 +28,7 @@ from ..cheevos import LoginError, ra_account, ra_forget, ra_login, ra_save
 from .weather import WX_UNITS
 from .games import DS_SCREENS, DS_TOUCH, GAME_PICTURES
 from .glow import GLOW_KEYS, STRIP_LEAST, STRIP_MOST
+from .dualeye import DUAL_KEYS
 
 ENTITY = re.compile(r"[a-z_]+\.[a-z0-9_]+")          # a Home Assistant entity: light.kitchen
 COIN = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")         # a coin, as CoinGecko knows it: bitcoin, shiba-inu
@@ -38,6 +39,15 @@ WIFI_SAID = 30                                         # seconds: how connecting
 
 def hex_of(rgb):
     return "#%02x%02x%02x" % tuple(rgb)
+
+
+def byte_of(value):
+    """A slider's value, as the web page sends it: a whole number from 0 to 255 (None: it isn't one)."""
+    whole = isinstance(value, int) or isinstance(value, float) and value.is_integer() \
+        or isinstance(value, str) and value.strip().isdigit()
+    if isinstance(value, bool) or not whole or not 0 <= int(float(value)) <= 255:
+        return None
+    return int(float(value))
 
 
 def words_list(text, pattern, upper=False):
@@ -91,7 +101,8 @@ class WebSettingsScreen:
             return {"status": words, "tone": "busy" if ok == "busy" else "ok" if ok else "bad"}
 
         # Appearance and Screen, as the Pi's Settings has them (its two pages of settings), and the rest of its own
-        own = [{"key": k, "label": name, "kind": "range", "value": custom_rgb()[i], "min": 0, "max": 255}
+        own = [{"key": k, "label": name, "kind": "range", "value": custom_rgb()[i], "min": 0, "max": 255,
+                "accent": i}                      # (which of its red, green and blue: the page shows it as it moves)
                for i, (k, name) in enumerate(ACCENT_PARTS)] if self.setting("accent") == CUSTOM else []
         sec("appearance", "Appearance", [
             choice("wallpaper", choices=WALLPAPERS, picture=os.path.basename(self.setting("picture") or ""),
@@ -110,33 +121,43 @@ class WebSettingsScreen:
                                        "If nobody says so, it goes back."))
         if "turn" in root:
             rows.append(choice("turn"))
-        if "oled" in root:
-            rows.append(self.web_oled_row())
-        if "eink" in root:
-            rows.append(self.web_eink_row())
-        if "hat_flip" in root:                     # (upside down: there while one of the two is on)
-            rows.append(self.web_flip_row(root["hat_flip"][1]))
         sec("screen", "Screen", rows)
+        if "hats" in root:                         # (HATs: the one on the Pi's pins, then its own rows)
+            hats = [self.web_hat_row()]
+            if "oled" in root:
+                hats.append(self.web_oled_row())
+            if "eink" in root:
+                hats.append(self.web_eink_row())
+            if "lcd" in root:                      # (a 1.69 inch LCD's: what it shows, and which way up it is)
+                hats.append(self.web_lcd_row())
+            if "lcd_turn" in root:
+                hats.append(self.web_lcd_turn_row(root["lcd_turn"][1]))
+            if "lcd_led" in root:
+                hats.append(self.web_lcd_led_row(root["lcd_led"][1]))
+            if "lcd_led_colour" in root:           # (...and its colour: the accent's or your own, its sliders)
+                hats += self.web_lcd_colour_rows(root["lcd_led_colour"][1])
+            if "hat_flip" in root:                 # (upside down: there while one of the two is on)
+                hats.append(self.web_flip_row(root["hat_flip"][1]))
+            sec("hats", "HATs", hats)
         battery = choice("battery")
         if battery["value"] not in ("On", "Off"):
             battery["value"], battery["note"] = "Auto", self.saver_why()   # (Auto: on or off now, and why)
         sound = choice("sound", "Sound", root["sound"][1], value=self.sound_shown())   # (Bluetooth headphones, by
         if sound["value"] == "Auto" and self.sound_value() != "Auto":                   # name, while they have it)
             sound["note"] = self.sound_value()     # (Auto: HDMI, say)
-        sec("general", "General", [choice("clock"), battery, sound])
+        air = choice("airplay", note=self.airplay_note()) if "airplay" in root else None   # (a phone's sound here)
+        sec("general", "General", [choice("clock"), battery, sound, air])
         sec("start", "Starting up", [choice("start"), choice("start_song")])
         sec("share", "Other Pietatos", [
             {"key": "name", "label": "This Pietato's name", "kind": "text", "value": self.setting("name") or "",
              "placeholder": clean_name(socket.gethostname(), 40), "max": 40,
              "note": "What your other Pietatos call it, when you send them something. Living room, say."},
             choice("share")] + ([   # (Apps > Group chat's, while they share)
-            choice("group_talk", "They talk among themselves", ["On", "Off"],
-                   note="In Apps > Group chat, and popping up on the one you're at. Off: they still answer you."),
             choice("group_eyes", "Its camera notices you", ["On", "Off"],
                    note="A camera plugged into this Pi looks for someone moving, so your others know you're here.")]
             if self.setting("share") != "Off" else [])
-            + self.web_peer_rows(), "Prices and the weather fetched once for them all, a game carried on on "
-            "another of them (each keeps its own saves), and Group chat.")
+            + self.web_peer_rows() + self.web_copy_rows(), "Prices and the weather fetched once for them all, a game "
+            "carried on on another of them (each keeps its own saves), and Group chat.")
 
         # WiFi
         w, went = self.wifi, self.wifi.get("said")
@@ -270,11 +291,12 @@ class WebSettingsScreen:
                   "names": {"on": "Yes", "off": "No"},
                   "note": "Its chat page shows only its face, big, on the whole screen, looking around the room. It "
                           "still talks and listens. SELECT on the Bot switches it on or off, and on its face up and "
-                          "down change its colour, left and right its background."},
-                 choice("attract", "Attract mode", ATTRACT_CHOICES,
-                        note="Left idle, plugged in: the Bot gets bored and looks through the camera, shows another "
-                             "app or one of Apps' terminal toys, and plays a game once it's been through them all, "
-                             "till a button's pressed. Games only: just games.")]
+                          "down change its colour, left and right its background."}]
+        if self.setting("share") != "Off":             # (Apps > Group chat's, while they share)
+            rows.append(choice("group_talk", "Bot chat", ["On", "Off"],
+                               note="Your Pietatos talking among themselves, in Apps > Group chat and popping up on "
+                                    "the one you're at. Off, on all of them: nothing pops up, and they still answer "
+                                    "you there."))
         sec("bot", "Bot", rows, "It talks through Ollama on another computer on your network.")
 
         # the Bot's character: who it is, its look and its voice (on the Pi: X > Edit Character on the Bot)
@@ -401,9 +423,12 @@ class WebSettingsScreen:
             return {"ok": True}
         if key in ("home_style", "clock", "app_full", "turn", "start", "start_song", "wallpaper", "accent", "look",
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
-                   "share", "attract", "oled", "eink", "hat_flip") \
-                or key.startswith("game_picture_") or key in GLOW_KEYS:
+                   "share", "airplay", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led",
+                   "lcd_led_colour") \
+                or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
+        if key.startswith("copy_take_"):               # (one of the things to copy from another of yours, or not)
+            return self.web_copy_take(key[len("copy_take_"):], value)
         handler = getattr(self, "web_set_" + key, None)
         if not key.isidentifier() or handler is None:
             return {"error": "No such setting"}
@@ -422,13 +447,32 @@ class WebSettingsScreen:
         """One of your own accent's sliders, set on the web page: its red, green or blue, 0 to 255."""
         if self.setting("accent") != CUSTOM:
             return {"error": "Pick Custom for Accent color first"}
-        whole = isinstance(value, int) or isinstance(value, float) and value.is_integer() \
-            or isinstance(value, str) and value.strip().isdigit()
-        if isinstance(value, bool) or not whole or not 0 <= int(float(value)) <= 255:
+        v = byte_of(value)
+        if v is None:
             return {"error": "From 0 to 255"}
         rgb = list(custom_rgb())
-        rgb[[k for k, _ in ACCENT_PARTS].index(key)] = int(float(value))
+        rgb[[k for k, _ in ACCENT_PARTS].index(key)] = v
         self.set_setting("accent_rgb", rgb_text(rgb))
+        self.dirty = True
+        return {"ok": True}
+
+    def web_set_lcd_led_r(self, value, cmd):
+        return self.web_led_part("lcd_led_r", value)
+
+    def web_set_lcd_led_g(self, value, cmd):
+        return self.web_led_part("lcd_led_g", value)
+
+    def web_set_lcd_led_b(self, value, cmd):
+        return self.web_led_part("lcd_led_b", value)
+
+    def web_led_part(self, key, value):
+        """One of the Whisplay HAT's light's own colour's sliders, set on the web page: 0 to 255 (screens/lcd.py)."""
+        if not any(r["key"] == key for r in self.web_lcd_colour_rows(["Accent", CUSTOM])):
+            return {"error": "Pick Custom for Light colour first"}
+        v = byte_of(value)
+        if v is None:
+            return {"error": "From 0 to 255"}
+        self.lcd_led_part(key, v)
         self.dirty = True
         return {"ok": True}
 
@@ -436,6 +480,8 @@ class WebSettingsScreen:
         """What a setting may be, as web_settings says (the LED backlight's: as the web page's Library has them)."""
         if key in GLOW_KEYS:                           # (none of them, where there's nothing to light)
             return next((r.get("choices") for r in self.web_glow_rows() if r["key"] == key), None)
+        if key in DUAL_KEYS or key == "dualeye":       # (...and Library > Eyes': none of them, where there's no module)
+            return next((r.get("choices") for r in self.web_dual_rows() if r["key"] == key), None)
         for sec in self.web_settings_now()["sections"]:
             for row in sec["rows"]:
                 if row["key"] == key and row["kind"] == "choice":

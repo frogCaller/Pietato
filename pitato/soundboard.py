@@ -1,7 +1,7 @@
 """Apps' Soundboard: a sound on every button. The d-pad's four and A, B, X and Y each play the sound that's on them,
 as many at once as you like (pressed again while it plays, a sound starts again); SELECT goes through the banks of
-eight; L and R go round its three pages (these buttons, the Sequencer, Bounce). START has the rest: a loop recorded,
-the bank, the volume, a new sound recorded with a USB microphone and put on a button. HOME goes back (B is a button
+eight; L and R go round its three pages (these buttons, the Sequencer, Bounce). START has the rest: a new sound
+recorded with a microphone and put on a button, a loop recorded, the bank, the volume. HOME goes back (B is a button
 like the others here).
 
 The sounds: a starter pack that comes with Pietato (pitato/sounds, public domain), and your own, wav, mp3 or ogg files
@@ -31,7 +31,7 @@ PAD_PLACE = {"up": (0, 0.5, 0), "left": (0, 0, 1), "right": (0, 1, 1), "down": (
              "x": (1, 0.5, 0), "y": (1, 0, 1), "a": (1, 1, 1), "b": (1, 0.5, 2)}                # across it, which row)
 TOP = 40                         # px for its line (the page's name, the bank, the loop)
 PAGE_NAME = "Soundboard"         # its buttons' page, as its line names it (the others: Sequencer, Bounce)
-EDGE, GAP, MIDDLE = 12, 8, 24    # px round the page's own things and between them (the Band's page: its buttons')
+EDGE = 12                        # px round the page's own things
 KNOB_GAP = 8                     # px between the Sequencer's buttons, on its line
 SPACE = (0.15, 1.15, 0.2, 0.05)  # its buttons are square, with room to breathe. Of a button's side: between two of
                                  # them, between the d-pad's and the letters' (about as far as a cross's left button
@@ -52,8 +52,6 @@ class Soundboard(Sim):
     options = ()
     bare = True                         # on the page itself: no box, and nothing beside it
     paced = True                        # drawn again when something changes, not frame by frame
-    top_px = TOP                        # px above its buttons (the Band's page, made from this one, has more there)
-    spaced = True                       # its buttons square and apart, in the page's middle (boxes)
 
     def __init__(self, w, h, rng=None, values=None):
         super().__init__(w, h, rng, values)
@@ -61,7 +59,8 @@ class Soundboard(Sim):
         self.pads = {}                  # button -> (its sound's name, "ready", "loading" or "bad"); none: nothing on it
         self.lit = frozenset()          # the buttons whose sounds are playing
         self.trouble = ""               # a few words at the top left when the sound can't be heard
-        self.placing = None             # a sound being put on a button: (its name, the button it's on in this bank)
+        self.placing = None             # a sound being put on a button: (its name, the button it's on in this bank),
+        self.over = frozenset()         # ...and the buttons whose sounds it would take the place of (recordings)
         self.rec = None                 # recording: (seconds so far, how loud just now, 0 to 1)
         self.own_hints = []             # its buttons
         self.loop = None                # the loop: {"rec": recording a layer, "layers", "bar", "beat", "bpm"}, or None
@@ -108,9 +107,10 @@ class Soundboard(Sim):
         key = (size, bold)
         if key not in self.fonts:
             from PIL import ImageFont
+            from .fine import quick_font               # (one that keeps the words it's drawn: they come again)
             try:
                 basic = ImageFont.Layout.BASIC if hasattr(ImageFont, "Layout") else ImageFont.LAYOUT_BASIC
-                self.fonts[key] = ImageFont.truetype(FONT_UI_BOLD if bold else FONT_UI, size, layout_engine=basic)
+                self.fonts[key] = quick_font(FONT_UI_BOLD if bold else FONT_UI, size, layout_engine=basic)
             except OSError:
                 self.fonts[key] = ImageFont.load_default()
         return self.fonts[key]
@@ -120,27 +120,19 @@ class Soundboard(Sim):
         controller (up, left and right, down), the letters' on the right (X, Y and A, B). They're square, and each
         four a cross: left and right a button apart, up and down between them, so it's as wide as it's tall. They
         don't fill the page: as big as its height or its width lets three rows of them and six across be, with room
-        between them and round them (SPACE), all of them together in its middle. (Wider than tall, close together,
-        left and right side by side, filling it: the Band's page, which has less room for them.)"""
-        room = self.h - self.top_px - EDGE // 2
-        if self.spaced:
-            between, apart, sides, above = SPACE
-            side = max(40, int(min(TILE_MOST, room / (3 + 2 * between + 2 * above),
-                                   self.w / (6 + 4 * between + apart + 2 * sides))))
-            tw = th = side
-            gap, middle = round(side * between), round(side * apart)
-            wide, along = 3 * tw + 2 * gap, 2 * (tw + gap)     # (a cross's width; from its left button to its right)
-            left = (self.w - (2 * wide + middle)) // 2
-            top = self.top_px + max(0, (room - (3 * th + 2 * gap)) // 2)
-        else:
-            gap, middle, left, top = GAP, MIDDLE, EDGE, self.top_px
-            tw = (self.w - 2 * EDGE - MIDDLE - 2 * GAP) // 4
-            th = max(40, (room - 2 * GAP) // 3)
-            wide, along = 2 * tw + gap, tw + gap
+        between them and round them (SPACE), all of them together in its middle."""
+        room = self.h - TOP - EDGE // 2
+        between, apart, sides, above = SPACE
+        size = max(40, int(min(TILE_MOST, room / (3 + 2 * between + 2 * above),
+                               self.w / (6 + 4 * between + apart + 2 * sides))))
+        gap, middle = round(size * between), round(size * apart)
+        wide, along = 3 * size + 2 * gap, 2 * (size + gap)     # (a cross's width; from its left button to its right)
+        left = (self.w - (2 * wide + middle)) // 2
+        top = TOP + max(0, (room - (3 * size + 2 * gap)) // 2)
         out = {}
         for pad, (side, across, row) in PAD_PLACE.items():
             x = left + side * (wide + middle) + round(across * along)
-            out[pad] = (x, top + row * (th + gap), tw, th)
+            out[pad] = (x, top + row * (size + gap), size, size)
         return out
 
     @staticmethod
@@ -197,7 +189,8 @@ class Soundboard(Sim):
         here = self.placing is not None and self.placing[1] == pad
         held = self.held_note
         note = held[1] if held is not None and held[0] == pad and got is not None else None
-        key = (pad, got, lit, here, note, w, h, scale(), BG, ACCENT)
+        over = pad in self.over and got is not None
+        key = (pad, got, lit, here, over, note, w, h, scale(), BG, ACCENT)
         tile = self.tiles.get(key)
         if tile is not None:
             return tile
@@ -208,6 +201,8 @@ class Soundboard(Sim):
         r, step = max(13, min(24, round(h * 0.15))), round(size * 1.22)
         edge = max(12, min(22, round(min(w, h) * 0.17)))   # (its corners: round)
         room = w - 2 * max(7, round(w * 0.09))         # (px its name has, across)
+        gap = round(h * 0.07)
+        two = edge - 4 + 2 * r + gap + 2 * step <= h   # (a low tile, on a small screen: one line under its button)
         if got is None:                                # nothing on it
             tile = Image.new("RGB", (w, h), BG)
             d = ImageDraw.Draw(tile)
@@ -228,10 +223,15 @@ class Soundboard(Sim):
                 cap, ink, text = co_mix(ROW, tint, 0.45), co_mix(tint, BG, 0.85), MUTED
             if here:
                 d.rounded_rectangle((0, 0, w - 1, h - 1), radius=edge, width=2, outline=TEXT)
-            words = [(line, text) for line in self.fitted(name, f, room)]
-            if state == "bad" and not lit:
+            short = name if f.getlength(name) <= room else SQ.brief(name)
+            words = [(line, text) for line in self.fitted(name if two else short, f, room, 2 if two else 1)]
+            if over and two:
+                words = [(line, text) for line in self.fitted(short, f, room, 1)] + [("Replace it", text)]
+            elif over:
+                words = [("Replace", text)]
+            elif two and state == "bad" and not lit:
                 words = words[:1] + [("Can't play it", co_mix(WARN, ROW, 0.25))]
-        gap = round(h * 0.07)                          # (its button, a gap, its name: together, in its middle)
+        # its button, a gap, its name: together, in its middle
         top = max(edge - 4, (h - (2 * r + gap + step * len(words))) // 2)
         cx = w // 2
         d.ellipse((cx - r, top, cx + r, top + 2 * r), fill=cap)
@@ -246,7 +246,7 @@ class Soundboard(Sim):
                    fill=text if got is not None else tint, anchor="rm")
         y = top + 2 * r + gap + step // 2
         for k, (line, fill) in enumerate(words):
-            plain = got is None or (k and got[1] == "bad" and not lit)
+            plain = got is None or (over and k == len(words) - 1) or (k and got[1] == "bad" and not lit)
             d.text((cx, y), line, font=small if plain else f, fill=fill, anchor="mm")
             y += step
         if len(self.tiles) > 300:
@@ -411,10 +411,12 @@ class Soundboard(Sim):
             bank.append(("text", f"{i + 1} of {n}", False, MUTED))
         room = W - 2 * EDGE - self.pill_parts(bank, big)[1] - (f.getlength(PAGE_NAME) * 1.6 + 110)
         pills = []
-        if placing:
-            words = f"Press a button for {self.placing[0]}"
-            while len(words) > 8 and f.getlength(words) > room - 30:
-                words = words[:-2].rstrip() + "…"
+        if placing:                                    # (as much of it as there's room for: its line has no ‹ › now)
+            room = (W - EDGE - 2 - self.pill_parts(bank, big)[1] - 8 - 6
+                    - self.head_end(PAGE_NAME, arrows=False))
+            says = [f"Press a button for {self.placing[0]}", f"Press a button for {SQ.brief(self.placing[0])}",
+                    "Press a button"]
+            words = next((w for w in says if self.pill_parts([("text", w, False, TEXT)], big)[1] <= room), says[-1])
             pills.append([("text", words, False, TEXT)])
         elif self.trouble:
             words = self.trouble
@@ -499,6 +501,19 @@ class Soundboard(Sim):
             self.tiles[key] = tile
         return tile
 
+    def bounce_box(self, x0, y0):
+        """Where Bounce's shape goes on the page: under its line, beside its sliders (bounce.py's place: how big)."""
+        return x0, y0 + TOP, x0 + self.w - BN.PANEL[self.w >= 960] - 2 * EDGE, y0 + self.h
+
+    def draw_bounce(self, img, x0, y0):
+        """Bounce's page but for its shape and balls, all that stays as it is from one frame to the next: its line, and
+        its sliders at the right."""
+        from .fine import ImageDraw
+        fonts = self.bounce_fonts()
+        shape_w = self.bounce_box(x0, y0)[2] - x0
+        self.bounce_top(ImageDraw.Draw(img), x0, y0, shape_w)
+        img.paste(self.bounce_panel(self.w - shape_w - 2 * EDGE, self.h - 12, fonts), (x0 + shape_w + EDGE, y0 + 6))
+
     def bounce_fonts(self):
         """Bounce's words: its shape's, and its sliders' (bigger on a bigger screen)."""
         big = self.w >= 960
@@ -548,6 +563,11 @@ class Soundboard(Sim):
             x -= w + KNOB_GAP
         return boxes, named, gap
 
+    def seq_layout(self):
+        """Where its page's parts go (sequencer.py's layout), as many rows as it has."""
+        v = self.seq
+        return SQ.layout((0, TOP, self.w, self.h), self.w >= 960, len(v["grid"]), bool(v["feet"]))
+
     def seq_cells(self, cw, ch):
         """A cell that's on, as it's drawn (and as it is while the bar's on it), in the accent, every row's: pictures
         kept. [row: {the bar's on it: (picture, shape)}]."""
@@ -557,7 +577,7 @@ class Soundboard(Sim):
         tiles = self.tiles.get(key)
         if tiles is None:
             lit = {head: SQ.lit_tile(cw, ch, colour, head, BG) for head in (False, True)}
-            tiles = self.tiles[key] = [lit] * SQ.ROWS
+            tiles = self.tiles[key] = [lit] * SQ.ROWS_MOST
         return tiles
 
     def seq_still(self, lay, fonts, tiles):
@@ -566,7 +586,7 @@ class Soundboard(Sim):
         from .fine import Image, ImageDraw, scale
         v = self.seq
         key = ("seq", v["grid"], v["names"], v["high"], tuple(v["rows"]), v["cursor"], v["key"], v["scale"],
-               v["bpm"], v["playing"], v["colour"], self.w, self.h, scale(), BG)
+               v["bpm"], v["playing"], v["colour"], v["feet"], self.w, self.h, scale(), BG)
         tile = self.tiles.get(key)
         if tile is None:
             tile = Image.new("RGB", (self.w, self.h), BG)
@@ -575,6 +595,8 @@ class Soundboard(Sim):
             SQ.draw_grid(tile, d, lay, v, fonts, tiles)
             boxes, named, gap = self.seq_knobs(v)
             SQ.draw_knobs(d, boxes, v, fonts, named, gap)
+            big = self.w >= 960
+            SQ.draw_feet(d, SQ.foot_boxes(lay, v, fonts, big), v, fonts, big)
             for k in [k for k in self.tiles if k[0] == "seq"]:
                 del self.tiles[k]                      # (the one before: not wanted again soon)
             self.tiles[key] = tile
@@ -591,11 +613,12 @@ class Soundboard(Sim):
         return self.seq_bars
 
     def draw_seq(self, img, x0, y0):
-        """The Sequencer's page: its line and grid (a picture kept), the column the bar's on, and the sound's bars."""
+        """The Sequencer's page: its line, its grid and its buttons (a picture kept), the column the bar's on, and the
+        sound's bars. While a sound's recorded for it: how that's going, over them."""
         from .fine import ImageDraw
-        v = self.seq
+        v, big = self.seq, self.w >= 960
         fonts = self.seq_fonts()
-        lay = SQ.layout((0, TOP, self.w, self.h), self.w >= 960)
+        lay = self.seq_layout()
         tiles = self.seq_cells(lay["cw"], lay["ch"])
         frame = self.seq_still(lay, fonts, tiles).copy()
         d = ImageDraw.Draw(frame)
@@ -604,14 +627,20 @@ class Soundboard(Sim):
             SQ.draw_head(frame, d, lay, v, fonts, tiles, SQ.step_at(v["clock"], now))
         SQ.draw_bars(d, lay["bars"], self.seq_levels(now), v["colour"])
         img.paste(frame, (x0, y0))
+        if self.rec is not None:                       # (its buttons are A and B then, along the bottom)
+            self.rec_card(img, x0, y0)
+            return
         self.taps.append(((x0, y0, x0 + self.w // 2, y0 + TOP - 4), "l"))
         self.taps.append(((x0 + self.w // 2, y0, x0 + self.w, y0 + TOP - 4), "r"))
         cw, ch = lay["cw"], lay["ch"]
-        for r, y in enumerate(lay["ys"]):              # (a tap on a cell: on or off, as A there)
-            for c, x in enumerate(lay["xs"]):
+        for r, y in enumerate(lay["ys"]):              # (a tap on a cell: on or off, as A there; on a row's name:
+            for c, x in enumerate(lay["xs"]):          #  its sound, as X there)
                 self.taps.append(((x0 + x, y0 + y, x0 + x + cw, y0 + y + ch), ("seq", r, c)))
-        for k, (kx0, ky0, kx1, ky1) in enumerate(self.seq_knobs(v)[0]):   # (on one of its buttons: its next, as
-            self.taps.append(((x0 + kx0, y0 + ky0, x0 + kx1, y0 + ky1), ("seq", SQ.ROWS, 4 * k)))   # A there)
+            self.taps.append(((x0 + lay["left"], y0 + y, x0 + lay["label"], y0 + y + ch), ("seq", r, -1)))
+        feet = SQ.foot_boxes(lay, v, fonts, big)
+        for row, boxes, step in ((SQ.KNOB_ROW, self.seq_knobs(v)[0], 4), (SQ.FOOT_ROW, feet, SQ.STEPS // 2)):
+            for k, (kx0, ky0, kx1, ky1) in enumerate(boxes):   # (on one of its buttons: its next, or it's done, as
+                self.taps.append(((x0 + kx0, y0 + ky0, x0 + kx1, y0 + ky1), ("seq", row, step * k)))   # A there)
 
     @staticmethod
     def cross_marks(d, x0, y0, boxes):
@@ -638,15 +667,9 @@ class Soundboard(Sim):
         if self.seq is not None and self.bounce is None:   # (the Sequencer: its grid, and the sound's bars)
             self.draw_seq(img, x0, y0)
             return
-        if self.bounce is not None:                    # (Bounce: its shape and balls, and its sliders at the right,
-            d = ImageDraw.Draw(img)                    #  bounce.py)
-            pw = BN.PANEL[self.w >= 960]
-            shape_w = self.w - pw - 2 * EDGE
-            fonts = self.bounce_fonts()
-            self.bounce_top(d, x0, y0, shape_w)
-            BN.draw(d, (x0, y0 + TOP, x0 + shape_w, y0 + self.h), self.bounce, fonts, time.monotonic())
-            px, py = x0 + shape_w + EDGE, y0 + 6
-            img.paste(self.bounce_panel(self.w - shape_w - 2 * EDGE, self.h - 12, fonts), (px, py))
+        if self.bounce is not None:                    # (Bounce: its sliders at the right, its shape and balls)
+            self.draw_bounce(img, x0, y0)
+            BN.draw(ImageDraw.Draw(img), self.bounce_box(x0, y0), self.bounce, self.bounce_fonts(), time.monotonic())
             return
         d = ImageDraw.Draw(img)
         self.top(d, x0, y0)
@@ -654,8 +677,7 @@ class Soundboard(Sim):
         for pad, (x, y, w, h) in boxes.items():
             img.paste(self.tile(pad, w, h), (x0 + x, y0 + y))
             self.taps.append(((x0 + x, y0 + y, x0 + x + w, y0 + y + h), pad))
-        if self.spaced:
-            self.cross_marks(d, x0, y0, boxes)
+        self.cross_marks(d, x0, y0, boxes)
         if self.rec is not None:
             self.taps = []                             # (recording: its buttons are A and B, along the bottom)
             self.rec_card(img, x0, y0)

@@ -23,10 +23,9 @@
 #     Bluetooth controller), which opens at start-up on a home screen of app icons: TV (Plex,
 #     cartoons, free movies, news, sports, streams, a TV remote through Home Assistant),
 #     music, radio, photos (filters, delete), videos, weather, stock and coin prices and charts,
-#     the web (a browser of its own, and Chromium on a Pi 4 or 5),
 #     a file browser for PDFs/documents/text, cameras on your other Pis (see
 #     --camera below) with OBSBOT steering and pictures, a bot (Ollama on another
-#     computer, a Piper voice on the Pi), Apps (a clock, notes, a soundboard, cmatrix,
+#     computer, a Piper voice on the Pi), Apps (a clock, a sequencer and a soundboard, cmatrix,
 #     hollywood, nyancat, cacafire, htop), Snake
 #     and your own Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear,
 #     PlayStation and (on a Pi 4 or
@@ -5864,14 +5863,14 @@ else
   build_rcheevos || echo "(Couldn't build rcheevos: games won't have achievements.)"
 fi
 
-# Chromium, from Web's first page on a Pi 4 or 5: the whole web on the whole screen. cage shows it there with no
-# desktop round it (through Xwayland, so it can be a TV's size), and wlr-randr gives it the size and turn media mode
-# has. It runs as you, in a session of your own on a console of its own, and this is that session's PAM service:
-# Pietato starts it (as root), so no password is asked.
+# Chromium, on a Pi 4 or 5, for Plex's free movies that only Plex's own player can play: on its page, on the whole
+# screen. cage shows it there with no desktop round it (through Xwayland, so it can be a TV's size), and wlr-randr
+# gives it the size and turn media mode has. It runs as you, in a session of your own on a console of its own, and this
+# is that session's PAM service: Pietato starts it (as root), so no password is asked.
 if [ "$BIG" = yes ] && [ "$CASE" != 2w ] && ! wanted chromium; then
-  left_out chromium "Chromium, for the whole web from Web's first page"
+  left_out chromium "Chromium, for the free Plex movies that only play in Plex's own player"
 elif [ "$BIG" = yes ] && [ "$CASE" != 2w ]; then
-  step "Installing Chromium, for the whole web from Web's first page (about 300 MB)"
+  step "Installing Chromium, for the free Plex movies that only play in Plex's own player (about 300 MB)"
   CHROMIUM_PKGS="chromium chromium-browser"     # (Debian's, or its older name)
   if grep -qx 'ID=ubuntu' "${PITATO_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then   # (Ubuntu's: it puts in the
     CHROMIUM_PKGS=chromium-browser                                                    # chromium snap)
@@ -5892,7 +5891,7 @@ session   optional  pam_env.so readenv=1 envfile=/etc/default/locale
 session   required  pam_systemd.so
 EOF
   else
-    echo "(Couldn't install Chromium: Web shows pages its own way.)"
+    echo "(Couldn't install Chromium: the free Plex movies that need Plex's own player won't play here.)"
   fi
 fi
 

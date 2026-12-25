@@ -18,25 +18,30 @@ Media mode starts it (pitato/games.py) and tells it what to do, a line at a time
                          (pitato/netplay.py); netstop: not any more (or not together any more)
     watchhost 5444 KEY   open for your other Pietatos to watch (with that key: any number of them); watchstop: not any
                          more (each told)
-    volume 80            how loud (0 to 100)
+    volume 80            how loud (0 to 100). volume 80 show: and said over the picture for a moment (a handheld's
+                         volume keys, pressed as the game plays)
     picture Fit          as big as fits (Fit), whole pixels only (Sharp), or the whole screen (Fill: stretched to it)
     disc 2               another disc in (a game on more than one): the tray opens, then shuts a moment later
     peek 7 2037590:24    the game's memory, for an AI player (pitato/gameai.py): bytes at those addresses (hex,
                          as the game sees them), as many as asked (16 at most)
+    poke 7 203ff0a:1f02  ...and bytes put into its working memory (a Game Boy Advance's), for Housewalk's link to
+                         your house (pitato/housewalk.py): each at its address, in order, between two frames
     mem /dev/shm/x       ...or all of its working memory (a Game Boy Advance's 32 KB and 256 KB), into that file
     shot /dev/shm/x      ...or its picture as it is on the screen now, about the size the game made it, into that
                          file (a PPM: an AI player shows it to its model)
     quit                 in-game saves and where you are kept, then it ends
-It answers on a channel of its own (cores print what they like on its output): ready new|resumed,
-disc 1 3 (the disc in, of how many), paused, resumed, saved, loaded, nostate, reset, error <why>, failed <why>
-(the game ended itself as it started: a PSP game that won't boot), peek 7 <hex>... (- for memory it hasn't),
-mem ok|none, shot ok|none, badge ok|none, nethost ok PORT|error <why>, netstopped, watchhost ok PORT|error <why>,
-watchstopped, and news of playing together: netjoined <who>, netleft <why> (player 1: the other's gone), netgone <why>
-(player 2: the host's game's ended, and so has this one); of being watched: watchjoined <who>, watchleft <who>,
-watchers <how many>; and of watching (--watch): watchgone <why> (the host's game's ended, and so has this one), bye.
+It answers on a channel of its own (cores print what they like on its output): ready new|resumed, disc 1 3 (the disc
+in, of how many), paused, resumed, saved, loaded, nostate, reset, error <why>, failed <why> (the game ended itself
+as it started: a PSP game that won't boot), peek 7 <hex>... (- for memory it hasn't), poke 7 ok|none, mem ok|none,
+shot ok|none, badge ok|none, nethost ok PORT|error <why>, netstopped, watchhost ok PORT|error <why>, watchstopped,
+and news of playing together: netjoined <who>, netleft <why> (player 1: the other's gone), netgone <why> (player 2:
+the host's game's ended, and so has this one); of being watched: watchjoined <who>, watchleft <who>, watchers <how
+many>; and of watching (--watch): watchgone <why> (the host's game's ended, and so has this one), bye.
 
 Run as: python3 -m pitato.emulator --core CORE --game GAME --saves FOLDER [--resume] [--turn 90] ...
 (--net ADDRESS:PORT:KEY: another's game, joined as player 2; --watch ADDRESS:PORT:KEY: another's game, watched.)
+(--fresh: a game that always starts afresh, never from where it was left, and that's not kept as it plays or ends:
+Housewalk, whose file is your house and changes under it. Where an older Pietato left it is removed.)
 (--turn: a screen on its side, Settings > Screen > Rotate screen: the pictures go onto it turned that far clockwise.)"""
 import argparse
 import ctypes as C
@@ -138,6 +143,7 @@ AUTO_SLOW = 180          # Pi: the game stops for it) is saved this often instea
 LOG_EVERY = 30           # seconds between lines in the log on how it's keeping up
 SLOW_WINDOW, SLOW_SHARE = 300, 0.2   # frames looked back on, and the share undrawn that's "slow"
 BIG_SCREEN_MOST = 640 * 480 * 2   # pixels of picture, at most, on a big screen (a Pi Zero keeps up)
+PLAIN_SCREEN = re.compile(r".+:\d+x\d+:(16|32)")   # --fb as a plain file's: its path, its size, its bits a pixel
 EARLY_END = 600          # frames: a game that ends itself sooner than this didn't really start (PPSSPP finds out
                          # a PSP game won't boot only once it's running)
 PEEK_MOST = 16384        # bytes one peek reads, at most (an AI player's small look: where you are, a menu's cursor)
@@ -376,6 +382,16 @@ def read_disc(path):
         return None
 
 
+def drop_state(base):
+    """A game that always starts afresh (--fresh): where it was left, as an older Pietato kept it (and its
+    achievements' progress beside that), gone. base: its saves' path and name, without an extension."""
+    for ext in (".state.auto", ".state.auto" + CHEEVOS_EXT):
+        try:
+            os.remove(base + ext)
+        except OSError:
+            pass
+
+
 def write_file(path, data, sync=False):
     """A save written whole or not at all, owned like its folder (when this runs as root). sync: on the card itself
     before it takes the old one's place, and that noted too (the power could go any moment)."""
@@ -412,8 +428,8 @@ def picture_size(sw, sh, w, h, aspect, mode, most=None, whole=True):
     if mode == "Fill":
         k = math.sqrt(most / (sw * sh)) if most and sw * sh > most else 1.0
         return max(1, int(sw * k)), max(1, int(sh * k))
-    if mode == "Sharp":
-        k = max(1, min(sw // w, sh // h))
+    if mode == "Sharp" and w <= sw and h <= sh:       # (a picture bigger than the screen: no whole pixels to be had,
+        k = max(1, min(sw // w, sh // h))              # so as big as fits, below)
         while most and k > 1 and w * k * h * k > most:
             k -= 1
         return w * k, h * k
@@ -434,6 +450,7 @@ RCHEEVOS_LIB = "/usr/local/lib/pitato/librcheevos.so"   # achievements: rcheevos
 RA_NAME, RA_VERSION = "Pietato", "1.1"                    # ...how it introduces itself to RetroAchievements
 CHEEVOS_EXT = ".cheevos"                                  # ...how far along they are, beside a saved state
 NOTE_SECS = 5.0          # a notice over the picture (an achievement unlocked): this long
+NOTE_QUICK = 1.5         # ...one that doesn't wait its turn (the volume, as a handheld's keys change it): this long
 NOTE_GOLD = (240, 196, 72)   # ...its first line's colour, and its edge's
 NOTE_BG = (18, 21, 27)
 
@@ -474,6 +491,8 @@ class Screen:
 
     def __init__(self, dev="/dev/fb0", turn=0):
         test = os.environ.get("PITATO_FB")         # (the tests: path:WxH:bits, a plain file)
+        if not test and PLAIN_SCREEN.fullmatch(dev):   # (...or named so: a 1.69 inch LCD's, whose pictures media
+            test = dev                                 # mode sends on to it, pitato/lcd.py's LcdFb)
         if test:
             path, size, bits = test.rsplit(":", 2)
             w, h = (int(v) for v in size.split("x"))
@@ -497,6 +516,7 @@ class Screen:
         self.plan = None                              # what the last picture's layout was for
         self.mode = "Fit"
         self.notes = []                               # notices waiting their turn over the picture: lines of text
+        self.quick = None                             # ...and one that doesn't wait (the volume): its lines, how long
         self.note = None                              # the one up: its lines, until, and as drawn (pixels, mask,
                                                       # where in the band's view, what was under it)
         self.badge = None                             # a picture over the picture's bottom right corner, for as
@@ -597,9 +617,16 @@ class Screen:
         os.pwrite(self.f.fileno(), p["band"], p["at"])
 
     # -- a notice over the picture --------------------------------------------------------------------------------
-    def notice(self, lines):
-        """A notice over the picture for a few seconds (after any before it): lines of text."""
-        self.notes.append([str(t) for t in lines if t])
+    def notice(self, lines, secs=None):
+        """A notice over the picture for a few seconds (after any before it): lines of text. secs: one that doesn't
+        wait its turn, up for that long from the next frame, in place of the one that's up (the volume, as a
+        handheld's keys change it: each press's in place of the last; any other it's put in place of has its turn
+        again after)."""
+        lines = [str(t) for t in lines if t]
+        if secs is None:
+            self.notes.append(lines)
+        else:
+            self.quick = (lines, secs)
 
     def set_badge(self, path):
         """A small picture (a PNG, its own see-through corners) over the picture's bottom right corner, every frame
@@ -642,6 +669,11 @@ class Screen:
             if part.shape == pix.shape:
                 part[mask] = pix[mask]
         note = self.note
+        if self.quick is not None:                    # (one that doesn't wait: in place of the one that's up, on a
+            if note is not None and not note.get("quick"):   # picture that's just been drawn afresh)
+                self.notes.insert(0, note["lines"])
+            (lines, secs), self.quick = self.quick, None
+            note = self.note = {"lines": lines, "until": time.monotonic() + secs, "drawn": None, "quick": True}
         if note is None:
             if not self.notes:
                 return
@@ -1219,6 +1251,18 @@ class Core:
                 return C.string_at(ptr + addr - start, n)
         return None
 
+    def poke(self, addr, data):
+        """data into the game's working memory at addr, as the game sees it (False: that isn't its working memory, a
+        Game Boy Advance's: MEM_REGIONS)."""
+        n = len(data)
+        if not 0 < n <= PEEK_MOST or not any(start <= addr and addr + n <= start + size for start, size in MEM_REGIONS):
+            return False
+        for start, length, ptr in self.regions:
+            if start <= addr and addr + n <= start + length:
+                C.memmove(ptr + addr - start, data, n)
+                return True
+        return False
+
     def dump(self, path):
         """Its working memory (MEM_REGIONS, one after the other) into a file, whole: False if it hasn't it."""
         parts = [self.peek(start, n) for start, n in MEM_REGIONS]
@@ -1353,6 +1397,10 @@ class Session:
         except OSError as ex:
             print(f"game: no saves folder ({ex})", file=sys.stderr, flush=True)
         self.base = os.path.join(args.saves, args.name)
+        self.fresh = bool(getattr(args, "fresh", False))   # it always starts afresh (--fresh): where it was left,
+        if self.fresh:                                # kept by an older Pietato, isn't for the game as it is now
+            args.resume = False
+            drop_state(self.base)
         self.insert_at = None                         # the frame a changed disc's tray shuts
         self.first_disc = None                        # the disc it was on, when it picks up where you left off
         if args.resume and os.path.isfile(self.base + ".state.auto"):
@@ -2201,7 +2249,9 @@ class Session:
             try:
                 self.sound.volume = max(0, min(100, int(arg)))
             except ValueError:
-                pass
+                return
+            if words[2:3] == ["show"]:                 # (a volume key, as the game plays: said, for a moment)
+                self.screen.notice([f"Volume {self.sound.volume}"], NOTE_QUICK)
         elif what == "sound":                          # the sound, elsewhere (Bluetooth headphones came, or went)
             self.args.sound = "" if arg in ("", "-") else arg
             self.sound.stop()
@@ -2223,6 +2273,15 @@ class Session:
                 data = self.core.peek(addr, n) if 0 < n <= PEEK_MOST else None
                 out.append(data.hex() if data is not None else "-")
             self.say("peek", arg, *out)
+        elif what == "poke":                           # Housewalk's link: bytes into the game's working memory
+            ok = len(words) > 2
+            for spec in words[2:2 + PEEK_RANGES]:
+                try:
+                    addr, data = spec.split(":")
+                    ok = self.core.poke(int(addr, 16), bytes.fromhex(data)) and ok
+                except ValueError:
+                    ok = False
+            self.say("poke", arg, "ok" if ok else "none")
         elif what == "mem":
             try:
                 ok = len(words) > 1 and self.core.dump(" ".join(words[1:]))
@@ -2360,7 +2419,7 @@ class Session:
             if now >= self.next_keep and not self.watching:   # (watching: nothing of the game's is kept here)
                 self.next_keep = now + KEEP_EVERY
                 self.keep()
-            if now >= self.next_auto and not self.watching:
+            if now >= self.next_auto and not self.watching and not self.fresh:
                 self.next_auto = now + AUTO_EVERY
                 self.auto_save()
             if now - self.stats[4] >= LOG_EVERY:
@@ -2393,7 +2452,8 @@ class Session:
                 self.keep_disc()
                 if self.auto_writer is not None:
                     self.auto_writer.join(timeout=4)  # (the one it was writing, done before the last one)
-                self.save_state(".state.auto")
+                if not self.fresh:                    # (a game that always starts afresh: nothing to pick up)
+                    self.save_state(".state.auto")
         finally:
             self.cheevos_close()                      # (an unlock still on its way: sent first)
             self.core.close()
@@ -2417,6 +2477,8 @@ def main(argv=None):
     ap.add_argument("--turn", type=int, default=0, choices=TURNS, help="degrees the screen's picture is turned "
                     "clockwise (a screen on its side)")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--fresh", action="store_true", help="a game that always starts afresh: never from where it was "
+                    "left, and that's not kept (Housewalk: its file changes under it)")
     ap.add_argument("--net", default="", help="ADDRESS:PORT:KEY: join another Pietato's game there, as player 2")
     ap.add_argument("--watch", default="", help="ADDRESS:PORT:KEY: watch another Pietato's game there")
     ap.add_argument("--option", action="append", default=[], help="an emulator's setting: key=value")

@@ -1,15 +1,16 @@
-"""Chromium on a Pi 4 or 5, from Web's first page (pitato/chromium.py, pitato/screens/chromium.py). Its command line
+"""Chromium on a Pi 4 or 5, at the page of one of Plex's free films that only Plex's own player can play
+(pitato/chromium.py, pitato/screens/chromium.py; tests/test_plex_free.py: which those are). Its command line
 (its session on its console, cage's three ways with the screen's size and turn, its size on a TV, its sound); its
 pointer and wheel (a nudge, the d-pad held, the sticks, L and R, a wheel's fine steps and its notches); its keys
 (typed, shifted, together). Then on two of this machine's own consoles (10 for media mode's, 11 for Chromium's, with a
 stand-in for logind's hold on its session's console): opened (media mode's console to text mode first, as one in
 graphics mode can't be switched from), the buttons, X and START (Pietato's keyboard on media mode's console, the
-words typed into Chromium after), HOME (its menu, and back), each of its menu's jobs, Pietato's menus with it still
-open, closed (A twice), closed by itself, failing at once (its console left in graphics mode with nobody's session:
-put back, so the switch goes through), media mode left while it's up; the first time's card; Web's first page's rows;
-the help pages; music a video stopped not back while it's up. Last, the main loop: a controller with sticks (the left
-one the pointer, the right one the wheel), a GPi Case's (its d-pad's on a stick's axes: the d-pad), and a keyboard
-(Chromium's own while it's in front). Pictures of its card, its menu and its help."""
+words typed into Chromium after), HOME (its menu, and back), each of its menu's jobs, closed (A twice), closed by
+itself, failing at once (its console left in graphics mode with nobody's session: put back, so the switch goes
+through), media mode left while it's up; the first time's card; its help page; music a video stopped not back while it's
+up. Last, the main loop: a controller with sticks (the left one the pointer, the right one the wheel), a GPi Case's (its
+d-pad's on a stick's axes: the d-pad), and a keyboard (Chromium's own while it's in front). Pictures of its card, its
+menu and its help."""
 import fcntl, os, shutil, struct, subprocess, sys, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 S = SP + "/t_chrome"
@@ -312,27 +313,25 @@ settle(0.3)
 check(fg() == MV, "the kernel won't switch from a console in graphics mode that's nobody's (why it goes to text first)")
 
 try:
-    wi = m.tab_index("www")
-    m.tab, m.view = wi, "list"
-    m.load_tab(wi)
-    rows = m.tab_items(wi)
-    keys = [r["key"] for r in rows]
-    check("www:chromium" in keys and rows[keys.index("www:chromium")]["title"] == "The whole web, in Chromium",
-          "Web's first page: The whole web, in Chromium")
-    m.sels[wi] = keys.index("www:chromium")
-    m.press("a")
-    check(m.view == "chromehow" and m.state["www"].get("chromium_seen") and fg() == MV,
-          "A, the first time: how it works, on Pietato's screen")
+    FILM = "https://watch.plex.tv/movie/a-film"
+    pi = m.tab_index("plex")
+    m.tab, m.view = pi, "list"
+    m.load_tab(pi)
+    m.chromium_open(FILM)
+    check(m.view == "chromehow" and m.setting("chromium_seen") == "yes" and fg() == MV and m.chrome_url == FILM,
+          "a film only Plex's own player can play, the first time: how Chromium works, on Pietato's screen")
     shot("chrome_how")
     m.press("b")
-    check(m.view == "list" and m.chromium is None, "B: back to Web's first page, nothing opened")
-    m.press("a")
+    check(m.view == "list" and m.tab == pi and m.chromium is None, "B: back to Plex's list, nothing opened")
+    m.chromium_open(FILM)
     drawn = FB.drawn
     settle(0.5)
     args = log("run.args")
     check(m.view == "chromium" and m.chromium is not None and fg() == CV and kd(MV) == KD_TEXT
           and "holding" in log("vt.log") and vtmode(CV) == 1 and kd(CV) == KD_GRAPHICS,
-          f"A again: Chromium up, its console ({fg()}) in front, media mode's in text mode, its session holding it")
+          f"again: Chromium up, its console ({fg()}) in front, media mode's in text mode, its session holding it")
+    check(FILM in args, "...at the film's page")
+    check(m.where_text().endswith("Plex › Chromium"), f"...said on the web page ({m.where_text()})")
     check(f"TTYPath=/dev/tty{CV}" in args and "1920x1080" not in args or pc.cage_kind() == "randr",
           "systemd-run told its console (and this cage keeps the screen as it is)")
     m.flush()
@@ -424,63 +423,21 @@ try:
     check(keys_of(kbd.take())[:4] == ["+LEFTCTRL", "+T", "-T", "-LEFTCTRL"] and fg() == CV,
           "its menu, New tab: the keyboard, then Ctrl+T, x.y, Enter")
 
-    # Pietato's menus, with it still open
+    # another film, with it still open: in a tab of its own
     m.chromium_home()
-    m.chrome_menu["sel"] = jobs.index("away")
-    m.press("a")
-    rows = m.tab_items(wi)
-    keys = [r["key"] for r in rows]
-    sel = m.sels[wi]
-    check(m.view == "list" and m.tab == wi and fg() == MV and m.chromium is not None
-          and rows[sel]["key"] == "www:chromium" and rows[sel]["title"] == "Back to Chromium",
-          "its menu, Pietato's menus: Web's first page, on Back to Chromium, Chromium still up")
-    shot("chrome_open_list")
-    check(("Y", "Close it") in m.list_hints(), "...Y: Close it")
-    check(not m.chromium_home(), "...HOME there is media mode's own (Chromium's isn't in front)")
-    m.press("a")
-    check(m.view == "chromium" and fg() == CV, "A on Back to Chromium: in front again")
-
-    # This page, in Chromium (one of Pietato's own pages open)
-    m.chromium_home()
-    m.chrome_menu["sel"] = jobs.index("away")
-    m.press("a")
-    page = g.Page("https://example.org/story")
-    if page is not None:
-        page.title = "A story"
-        m.www = {"page": page, "y": 0, "focus": None, "reader": False, "laid": None, "lines": [], "targets": [],
-                 "height": 0}
-        m.www_list_again()
-        rows = m.tab_items(wi)
-        keys = [r["key"] for r in rows]
-        check(keys[:2] == ["www:page", "www:chromium:page"] and rows[1]["src"] == "https://example.org/story",
-              "a page of its own open: This page, in Chromium, under it")
-        m.sels[wi] = 1
-        kbd.take()
-        m.press("a")
-        settle(0.5)
-        check(fg() == CV and keys_of(kbd.take())[:4] == ["+LEFTCTRL", "+T", "-T", "-LEFTCTRL"],
-              "...A: Chromium in front, the page in a tab of its own (Ctrl+T, its address, Enter)")
-        m.www = None
-        m.chromium_home()
-        m.chrome_menu["sel"] = jobs.index("away")
-        m.press("a")
-        m.www_list_again()
-
-    # Y on Back to Chromium: closed
-    rows = m.tab_items(wi)
-    m.sels[wi] = [r["key"] for r in rows].index("www:chromium")
-    m.press("y")
+    m.view = "list"
+    kbd.take()
+    m.chromium_open("https://example.org/story")
     settle(0.5)
-    check(m.chromium is None and fg() == MV and kd(MV) == KD_GRAPHICS and "gone" in log("vt.log")
-          and toasts[-1] == "Chromium closed" and vtmode(CV) == 0 and kd(CV) == KD_TEXT,
-          "Y on it: Chromium closed (its session over: its console put back), Web's first page")
-    check([r["title"] for r in m.tab_items(wi) if r["key"] == "www:chromium"] == ["The whole web, in Chromium"],
-          "...the row as it was")
+    check(m.view == "chromium" and fg() == CV
+          and keys_of(kbd.take())[:4] == ["+LEFTCTRL", "+T", "-T", "-LEFTCTRL"],
+          "another opened while it's up: Chromium in front, that one in a tab of its own (Ctrl+T, its address, Enter)")
+    check([j for j, _ in sc.CHROME_MENU] == ["back", "address", "newtab", "zoomin", "zoomout", "reload", "closetab",
+                                             "full", "quit"],
+          "its menu's jobs, Close Chromium the last: it's never left open behind the menus")
 
     # its menu's Close Chromium: A twice
     open(FAKE + "/vt.log", "w").close()
-    m.chromium_open()
-    settle(0.5)
     m.chromium_home()
     m.chrome_menu["sel"] = jobs.index("quit")
     m.press("a")
@@ -488,8 +445,9 @@ try:
     shot("chrome_quit")
     m.press("a")
     settle(0.5)
-    check(m.chromium is None and m.view == "list" and fg() == MV and kd(MV) == KD_GRAPHICS and "gone" in log("vt.log"),
-          "...A again: closed, back on Web's first page")
+    check(m.chromium is None and m.view == "list" and m.tab == pi and fg() == MV and kd(MV) == KD_GRAPHICS
+          and "gone" in log("vt.log") and toasts[-1] == "Chromium closed" and vtmode(CV) == 0 and kd(CV) == KD_TEXT,
+          "...A again: closed (its session over: its console put back), Plex's list again")
     check("stop pietato-chromium" in log("calls.log"), "...its unit stopped")
 
     # closed by itself (its last tab closed, say)
@@ -525,11 +483,6 @@ try:
     m.music_back(time.monotonic())
     check(blocked and m.resume_at_t is not None, "music a video stopped: not back while Chromium's up, back after")
     m.resume_later, m.resume_at_t = None, None
-
-    # the Web tab's help: Chromium's buttons
-    m.view, m.help_from = "help", "list"
-    shot("www_help")
-    m.view = "list"
 
     # media mode left while it's up
     m.chromium_open()
@@ -627,7 +580,7 @@ m2.load_fonts()
 m2.fb = FB()
 m2.active = True
 m2.boot_media = False                        # (the loop's not to open media mode afresh: it's open, Chromium in front)
-m2.tab, m2.view = m2.tab_index("www"), "chromium"
+m2.tab, m2.view = m2.tab_index("plex"), "chromium"
 c2 = pc.Chromium(1920, 1080)
 c2.devices()
 c2.proc = subprocess.Popen(["sleep", "60"], stderr=subprocess.PIPE, text=True)

@@ -17,8 +17,15 @@ or a talk show's, for what else it hears to go to), and only when Vosk's sure of
 quieter (a moment), what you say, as ever. With your own words for the wake phrase it doesn't know, it makes out
 everything, as ever.
 
-    python3 -I hear.py <libvosk.so> <model folder> <microphone, or ""> [words it should know...]
+With --button (a Whisplay HAT's button: no wake phrase, and only while it's used) it records from the moment it
+starts, its model loading meanwhile (what's said is kept in arecord's pipe, made big enough for half a minute), and
+makes out all it hears. Told "end <t>" (the button let go: t on time.monotonic()'s clock, as it counts the sound it's
+had), what was said up to t is made out and said, {"final": "...", "end": true}, and it stops recording; "start":
+recording again, from then; "idle": stopped. Its model stays loaded till it's told "quit".
+
+    python3 -I hear.py <libvosk.so> <model folder> <microphone, or ""> [--button] [words it should know...]
 """
+import fcntl
 import ctypes
 import json
 import os
@@ -30,6 +37,7 @@ import time
 
 RATE = 16000
 CHUNK = 4000             # bytes at a time: an eighth of a second
+PIPE_MOST = 1 << 20      # bytes arecord's pipe may hold (Linux's most, as you): half a minute of sound (--button)
 SPOT_SURE = 0.7          # how sure Vosk must be of the wake phrase's words, heard over music (it hears them in songs)
 AFTER_SKIP = 0.5         # seconds after the wake phrase (heard over music) let go: the music going quieter
 AFTER_MOST = 15.0        # ...and what's said after it is made out for this long, at most
@@ -114,6 +122,32 @@ def spotted(raw, key, wake):
                for p in wake for i in range(len(words) - len(p) + 1))
 
 
+def record(cmd, err):
+    """arecord, started: (it, the clock as it started). Its pipe as big as it may be: what's said while the model loads
+    is kept (--button); its own size, a few seconds of it, if it can't be."""
+    mic = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL)
+    try:
+        fcntl.fcntl(mic.stdout.fileno(), getattr(fcntl, "F_SETPIPE_SZ", 1031), PIPE_MOST)
+    except OSError:
+        pass
+    return mic, time.monotonic()
+
+
+def hush(mic):
+    """arecord, stopped."""
+    if mic is None:
+        return
+    try:
+        mic.kill()
+        mic.wait(3)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        mic.stdout.close()
+    except (OSError, ValueError):
+        pass
+
+
 def last_line(f):
     """The last thing arecord said (why it stopped)."""
     try:
@@ -126,9 +160,28 @@ def last_line(f):
 
 def main(argv):
     if len(argv) < 4:
-        say(error="hear.py <libvosk.so> <model folder> <microphone> [words...]")
+        say(error="hear.py <libvosk.so> <model folder> <microphone> [--button] [words...]")
         return 2
-    lib_path, model_path, device, words = argv[1], argv[2], argv[3], argv[4:]
+    lib_path, model_path, device = argv[1], argv[2], argv[3]
+    button = "--button" in argv[4:]
+    words = [w for w in argv[4:] if w != "--button"]
+    cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"] + (["-D", device] if device else [])
+    err = tempfile.TemporaryFile()                # (a file, not a pipe: arecord says something at every overrun)
+    mic = None
+    if button:                                    # (recording from now: what's said while the model loads, kept)
+        try:
+            mic, t0 = record(cmd, err)
+        except OSError as ex:
+            say(error=f"arecord wouldn't start ({ex.strerror or ex})")
+            return 2
+    try:
+        return hear(lib_path, model_path, words, button, cmd, err, mic, t0 if mic else 0.0)
+    finally:
+        hush(mic)
+
+
+def hear(lib_path, model_path, words, button, cmd, err, mic, t0):
+    """What it hears, made out (main's): mic, already recording since t0 (--button), or None."""
     try:
         lib = vosk(lib_path)
     except (OSError, AttributeError) as ex:
@@ -140,23 +193,30 @@ def main(argv):
         say(error="Its speech model wouldn't load: turn listening off and on again")
         return 2
     rec = lib.vosk_recognizer_new(model, float(RATE))
+    last = getattr(lib, "vosk_recognizer_final_result", None)   # (--button: all of what was said, at its end)
+    if last is not None:
+        last.argtypes, last.restype = [ctypes.c_void_p], ctypes.c_char_p
+    else:
+        last = lib.vosk_recognizer_result
 
     def known(w):
         return lib.vosk_model_find_word(model, w.encode()) >= 0
     unknown = [w for w in words if not known(w)]
     wake = phrases(words, known)
     spot = None                                   # (made the first time something plays)
-    cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"] + (["-D", device] if device else [])
-    err = tempfile.TemporaryFile()                # (a file, not a pipe: arecord says something at every overrun)
-    try:
-        mic = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL)
-    except OSError as ex:
-        say(error=f"arecord wouldn't start ({ex.strerror or ex})")
-        return 2
+    if mic is None:
+        try:
+            mic, t0 = record(cmd, err)
+        except OSError as ex:
+            say(error=f"arecord wouldn't start ({ex.strerror or ex})")
+            lib.vosk_recognizer_free(rec)
+            lib.vosk_model_free(model)
+            return 2
     say(ready=True, unknown=unknown)
     sound, told = mic.stdout.fileno(), sys.stdin.fileno()
     deaf, heard, odd, lines = False, "", b"", b""
     noisy, after, skip = False, 0.0, 0.0          # something playing; after the wake phrase over it, till then
+    recording, got, end = True, 0, 0.0            # (--button: recording; the sound had since t0; let go at)
 
     def fresh():
         nonlocal heard, odd, after
@@ -179,14 +239,24 @@ def main(argv):
             if part != heard:
                 heard = part
                 say(partial=part)
+
+    def ended():
+        """(--button) The sound had reaches the time it was let go: all of what was said, and recording stops."""
+        nonlocal recording, end
+        if not end or (recording and t0 + got / (RATE * 2) < end):
+            return
+        say(final=said(last(rec), "text") if recording else "", end=True)
+        hush(mic)
+        recording, end = False, 0.0
+        fresh()
     try:
         while True:
-            ready, _, _ = select.select([sound, told], [], [], 1.0)
+            ready, _, _ = select.select([told] + ([sound] if recording else []), [], [], 1.0)
             if told in ready:
-                got = os.read(told, 4096)
-                if not got:
+                got_in = os.read(told, 4096)
+                if not got_in:
                     return 0                      # (Pietato's gone)
-                lines += got
+                lines += got_in
                 while b"\n" in lines:
                     line, lines = lines.split(b"\n", 1)
                     what = line.strip().decode(errors="replace")
@@ -196,23 +266,48 @@ def main(argv):
                         if what != "reset":
                             deaf = what == "deaf"
                         fresh()
-                    elif what in ("noisy", "clear") and (what == "noisy") != noisy:
+                    elif what in ("noisy", "clear") and (what == "noisy") != noisy and not button:
                         noisy = what == "noisy"
                         if noisy and spot is None:
                             spot = spotter(lib, model, wake, known)
                         if spot:
                             lib.vosk_recognizer_reset(spot)
-            if sound in ready:
+                    elif button and what.startswith("end "):
+                        try:
+                            end = float(what[4:])
+                        except ValueError:
+                            continue
+                        ended()
+                    elif button and what == "start" and not recording:
+                        try:
+                            mic, t0 = record(cmd, err)
+                        except OSError as ex:
+                            say(error=f"arecord wouldn't start ({ex.strerror or ex})")
+                            return 1
+                        sound, recording, got, end = mic.stdout.fileno(), True, 0, 0.0
+                        fresh()
+                    elif button and what == "idle" and recording:
+                        hush(mic)
+                        recording, end = False, 0.0
+                        fresh()
+            if recording and sound in ready:
                 data = os.read(sound, CHUNK)
                 if not data:
                     mic.wait()
                     say(error=last_line(err) or "The microphone stopped")
                     return 1
+                got += len(data)
                 if deaf:
+                    if button:
+                        ended()
                     continue
                 data, odd = odd + data, b""
                 if len(data) % 2:                 # (whole samples only)
                     data, odd = data[:-1], data[-1:]
+                if button:                        # (all of it, from when it was pressed)
+                    free(data)
+                    ended()
+                    continue
                 now = time.monotonic()
                 if after and now > after:         # (nothing said after the wake phrase, for a while)
                     after = 0.0
@@ -231,12 +326,10 @@ def main(argv):
                     lib.vosk_recognizer_reset(rec)
                     heard, after, skip = "", now + AFTER_MOST, now + AFTER_SKIP
     finally:
-        try:
-            mic.kill()
-            mic.wait(3)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        hush(mic)
         lib.vosk_recognizer_free(rec)
+        if spot:
+            lib.vosk_recognizer_free(spot)
         lib.vosk_model_free(model)
 
 

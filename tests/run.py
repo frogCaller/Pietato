@@ -38,6 +38,8 @@ sys.path.insert(0, TESTS)
 ROMS = "test game files (roms)"
 LOCAL = {
     "test_anygame": ROMS, "test_coach": ROMS, "test_gameai": ROMS, "test_turn": ROMS,
+    "test_housewalk_game": "Housewalk, with a test house: the sample, a few of its devices given entities, its Pietato "
+                           "named Den (roms)",
     "test_retro": "test game files (roms, art, ps1)",
     "test_cheevos_game": "rcheevos built, and a game with achievements (cheevos_test, ra)",
     "test_dc": "Flycast built, and the Dreamcast test program and discs (setupdc, dctest, dcdat)",
@@ -72,7 +74,7 @@ LOCAL = {
 TIMEOUT = 900
 TIMEOUTS = {"test_setup_pc": 2400, "test_setup_full": 2400, "test_setup_gpi2": 2400, "test_stop_uninstall": 2400,
             "test_setup_debian": 2400, "test_setup_working": 1200, "test_setup_image": 1200, "test_setup_wizard": 2400,
-            "test_setup_board": 2400}
+            "test_setup_board": 2400, "test_setup_whisplay": 2400}
 HELPERS = ("_child",)                     # (run by other tests, not on their own)
 
 

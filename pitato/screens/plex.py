@@ -10,13 +10,24 @@ import uuid
 from ..theme import ACCENT, LINE, MUTED, ROW, TEXT
 from ..config import CACHE_DIR
 from ..util import clock, item, UA
-from ..plex import PLEX_CACHE
+from ..plex import FREE_ID, PLEX_CACHE, PLEX_SYNC
+from ..plexfree import FREE_NAME, FreeFilms
 from ..tv import is_hls
+from ..watchlist import Finder, Wanted
 from ..fine import made_fine, scale
+from .plexfree import FREE_PRESS
+
+PLEX_BESIDE_WAIT = 8        # seconds the account's other servers have to answer, before what's known is shown
+PLEX_DECK_WAIT = 15         # ...and each server to say what's in progress on it
+PLEX_WANT_WAIT = 1.5        # the Watchlist's shown this long after it's had, at the latest, whatever's found by then
+PLEX_WANT_FRESH = 60.0      # ...and it isn't asked for again within this long
 
 
 class PlexScreen:
     """The Plex tab: signing in, your library, Continue watching, the watchlist and live TV."""
+
+    plex_want = None            # your Watchlist, as it was last had: (whose account's, when, its titles)
+    plex_finder = None          # ...and who has each of them (watchlist.py)
 
     # -- Plex ------------------------------------------------------------------
     def plex_items(self, mc, context=""):
@@ -44,6 +55,8 @@ class PlexScreen:
                                 dur=(m.get("duration") or 0) / 1000,
                                 off=(m.get("viewOffset") or 0) / 1000,
                                 watched=(m.get("viewCount") or 0) > 0, thumb=thumb, ptype=t))
+                if t == "episode":                     # (whose: the next one plays on after it, and nobody else's)
+                    out[-1]["series"] = m.get("grandparentRatingKey") or m.get("grandparentTitle")
             elif t in ("show", "season"):
                 n, seen = m.get("leafCount"), m.get("viewedLeafCount")
                 out.append(dict(item("plexdir:" + rk, m.get("title", ""), "plexdir",
@@ -52,30 +65,51 @@ class PlexScreen:
                                 unwatched=(n - seen) if n is not None and seen is not None else None))
         return out
 
-    def plex_open(self, path, title, context=""):
+    def plex_rows(self, found, context="", at=None):
+        """The rows for what a server says it has (its Metadata), each to be opened and played from there (at: which
+        server, if it isn't yours)."""
+        out = []
+        for m in found:
+            for it in self.plex_items({"Metadata": [m]}, context):
+                if at is not None:
+                    it["at"] = at
+                if at == FREE_ID:
+                    if m.get("type") in ("show", "season") and m.get("ratingKey"):
+                        it["src"] = FreeFilms.inside(m)
+                    if FreeFilms.locked(m):
+                        it["locked"] = True            # (only Plex's own player can play it: said on its row)
+                out.append(it)
+        return out
+
+    def plex_open(self, path, title, context="", at=None):
+        """A page of the Plex tab: path, on one of the servers (at: which, if it isn't yours)."""
         pi = self.tab_index("plex")
         if self.plex_stack:
             self.plex_stack[-1]["sel"] = self.sels.get(pi, 0)
             self.plex_stack[-1]["top"] = self.tops.get(pi, 0)
         self.status[pi] = "loading"
         self.dirty = True
-        threading.Thread(target=self.plex_fetch, args=(path, title, context), daemon=True).start()
+        threading.Thread(target=self.plex_fetch, args=(path, title, context, at), daemon=True).start()
 
-    def plex_fetch(self, path, title, context):
+    def plex_fetch(self, path, title, context, at=None):
         pi = self.tab_index("plex")
         try:
             if path == "root":
                 items = [dict(item("plexsearch", "Search", "plexsearch", "search",
                                    sub="Channels, movies and shows"), thumb=None, ptype="search", icon="find")]
-                cont = self.plex_continue()
+                self.plex_deck = self.plex_continue()
                 items.append(dict(item("plexdeck", "Continue watching", "plexdir", "continue",
-                                       sub=f"{len(cont)} to finish" if cont else "Nothing in progress"),
-                                  thumb=None, ptype="deck", icon="deck"))
+                                       sub=self.plex_deck_words()[0]), thumb=None, ptype="deck", icon="deck"))
                 if self.plex.signed_in:
                     items.append(dict(item("plexwatch", "Watchlist", "plexdir", "watchlist",
                                            sub="Your Plex watchlist"),
                                       thumb=None, ptype="watchlist", icon="list"))
-                items += self.plex_items(self.plex.get("/library/sections"))
+                try:
+                    items += self.plex_items(self.plex.get("/library/sections"))
+                except Exception:                      # (your server's off: what comes from Plex itself is here still)
+                    if not self.plex.signed_in:
+                        raise
+                    self.toast("Couldn't reach your Plex server")
                 if self.plex.signed_in:
                     items.append(dict(item("plexlivetv", "Live TV", "plexdir", "livetv",
                                            sub="Free channels"), thumb=None, ptype="livetv", icon="live"))
@@ -84,9 +118,10 @@ class PlexScreen:
                                       thumb=None, ptype="livetv", icon="live"))
                 items.append(item("act:plex_signout", "Sign out of Plex", "action", "plex_signout"))
             elif path == "continue":
-                items = self.plex_continue()
+                self.plex_deck = self.plex_continue(wait=PLEX_BESIDE_WAIT)
+                items = self.plex_deck["items"]
             elif path == "watchlist":
-                items = self.plex_watchlist_items()
+                items = self.plex_want_rows()
             elif path.startswith("livetv"):
                 items = self.plex_live_items(path)
             elif path.startswith("search:") or path.startswith("livesearch:"):
@@ -94,7 +129,7 @@ class PlexScreen:
                 if not items:
                     self.status[pi] = "empty"
             else:
-                items = self.plex_items(self.plex.get(path), context)
+                items = self.plex_inside(path, context, at)
             level = {"title": title, "path": path, "context": context,
                      "items": items, "sel": 0, "top": 0}
             if path == "root":
@@ -107,38 +142,217 @@ class PlexScreen:
         except Exception:
             self.status[pi] = "error"
             if self.plex_stack:
-                self.toast("Couldn't reach your Plex server")
+                self.toast("Couldn't get that from Plex" if path == "watchlist" or at is not None else
+                           "Couldn't reach your Plex server")
         self.dirty = True
         self.start_plex_thumbs()
+        if path == "root" and self.plex_stack and self.plex_stack[0]["path"] == "root":
+            if self.plex.signed_in:
+                threading.Thread(target=self.plex_want_count, args=(self.plex_stack[0],), daemon=True).start()
+            self.plex_root_more(self.plex_stack[0])
 
-    def plex_continue(self):
-        """Movies you haven't finished and the next episodes, newest first."""
-        for path in ("/hubs/continueWatching/items", "/library/onDeck"):
+    def plex_root_more(self, level):
+        """(The same thread, the first page shown.) What's in progress on the account's other servers too, and of Plex's
+        own free films: the Continue watching row says how many in all."""
+        try:
+            if not self.plex.others(PLEX_BESIDE_WAIT * 4) and not self.plex.signed_in:
+                return
+            deck = self.plex_continue(wait=0)
+        except Exception:
+            return
+        row = next((it for it in level["items"] if it.get("ptype") == "deck"), None)
+        if row is not None and self.plex_stack and self.plex_stack[0] is level:
+            self.plex_deck = deck
+            row["sub"] = self.plex_deck_words()[0]
+            self.dirty = True
+            self.wake()
+
+    @staticmethod
+    def plex_deck_on(srv):
+        """What's in progress on one server: what it says (Plex's own words for them), or None when it can't be
+        asked."""
+        answered, why = None, None
+        for path in srv.DECK:
             try:
-                return self.plex_items(self.plex.get(path))
-            except Exception:
+                mc = srv.get(path)
+            except Exception as ex:
+                why = ex
                 continue
-        return []
+            found = list(mc.get("Metadata") or [])
+            for hub in mc.get("Hub") or []:
+                found += hub.get("Metadata") or []
+            if found:
+                return found
+            answered = []
+        if answered is None:
+            what = "Plex's free movies" if isinstance(srv, FreeFilms) else "a server"
+            print(f"plex: {what} couldn't be asked what's in progress ({why!r})", flush=True)
+        return answered
 
-    def plex_watchlist_items(self):
-        """Your Plex watchlist, each matched to the copy on your server when there is one."""
-        out = []
-        for w in self.plex.watchlist():
-            guid, m = w.get("guid") or "", None
-            if guid:
-                try:
-                    m = self.plex.find_on_server(guid)
-                except Exception:
-                    m = None
-            got = self.plex_items({"Metadata": [m]}) if m else []
-            if got:
-                out.append(got[0])
+    def plex_continue(self, wait=None):
+        """Movies you haven't finished and the next episodes, newest first: {"items"; "asked" and "lost": the servers
+        that answered and those that didn't, by name}. Your server's; and with wait (seconds, to find them in), the
+        account's other servers' too, and Plex's own free films, each played from its own. (Plex's apps have all of
+        them on the one row.)"""
+        lines, asked, lost, decks = [], [], [], {}
+        servers = [None]
+        if wait is not None:
+            servers += self.plex.others(wait) + ([FREE_ID] if self.plex.signed_in else [])
+        asks = [threading.Thread(target=lambda i=ident: decks.update({i: self.plex_deck_on(self.plex.at(i))}),
+                                 daemon=True) for ident in servers]
+        for t in asks:                                 # (all at once: a slow one keeps nobody waiting for long)
+            t.start()
+        until = time.monotonic() + PLEX_DECK_WAIT
+        for t in asks:
+            t.join(max(0.0, until - time.monotonic()))
+        for ident in servers:
+            srv, found = self.plex.at(ident), decks.get(ident)
+            if found is None:
+                lost.append(srv.server_name)
                 continue
-            thumb = w.get("thumb") or ""
-            out.append(dict(item("plexwant:" + (guid or w.get("title", "")), w.get("title", ""),
-                                 "plexwant", "", sub=str(w.get("year") or "")),
-                            thumb=thumb if thumb.startswith("http") else None, ptype="want"))
-        return out
+            asked.append(srv.server_name)
+            times = [m.get("lastViewedAt") for m in found]
+            at = next((t for t in times if t), 0)
+            for m, t in zip(found, times):             # (each server's own order kept: a next episode, not begun, has
+                at = min(at, t or at)                  # no time of its own)
+                lines.append((-at, len(lines), ident, m))
+        items, had = [], set()
+        for _, _, ident, m in sorted(lines, key=lambda x: x[:2]):
+            guid = m.get("guid")
+            if guid and guid in had:                   # (on two of them: where you watched it last)
+                continue
+            had.add(guid)
+            for it in self.plex_rows([m], at=ident):
+                if ident is not None:
+                    it["sub"] = "  ·  ".join(x for x in (it["sub"], self.plex.at(ident).server_name) if x)
+                items.append(it)
+        return {"items": items, "asked": asked, "lost": lost}
+
+    def plex_deck_words(self):
+        """Continue watching, in words: (how many there are to finish, or that there's nothing, or that your server
+        couldn't be reached; where it looked)."""
+        deck = getattr(self, "plex_deck", None) or {"items": [], "asked": [], "lost": []}
+
+        def said(names):
+            return ", ".join(names[:-1]) + (" and " if names[1:] else "") + "".join(names[-1:])
+        asked, lost = ([n for n in deck[k] if n != FREE_NAME] for k in ("asked", "lost"))   # (your servers)
+        if deck["items"]:
+            return f"{len(deck['items'])} to finish", ""
+        if not asked:
+            return f"Couldn't reach {said(lost) or 'your server'}", "Is Plex running on it?"
+        where = f"On {said(asked)}" + (f", or in {FREE_NAME}" if FREE_NAME in deck["asked"] else "")
+        return "Nothing in progress", where + (f". Couldn't reach {said(deck['lost'])}" if deck["lost"] else "")
+
+    def plex_inside(self, path, context, at):
+        """What's in a library, a show or a season. (Of Plex's own free shows: with how far you've got in each.)"""
+        found = self.plex.at(at).get(path)
+        if at is None:
+            return self.plex_items(found, context)
+        rows = self.plex_rows(found.get("Metadata") or [], context, at)
+        if at == FREE_ID:
+            self.plex_states(rows, self.plex_got([it["src"] for it in rows if it["kind"] == "plexvideo"]))
+        return rows
+
+    def plex_got(self, keys):
+        """How far you've got in some of Plex's own free films and episodes (it isn't said with them): what's said of
+        each, by its key."""
+        try:
+            return {str(s.get("ratingKey")): s for s in self.plex.at(FREE_ID).states(keys)}
+        except Exception as ex:                        # (none of it's known, then)
+            print(f"plex: how far you've got in its free movies couldn't be had ({type(ex).__name__})", flush=True)
+            return {}
+
+    @staticmethod
+    def plex_states(rows, got):
+        for it in rows:
+            if it["kind"] == "plexvideo" and it["src"] in got:
+                said = got[it["src"]]
+                it["off"], it["watched"] = (said.get("viewOffset") or 0) / 1000, (said.get("viewCount") or 0) > 0
+
+    # -- your Watchlist (watchlist.py: where each title can be watched) ------------------------------------------------
+    def plex_wants(self):
+        """The titles on it, as Plex has it now (or had, a moment ago)."""
+        account, (whose, when, said) = self.plex.cfg.get("token"), self.plex_want or (None, 0.0, None)
+        if whose != account or said is None or time.monotonic() - when > PLEX_WANT_FRESH:
+            said = self.plex.watchlist()
+            if whose != account:
+                self.plex_finder = Finder(self.plex)
+            self.plex_want = account, time.monotonic(), said
+        return said
+
+    def plex_want_count(self, level):
+        """(A thread, the first page shown.) How many there are on your Watchlist: on its row."""
+        row = next((it for it in level["items"] if it.get("ptype") == "watchlist"), None)
+        try:
+            n = len(self.plex_wants())
+        except Exception:                              # (said when it's opened)
+            return
+        if row is not None:
+            row["sub"] = f"{n} title{'' if n == 1 else 's'}" if n else "Nothing on it yet"
+            self.dirty = True
+            self.wake()
+
+    def plex_want_rows(self):
+        """A row for each title, straight away: where it is, as far as that's known; the rest as it's found."""
+        titles, rows, got = [Wanted(w) for w in self.plex_wants()], {}, {}
+        finder = self.plex_finder
+        finder.recall(titles)
+        for t in titles:
+            thumb = t.said.get("thumb") or ""
+            rows[t] = dict(item("plexwant:" + (t.guid or t.key), t.said.get("title", ""), "plexwant", "",
+                                sub=str(t.said.get("year") or "")),
+                           thumb=thumb if thumb.startswith("http") else None, ptype="want", at=FREE_ID)
+            self.plex_want_fill(rows[t], t, finder, got)
+
+        def told(t):
+            self.plex_want_fill(rows[t], t, finder, got)
+            self.dirty = True
+            self.wake()
+
+        def begun():
+            got.update(self.plex_got([t.key for t in titles]))
+            self.plex_states([it for it in rows.values() if it["at"] == FREE_ID and it is not self.cur], got)
+            self.dirty = True
+            self.wake()
+        jobs = [threading.Thread(target=begun, daemon=True),
+                threading.Thread(target=finder.find, args=(titles, told), daemon=True)] if titles else []
+        for t in jobs:
+            t.start()
+        until = time.monotonic() + PLEX_WANT_WAIT
+        for t in jobs:
+            t.join(max(0.0, until - time.monotonic()))
+        return list(rows.values())
+
+    def plex_want_fill(self, row, t, finder, got):
+        """A title's row: to be played, or opened, from where it's best watched; or that it can't be, and why."""
+        who, said = t.best(finder.order)
+        if said is None or said.get("paid"):
+            row["why"] = ("to rent or buy on Plex" if said else "looking" if not t.over else
+                          "couldn't ask Plex" if FREE_ID in finder.lost else "not free on Plex")
+            return
+        if row is self.cur:                            # (it's on)
+            return
+        it = next(iter(self.plex_rows([said], at=who)), None)
+        if it is None:
+            return
+        if who == FREE_ID:
+            self.plex_states([it], got)
+        if it["kind"] == "plexdir" and not it["sub"]:
+            n = said.get("childCount") or 0
+            it["sub"] = f"{n} season{'' if n == 1 else 's'}" if n else ""
+        if who is not None:
+            where = "free on Plex" if who == FREE_ID else self.plex.at(who).server_name
+            it["sub"] = "  ·  ".join(x for x in (it["sub"], where) if x)
+        it["title"], it["thumb"] = row["title"], it.get("thumb") or row["thumb"]
+        row.update(dict({"at": None, "locked": False, "why": ""}, **it))
+
+    @staticmethod
+    def plex_want_say(row):
+        """A on one that can't be watched here: why."""
+        return {"looking": "Still looking for that one",
+                "couldn't ask Plex": "Couldn't reach Plex to look for that one",
+                "to rent or buy on Plex": "Plex only has that one to rent or buy"}.get(
+                    row.get("why"), "It's not on your Plex servers, and it's not free on Plex")
 
     def plex_live_items(self, path):
         when, chans = self.plex_live
@@ -255,8 +469,10 @@ class PlexScreen:
 
     @staticmethod
     def poster_key(kind, it, size, s):
-        """A poster's name in memory and on disk, s times as finely as the menus (fine.py: a 4K TV's, twice)."""
-        return f"{kind}:{it.get('thumb')}:{size}" + (f"@{s}x" if s > 1 else "")
+        """A poster's name in memory and on disk, s times as finely as the menus (fine.py: a 4K TV's, twice). (at: it's
+        another server's, whose posters go by the same names.)"""
+        at = f":{it['at']}" if it.get("at") else ""
+        return f"{kind}:{it.get('thumb')}:{size}" + (f"@{s}x" if s > 1 else "") + at
 
     def plex_thumb(self, it, size):
         s = scale()
@@ -311,7 +527,7 @@ class PlexScreen:
             s = scale()
             key = self.poster_key("plex", it, (w, h), s)
             try:
-                if it["thumb"].startswith("http"):     # a channel logo: fetched as is, fitted whole
+                if it["thumb"].startswith("http") and it.get("at") != FREE_ID:   # a channel logo: as it is, whole
                     req = urllib.request.Request(it["thumb"], headers=UA)
                     with urllib.request.urlopen(req, timeout=10) as r:
                         logo = Image.open(io.BytesIO(r.read())).convert("RGBA")
@@ -319,8 +535,9 @@ class PlexScreen:
                     im = PlainImage.new("RGB", (w * s, h * s), LINE)
                     im.paste(logo, ((w * s - logo.width) // 2, (h * s - logo.height) // 2), logo)
                 else:
-                    data = self.plex.call(self.plex.thumb_url(it["thumb"], w * 2 * s, h * 2 * s),
-                                          token=self.plex.cfg["server_token"], raw=True)
+                    srv = self.plex.at(it.get("at"))
+                    data = srv.call(srv.thumb_url(it["thumb"], w * 2 * s, h * 2 * s),
+                                    token=srv.cfg["server_token"], raw=True)
                     im = ImageOps.fit(Image.open(io.BytesIO(data)).convert("RGB"), (w * s, h * s),
                                       Image.BILINEAR)
                 im.save(os.path.join(CACHE_DIR, "plex", hashlib.md5(
@@ -331,23 +548,28 @@ class PlexScreen:
                 failed.add((it["thumb"], (w, h)))
 
     def vod(self, it):
-        """The server a video's from: Jellyfin's are played as Plex's are."""
-        return self.jellyfin if (it or {}).get("server") == "jellyfin" else self.plex
+        """The server a video's from: Jellyfin's are played as Plex's are. (Another Plex server on your account: at.)"""
+        if (it or {}).get("server") == "jellyfin":
+            return self.jellyfin
+        return self.plex.at((it or {}).get("at"))
 
     @staticmethod
     def vod_name(it):
         return "Jellyfin" if (it or {}).get("server") == "jellyfin" else "Plex"
 
     def play_plex(self, queue, i, start=None):
-        it = queue[i]
+        it, free = queue[i], queue[i].get("at") == FREE_ID
         self.stop()
         self.queue, self.qi = queue, i
-        if start is None:
+        fresh = start is None
+        if fresh:
             near_end = it["dur"] and it["off"] > it["dur"] - 30
             start = it["off"] if it["off"] > 10 and not near_end else 0
         if self.active:
-            self.render_wait(it["title"], f"Resuming at {clock(start)}" if start
+            self.render_wait(it["title"], f"Resuming at {clock(start)}" if start else "Getting it from Plex" if free
                              else f"Getting it ready on your {self.vod_name(it)} server", playing=True)
+        if free:
+            return self.free_start(it, start, fresh)
         self.plex_start(it, start)
 
     def plex_start(self, it, start):
@@ -357,7 +579,7 @@ class PlexScreen:
             url = self.ahead_for(url)                  # (with some of it in hand: ahead.py)
         else:
             self.ahead_stop()
-        args = self.video_args() + PLEX_CACHE + ["-volume", str(self.volume)]
+        args = self.video_args() + PLEX_CACHE + PLEX_SYNC + ["-volume", str(self.volume)]
         self.kind, self.cur, self.meta, self.paused = "plex", it, {}, False
         self.plex_session, self.plex_base, self.plex_mode = session, start, None
         self.next_vsize = True
@@ -368,20 +590,26 @@ class PlexScreen:
 
     def plex_now(self):
         """Where you are in the Plex video, in seconds from its start."""
+        if self.free_busy():                           # (its ads are on: where it goes on from)
+            return self.showing.back
         if self.plex_mode is None or self.pos < 0:
             return self.plex_last
         return self.pos if self.plex_mode == "abs" else self.plex_base + self.pos
 
     def plex_seek(self, delta, absolute=None):
         """Plex seeks restart the stream, so quick presses are added up first."""
+        if self.free_busy():                           # (its ads are on: there's no seeking through them)
+            return self.free_press("right" if delta > 0 else "left")
         cur = self.plex_pending if self.plex_pending is not None else self.plex_now()
         target = absolute if absolute is not None else cur + delta
         length = self.cur.get("dur") or 0
         target = max(0, min(target, length - 5) if length else target)
-        self.plex_pending, self.plex_pending_t = target, time.monotonic() + 0.8
+        self.plex_pending, self.plex_pending_t = target, time.monotonic() + (FREE_PRESS if self.showing else 0.8)
         self.osd(f"Go to {clock(target)}" + (f" of {clock(length)}" if length else ""), 1500)
 
     def plex_restart(self, target):
+        if self.showing is not None:
+            return self.free_restart(target)
         p, self.proc = self.proc, None
         if p and p.poll() is None:
             p.kill()

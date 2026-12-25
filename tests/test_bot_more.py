@@ -288,7 +288,8 @@ ask("okay")
 check(f"...yes: updating ({begun}, {shown})", begun == [1] and shown == [1])
 m.updater.available = lambda: True
 out = ask("update yourself")
-check(f"...a new version known: said ({out!r})", out == "There's a new version. Update now? The Pi restarts when it's done. Say yes.")
+check(f"...a new version known: said ({out!r})",
+      out == "There's a new version. Update now? Pietato restarts when it's done. Say yes.")
 m.updater.begin = lambda: "There's no internet connection"
 out = ask("yes")
 check(f"...it couldn't: why ({out!r})", out == "There's no internet connection")

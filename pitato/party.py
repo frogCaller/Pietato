@@ -314,8 +314,8 @@ class Pace:
     taken when, over the last PARTY_FIT seconds (from a moment after it starts: it fills its buffer at once first),
     drawn again every tenth of a second."""
 
-    def __init__(self, start):
-        self.start = start + PARTY_OUT[0] / 1e6 + 0.15
+    def __init__(self, start, rate=PARTY_RATE):
+        self.start, self.rate = start + PARTY_OUT[0] / 1e6 + 0.15, rate
         self.seen = collections.deque()
         self.line = None                               # (t0, taken then, from where on the line, samples a second)
         self.drawn = 0.0
@@ -340,7 +340,7 @@ class Pace:
         x, y = ts - ts[0], cs - cs[0]
         xm, ym = x.mean(), y.mean()
         rate = float(((x - xm) * (y - ym)).sum() / max(((x - xm) ** 2).sum(), 1e-12))
-        if not 0.98 * PARTY_RATE < rate < 1.02 * PARTY_RATE:
+        if not 0.98 * self.rate < rate < 1.02 * self.rate:
             return None
         return float(ts[0]), float(cs[0]), float(ym - rate * xm), rate
 
@@ -349,11 +349,11 @@ class Pace:
         from how much it's taken now, at the usual rate."""
         if self.line is not None:
             t0, c0, base, rate = self.line
-            if abs(c0 + base + rate * (t - t0) - taken) < 3 * PARTY_OUT[1] / 1e6 * PARTY_RATE:
+            if abs(c0 + base + rate * (t - t0) - taken) < 3 * PARTY_OUT[1] / 1e6 * self.rate:
                 return t0 + (sample - c0 - base) / rate
             self.seen.clear()                          # (it stopped a moment, or jumped: a new line from here)
             self.line = None
-        return t + (sample - taken) / PARTY_RATE
+        return t + (sample - taken) / self.rate
 
 
 class PartyPlayer:
@@ -362,13 +362,14 @@ class PartyPlayer:
     leader's clock now (this one's, less the offset its pings found: it can change). FFmpeg decodes it at once (as you:
     pre and you, as_you's); aplay plays it, its first sound at that time, the rest kept in step: where it is in it is a
     sum of the clock from then on (paused: as it was, till it plays on)."""
+    rate = PARTY_RATE             # samples a second, as it's played (a phone's sound has its own: airplay.py)
 
     def __init__(self, src, at, pos=0.0, device="", volume=80, clock=None, pre=(), you=None, on_beat=None,
                  on_sound=None, on_band=None):
         self.src, self.pos0 = src, max(0.0, float(pos or 0))
         self.late = 0.0                                # seconds later than it's played here that it's heard (the web
                                                        # page's Sound here: its listener's a moment behind the Pi)
-        self.beats = (Beats(PARTY_RATE, lambda when, hard: on_beat(when + self.late, hard),   # (an LED grid's, as
+        self.beats = (Beats(self.rate, lambda when, hard: on_beat(when + self.late, hard),   # (an LED grid's, as
                             None if on_band is None else                                      #  they're heard: glow.py;
                             lambda which, when, hard: on_band(which, when + self.late, hard))  # on_band: the rest of
                       if on_beat is not None else None)                                       #  it, for your boards)
@@ -399,20 +400,26 @@ class PartyPlayer:
         self.until = None                              # ...ahead after a jump: silence till then (the leader's clock)
         self.snap = False                              # its clock's just been set better: put right at once (snapped)
         self.closed = False
+        self.resting = False                           # silent here a while: something else has the sound card (rest)
         self.aplay = None
+        self.ffmpeg = self.decoder(pre, you)
+        self.start_aplay()
+        if self.ffmpeg is not None:
+            threading.Thread(target=self.decode, daemon=True, name="party-decode").start()
+        threading.Thread(target=self.play, daemon=True, name="party-play").start()
+
+    def decoder(self, pre, you):
+        """FFmpeg, started: what it plays, decoded from where it begins. (None: it's handed its sound: airplay.py.)"""
         args = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
         if self.pos0 > 0:
             args += ["-ss", f"{self.pos0:.3f}"]        # (from there: as quick on a Pi, and the same on each one)
-        args += ["-i", src, "-vn", "-ac", "2", "-ar", str(PARTY_RATE), "-f", "s16le", "-"]
-        self.ffmpeg = subprocess.Popen(list(pre) + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, bufsize=0, **(you or {}))
-        self.start_aplay()
-        threading.Thread(target=self.decode, daemon=True, name="party-decode").start()
-        threading.Thread(target=self.play, daemon=True, name="party-play").start()
+        args += ["-i", self.src, "-vn", "-ac", "2", "-ar", str(self.rate), "-f", "s16le", "-"]
+        return subprocess.Popen(list(pre) + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, bufsize=0, **(you or {}))
 
     # -- the sound out -----------------------------------------------------------------------------------------------
     def start_aplay(self):
-        cmd = ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", str(PARTY_RATE),
+        cmd = ["aplay", "-q", "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", str(self.rate),
                f"--buffer-time={PARTY_OUT[0]}", f"--period-time={PARTY_OUT[1]}"]
         if self.device:
             cmd += ["-D", self.device]
@@ -440,12 +447,20 @@ class PartyPlayer:
     def set_volume(self, v):
         self.volume = max(0, min(100, v))
 
+    def rest(self, on):
+        """Silent here a while, its aplay let go of (something else needs the sound card: the intercom); then on
+        again, in step with the others, wherever they've got to."""
+        self.resting = on
+        a = self.aplay
+        if on and a is not None and a.poll() is None:
+            a.kill()
+
     # -- decoding ---------------------------------------------------------------------------------------------------
     def decode(self):
         out = self.ffmpeg.stdout
         while not self.closed:
             with self.lock:
-                full = len(self.pcm) >= PARTY_DECODED * PARTY_RATE * FRAME
+                full = len(self.pcm) >= PARTY_DECODED * self.rate * FRAME
             if full:
                 time.sleep(0.05)
                 continue
@@ -468,7 +483,7 @@ class PartyPlayer:
             return None
         if t < at:
             return None
-        return s + int(round((t - at) * PARTY_RATE))
+        return s + int(round((t - at) * self.rate))
 
     def position(self, t=None):
         """Where in it what's heard now is (seconds); or what's heard at t (the leader's clock: a moment from now, for
@@ -478,7 +493,7 @@ class PartyPlayer:
             s = self.sample_at(t)
             if s is None:
                 s = self.stop_at[1] if self.stop_at is not None and t >= self.stop_at[0] else self.anchor[1]
-        return self.pos0 + max(0, s) / PARTY_RATE
+        return self.pos0 + max(0, s) / self.rate
 
     def paused(self):
         return self.stop_at is not None and self.clock() >= self.stop_at[0]
@@ -516,18 +531,18 @@ class PartyPlayer:
             a = self.aplay
             if a is None or a.poll() is not None:      # (no sound out: tried again a moment later)
                 time.sleep(0.2)
-                if not self.closed:
+                if not self.closed and not self.resting:
                     self.start_aplay()
                 continue
             if a is not was:                           # (a new aplay: how fast it takes it, from the start)
-                was, pending, sent, pace = a, b"", 0, Pace(time.monotonic())
+                was, pending, sent, pace = a, b"", 0, Pace(time.monotonic(), self.rate)
             fd = a.stdin.fileno()
             t0 = time.monotonic()
             fill = pipe_fill(fd) or 0
             now = time.monotonic()
             away = max(now - last if last is not None else 0.0, away * 0.998)
             last = now
-            want_fill = int(min(PARTY_PIPE_MOST, max(PARTY_PIPE, away * 1.5)) * PARTY_RATE) * FRAME
+            want_fill = int(min(PARTY_PIPE_MOST, max(PARTY_PIPE, away * 1.5)) * self.rate) * FRAME
             taken = (sent - fill) / FRAME              # (samples aplay's taken so far)
             if now - t0 < 0.002:                       # (a look that took a while, kept waiting: not on the line)
                 pace.add((t0 + now) / 2, taken)
@@ -570,7 +585,7 @@ class PartyPlayer:
         paused), then the song, kept where the clock says it should be: played a fraction faster or slower when it's
         out of step (worked out over a while), all at once only when it's far out (or at its start)."""
         out = []                                       # (pieces: each samples x 2, floats)
-        rate = PARTY_RATE
+        rate = self.rate
         with self.lock:
             i = 0
             measured = False
@@ -622,7 +637,7 @@ class PartyPlayer:
         fades in; in the middle, what it was playing fades out across the jump (into what's due, or the silence): no
         click. True: the rest of this is silence (it isn't decoded that far yet, or it's over)."""
         fresh = self.played == 0
-        fade = int(PARTY_FADE * PARTY_RATE)
+        fade = int(PARTY_FADE * self.rate)
         was = None if fresh else self.peek(fade)       # (what it was about to play)
         self.x, self.drift, self.trim, self.landing, self.off_since = 0.0, 0.0, 1.0, False, None
         self.until = None
@@ -643,7 +658,7 @@ class PartyPlayer:
             else:
                 self.xfade = (was, 0)                  # (faded out as what's due now's faded in: take's)
         elif e < 0:                                    # (ahead: silence till the clock's there, it faded out into it)
-            self.until = t - e / PARTY_RATE
+            self.until = t - e / self.rate
             self.tail = self.fading(was, fade)         # (all of its fade out: what this piece hasn't room for, in
             out.append(self.quiet(min(-e, left)))      #  the next)
             self.fade, self.xfade = fade, None
@@ -691,7 +706,7 @@ class PartyPlayer:
     def steer(self, t):
         """Faster or slower, from how far out of step it is (t: when, by the leader's clock): a little, while it's more
         than PARTY_SLACK out (or PARTY_NEAR, for a while), till it's within PARTY_EVEN."""
-        d = self.drift / PARTY_RATE                    # (seconds: + behind, so a little faster)
+        d = self.drift / self.rate                     # (seconds: + behind, so a little faster)
         if self.trim == 1.0:
             if abs(d) < PARTY_NEAR:
                 self.off_since = None
@@ -759,14 +774,14 @@ class PartyPlayer:
         coming (t: when the first is heard)."""
         gain = np.full(len(a), self.volume / 100.0, dtype=np.float32)
         if self.fade > 0:
-            total = int(PARTY_FADE * PARTY_RATE)
+            total = int(PARTY_FADE * self.rate)
             k = min(self.fade, len(a))
             done = total - self.fade
             gain[:k] *= (done + np.arange(1, k + 1, dtype=np.float32)) / total
             self.fade -= k
         if self.stop_at is not None:                   # (a pause on its way: faded out into it)
             stop = self.stop_at[0]
-            times = t + np.arange(len(a), dtype=np.float64) / PARTY_RATE
+            times = t + np.arange(len(a), dtype=np.float64) / self.rate
             near = (times >= stop - PARTY_FADE) & (times < stop)
             if near.any():
                 gain[near] *= ((stop - times[near]) / PARTY_FADE).astype(np.float32)

@@ -41,6 +41,7 @@ os.environ["PITATO_FB"] = FBF + ":640x480:16"
 os.environ["GPI_TEST_SOUND"] = S + "/sound.raw"
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
 g.home_dir = lambda: S + "/home/u"
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
 ok_all = []

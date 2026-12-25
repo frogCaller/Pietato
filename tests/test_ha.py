@@ -145,9 +145,9 @@ print("found:", m.hass.tv, "|", m.hass.remote, "| style:", m.hass.style)
 print("state:", m.hass.tvstate)
 snap("remote")
 
-for b in ["up", "right", "a", "y", "x", "l", "r", "r", "start"]:
+for b in ["up", "right", "a", "y", "x", "l", "r", "r", "select"]:
     m.press(b); time.sleep(0.05)
-m.dirty = True; m.flush(); shots["hit"] = FB.last          # START lit
+m.dirty = True; m.flush(); shots["hit"] = FB.last          # SELECT lit
 assert wait_for(lambda: len(calls) >= 9)
 time.sleep(0.8)
 print("calls:", [(c[0], c[1].get("command") or "") for c in calls])
@@ -162,11 +162,11 @@ time.sleep(0.6)
 print("held down for 0.4 s ->", len(calls) - n, "commands")
 
 # More: mute, then an input
-m.press("select"); snap("more")
+m.press("start"); snap("more")
 print("options:", [o[0] for o in m.remote_options()])
 m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("Mute"); m.press("a")
 assert wait_for(lambda: m.hass.tvstate.get("muted"))
-m.press("select")
+m.press("start")
 m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("HDMI 1")
 m.press("a")
 assert wait_for(lambda: m.hass.tvstate.get("source") == "HDMI 1")
@@ -174,11 +174,11 @@ snap("muted_hdmi")
 print("muted:", m.hass.tvstate["muted"], "source:", m.hass.tvstate["source"])
 
 # B in the menu closes it; B again goes back to the TV menu and stops polling
-m.press("select"); m.press("b"); print("menu closed:", m.remote_more is None, "| still here:", m.tab == ri)
+m.press("start"); m.press("b"); print("menu closed:", m.remote_more is None, "| still here:", m.tab == ri)
 # power off, then on (this TV can't be turned on by HA: the reason shows)
-m.press("select"); m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("Turn off"); m.press("a")
+m.press("start"); m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("Turn off"); m.press("a")
 assert wait_for(lambda: m.hass.tvstate.get("state") == "off")
-m.press("select"); m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("Turn on"); m.press("a")
+m.press("start"); m.remote_more["sel"] = [o[0] for o in m.remote_options()].index("Turn on"); m.press("a")
 assert wait_for(lambda: m.msg and "turn this TV on" in m.msg)
 print("turn on:", m.msg)
 snap("off")

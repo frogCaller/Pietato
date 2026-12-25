@@ -1,9 +1,9 @@
-"""Apps' nyancat and cacafire: Linux's own nyancat and setup.sh's own cacafire (libcaca's, built without its
-"Powered by libcaca", as setup.sh builds it: its build_cacafire, run for real), each on a pretend console (a pty),
-started from Apps' list, where Orbits isn't any more; the menus keep off the screen while one's on; B, HOME,
-leaving media mode or shutting down stop them, each its own tidy way (nyancat Ctrl+C's signal, cacafire Ctrl+C typed:
-the cursor and colours put back), quickly; cacafire's A pauses it; neither takes the other buttons; the web page starts
-them; not installed: it says so (cacafire, setup.sh's own: Debian's if that's all there is)."""
+"""Apps' nyancat and cacafire: Linux's own nyancat and setup.sh's own cacafire (libcaca's, built without its "Powered by
+libcaca", as setup.sh builds it: its build_cacafire, run for real), each on a pretend console (a pty), started from
+Apps' list (nyancat with no counter), where Orbits isn't any more; the menus keep off the screen while one's on; B,
+HOME, leaving media mode or shutting down stop them, each its own tidy way (nyancat Ctrl+C's signal, cacafire Ctrl+C
+typed: the cursor and colours put back), quickly; cacafire's A pauses it; neither takes the other buttons; the web
+page starts them; not installed: it says so (cacafire, setup.sh's own: Debian's if that's all there is)."""
 import os, sys, time, shutil, select, struct, fcntl, termios, threading, subprocess
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -128,7 +128,7 @@ check(f"Apps: no Orbits; nyancat, cacafire and htop after hollywood, last ({titl
       and [it["icon"] for it in rows[-3:]] == ["NYAN", "HEAT", "PROC"] and [it["sub"] for it in rows[-3:]] == ["The rainbow cat", "Flames made of letters", "What's running on the Pi"])
 check("...and Orbits isn't a sim any more either", "orbit" not in g.SIMS and not hasattr(g, "Orbits"))
 
-for name, args in (("nyancat", [shutil.which("nyancat"), "-s"]), ("cacafire", [OWN])):
+for name, args in (("nyancat", [shutil.which("nyancat"), "-s", "-n"]), ("cacafire", [OWN])):
     to(m, name)
     FB.frames.clear()
     n0 = mark()
@@ -138,6 +138,8 @@ for name, args in (("nyancat", [shutil.which("nyancat"), "-s"]), ("cacafire", [O
     out = since(n0)
     check(f"{name}: A starts it ({p and p.args}), drawing on the console ({len(out)} bytes)",
           p is not None and p.poll() is None and p.args == args and len(out) > 20000)
+    if name == "nyancat":
+        check("...with no counter (\"You have nyaned for 3 seconds!\")", b"nyaned" not in out)
     if name == "cacafire":
         check("...setup.sh's own: no \"Powered by libcaca\" at any time", b"libcaca" not in out)
     m.dirty = True

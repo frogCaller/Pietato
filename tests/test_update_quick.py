@@ -90,7 +90,7 @@ def write(path, text, mode="w"):
 def app_change():
     write("pitato/app.py", "\n# (a line more, in the version after)\n", "a")
     write("pitato/new_in_b.py", '"""A module the version before hadn\'t."""\n')
-    os.remove(WORK + "/pitato/fortune.py")                    # (and one it had, gone)
+    os.remove(WORK + "/pitato/lofi.py")                    # (and one it had, gone)
     write("pitato/screens/home.py", "\n# (and here)\n", "a")
     write("pitato.py", "\n# (and in what starts it)\n", "a")
     write("pitato/webui.py", "\n# (the web page's server too)\n", "a")
@@ -153,7 +153,7 @@ if [ -z "$NOT_SET_UP" ]; then
   printf '[Unit]\\n' > /etc/systemd/system/pitato.service
   printf '[Unit]\\n' > /etc/systemd/system/pitato-web.service
   mkdir -p {SHARE}/pitato/screens {SHARE}/templates
-  for f in {SHARE}/pitato/app.py {SHARE}/pitato/fortune.py {SHARE}/pitato/screens/home.py /usr/local/bin/pitato.py \\
+  for f in {SHARE}/pitato/app.py {SHARE}/pitato/lofi.py {SHARE}/pitato/screens/home.py /usr/local/bin/pitato.py \\
            {SHARE}/webui.py {SHARE}/templates/index.html; do echo "the version before's" > "$f"; done
 fi
 if [ -n "$DIRTY" ]; then                 # (a file changed by hand in the folder, as its owner: not a version's)
@@ -249,7 +249,7 @@ have = sorted(p for p in r["left"] if p.startswith("./share/pitato/pitato/") and
 check(f"...the pitato folder: the new version's modules, each as it is there ({len(have)}), the one it hadn't before "
       f"there, the one it has no more gone, nothing half put in left beside it",
       have == want and len(have) > 100 and "./share/pitato/pitato/new_in_b.py" in have
-      and "./share/pitato/pitato/fortune.py" not in have
+      and "./share/pitato/pitato/lofi.py" not in have
       and all(got("share/" + p[len("./share/pitato/"):]) == show(B, p[len("./share/pitato/"):]) for p in have)
       and not [p for p in r["left"] if p.endswith((".new", ".old"))])
 check("...what starts it, the web page's server and page, Housewalk, the typefaces, the consoles' pictures and the "

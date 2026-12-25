@@ -5,6 +5,7 @@ import ipaddress
 import json
 import re
 import socket
+import ssl
 import time
 import urllib.parse
 import urllib.request
@@ -13,6 +14,18 @@ from .util import UA
 
 
 CAM_JSON_MAX = 256_000   # bytes: what a camera says is short
+_trusted = None          # (trusted)
+
+
+def trusted():
+    """Who's to be trusted, for a secure connection: read in once, for all of them. (It takes a small Pi as long as the
+    rest of a connection does, and urllib does it again for each.)"""
+    global _trusted
+    if _trusted is None:
+        known = ssl.create_default_context()
+        known.set_alpn_protocols(["http/1.1"])         # (as http.client says, when it reads them in itself)
+        _trusted = known
+    return _trusted
 
 
 def cam_key(addr):

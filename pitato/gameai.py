@@ -6,6 +6,8 @@ learned by playing: Games/Saves/<game>.ai-notes.txt): it gets the game going by 
 title screen, menus and text); an action game (racing, a platformer, fighting, a shooter) is then played by instinct,
 many times a second (pitato/instincts.py), the model saying which way; any other, a move at a time, the model picking
 each (and a platformer its instincts get no further in, till it's past).
+Housewalk has a player of its own (pitato/housewalk_player.py): it walks the house from the game's memory and the
+house in its cartridge, the shortest way, the model picking where to go next.
 Pokémon Emerald has a player of its own (pitato/emerald.py): it knows the story, and does what it can from the game's
 memory, a button at a time; the model picks at each moment that needs a decision. The model is assumed to see (the
 game's screen goes with each pick); one that turns out not to is asked without it from then on. It plays on a thread
@@ -22,7 +24,7 @@ import threading
 import time
 import traceback
 
-from . import anygame, emerald
+from . import anygame, emerald, housewalk_player
 from .asyou import read_theirs
 from .bot import CantSee, ollama_decide
 from .coach import Coach
@@ -58,6 +60,8 @@ def player_for(rom):
     (pitato/anygame.py)."""
     if rom and emerald.supported(rom):
         return emerald
+    if rom and housewalk_player.supported(rom):
+        return housewalk_player
     return None
 
 
@@ -65,8 +69,8 @@ _SUPPORTED = {}
 
 
 def can_play(path):
-    """True for a game with a player of its own (its cartridge looked at once, then remembered): Pokémon Emerald.
-    (Any other game is played from its screen.)"""
+    """True for a game with a player of its own (its cartridge looked at once, then remembered): Pokémon Emerald,
+    Housewalk. (Any other game is played from its screen.)"""
     try:
         key = (path, os.path.getmtime(path))
     except OSError:
@@ -169,7 +173,8 @@ class GameIO:
         self.live()
         self.peeks += 1
         spec = " ".join(f"{a:x}:{n:x}" for a, n in ranges)
-        what, rest = self.run.ask(f"peek {self.peeks} {spec}", ("peek",), 3.0)
+        what, rest = self.run.ask(f"peek {self.peeks} {spec}", ("peek",), 3.0, tag=str(self.peeks))   # (its own:
+        # not another's, as Housewalk's link's, asked meanwhile)
         if what != "peek":
             return None
         words = rest.split()
@@ -349,12 +354,16 @@ def emulator_iwram():
 
 
 class GameAI:
-    """The AI player, while it plays: start(), stop(); status is what it's doing, in a few words. coach: your Bot's
-    model, to coach it in a game with no player of its own ("": none), and notes_path: where its notes on the game
-    are kept (None: nowhere, and no coach)."""
+    """The AI player, while it plays: start(), stop(); status is what it's doing, in a few words. server: the computer
+    with its decision model (your bot's, or this Pietato's own); label: the model as it's listed in the game's menu
+    (its name, else). coach: your Bot's model, to coach it in a game with no player of its own ("": none), on
+    coach_server (your bot's computer; None: the same one), and notes_path: where its notes on the game are kept
+    (None: nowhere, and no coach)."""
 
-    def __init__(self, run, server, model, log_path, on_change=lambda: None, coach="", notes_path=None):
+    def __init__(self, run, server, model, log_path, on_change=lambda: None, coach="", notes_path=None,
+                 coach_server=None, label=None):
         self.run, self.server, self.model = run, server, model
+        self.coach_server, self.label = coach_server or server, label or model
         self.log_path, self.on_change = log_path, on_change
         self.coach_model, self.notes_path = (coach or "").strip(), notes_path
         self.stopping = threading.Event()
@@ -406,7 +415,7 @@ class GameAI:
             mod = player_for(rom)
             io = self.io = GameIO(self, rom)
             if mod is None and self.notes_path:
-                self.coach = Coach(self.server, self.coach_model, self.notes_path, log=self.log,
+                self.coach = Coach(self.coach_server, self.coach_model, self.notes_path, log=self.log,
                                    paused=lambda: self.run.state != "on")
             coached = self.coach is not None and self.coach_model
             self.log({"event": f"Started, with {self.model or 'no model (on its own)'}"
@@ -415,6 +424,8 @@ class GameAI:
             self.set_status("Playing")
             if mod is emerald:
                 emerald.Emerald(rom, io).play()
+            elif mod is housewalk_player:
+                housewalk_player.Walker(rom, io).play()
             else:
                 anygame.AnyGame(game, io, self.coach).play()
         except emerald.Stop:

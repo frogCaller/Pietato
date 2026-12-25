@@ -24,7 +24,7 @@ from ..library import (
     SCREEN_KINDS, video_player, video_scale)
 from ..plex import PLEX_CACHE
 from ..lofi import LofiArt, lofi_scene, SCENES
-from ..beatgame import BeatGame, STATION_LONG
+from ..beatgame import BeatGame, GAME_SAY, STATION_LONG
 from ..fine import enlarged
 
 
@@ -34,6 +34,9 @@ SOUND_LOOK = 2.0      # seconds between looks at where the sound should go, whil
 PLAYER_SETTLE_ASK = 0.4   # a player started paused and silent: seconds between telling it to pause, till it has
 PLAYER_SETTLE_MAX = 60.0  # ...and how long that goes on (a stream that never starts)
 PLAYER_SAID = 12          # lines of what the player said last, for the log when it stops soon after it starts
+SIGNED_IN = re.compile(r"((?:X-Plex-Token|ApiKey|api_key)=)[^&\s\"']+", re.I)   # (your sign-in, in a link of Plex's or
+                          # Jellyfin's)
+GAME_KEYS = ("a", "b", "x", "l", "r", "up", "down", "left", "right")   # Rhythm Survivor's own, on Now playing
 LIVE_AGAIN = 3            # a live channel that stops by itself after it's been playing is tuned in again, up to this
 LIVE_AGAIN_SECS = 120.0   # ...many times in this long (one that keeps stopping is let go)
 AHEAD_NOT_SECS = 600.0    # a stream that wouldn't play with some of it in hand (ahead.py): its others are played as
@@ -61,12 +64,13 @@ class PlayerScreen:
     ahead_tried = None        # (where from, what) that's being played as before, because it wouldn't that way
 
     # -- a stream in pieces (a live channel, a Plex video), played with some of it in hand ------------------------
-    def ahead_for(self, link):
+    def ahead_for(self, link, first=None, begin=0.0):
         """The address the player's given for a stream that comes in pieces (HLS), in place of its own: this
         machine's, where the pieces to come are fetched before they're asked for (ahead.py), so a moment's trouble on
         the network isn't seen. Its own, as before, if that didn't work for its like lately (or PITATO_AHEAD=0 says
         not to: the tests look at what a player's given). Nothing's waited for here: the stream's opened as the
-        player starts, and one that can't be has its player stop at once (ahead_gave_up, then)."""
+        player starts, and one that can't be has its player stop at once (ahead_gave_up, then). first: its first list,
+        had already; begin: how far into it to begin (one of Plex's free films: plexfree.py)."""
         self.ahead_stop()
         try:
             host = urllib.parse.urlsplit(link).netloc
@@ -76,7 +80,7 @@ class PlayerScreen:
                 or (self.ahead_not or {}).get(host, 0) > time.monotonic()):
             return link
         try:
-            ahead = Ahead(link)
+            ahead = Ahead(link, first=first, begin=begin)
             local = ahead.start()
         except Exception as ex:                        # (never in the way of its playing)
             print(f"player: a stream not played from ahead ({ex!r})", flush=True)
@@ -197,7 +201,7 @@ class PlayerScreen:
             return
         self.sound_look = now + SOUND_LOOK
         place = sound_place(self.setting("sound"))
-        if place == was or not (sound_moves(place[0]) or sound_moves(was[0])):
+        if place == was or not (sound_moves(place[0]) or sound_moves(was[0]) or self.kind == "airplay"):
             return                                     # (as it was: a TV unplugged, say, changes nothing)
         if was[0] == "bluetooth":
             gone = was[1] not in [dev for dev, _ in bt_outputs()]
@@ -359,9 +363,9 @@ class PlayerScreen:
 
     def spawn(self, args, target):
         self.started = time.monotonic()
-        self.voice.stop(unload=True)                   # (the player has the sound, and the memory)
-        self.board_quiet()                             # (...and the Soundboard lets go of the sound card for it,
-        self.band_quiet()                              #  as the Band does)
+        if not self.walkie_making():                   # (not in the middle of a message for your others)
+            self.voice.stop(unload=True)               # (the player has the sound, and the memory)
+        self.board_quiet()                             # (...and the Soundboard lets go of the sound card for it)
         args = list(args)
         place = sound_place(self.setting("sound"))     # Settings > Sound (Bluetooth headphones, while they're on)
         if "-ao" in args:
@@ -405,9 +409,10 @@ class PlayerScreen:
         rc = getattr(p, "returncode", None)
         how = (f"killed by signal {-rc}" + (" (out of memory?)" if rc == -9 else "")) if rc is not None and rc < 0 \
             else f"exit code {rc}"
-        said = list(getattr(p, "said", ()))[-6:]
+        said = " | ".join(list(getattr(p, "said", ()))[-6:])
+        said = SIGNED_IN.sub(r"\1...", said)           # (the log's for showing people: the links in it aren't)
         print(f"player: {what} stopped {time.monotonic() - self.started:.1f} s in ({how})"
-              + (": " + " | ".join(said) if said else ""), flush=True)
+              + (": " + said if said else ""), flush=True)
 
     def lenient_again(self, p):
         """A stream FFmpeg turned down at once for its pieces' links (it only says so when it can be told not to mind):
@@ -453,6 +458,8 @@ class PlayerScreen:
         """Plays queue[i]. Music and radio open Now playing, unless show is False (the next song, or one at
         start-up): you stay where you are. note: what a video's curtain says as it starts, instead. (Picked on the
         web page with Play here on: it plays there instead, if it can.)"""
+        if queue[i]["kind"] == "airplay":              # (a phone's sound: on again, where it's got to)
+            return self.airplay_again()
         if self.here_take(queue, i):
             return
         if queue[i]["kind"] not in LISTEN_KINDS and self.needs_screen("a video"):
@@ -491,9 +498,10 @@ class PlayerScreen:
         if kind == "live" and not plexlive and hls:     # the version that suits the Pi
             target = hls_pick(target)
         if kind in LISTEN_KINDS and (self.party_leading() or (self.party is None and (
-                self.glow_beats_wanted() or self.oled_wanted()))):
-            # (party mode: on all of yours too, in step: screens/party.py; or just here, for an LED grid's beat or
-            # an OLED screen's bars)
+                self.glow_beats_wanted() or self.oled_wanted() or self.dual_beats_wanted()
+                or self.lcd_wanted()))):
+            # (party mode: on all of yours too, in step: screens/party.py; or just here, for an LED grid's beat, an
+            # OLED screen's bars or an LCD's, or the eyes dancing)
             self.retry = None
             return self.party_play(it, kind, target, start)
         net = "://" in target
@@ -577,7 +585,8 @@ class PlayerScreen:
             m, self.media_menu = getattr(self, "media_menu", None) or {}, None
             self.view = m.get("view") or "list"
         if (self.proc and self.proc.poll() is None and self.kind in LISTEN_KINDS and self.cur and not self.paused
-                and self.music_loops() and not str(self.cur.get("src") or "").startswith("party:")):
+                and self.music_loops() and self.kind != "airplay"
+                and not str(self.cur.get("src") or "").startswith("party:")):
             # (to come back once whatever stopped it is over. Not a song of another's party: what the party stopped
             # here stays the one to come back)
             self.resume_later = (self.queue, self.qi, self.pos if self.kind == "audio" else 0)
@@ -592,11 +601,15 @@ class PlayerScreen:
                 p.wait(timeout=2)
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 p.kill()
+        if self.kind == "airplay":
+            self.airplay_stopped()                     # (a phone's sound: it's told to pause)
         if self.kind == "plex" and self.cur:
             pos, length = self.plex_now(), self.cur.get("dur") or 0
-            self.plex_finish(self.cur, pos, self.plex_session, bool(length) and pos > length * 0.9)
+            if not self.free_finding():                # (a free film that hasn't been found yet: nothing to tell)
+                self.plex_finish(self.cur, pos, self.plex_session, bool(length) and pos > length * 0.9)
             self.cur = None
             self.plex_pending = None
+        self.free_over()
         self.remember()
         self.kind = None
         self.retry = None
@@ -633,7 +646,8 @@ class PlayerScreen:
         it's over: the same song from where it was, or the same station. In media mode, while nothing else plays
         (Chromium either) and the bot isn't talking."""
         if not (self.resume_later and self.active and self.proc is None and self.game is None
-                and getattr(self, "chromium", None) is None and not self.voice.speaking and not self.halting):
+                and getattr(self, "chromium", None) is None and not self.voice.speaking and not self.walkie_going()
+                and not self.halting):
             self.resume_at_t = None
             return
         if self.resume_at_t is None:
@@ -645,6 +659,8 @@ class PlayerScreen:
                 self.play(queue, qi, start=pos if pos > 5 else 0, show=False)
 
     def skip(self, d):
+        if self.kind == "airplay":
+            return self.airplay_skip(d)                # (on the phone)
         i = self.next_index(d)
         if i is not None:
             self.play(self.queue, i)
@@ -653,23 +669,55 @@ class PlayerScreen:
             self.view = "list"
             self.dirty = True
 
-    def set_volume(self, d):
+    def set_volume(self, d, show=False):
+        """The volume, d louder (or quieter): what's playing is told. A game too (screens/games.py's game_volume;
+        show: and it says so over its own picture): True if one was."""
         self.volume = max(0, min(100, self.volume + d))
         if not self.muted:                             # (paused and silent: it gets this volume as it plays on)
             self.cmd(f"pausing_keep volume {self.volume} 1")
         self.dirty = True
+        return self.game_volume(show)
 
-    # -- Now playing's Game beat (SELECT there, after the lofi art) --------------------------------------------
+    # -- Now playing's Rhythm Survivor (SELECT there, after the lofi art) --------------------------------------
     def now_game(self):
-        """Music or radio's Now playing is on the screen as Game beat (SELECT, after the lofi art), on a machine
+        """Music or radio's Now playing is on the screen as Rhythm Survivor (SELECT, after the lofi art), on a machine
         quick enough for it (screens/music.py's bars_here: a Pi 4 or 5, a PC)."""
         return (self.active and self.view == "now" and self.kind in LISTEN_KINDS
                 and self.setting("now_art") == "Game" and self.bars_here())
 
+    def game_fire(self, down):
+        """A pressed (down) or let go on Rhythm Survivor: the dancer throws a note at the ball nearest it there and
+        then, and note after note while it's held (beatgame.py's fire_hold). Not while it's paused: nothing moves
+        then (X pauses there). Drawn at once."""
+        g = self.beat_game
+        if g is None or down and self.paused:
+            return
+        g.fire_hold(down, time.monotonic())
+        if down:
+            self.game_next = 0.0
+
+    def game_bomb(self):
+        """B on Rhythm Survivor: a beat drop, when it's ready (beatgame.py's bomb): every ball bursts at once. Not while
+        it's paused. Drawn at once."""
+        g = self.beat_game
+        if g is None or self.paused:
+            return
+        if g.bomb(time.monotonic()):
+            self.game_next = 0.0
+
+    def game_hold(self, name, down):
+        """One of the d-pad's arrows pressed or let go on Rhythm Survivor: the dancer walks that way while it's held
+        (the floor moving under it, while the song plays: paused, nothing moves)."""
+        g = self.beat_game
+        if g is not None:
+            g.hold(name, down)
+            if down:
+                self.game_next = 0.0
+
     def game_beats(self, now):
-        """The beats heard since Game beat's last frame: [(when, how hard: 0 to 1)], when on the clock its frames go
-        by. A song of yours: the ear's (it finds them ahead of what's heard: ear.py). A station: none here (its bars
-        are listened to for them: BeatGame.hear)."""
+        """The beats heard since Rhythm Survivor's last frame: [(when, how hard: 0 to 1)], when on the clock its frames
+        go by. A song of yours: the ear's (it finds them ahead of what's heard: ear.py). A station: none here (its
+        bars are listened to for them: BeatGame.hear)."""
         ear = self.ear
         place = self.heard_now() if ear is not None and self.kind == "audio" else None
         was, self.game_place = self.game_place, place
@@ -680,8 +728,8 @@ class PlayerScreen:
         return [(now - (place - p), hard) for p, hard in beats if was < p <= place]
 
     def render_game(self):
-        """Now playing as Game beat: the dance floor on the whole screen (beatgame.py), what's playing at its top,
-        how far through it is along its foot (with the zombies cleared), nothing else."""
+        """Now playing as Rhythm Survivor: the dance floor on the whole screen (beatgame.py), what's playing at its top,
+        how far through it is along its foot, nothing else."""
         from ..fine import ImageDraw
         took = time.perf_counter()
         W, H = self.fb.w, self.fb.h
@@ -697,7 +745,7 @@ class PlayerScreen:
         levels = self.now_heard() or ()
         radio = self.kind == "radio"
         if not self.paused:
-            if radio:
+            if radio or self.kind == "airplay":
                 g.hear(levels, now)
             for when, hard in self.game_beats(now):
                 g.beat(when, hard, now)
@@ -716,9 +764,8 @@ class PlayerScreen:
             if length:
                 d.text((16, 14), f"{clock(self.pos)} / {clock(length)}", font=F["small"], fill=on_dark("MUTED"),
                        anchor="ls")
-            d.text((W - 16, 14), f"{g.kills} cleared", font=F["small"], fill=on_dark("MUTED"), anchor="rs")
         for at, part in ((0, self.game_words("top", (title, sub, self.paused, W), (W, 60), top)),
-                         (H - 30, self.game_words("foot", (int(self.pos), length, g.kills, W), (W, 30), foot))):
+                         (H - 30, self.game_words("foot", (int(self.pos), length, W), (W, 30), foot))):
             img.paste(part, (0, at), part)
         d = ImageDraw.Draw(img)
         if length:                                     # how far through it is: a thin line along the foot
@@ -727,9 +774,18 @@ class PlayerScreen:
         self.msg_pill(d)                               # (a notice, over it)
         self.fb.show(img)
         self.game_took = time.perf_counter() - took
+        n, spent, since, last = self.game_said         # (how it's keeping up, in the log now and then)
+        if now - last > 1.0:
+            n, spent, since = 0, 0.0, now
+        n, spent = n + 1, spent + self.game_took
+        if now - since >= GAME_SAY and n > 1:
+            print(f"rhythm survivor: {n / (now - since):.0f} frames a second, each drawn and shown in "
+                  f"{1000 * spent / n:.0f} ms", flush=True)
+            n, spent, since = 0, 0.0, now
+        self.game_said = (n, spent, since, now)
 
     def game_words(self, which, key, size, draw):
-        """Game beat's words along its top or its foot (which), on nothing (RGBA, size big): made again only when
+        """Rhythm Survivor's words along its top or its foot (which), on nothing (RGBA, size big): made again only when
         they change (key), not each of its frames."""
         from ..fine import Image, ImageDraw
         kept = self.game_kept.get(which)

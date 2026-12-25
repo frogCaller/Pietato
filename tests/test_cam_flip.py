@@ -1,9 +1,9 @@
 """A camera that turns the wrong way (right when ◀ is pressed, or down when ▲ is): its settings (START on it in
-your list of cameras) swap left and right, and up and down, as it's steered (kept for next time), and turn its
-picture; ◀▶ on it in the list still swaps left and right; the web page's swap buttons too; a rotated picture
-steered right as well; a picture link can't be (its settings: just its picture turned); taken out and added
-again, it's steered as it is. Two pretend cameras (one that turns, a JPEG link), media mode, and the web page in
-a browser."""
+your list of cameras) swap left and right, and up and down, as it's steered (kept for next time), set how fast it
+turns, and turn its picture; ◀▶ on it in the list still swaps left and right; the web page's swap buttons too; a
+rotated picture steered right as well; a picture link can't be (its settings: just its picture turned); taken out
+and added again, it's steered as it is. Two pretend cameras (one that turns, a JPEG link), media mode, and the web
+page in a browser."""
 import asyncio, io, json, os, shutil, socket, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -161,7 +161,8 @@ def menu_rows():
 m.msg = None
 m.press("start"); m.flush()
 check(f"START: Turner's settings ({menu_rows()}, {footers[-1]})", m.cam_menu and m.cam_menu["addr"] == TURNER
-      and menu_rows() == [("flip_x", "Off"), ("flip_y", "Off"), ("turn", "0°")] and footers[-1] == [("◀▶", "Change"), ("B", "Back")])
+      and menu_rows() == [("flip_x", "Off"), ("flip_y", "Off"), ("speed", "Normal"), ("turn", "0°")]
+      and footers[-1] == [("◀▶", "Change"), ("B", "Back")])
 m.press("right"); m.flush()
 check(f"...▶ on Flip left and right: swapped, no toast (the row says it) ({menu_rows()}, {m.msg!r})",
       cam.flipped(TURNER) and menu_rows()[0] == ("flip_x", "On") and m.msg is None)
@@ -172,9 +173,14 @@ saved = json.load(open(g.STATE_FILE))
 check(f"...both kept for next time ({saved.get('cam_flip')}, {saved.get('cam_flip_v')})",
       saved.get("cam_flip") == {g.cam_key(TURNER): True} and saved.get("cam_flip_v") == {g.cam_key(TURNER): True})
 m.press("down"); m.press("right"); m.flush()
-check(f"...Turn the picture: ▶ 90° ({menu_rows()[2]})", cam.turn_of(TURNER) == 90 and menu_rows()[2] == ("turn", "90°"))
+check(f"...▼, ▶ on Turning speed: the next ({menu_rows()[2]})",
+      cam.speed == "fast" and menu_rows()[2] == ("speed", "Fast"))
+m.press("left"); m.flush()
+check(f"...◀: back ({menu_rows()[2]})", cam.speed == "normal")
+m.press("down"); m.press("right"); m.flush()
+check(f"...Turn the picture: ▶ 90° ({menu_rows()[3]})", cam.turn_of(TURNER) == 90 and menu_rows()[3] == ("turn", "90°"))
 m.press("left"); m.press("left"); m.flush()
-check(f"...◀ ◀: back round to 270° ({menu_rows()[2]})", cam.turn_of(TURNER) == 270)
+check(f"...◀ ◀: back round to 270° ({menu_rows()[3]})", cam.turn_of(TURNER) == 270)
 m.press("right"); m.flush()
 check("...▶: not turned", cam.turn_of(TURNER) == 0)
 m.press("down"); m.flush()

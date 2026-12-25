@@ -8,6 +8,8 @@
 #     (picked as the Pi starts, GPIO 18 saying which; Pietato restarts the Pi when it's
 #     docked or taken out), the case's sound, and its power switch, as the 2W's
 #   - on any other Pi: the screen on HDMI as it is
+#   - with PiSugar's Whisplay HAT on its pins (it asks): the HAT's screen as Pietato's own, SPI on for it, and
+#     PiSugar's whisplay-daemon (which draws on the same screen) turned off
 #   - on a PC (Intel or AMD, Ubuntu or Debian): every emulator built for it, and it starts in Pietato; with a desktop,
 #     the terminal instead of the desktop at start-up (System > Desktop starts the desktop till it restarts); on
 #     Debian, its non-free packages on (the SNES and Genesis emulators are there, as Raspberry Pi OS has them on)
@@ -17,11 +19,10 @@
 #     Bluetooth controller), which opens at start-up on a home screen of app icons: TV (Plex,
 #     cartoons, free movies, news, sports, streams, a TV remote through Home Assistant),
 #     music, radio, photos (filters, delete), videos, weather, stock and coin prices and charts,
-#     the web (a browser of its own, and Chromium on a Pi 4 or 5),
 #     a file browser for PDFs/documents/text, cameras on your other Pis (see
 #     --camera below) with OBSBOT steering and pictures, a bot (Ollama on another
-#     computer, a Piper voice on the Pi), Apps (a clock, notes, a fish tank, a soundboard,
-#     cmatrix, hollywood, nyancat, cacafire, htop), Snake
+#     computer, a Piper voice on the Pi), Apps (a clock, a sequencer and a soundboard, cmatrix,
+#     hollywood, nyancat, cacafire, htop), Snake
 #     and your own Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear,
 #     PlayStation and (on a Pi 4 or
 #     5) N64, PSP, DS and Dreamcast games, two players on two controllers (mGBA, Nestopia, Snes9x,
@@ -34,6 +35,8 @@
 #   - the console signs you in by itself at start-up, so it's ready after a reboot
 #   - Bluetooth on: pair controllers, keyboards, headphones and the rest in Settings >
 #     Bluetooth, or on the web page; sound plays through headphones and speakers (BlueALSA)
+#   - AirPlay: an iPhone, an iPad or a Mac plays its sound through it (Shairport Sync, which
+#     Pietato runs itself; Settings > AirPlay turns it off)
 #
 # Your settings files (radio.txt, bot.txt, finance.txt...) go in this folder's static folder, so
 # keep the folder where it is. Ones left in your home folder by an earlier version move there.
@@ -54,11 +57,14 @@
 #   --gpi       it's in a GPi Case (don't ask): the 2W on a Pi Zero, the GPi Case 2 on a CM4
 #   --gpi2      it's in a GPi Case 2 (don't ask)
 #   --no-gpi    it isn't (don't ask)
+#   --whisplay  a Whisplay HAT is on its pins (don't ask): its screen as Pietato's
+#   --no-whisplay   there isn't one (don't ask)
 #   --login     keep asking for your password at start-up (instead of signing you in by itself)
 #   --camera    only share this Pi's camera (USB, or a camera module) on the network, for Pietato's Camera tab on
 #               another Pi (camera.py, port 5433); nothing else is installed
 #   --update    no questions: it's set up as it was before (System > Update software runs it
-#               once it has the newest version, then restarts the Pi itself)
+#               once it has the newest version, then restarts the Pi itself; when nothing but
+#               Pietato's own files changed, it has just those put in, and starts only Pietato again)
 #   --image     for an SD card image (image/build.sh): no questions, every emulator built (for any
 #               Pi), nothing started and no restart; with --gpi for the GPi Case 2W, --gpi2
 #               for the GPi Case 2
@@ -81,6 +87,8 @@ fi
 
 GPI=""          # yes: it's in a GPi Case (CASE says which); no: it isn't; "": ask
 CASE=""         # 2w: the GPi Case 2W (a Pi Zero 2 W); 2: the GPi Case 2 (a Compute Module 4)
+WHISPLAY=""     # yes: PiSugar's Whisplay HAT is on its pins (its screen: Pietato's); no: it isn't; keep: as it is,
+                # unasked (an update, a PC, a GPi Case...); "": ask
 CAMERA=no
 LOGIN=no
 UPDATE=no
@@ -95,6 +103,8 @@ for arg in "$@"; do
     --gpi) GPI=yes ;;
     --gpi2) GPI=yes CASE=2 ;;
     --no-gpi) GPI=no ;;
+    --whisplay) WHISPLAY=yes ;;
+    --no-whisplay) WHISPLAY=no ;;
     --login) LOGIN=yes ;;
     --camera) CAMERA=yes ;;
     --update) UPDATE=yes ;;
@@ -104,8 +114,8 @@ for arg in "$@"; do
     --custom) MODE=custom ;;
     --without) next_is=without ;;
     --without=*) WITHOUT="$WITHOUT ${arg#--without=}"; WITHOUT="${WITHOUT//,/ }" ;;
-    *) echo "Unknown option: $arg (use --gpi, --gpi2, --no-gpi, --login, --camera, --update, --image, --plain," \
-         "--default, --custom or --without)"; exit 1 ;;
+    *) echo "Unknown option: $arg (use --gpi, --gpi2, --no-gpi, --whisplay, --no-whisplay, --login, --camera," \
+         "--update, --image, --plain, --default, --custom or --without)"; exit 1 ;;
   esac
 done
 if [ "$next_is" = without ]; then echo "--without needs the parts after it: --without ps1,neogeo"; exit 1; fi
@@ -224,6 +234,50 @@ settings_folder() {
   return 0
 }
 
+# Pietato's own files, from the Pietato folder to where they run from. (Functions: an update that changed nothing else
+# puts just these in again, below.)
+put_whole() {      # put_whole FROM TO MODE: a file put in whole (a power cut as it's written can't leave half of it)
+  install -m "$3" "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+put_app_files() {  # media mode: what starts it, the pitato folder, Housewalk
+  local f share=/usr/local/share/pitato
+  put_whole "$HERE/pitato.py" /usr/local/bin/pitato.py 755        # (it starts the rest: the Pietato folder)
+  rm -rf "$share/pitato.new" "$share/pitato.old"                 # (a fresh copy: no old files left in it. Made
+  install -d "$share/pitato.new/screens"                         #  beside the one there, then put in its place whole)
+  install -m 644 "$HERE"/pitato/*.py "$share/pitato.new/"
+  install -m 644 "$HERE"/pitato/screens/*.py "$share/pitato.new/screens/"
+  install -d "$share/pitato.new/icons/consoles"            # the Games tab's console pictures (CREDITS.txt)
+  for f in "$HERE"/pitato/icons/consoles/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/icons/consoles/"; fi
+  done
+  install -d "$share/pitato.new/sounds"                    # the Soundboard's starter sounds (CREDITS.txt)
+  for f in "$HERE"/pitato/sounds/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/pitato.new/sounds/"; fi
+  done
+  if [ -e "$share/pitato" ]; then mv "$share/pitato" "$share/pitato.old"; fi
+  mv "$share/pitato.new" "$share/pitato"
+  rm -rf "$share/pitato.old"
+  rm -rf "$share/housewalk"                                # Housewalk, the game of your own house (CREDITS.txt), beside
+  install -d "$share/housewalk"                            # pitato's folder where the Games list looks for it, and its
+  for f in "$HERE"/housewalk/{housewalk.gba,CREDITS.txt,editor.html}; do   # editor (the web page's Library > Housewalk)
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/housewalk/"; fi
+  done
+  python3 -m compileall -q "$share/pitato" > /dev/null || true   # (quicker to start)
+}
+put_web_files() {  # the web page: its server, its pages, the typefaces
+  local f share=/usr/local/share/pitato
+  install -d "$share/templates"
+  put_whole "$HERE/pitato/webui.py" "$share/webui.py" 644
+  rm -f "$share/coder_hooks.py" "$share/agent_link.py"     # (an older Pietato's: gone)
+  install -m 644 "$HERE/templates/index.html" "$HERE/templates/play.html" "$HERE/templates/play.js" \
+    "$share/templates/"                                    # (play: a game on your phone, Play here)
+  install -d "$share/static/fonts"   # the typefaces: the page's, and the home screen's (without them: the system's)
+  for f in "$HERE"/static/fonts/*; do
+    if [ -f "$f" ]; then install -m 644 "$f" "$share/static/fonts/"; fi
+  done
+  rm -rf "$share/index.html" "$share/fonts"                # (where they were before)
+}
+
 # --------------------------------------------------------------------------
 # the camera server (camera.py, port 5433): this Pi's camera, for Pietato's Camera tab on another Pi
 install_camera() {
@@ -286,6 +340,56 @@ for f in pitato.py pitato/app.py pitato/webui.py templates/index.html; do
     exit 1
   fi
 done
+
+# --------------------------------------------------------------------------
+# An update that changed nothing but Pietato's own files (most do: its Python, its pictures and sounds, the web page,
+# Housewalk; or what's never put in at all: the docs, the tests): just those are put in again, and only Pietato needs
+# starting again, not the Pi. Far quicker than the whole of setup.sh (every package looked at again, and every
+# emulator) and a restart. Only when System > Update software asks for it (PIETATO_UPDATE_QUICK: a file to make, to say
+# that's what was done), on a Pi set up before, by the version git says was put in last. Anything else changed since
+# (setup.sh itself; native and patches, which it builds from; a file it doesn't know), in the versions or by hand in
+# this folder, or anything not as expected: the whole of it, as ever. So is  sudo bash setup.sh --update  by hand.
+quick_update() {   # true when just Pietato's own files need putting in again
+  local was now changed mine f git_=(git -c safe.directory='*' -C "$HERE")
+  [ "$UPDATE" = yes ] && [ -n "${PIETATO_UPDATE_QUICK:-}" ] || return 1
+  [ -d "$HERE/.git" ] && command -v git > /dev/null 2>&1 || return 1
+  [ -f /etc/systemd/system/pitato.service ] && [ -f /etc/systemd/system/pitato-web.service ] \
+    && [ -d /usr/local/share/pitato/pitato ] && [ -f /usr/local/bin/pitato.py ] || return 1
+  was="$(cat /var/lib/pitato/installed-commit 2> /dev/null)" || return 1
+  [[ "$was" =~ ^[0-9a-f]{40,64}$ ]] || return 1
+  "${git_[@]}" cat-file -e "$was^{commit}" 2> /dev/null || return 1
+  now="$("${git_[@]}" rev-parse HEAD 2> /dev/null)" || return 1
+  changed="$("${git_[@]}" diff --name-only --no-renames "$was" "$now" 2> /dev/null)" || return 1
+  # (...and what's been changed in this folder by hand since, in files git knows. Just looked at: as root, git
+  # mustn't write anything of its own here)
+  mine="$("${git_[@]}" --no-optional-locks diff --name-only --no-renames HEAD 2> /dev/null)" || return 1
+  while IFS= read -r f; do
+    case "$f" in
+      "") ;;
+      pitato.py|pitato/*|templates/*|static/fonts/*|housewalk/*) ;;           # (put in again, below)
+      docs/*|tests/*|licenses/*|image/*|esp32/*|trimui-brick-pro/*|.github/*) ;;   # (never put in)
+      README.md|LICENSE|THIRD-PARTY-LICENSES.md|.gitignore) ;;
+      start.sh|stop.sh|uninstall.sh) ;;                                       # (run from the Pietato folder)
+      *) return 1 ;;
+    esac
+  done <<< "$changed"$'\n'"$mine"
+  return 0
+}
+if quick_update; then
+  step "Putting in Pietato's own files (nothing else has changed since the version put in last)"
+  put_app_files
+  put_web_files
+  sync                               # (on the card, before it's noted as put in)
+  install -d /var/lib/pitato
+  git -c safe.directory='*' -C "$HERE" rev-parse HEAD > /var/lib/pitato/installed-commit.new
+  mv -f /var/lib/pitato/installed-commit.new /var/lib/pitato/installed-commit
+  sync
+  systemctl restart pitato-web || true
+  : > "$PIETATO_UPDATE_QUICK"        # (Update software: Pietato starts again, not the Pi)
+  echo
+  echo "All set: Pietato's own files are in. Pietato starts again with them."
+  exit 0
+fi
 
 if [ -d /boot/firmware ]; then BOOT=/boot/firmware; else BOOT=/boot; fi
 CONFIG="$BOOT/config.txt"
@@ -453,6 +557,35 @@ if [ -z "$GPI" ]; then
     GPI=no      # the cases take a Pi Zero (the 2W) or a Compute Module 4 (the GPi Case 2)
   fi
 fi
+# PiSugar's Whisplay HAT on its pins (a 1.69 inch screen, a button, a light, a speaker and microphones): its screen as
+# Pietato's own (Settings > Screen > HATs: Whisplay, showing Menus and games), with the Pi's SPI on for it. Asked on
+# a Raspberry Pi that isn't in a GPi Case (the case has its pins); Yes to start with if Pietato's set up for one, or
+# one's there (its name on the pins, or PiSugar's driver's sound card). Not asked on an update, or for an image
+WHISPLAY_SEED=/var/lib/pitato/setup-settings.json   # (settings for it, for Pietato to take in as it starts: media.py)
+WHISPLAY_WAS=no         # Pietato's set up for one now (its settings say so)
+if python3 -c 'import json, sys
+s = json.load(open(sys.argv[1])).get("settings") or {}
+sys.exit(0 if s.get("lcd_board") == "Whisplay" and s.get("lcd", "Off") != "Off" else 1)' \
+     /var/lib/pitato/state.json 2> /dev/null; then
+  WHISPLAY_WAS=yes
+fi
+WHISPLAY_YES=no         # (the answer Enter takes)
+if [ "$WHISPLAY_WAS" = yes ] || grep -qis whisplay "${PITATO_HAT_FILE:-/proc/device-tree/hat/product}" \
+     "${PITATO_SOUND_CARDS:-/proc/asound/cards}"; then
+  WHISPLAY_YES=yes
+fi
+SPI_ON=no               # the Pi's SPI on in config.txt already (Pietato's own part of it, or a line of yours)
+if grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG"; then SPI_ON=yes; fi
+ASK_WHISPLAY=no
+if [ "$PC" = yes ] || [ "$HANDHELD" = yes ] || [ "$GPI" = yes ]; then
+  WHISPLAY=keep
+elif [ -z "$WHISPLAY" ]; then
+  if [ "$UPDATE" = yes ] || [ "$IMAGE" = yes ] || [[ "$MODEL" != *"Raspberry Pi"* ]]; then
+    WHISPLAY=keep
+  else
+    ASK_WHISPLAY=yes
+  fi
+fi
 case "$MODEL" in                                   # (Neo Geo games: a Pi 2 or newer)
   *"Zero 2"*) ;;
   *Zero*|"Raspberry Pi Model"*|*"Compute Module Rev"*) NEO_OLD=yes ;;   # (the first Pis, and the Zero W: too slow)
@@ -495,7 +628,8 @@ if [ "$UI" = rich ]; then
     PIETATO_W_FREE="$(df -Pm "$HERE" 2> /dev/null | awk 'NR == 2 {print $4}')" PIETATO_W_SAVED="$SAVED" \
     PIETATO_W_LEAVE_OUT="$LEAVE_OUT" PIETATO_W_KEEP_LOGIN="$KEPT" PIETATO_W_DESKTOP="$STARTS_IN_DESKTOP" \
     PIETATO_W_MODE="$MODE" PIETATO_W_WITHOUT="$WITHOUT" PIETATO_W_HANDHELD="$HANDHELD_NAME" PIETATO_W_ES="$ES_ON" \
-    PIETATO_W_DARKOS_CORES="$DARKOS_CORES" \
+    PIETATO_W_DARKOS_CORES="$DARKOS_CORES" PIETATO_W_ASK_WHISPLAY="$ASK_WHISPLAY" PIETATO_W_WHISPLAY="$WHISPLAY" \
+    PIETATO_W_WHISPLAY_YES="$WHISPLAY_YES" PIETATO_W_SPI="$SPI_ON" \
     python3 "$HERE/pitato/wizard.py" ask "$ANSWERS" || rc=$?
   answer() {       # answer KEY: the wizard's (letters, numbers and a few marks only)
     sed -n "s/^$1=//p" "$ANSWERS" 2> /dev/null | head -n 1 | tr -cd 'A-Za-z0-9 ,._:/()-'
@@ -504,6 +638,7 @@ if [ "$UI" = rich ]; then
     case "$(answer GPI)" in yes) GPI=yes ;; no) GPI=no ;; esac
     case "$(answer CASE)" in 2w) CASE=2w ;; 2) CASE=2 ;; esac
     if [ "$GPI" != yes ]; then CASE=""; fi
+    case "$(answer WHISPLAY)" in yes) WHISPLAY=yes ;; no) WHISPLAY=no ;; keep) WHISPLAY=keep ;; esac
     LEAVE_OUT="$(clean_parts "$(answer LEAVE_OUT)")"
     case "$(answer AUTOLOGIN)" in no) LOGIN=yes ;; yes) if [ "$LOGIN" != yes ]; then AUTO_AGAIN=yes; fi ;; esac
     if [ "$(answer DESKTOP)" = keep ]; then KEEP_DESKTOP=yes; fi
@@ -529,6 +664,17 @@ if [ -n "$ASK_CASE" ] && [ -z "$GPI" ]; then       # (the old way)
   fi
 fi
 if [ -z "$GPI" ]; then GPI=no; fi
+if [ "$GPI" = yes ]; then WHISPLAY=keep; fi        # (the case has the Pi's pins)
+if [ -z "$WHISPLAY" ] && [ "$ASK_WHISPLAY" = yes ]; then   # (the old way)
+  if [ "$WHISPLAY_YES" = yes ]; then
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [Y/n] " ans || ans=""
+    if [[ "$ans" =~ ^[Nn] ]]; then WHISPLAY=no; else WHISPLAY=yes; fi
+  else
+    read -r -p "Is a PiSugar Whisplay HAT on this Pi? [y/N] " ans || ans=""
+    if [[ "$ans" =~ ^[Yy] ]]; then WHISPLAY=yes; else WHISPLAY=no; fi
+  fi
+fi
+if [ -z "$WHISPLAY" ]; then WHISPLAY=keep; fi
 if [ "$IMAGE" != yes ]; then                       # (what's left out, for next time: Update software too)
   install -d /var/lib/pitato
   printf '# setup.sh: what was left out (Custom, or --without), for the next time it runs (Update software too).\n# sudo bash setup.sh --default puts it all in.\nleave_out = %s\n' "$LEAVE_OUT" > "$SETUP_CONF"
@@ -554,6 +700,8 @@ elif [ "$PC" = yes ]; then
   echo "Setting up this computer. Plug in any USB or Bluetooth game controller."
 elif [ "$HANDHELD" = yes ]; then
   echo "Setting up for the $HANDHELD_NAME: its own screen, buttons and battery, and WiFi through a USB dongle."
+elif [ "$WHISPLAY" = yes ]; then
+  echo "Setting up for the Whisplay HAT's screen${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
 else
   echo "Setting up for a screen on HDMI${MODEL:+ ($MODEL)}. Plug in any USB or Bluetooth game controller."
 fi
@@ -694,6 +842,17 @@ if [ "$PC" != yes ] && [ "$HANDHELD" != yes ] && ! command -v rpicam-vid > /dev/
     && ! command -v libcamera-vid > /dev/null && apt_has rpicam-apps-lite; then
   apt-get install -y rpicam-apps-lite || echo "(Couldn't install rpicam-apps-lite: a camera module won't work.)"
 fi
+# Settings > AirPlay: a phone's sound through Pietato, which runs Shairport Sync itself (pitato/airplay.py), so its own
+# service stays off. One you'd set up before Pietato is yours: it's left as it is, and Pietato's AirPlay stays off
+airplay_in() {
+  if command -v shairport-sync > /dev/null 2>&1; then return 0; fi
+  systemctl mask shairport-sync > /dev/null 2>&1 || true        # (so it isn't started as it's put in)
+  apt-get install -y shairport-sync || echo "(Couldn't install shairport-sync: no AirPlay.)"
+  systemctl unmask shairport-sync > /dev/null 2>&1 || true
+  systemctl disable --now shairport-sync > /dev/null 2>&1 || true
+}
+doing "AirPlay"
+airplay_in
 # Apps' cmatrix, nyancat, htop and hollywood: Linux's own. hollywood with what its panes show, but not
 # atop or plocate, which would keep running in the background
 if wanted toys; then
@@ -1312,14 +1471,14 @@ else
   build_rcheevos || echo "(Couldn't build rcheevos: games won't have achievements.)"
 fi
 
-# Chromium, from Web's first page on a Pi 4 or 5: the whole web on the whole screen. cage shows it there with no
-# desktop round it (through Xwayland, so it can be a TV's size), and wlr-randr gives it the size and turn media mode
-# has. It runs as you, in a session of your own on a console of its own, and this is that session's PAM service:
-# Pietato starts it (as root), so no password is asked.
+# Chromium, on a Pi 4 or 5, for Plex's free movies that only Plex's own player can play: on its page, on the whole
+# screen. cage shows it there with no desktop round it (through Xwayland, so it can be a TV's size), and wlr-randr
+# gives it the size and turn media mode has. It runs as you, in a session of your own on a console of its own, and this
+# is that session's PAM service: Pietato starts it (as root), so no password is asked.
 if [ "$BIG" = yes ] && [ "$CASE" != 2w ] && ! wanted chromium; then
-  left_out chromium "Chromium, for the whole web from Web's first page"
+  left_out chromium "Chromium, for the free Plex movies that only play in Plex's own player"
 elif [ "$BIG" = yes ] && [ "$CASE" != 2w ]; then
-  step "Installing Chromium, for the whole web from Web's first page (about 300 MB)"
+  step "Installing Chromium, for the free Plex movies that only play in Plex's own player (about 300 MB)"
   CHROMIUM_PKGS="chromium chromium-browser"     # (Debian's, or its older name)
   if grep -qx 'ID=ubuntu' "${PITATO_OS_RELEASE:-/etc/os-release}" 2>/dev/null; then   # (Ubuntu's: it puts in the
     CHROMIUM_PKGS=chromium-browser                                                    # chromium snap)
@@ -1340,7 +1499,7 @@ session   optional  pam_env.so readenv=1 envfile=/etc/default/locale
 session   required  pam_systemd.so
 EOF
   else
-    echo "(Couldn't install Chromium: Web shows pages its own way.)"
+    echo "(Couldn't install Chromium: the free Plex movies that need Plex's own player won't play here.)"
   fi
 fi
 
@@ -1585,21 +1744,47 @@ else
 fi
 
 # --------------------------------------------------------------------------
+# a Whisplay HAT: the Pi's SPI on for its screen, unless it's on (in Pietato's own part of config.txt, as Pietato
+# puts it there itself: uninstall.sh takes it out); PiSugar's whisplay-daemon off (it draws on the same screen); and
+# its screen as Pietato's, the other HATs off: settings left for Pietato to take in as it next starts (it may be
+# running now, and keeps its own). Set up for one before: as you have it. No, where it was: its screen off
+SPI_BOOT=""        # (SPI turned on now: this start of the Pi's, which it isn't on for yet)
+if [ "$WHISPLAY" = yes ]; then
+  step "Setting up the Whisplay HAT: its screen shows Pietato"
+  if [ -f "$CONFIG" ] && ! grep -qsE '^[[:space:]]*dtparam=spi=on' "$CONFIG" \
+     && ! grep -qs '^# >>> pietato led grid >>>$' "$CONFIG"; then
+    cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d-%H%M%S)"
+    printf '\n# >>> pietato led grid >>>\n[all]\ndtparam=spi=on\n# <<< pietato led grid <<<\n' >> "$CONFIG"
+    SPI_BOOT="$(tr -dc 'a-f0-9-' 2> /dev/null < /proc/sys/kernel/random/boot_id || true)"
+    SPI_BOOT="${SPI_BOOT:-now}"
+    echo "Turned the Pi's SPI on in $CONFIG for its screen (backup saved next to it): it's on once the Pi restarts."
+  fi
+  if systemctl is-enabled whisplay-daemon > /dev/null 2>&1 || systemctl is-active --quiet whisplay-daemon; then
+    systemctl disable --now whisplay-daemon || true
+    echo "Turned off PiSugar's whisplay-daemon, which draws on the same screen" \
+         "(sudo systemctl enable --now whisplay-daemon turns it back on)."
+  fi
+  SEED_SETTINGS=""
+  if [ "$WHISPLAY_WAS" != yes ]; then
+    SEED_SETTINGS='"lcd_board": "Whisplay", "lcd": "Menus and games", "oled": "Off", "eink": "Off",'
+    SEED_SETTINGS="$SEED_SETTINGS"' "dualeye": "Off", "glow_on": "Off"'
+  fi
+  if [ -n "$SEED_SETTINGS" ] || [ -n "$SPI_BOOT" ]; then
+    install -d /var/lib/pitato
+    printf '{"settings": {%s}, "spi_boot": "%s"}\n' "$SEED_SETTINGS" "$SPI_BOOT" > "$WHISPLAY_SEED"
+  fi
+elif [ "$WHISPLAY" = no ]; then
+  rm -f "$WHISPLAY_SEED"                           # (one from a setup.sh that stopped before Pietato took it in)
+  if [ "$WHISPLAY_WAS" = yes ]; then
+    step "Turning the Whisplay HAT's screen off in Pietato: there's no Whisplay HAT on this Pi"
+    install -d /var/lib/pitato
+    printf '{"settings": {"lcd": "Off"}}\n' > "$WHISPLAY_SEED"
+  fi
+fi
+
+# --------------------------------------------------------------------------
 step "Installing the controller and media script"
-install -m 755 "$HERE/pitato.py" /usr/local/bin/pitato.py        # (it starts the rest: the Pietato folder)
-rm -rf /usr/local/share/pitato/pitato                          # (a fresh copy: no old files left in it)
-install -d /usr/local/share/pitato/pitato/screens
-install -m 644 "$HERE"/pitato/*.py /usr/local/share/pitato/pitato/
-install -m 644 "$HERE"/pitato/screens/*.py /usr/local/share/pitato/pitato/screens/
-install -d /usr/local/share/pitato/pitato/icons/consoles   # the Games tab's console pictures (CREDITS.txt)
-for f in "$HERE"/pitato/icons/consoles/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/pitato/icons/consoles/; fi
-done
-install -d /usr/local/share/pitato/pitato/sounds           # the Soundboard's starter sounds (CREDITS.txt)
-for f in "$HERE"/pitato/sounds/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/pitato/sounds/; fi
-done
-python3 -m compileall -q /usr/local/share/pitato/pitato > /dev/null || true   # (quicker to start)
+put_app_files
 
 grep -qx uinput /etc/modules || echo uinput >> /etc/modules
 modprobe uinput || true
@@ -1736,18 +1921,17 @@ if [ "$HANDHELD" = yes ] && [ "$UPDATE" != yes ] && [ "$ES_ON" = yes ]; then
   fi
 fi
 
+# (An earlier Pietato's terminal UI, the pietato command: gone, with what started it on the console and what it
+# kept for itself in your home.)
+rm -f /usr/local/bin/pietato /usr/local/share/pitato/tui.py /etc/profile.d/pietato.sh
+for h in "$USER_HOME" /root; do
+  rm -f "$h/.config/pietato/terminal.json"
+  rmdir "$h/.config/pietato" 2> /dev/null || true
+done
+
 # --------------------------------------------------------------------------
 step "Installing the web page (port 5432, and 5443 for its secure page)"
-install -d /usr/local/share/pitato/templates
-install -m 644 "$HERE/pitato/webui.py" /usr/local/share/pitato/
-rm -f /usr/local/share/pitato/coder_hooks.py /usr/local/share/pitato/agent_link.py   # (an older Pietato's: gone)
-install -m 644 "$HERE/templates/index.html" "$HERE/templates/play.html" "$HERE/templates/play.js" \
-  /usr/local/share/pitato/templates/                                     # (play: a game on your phone, Play here)
-install -d /usr/local/share/pitato/static/fonts    # the typefaces: the page's, and the home screen's (without them: the system's)
-for f in "$HERE"/static/fonts/*; do
-  if [ -f "$f" ]; then install -m 644 "$f" /usr/local/share/pitato/static/fonts/; fi
-done
-rm -rf /usr/local/share/pitato/index.html /usr/local/share/pitato/fonts    # (where they were before)
+put_web_files
 
 cat > /etc/systemd/system/pitato-web.service <<WEBUI
 [Unit]
@@ -2064,6 +2248,8 @@ if [ "$UI" = rich ]; then
   echo "All set."                                  # (its own screen says what's next: restarting, or not)
 elif [ "$GPI" = yes ]; then
   echo "All set. Reboot to apply the screen and audio settings."
+elif [ -n "$SPI_BOOT" ]; then
+  echo "All set. Reboot to light the Whisplay HAT's screen."
 else
   echo "All set. Reboot to start."
 fi

@@ -1,10 +1,11 @@
-"""Chromium, from Web's first page on a Pi 4 or 5 that has it (setup.sh puts it in): the whole web, pages as they are,
-on the whole screen. pitato/chromium.py runs it on a console of its own; media mode switches to that console and back
-(its own in text mode first: a console in graphics mode can't be switched away from). While it's in front the
-controller is its mouse: the stick or the d-pad moves the pointer, A clicks (held: drags), B goes back, X types into
-the page and START goes to an address or searches (Pietato's keyboard, on Pietato's screen, then the words typed into
-Chromium), L and R (or the right stick) scroll, Y right-clicks, SELECT goes to the next tab, L2 and R2 zoom. HOME: its
-menu, on Pietato's screen. A keyboard and a mouse are Chromium's own while it's in front."""
+"""Chromium, on a Pi 4 or 5 that has it (setup.sh puts it in): one of Plex's free films that only Plex's own player can
+play, on its page there (screens/plexfree.py), on the whole screen. pitato/chromium.py runs it on a console of its own;
+media mode switches to that console and back (its own in text mode first: a console in graphics mode can't be switched
+away from). While it's in front the controller is its mouse: the stick or the d-pad moves the pointer, A clicks (held:
+drags), B goes back, X types into the page and START goes to an address or searches (Pietato's keyboard, on Pietato's
+screen, then the words typed into Chromium), L and R (or the right stick) scroll, Y right-clicks, SELECT goes to the
+next tab, L2 and R2 zoom. HOME: its menu, on Pietato's screen. A keyboard and a mouse are Chromium's own while it's in
+front."""
 import fcntl
 import os
 import struct
@@ -25,9 +26,7 @@ CHROME_EARLY = 8.0       # gone this soon after it started: it didn't start
 DPAD = ("up", "down", "left", "right")
 CHROME_MENU = [("back", "Back to Chromium"), ("address", "Go to an address, or search"),
                ("newtab", "New tab"), ("zoomin", "Zoom in"), ("zoomout", "Zoom out"), ("reload", "Reload the page"),
-               ("closetab", "Close this tab"), ("full", "Full screen, or not"), ("away", "Pietato's menus"),
-               ("quit", "Close Chromium")]
-CHROME_NOTE = {"away": "it stays open"}   # (on the right of its row)
+               ("closetab", "Close this tab"), ("full", "Full screen, or not"), ("quit", "Close Chromium")]
 CHROME_KEYS = {"zoomin": ("LEFTCTRL", "EQUAL"), "zoomout": ("LEFTCTRL", "MINUS"), "reload": ("F5",),
                "closetab": ("LEFTCTRL", "W"), "full": ("F11",)}
 CHROME_PRESS = {"b": ("LEFTALT", "LEFT"), "select": ("LEFTCTRL", "TAB"), "l2": ("LEFTCTRL", "MINUS"),
@@ -42,7 +41,7 @@ CHROME_NOTES = [("", "Sticks: the left one is"), ("", "the pointer, the right"),
 
 
 class ChromiumScreen:
-    """Chromium: opened from Web's first page, worked with the controller while it's in front, its menu on HOME."""
+    """Chromium: opened at a film's page, worked with the controller while it's in front, its menu on HOME."""
 
     def chromium_here(self):
         """Chromium's on this Pi (a Pi 4 or 5: setup.sh puts it in), with what it runs in."""
@@ -77,10 +76,8 @@ class ChromiumScreen:
             return
         if self.needs_screen("Chromium"):
             return
-        st = self.state.setdefault("www", {})
-        if not st.get("chromium_seen"):                # (the first time: how it works, then A opens it)
-            st["chromium_seen"] = True
-            self.save_state()
+        if self.setting("chromium_seen") != "yes":     # (the first time: how it works, then A opens it)
+            self.set_setting("chromium_seen", "yes")
             self.chrome_url = url
             self.view = "chromehow"
             self.dirty = True
@@ -114,8 +111,8 @@ class ChromiumScreen:
         print(f"chromium: started{' at ' + url if url else ''}", flush=True)
 
     def chromium_close(self, wait=False):
-        """Chromium closed (media mode's console in front first, so its session lets go of the screen), back to
-        Web's first page."""
+        """Chromium closed (media mode's console in front first, so its session lets go of the screen), back to the
+        list it was opened from."""
         c, self.chromium = getattr(self, "chromium", None), None
         if c is None:
             return
@@ -130,7 +127,7 @@ class ChromiumScreen:
         self.chromium_here_again()
         c.close(wait=wait)
         print("chromium: closed", flush=True)
-        self.www_list_again()
+        self.dirty = True
 
     def chromium_tick(self, now):
         """Every loop: it closed itself (its last tab closed) or never got going, back to Web's first page."""
@@ -312,13 +309,6 @@ class ChromiumScreen:
                 self.toast("Chromium closed", 2)
             elif job == "back":
                 self.chromium_show()
-            elif job == "away":                        # (Pietato's menus, Chromium still open: Web's first page has
-                self.chrome_menu = None                # Back to Chromium)
-                self.view = "list"
-                i = self.tab_index("www")
-                if i is not None:
-                    self.tab = i
-                    self.www_list_again(keep="www:chromium")
             elif job == "address":
                 self.chrome_keyboard("Address, or a search", lambda text: c.send(("LEFTCTRL", "L"), text, enter=True)
                                      if text else None)
@@ -357,8 +347,6 @@ class ChromiumScreen:
                    anchor="lm")
             if waiting == job and time.monotonic() <= until:
                 d.text((mx0 + mw - 22, mid), "press A again", font=F["small"], fill=ACCENT, anchor="rm")
-            elif job in CHROME_NOTE:
-                d.text((mx0 + mw - 22, mid), CHROME_NOTE[job], font=F["small"], fill=MUTED, anchor="rm")
         self.footer(d, [("A", "Choose"), ("X", "Buttons"), ("B", "Back to Chromium")])
         self.fb.show(img)
 

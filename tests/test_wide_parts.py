@@ -4,10 +4,12 @@ import os, shutil, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
+import toy_world
 import numpy as np
 S = SP + "/tparts"
 shutil.rmtree(S, ignore_errors=True); os.makedirs(S + "/home/u")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
+toy_world.put_in(g)                  # (a world in a box, sent a part at a time)
 g.home_dir = lambda: S + "/home/u"
 g.FRIEND_LOG = S + "/friend.json"
 g.subprocess.run = lambda *a, **k: type("R", (), {"stdout": "1", "returncode": 0})()
@@ -37,7 +39,7 @@ for w, h in ((1920, 1080), (1280, 720)):
     g.Framebuffer = lambda fb=fb: fb
     m = g.Media()
     m.enter()
-    for page in ("Fish Tank",):
+    for page in (toy_world.NAME,):
         m.open_app([t["name"] for t in g.LIBRARY].index(page))
         parts.clear()
         for _ in range(25):

@@ -42,13 +42,18 @@ def run(ui, media, control=None, stop=None):
     via = {"from": None}              # where the button being handled now is from: "here" (a controller or keyboard of
                                       # this one's), "pilot" (another of yours controlling this one: never sent on)
 
-    def sent_on(name, down):
-        """Controlling another of your Pietatos (Home > Control another Pietato): a button from a controller or a
-        keyboard here goes to it instead (True). One from another of yours controlling this one never does (two
-        controlling each other would send it round and round), nor does one from the web page's remote or a touch."""
-        if via["from"] != "here" or not media.pilot_on():
+    def sent_on(name, down, pad=None):
+        """Controlling another of your Pietatos, or a computer or a TV (Home > Control another Pietato): a button from
+        a controller (pad) or a keyboard here goes to it instead (True). One from another of yours controlling this
+        one never does (two controlling each other would send it round and round). One from the web page's remote or
+        a touch goes to a computer or a TV (the page's remote is its remote), and not to another Pietato (which has
+        a web page of its own: here, B lets go of it). Let go of: it's not held in the menus here either (it went
+        down before this began)."""
+        if not media.pilot_on() or (via["from"] != "here" and not (via["from"] is None and media.pilot_sticks())):
             return False
-        media.pilot_press(name, down)
+        if not down:
+            menu_held.pop(name, None)
+        media.pilot_press(name, down, pad)
         return True
 
     def key_down(name):
@@ -85,9 +90,9 @@ def run(ui, media, control=None, stop=None):
         """HOME: in a game, the game's menu (or back to the game); cmatrix or hollywood stops; Chromium's menu (or
         back to Chromium); on a picture, a PDF or some text, a video or Now playing (or a song, a video or a picture
         picked in a list), its menu while another of your Pietatos is on (or back to it); on another computer's file
-        in Files, its menu (Save to this Pi, or Send to another Pietato). In the terminal: media mode again. On its
-        own it never goes to the terminal: HOME and ◀ does (button()). The screen resting: it wakes, and that's all.
-        Controlling another of yours: a press of HOME there."""
+        in Files, its menu (Save to this Pi, or Send to another Pietato); on the TV Remote, the TV turned on. In the
+        terminal: media mode again. On its own it never goes to the terminal: HOME and ◀ does (button()). The screen
+        resting: it wakes, and that's all. Controlling another of yours: a press of HOME there."""
         if sent_on(MEDIA_TOGGLE, True):               # (the GPi Case's star, tapped: HOME, there)
             sent_on(MEDIA_TOGGLE, False)
             return
@@ -95,11 +100,13 @@ def run(ui, media, control=None, stop=None):
             media.stir()
             return
         if media.active and (media.game_home() or media.prog_home() or media.chromium_home() or media.konami_home()
-                             or media.file_home() or media.media_home() or media.net_home() or media.sim_home()):
+                             or media.file_home() or media.media_home() or media.net_home() or media.sim_home()
+                             or media.remote_home()):
             menu_held.clear()
             return
-        if media.active:                              # (HOME on its own here once went to the terminal: said how now)
-            media.toast("For the terminal, hold HOME and press ◀", 3)
+        if media.active:                              # (HOME on its own here once went to the terminal: said how now;
+            if not media.lcd_screen():                # not on a 1.69 inch LCD as its screen, which has no way there)
+                media.toast("For the terminal, hold HOME and press ◀", 3)
             return
         toggle()
 
@@ -124,7 +131,7 @@ def run(ui, media, control=None, stop=None):
 
     def button(name, down, pad=None):
         """A button, from a controller (pad: which, for a game's players) or the web page's remote."""
-        if name != MEDIA_TOGGLE and sent_on(name, down):   # (controlling another of yours: its, not this one's)
+        if name != MEDIA_TOGGLE and sent_on(name, down, pad):   # (controlling another: its, not this one's)
             return
         if down and media.active and media.resting:   # (the screen resting: a press wakes it, and does nothing else)
             media.stir()
@@ -138,7 +145,8 @@ def run(ui, media, control=None, stop=None):
             elif not hot["used"]:
                 hot["used"] = True
                 if name == "left":                     # (HOME and ◀: the terminal)
-                    toggle("terminal")
+                    if media.terminal_can():           # (not from a 1.69 inch LCD: it can't show it)
+                        toggle("terminal")
                     return
                 if name == "right" and media.konami_listen():   # (HOME and ▶: the box for one of your codes)
                     return
@@ -223,6 +231,18 @@ def run(ui, media, control=None, stop=None):
             if moved:
                 media.game_stick(*moved, pad=pad)      # (this controller's player's)
                 return
+        elif media.pilot_sticks():                     # controlling a computer: its pointer and its wheel, as they're
+            moved = pad.stick(ev) if pad.dpad_apart() else None   # pushed (never one from another of yours controlling
+            if moved:                                  # this one: its controller here has no sticks); and a stick
+                media.pilot_stick(*moved)              # pressed in
+                return
+            pressed = pad.thumb(ev)
+            if pressed:
+                if pressed[1]:
+                    media.pad_used = pad
+                    media.you_noticed()
+                media.pilot_press(*pressed, pad)
+                return
         elif media.chromium_sticks() and pad.dpad_apart():   # Chromium: its pointer and its wheel, as they're pushed
             moved = pad.stick(ev)                      # (a d-pad that's a stick's axes is its d-pad, as the GPi Case's)
             if moved:
@@ -241,8 +261,9 @@ def run(ui, media, control=None, stop=None):
             pad_button(pad, name, down)
 
     def typing():
-        """A text box is up, or the TV remote's number pad, or Notes: a keyboard types into it (KeyReader has it)."""
-        return media.view == "keys" or getattr(media, "remote_pad", None) is not None or media.notes_typing()
+        """A text box is up, or the TV remote's number pad, or the keyboard that types on a computer (Home > Control
+        another Pietato): a keyboard types into it (KeyReader has it)."""
+        return media.view == "keys" or getattr(media, "remote_pad", None) is not None or media.mouse_typing()
 
     def keyboard_event(kb, ev):
         """A keyboard's key: in media mode, a button (W A S D the d-pad...). In the terminal, and while cmatrix or
@@ -464,8 +485,9 @@ def run(ui, media, control=None, stop=None):
         looking = c == "party" and cmd.get("kind") == "start" and cmd.get("new") is not True   # (a party's leader
         # looking for more of yours to join, every so often: nobody's at the web page, and a resting screen isn't
         # woken unless this one joins)
-        if c not in ("websound", "webmic", "soundboard") and not looking:   # (webui.py's own word, not someone on the
-            media.web_guard = True                                          #  web page)
+        if c not in ("websound", "webmic", "soundboard", "playing", "walkie") and not looking:   # (webui.py's own
+            media.web_guard = True                         # word, or another of yours' Housewalk or intercom: not
+                                                           # someone on the web page)
             if c in ("tap", "swipe", "scroll") and media.active and media.resting:
                 media.stir()                           # (the screen resting: a touch wakes it, and does nothing else)
                 return {"ok": True}
@@ -695,6 +717,8 @@ def main():
     media.glow_start()                             # (Apps > LED backlight: its LED grid lit)
     media.oled_start()                             # (Settings > Screen > Waveshare 2.23 OLED: its bars, or a picture)
     media.eink_start()                             # (...or Waveshare 2.13 e-ink, there instead)
+    media.dual_start()                             # (...or Waveshare DualEye's eyes)
+    media.lcd_start()                              # (...or a 1.69 inch LCD: Waveshare's module, or a Whisplay HAT's)
     media.lamps_start()                            # (lights of your own on the network, an ESP32's LED: found)
     media.chromium_leftover()                      # (Chromium, if the last Pietato left it running: closed)
     control = Control()

@@ -104,7 +104,7 @@ assert wait_for(lambda: m.camera.frame is not None)
 pump(0.3)
 
 # 1. the new shutter
-m.press("a"); m.press("a")                         # a second press while busy is ignored
+m.press("a"); m.release("a"); m.press("a"); m.release("a")   # (a tap: a photo); again while busy, ignored
 pump(0.25); taking = shots[-1]
 print("while taking:", m.camera.action, "| footer A:", "Taking…" if m.camera.shooting else "Photo")
 assert wait_for(lambda: not m.camera.shooting)
@@ -121,7 +121,7 @@ print("full-size fetch:", [x[1] for x in log if x[0] == "GET" and x[1].startswit
 
 # 2. a second picture in the same second gets its own name
 m.camera.shot = None
-m.press("a"); assert wait_for(lambda: not m.camera.shooting)
+m.press("a"); m.release("a"); assert wait_for(lambda: not m.camera.shooting)
 print("two pictures:", sorted(p for p in os.listdir(HOME + "/Pictures") if p.startswith("camera-")))
 
 # 3. the corner picture goes away after a few seconds
@@ -131,27 +131,27 @@ print("redrawn without the corner picture:", len(shots) > n)
 
 # 4. an older PiE-ink with no shutter: the live picture
 mode["v"] = "old"
-m.press("a"); assert wait_for(lambda: not m.camera.shooting)
+m.press("a"); m.release("a"); assert wait_for(lambda: not m.camera.shooting)
 latest = max((HOME + "/Pictures/" + p for p in os.listdir(HOME + "/Pictures")), key=os.path.getmtime)
 print("old PiE-ink ->", os.path.basename(latest), Image.open(latest).size, "| action:", repr(m.camera.action))
 
 # 5. PiE-ink says no
 mode["v"] = "paused"
-m.press("a"); assert wait_for(lambda: not m.camera.shooting)
+m.press("a"); m.release("a"); assert wait_for(lambda: not m.camera.shooting)
 pump(0.2); refused = shots[-1]
 print("paused:", m.camera.action, "| toast cleared:", m.msg is None)
 
 # 6. can't reach it
 mode["v"] = "new"
 real = m.camera.url; m.camera.url = "http://127.0.0.1:5999"
-m.press("a"); assert wait_for(lambda: not m.camera.shooting)
+m.press("a"); m.release("a"); assert wait_for(lambda: not m.camera.shooting)
 print("unreachable:", m.camera.action)
 m.camera.url = real
 m.camera.action = ""
 
 # 7. Photos tab: newest first, the last picture taken selected
 m.camera.shot = None
-m.press("a"); assert wait_for(lambda: not m.camera.shooting)
+m.press("a"); m.release("a"); assert wait_for(lambda: not m.camera.shooting)
 last = m.last_shot
 while m.tab != pi:
     m.press("l")

@@ -15,7 +15,9 @@ from ..asyou import read_theirs, shm_path
 from ..theme import ACCENT, BG, BODY, LINE, MUTED, ROW, TEXT
 from ..util import item
 from ..screen import aplay_device, screen_turn, sound_place
+from ..system import on_pc
 from ..library import LIBRARY
+from ..rottenlook import rotten_card
 from ..snake import snake_card
 from ..consoles import draw_console
 from ..games import (ANALOG_SYSTEMS, art_path, ArtFinder, bios_missing, built_for_other_pi, find_core, find_games,
@@ -24,6 +26,7 @@ from ..games import (ANALOG_SYSTEMS, art_path, ArtFinder, bios_missing, built_fo
 from ..emulator import screen_picture
 from ..fine import made_fine, scale
 from ..gameai import GameAI
+from ..housewalk import GAME_FILE as HOUSEWALK, HouseLink, is_housewalk
 from .. import savesync
 
 GAME_BUTTONS = ("a", "b", "x", "y", "l", "r", "l2", "r2", "start", "select", "up", "down", "left", "right")
@@ -145,13 +148,13 @@ class GameScreen:
     """The Games tab: Snake and your own games; a game while it plays, and its menu (HOME)."""
 
     def games_rows(self):
-        """Snake, then the games in your Games folder (a word on where they go, if there are none). More than a
-        dozen: a folder for each console instead (and the ones played last, your favourites, all of them), and in a
+        """Snake and Rotten, then the games in your Games folder (a word on where they go, if there are none). More than
+        a dozen: a folder for each console instead (and the ones played last, your favourites, all of them), and in a
         folder, its games. While you're finding one (START): just the ones with what you typed in their names (of
         all of them), those starting with it first."""
-        snake = next(k for k, t in enumerate(LIBRARY) if t.get("sim") == "snake")
-        rows = [dict(item("grp:Snake", "Snake", "child", str(snake), sub=LIBRARY[snake].get("about", "")),
-                     icon=LIBRARY[snake].get("badge", ""))]
+        rows = [dict(item("grp:" + t["name"], t["name"], "child", str(k), sub=t.get("about", "")), icon=t.get("badge",
+                ""))
+                for k, t in enumerate(LIBRARY) if t.get("sim") in ("snake", "rotten")]
         games = find_games()
         self.games_all = games
         words = fold(getattr(self, "games_q", None)).split()
@@ -163,7 +166,7 @@ class GameScreen:
         if len(games) <= GAMES_FLAT:
             self.games_dir = None
             rows += self.game_rows(games)
-            if len(rows) == 1:
+            if all(g["path"] == HOUSEWALK for g in games):   # (none of your own yet: Housewalk came with it)
                 rows.append(dict(item("games:where", "Your own games go in", "info", ""),
                                  sub="the Games folder"))
             return rows
@@ -484,9 +487,7 @@ class GameScreen:
         run = GameRun(g, on_change=self.game_changed)
         place = sound_place(self.setting("sound"))     # (Bluetooth headphones, if they're on: sound_tick moves it)
         try:
-            turn = screen_turn()                       # (a screen on its side: the game's turned too)
-            if turn:
-                more["turn"] = turn
+            more.update(self.game_where())             # (a screen on its side: the game's turned too)
             run.start(core, sound=aplay_device(None, place[0]), volume=self.volume, picture=picture, options=options,
                       **more)
         except OSError as ex:
@@ -495,6 +496,7 @@ class GameScreen:
             self.toast("Couldn't start the game", 4)
             return
         self.game = run
+        self.house_link_start(run)
         self.game_sound = place
         self.game_since = time.monotonic()
         self.stick_sent = {}
@@ -502,6 +504,23 @@ class GameScreen:
         used = getattr(self, "input_pad", None)       # the controller that started it: player 1 (from the web page or
         self.game_players = {used.path: 0} if used is not None and self.pads and \
             self.pads.by_path.get(used.path) is used else {}      # a keyboard: the first controller pressed)
+
+    def house_link_start(self, run):
+        """Housewalk (pitato/housewalk.py), a game of your own house: linked to it while it plays (Home Assistant, with
+        this Pietato's settings; your other Pietatos in it)."""
+        self.house_link = None
+        if run.game.get("system") == "gba" and is_housewalk(run.game["path"]):
+            self.house_link = HouseLink(run, self).start()
+
+    def game_where(self):
+        """Where a game draws, as GameRun.start takes it: the screen, turned as it is (one on its side: Settings >
+        Screen > Rotate screen). A 1.69 inch LCD that's this Pietato's screen: a file of its own, whose pictures are
+        sent on to it (screens/lcd.py). OSError: that file couldn't be made."""
+        own = self.lcd_game_fb()
+        if own:
+            return {"fb": own}
+        turn = screen_turn()
+        return {"turn": turn} if turn else {}
 
     def game_boot(self):
         """Settings > At start-up's Game, as the Pi starts: the game you played last, from where you were (saved as
@@ -644,8 +663,8 @@ class GameScreen:
 
     def game_pic(self, it, kind):
         """A row's picture, ready to draw: "thumb" (on its row), "panel" (beside the list) or "back" (soft,
-        behind the list). Snake's is a little board from the game, the snake about to eat an apple. None:
-        there isn't one."""
+        behind the list). Snake's is a little board from the game, the snake about to eat an apple; Rotten's
+        is three of its potatoes. None: there isn't one."""
         from ..fine import Image
         from PIL import ImageFilter, ImageOps
         if it.get("kind") == "child":
@@ -671,7 +690,8 @@ class GameScreen:
         if src == "icon":
             if kind == "back":
                 return None
-            pic = made_fine(snake_card({"thumb": GAME_THUMB, "tile": GAMES_TILE}.get(kind, 132) * s, fine=s), s)
+            card = rotten_card if it["title"] == "Rotten" else snake_card
+            pic = made_fine(card({"thumb": GAME_THUMB, "tile": GAMES_TILE}.get(kind, 132) * s, fine=s), s)
         else:
             try:
                 art = Image.open(src)
@@ -1244,12 +1264,13 @@ class GameScreen:
 
     # -- its menu (HOME) -------------------------------------------------------------------
     def game_home(self):
-        """HOME in a game: its menu, or (from the menu) back to the game. False: not in a game."""
-        if not self.on_game():
-            return False
-        if self.attract_on():                          # (a game playing by itself: back where you were)
+        """HOME in a game: its menu, or (from the menu) back to the game. Left alone, the Bot's face or what it's
+        doing (a game playing by itself, say): back to the home screen. False: not in a game."""
+        if self.attract_on():                          # (screens/attract.py's: back to the home screen)
             self.attract_stop()
             return True
+        if not self.on_game():
+            return False
         if self.view == "game":
             self.game_menu_open()
         else:
@@ -1260,7 +1281,7 @@ class GameScreen:
         run = self.game
         if (run.state != "on" or not run.pause()) and not self.together_waiting(run):
             return                                     # (still starting, or busy: HOME again in a moment)
-        bg = screen_picture()                          # the game, dimmed, behind the menu
+        bg = self.fb.grab() if self.lcd_screen() else screen_picture()   # the game, dimmed, behind the menu
         if bg is not None:
             from PIL import ImageEnhance, ImageOps
             s = scale()
@@ -1286,7 +1307,10 @@ class GameScreen:
         """The game's menu: Disc only for a game on more than one; Players for one two (or more) can play;
         Screens and Touch screen for a DS game; Play on another Pietato while another of yours is on, and Play
         together for a game two can play on two of them (Link cable: a Game Boy's). (AI player: any game.) Playing
-        together: not what'd put the two out of step (screens/together.py)."""
+        together: not what'd put the two out of step (screens/together.py). A game that always starts afresh
+        (Housewalk: games.py's starts_afresh): no Save state or Load state (one from the game as it was wouldn't fit
+        the game as it is)."""
+        afresh = self.game is not None and getattr(self.game, "fresh", False)
         many = self.game is not None and self.game.disc[1] > 1
         ds = self.game is not None and self.game.game.get("system") == "nds"
         together = self.game is not None and GAME_PLAYERS.get(self.game.game.get("system"), 1) > 1
@@ -1298,7 +1322,8 @@ class GameScreen:
         return [(m[0], self.together_label()) if m[0] == "together" else m for m in GAME_MENU
                 if (m[0] != "disc" or many) and (m[0] not in DS_ONLY or ds)
                 and (m[0] != "players" or together) and (m[0] != "cheevos" or cheevos) and (m[0] != "send" or send)
-                and (m[0] != "together" or two) and not self.together_apart(m[0])]
+                and (m[0] != "together" or two) and not self.together_apart(m[0])
+                and (m[0] not in ("save", "load") or not afresh)]
 
     # -- the AI player (a decision model on your bot's computer plays, looking at the screen; your Bot's model
     #    coaches it) -----------------------------------------------------------------------------------------
@@ -1307,16 +1332,15 @@ class GameScreen:
         return ai is not None and ai.alive()
 
     def game_ai_models(self):
-        """["Off", and the decision models on your bot's computer] (asked for, if they're not known yet)."""
-        server = self.snake_server()
-        if not server:
-            return ["Off"]
+        """["Off", and the decision models (on your bot's computer, and this Pietato's own)] (asked for, if they're
+        not known yet)."""
         self.snake_models()
         b = self.brain
-        return ["Off"] + (list(b.models) if b.models_for == server else [])
+        return ["Off"] + (list(b.models) if b.models_for == self.snake_servers() else [])
 
     def game_ai_set(self, model):
-        """The AI player on, with that model ("Off": off). It plays once the game's back on the screen."""
+        """The AI player on, with that model as it's listed ("Off": off). It plays once the game's back on the
+        screen."""
         ai = getattr(self, "game_ai", None)
         if ai is not None:
             ai.stop()
@@ -1324,9 +1348,10 @@ class GameScreen:
         if model == "Off" or self.game is None:
             return
         base = os.path.join(games_dir(), SAVES_FOLDER, save_name(self.game.game["path"]))
-        server = self.snake_server()                  # (and your Bot's model, to coach it: pitato/coach.py)
-        self.game_ai = GameAI(self.game, server, model, base + ".ai.log", on_change=self.game_ai_changed,
-                              coach=self.friend.model, notes_path=base + ".ai-notes.txt")
+        server, name = self.snake_ai_where(model)      # (and your Bot's model, on its computer, to coach it:
+        self.game_ai = GameAI(self.game, server, name, base + ".ai.log", on_change=self.game_ai_changed,   # coach.py)
+                              coach=self.friend.model, notes_path=base + ".ai-notes.txt",
+                              coach_server=self.friend.server, label=model)
         self.game_ai.start()
         self.set_setting("game_ai_model", model)
 
@@ -1350,13 +1375,30 @@ class GameScreen:
             return self.setting("ds_touch") if self.setting("ds_touch") in DS_TOUCH else DS_TOUCH[0]
         if job == "ai":
             ai = getattr(self, "game_ai", None)
-            return ai.model if ai is not None and ai.alive() else "Off"
+            return ai.label if ai is not None and ai.alive() else "Off"
         if job == "cheevos" and self.game is not None and self.game.cheevos:
             return f"{self.game.cheevos[0]} of {self.game.cheevos[1]}"
         if job in ("send", "together"):
             target = self.handoff_target()
             return target[1] if target else ""
         return ""
+
+    def game_volume(self, show=False):
+        """The volume's been changed with a game here, by other than its menu's Volume row (a handheld's volume keys,
+        the web page's Volume, the Bot told to turn it up: set_volume): the game's told, as that row tells it. show:
+        and the game says it over its own picture for a moment, while it's the game that's on the screen (Pietato's
+        own notices aren't, then; its menu, when that's up, has the volume on its row). Not a game playing by itself
+        (attract mode's: it has no sound). True: there's a game, and it's been told."""
+        run = self.game
+        if run is None or getattr(run, "attract", False):
+            return False
+        return run.send(f"volume {self.volume}" + (" show" if show and self.view == "game" else ""))
+
+    def volume_key(self, d):
+        """A volume key of the machine's own (a handheld's), pressed: the volume changed by d, and said: by the game,
+        while one plays; here, else."""
+        if not self.set_volume(d, show=True):
+            self.toast(f"Volume {self.volume}", 1.5)
 
     def game_change(self, job, d):
         """◀▶ on Disc, Volume or Picture."""
@@ -1393,13 +1435,13 @@ class GameScreen:
             self.game_stick_send("rx", 0)              # (the pointer, still)
             self.game_stick_send("ry", 0)
         elif job == "ai":
-            if not self.snake_server():
+            options = self.game_ai_models()           # (this Pietato's own too, if it has any: asked for meanwhile)
+            if len(options) == 1 and not self.snake_server():
                 self.toast("The AI plays on your bot's computer. Set up the Bot first", 4)
                 return
-            options = self.game_ai_models()
             if len(options) == 1:
                 self.snake_models(force=True)
-                self.toast("Looking for decision models on your bot's computer…", 3)
+                self.toast(f"Looking for decision models on {self.snake_where()}…", 3)
                 return
             now = self.game_value("ai")
             if now == "Off" and d > 0 and self.setting("game_ai_model") in options:
@@ -1524,7 +1566,7 @@ class GameScreen:
                fill=TEXT, anchor="lm")
         sysname = system(g["system"])[2] if g.get("system") else ""
         if self.game is not None and self.game.slow:
-            sysname += " (running slowly on this Pi)"
+            sysname += on_pc(" (running slowly on this Pi)")
         ai = getattr(self, "game_ai", None)
         if ai is not None and self.game is not None:     # the AI player's doing (or why it stopped)
             sysname = ("AI (its model can't see the screen): " if ai.alive() and ai.blind else "AI: ") + \

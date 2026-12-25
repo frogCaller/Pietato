@@ -7,7 +7,7 @@
 SP="${PIETATO_TEST_WORK:?run it with tests/run.py}"
 ROOT="${PITATO_ROOT:?}"
 D=$SP/setupchrome
-part=$(awk '/^# Chromium, from Web.s first page/{on=1} /^if wanted office/{on=0} on' "$ROOT/setup.sh" \
+part=$(awk '/^# Chromium, on a Pi 4 or 5, for Plex.s free movies/{on=1} /^if wanted office/{on=0} on' "$ROOT/setup.sh" \
   | sed "s#/etc/pam.d/pietato-chromium#\$PAMDIR/pietato-chromium#")
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }

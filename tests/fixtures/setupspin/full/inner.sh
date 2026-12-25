@@ -11,9 +11,11 @@
 # AS_SU: run with su, as on Debian without sudo: no SUDO_USER, a PATH without sbin, the Pietato folder yours.
 # Without PC_MODE, Raspberry Pi OS's os-release (Debian's) instead of this machine's (Ubuntu's).
 # RCLOCAL_INIT: an rc.local to start from. SETUP_CONF_INIT: what was left out before (setup.conf's leave_out).
+# STATE_INIT: a state.json of Pietato's to start from (its settings: a Whisplay HAT's set up, say).
 # HANDHELD_MODE: an RK3326 handheld on dArkOS (its device tree: PITATO_COMPATIBLE_FILE, PITATO_MODEL_FILE): no
 # config.txt or cmdline.txt, OS_RELEASE's os-release (Debian 13's); DARKOS_CORES_INIT: dArkOS's own emulators (in the
 # user's RetroArch cores folder), DARKOS_DEVICE: what dArkOS's image calls it (~/.config/.DEVICE).
+# SETUP_SCRIPT: the setup.sh that's run, in the Pietato folder (a TrimUI Brick Pro's own: trimui-brick-pro/setup.sh).
 # AFTER: then these, one by one ("stop.sh|start.sh @display-manager|
 # uninstall.sh --yes": each from the Pietato folder, with what's after @ running), with what's left after each.
 set -e
@@ -55,6 +57,7 @@ if [ -n "$RCLOCAL_INIT" ]; then             # (an rc.local of the test's own, Re
 fi                                          # takes it away again)
 if [ -n "$OS_RELEASE" ]; then mount --bind "$OS_RELEASE" /etc/os-release; fi
 if [ -n "$SETUP_CONF_INIT" ]; then printf 'leave_out = %s\n' "$SETUP_CONF_INIT" > /var/lib/pitato/setup.conf; fi
+if [ -n "$STATE_INIT" ]; then cp "$STATE_INIT" /var/lib/pitato/state.json; fi
 if [ -n "$APT_DIR" ]; then mount --bind "$APT_DIR" /etc/apt; fi
 if [ -z "$PC_MODE" ] && [ -z "$HANDHELD_MODE" ]; then mount --bind "$F/rpios-os-release" /etc/os-release; fi   # (a Pi: Raspberry Pi OS's, Debian's;
                                                                                    # a PC: this machine's, Ubuntu 24.04's)
@@ -82,9 +85,9 @@ fi
 trap 'echo "(inner: Ctrl+C)"' INT
 rc=0
 if [ -n "$SETUP_STDIN" ]; then
-  bash /home/gpitest/pitato/setup.sh ${SETUP_ARGS:---no-gpi} < "$SETUP_STDIN" || rc=$?
+  bash "/home/gpitest/pitato/${SETUP_SCRIPT:-setup.sh}" ${SETUP_ARGS:---no-gpi} < "$SETUP_STDIN" || rc=$?
 else
-  bash /home/gpitest/pitato/setup.sh ${SETUP_ARGS:---no-gpi} || rc=$?
+  bash "/home/gpitest/pitato/${SETUP_SCRIPT:-setup.sh}" ${SETUP_ARGS:---no-gpi} || rc=$?
 fi
 echo "SETUP EXIT: $rc"
 echo "VARTMP: [$(ls -A /var/tmp | grep -vxF -- "$OWN" | tr '\n' ' ')]"
@@ -102,6 +105,7 @@ echo "SETUP CONF: [$(sed -n 's/^leave_out = //p' /var/lib/pitato/setup.conf 2> /
 echo "PRIVATE: [$(cd /home/gpitest/pitato/static 2> /dev/null && stat -c '%n %U %a' homeassistant.txt pihole.txt webui.txt retroachievements.txt 2> /dev/null | tr '\n' ' ')]"
 echo "HA FILE: [$(grep -E '^(url|token) = ' /home/gpitest/pitato/static/homeassistant.txt 2> /dev/null | tr '\n' '|')]"
 echo "VARLIB: [$(ls -A /var/lib/pitato 2> /dev/null | tr '\n' ' ')]"
+echo "SEED: [$(cat /var/lib/pitato/setup-settings.json 2> /dev/null)]"
 echo "WEB USER: [$(sed -n 's/^User=//p' /etc/systemd/system/pitato-web.service 2> /dev/null)]"
 echo "AUTOLOGIN: [$(grep -o -- '--autologin [^ ]*' /etc/systemd/system/getty@tty1.service.d/autologin.conf 2> /dev/null)]"
 echo "CHROMIUM PAM: [$(tr '\n' '|' < /etc/pam.d/pietato-chromium 2> /dev/null)]"

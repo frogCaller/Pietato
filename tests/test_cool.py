@@ -1,6 +1,7 @@
-"""'Show me something cool': one of Apps' put on at random (its Clock and htop aside, and Linux's programs
-only when they're installed), never the same one twice in a row nor the one already on; what it is, said back; one
-of Linux's on already: off first. Typed on the Bot's page, said to it, or asked for by its model. Pictures saved."""
+"""'Show me something cool': one of Linux's programs in Apps put on at random (htop aside), the ones that are
+installed; with none of them, Apps' Sequencer. Never the same one twice in a row nor the one already on;
+what it is, said back; one of Linux's on already: off first. Typed on the Bot's page, said to it, or asked for by its
+model. Pictures saved."""
 import os, random, shutil, sys
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 try:
@@ -63,7 +64,7 @@ def stop():
 
 
 m.prog_stop = stop
-SIMS = ["Fish Tank"]
+REST = ["Sequencer"]
 PROGS = ["cmatrix", "hollywood", "nyancat", "cacafire"]
 
 
@@ -74,20 +75,23 @@ def showing():
     return g.LIBRARY[m.tab]["name"] if m.view == "list" else None
 
 
-# none of Linux's programs installed: just Apps' own
+# none of Linux's programs installed: Apps' own
 SA.prog_path = lambda name: None
 names = [t["name"] for t in m.cool_choices()]
-check(f"none of Linux's programs here: Apps' own world to watch ({names})", names == SIMS)
+check(f"none of Linux's programs here: Apps' Sequencer ({names})", names == REST)
+SA.prog_path = lambda name: "/usr/bin/" + name if name == "nyancat" else None
+names = [t["name"] for t in m.cool_choices()]
+check(f"...one of them: that one ({names})", names == ["nyancat"])
 SA.prog_path = lambda name: "/usr/bin/" + name
 names = [t["name"] for t in m.cool_choices()]
-check(f"...all of them installed: those too, but never the Clock or htop ({names})", names == SIMS + PROGS)
+check(f"...all of them installed: those, but never htop ({names})", names == PROGS)
 
 # typed on the Bot's page: one put on, what it is said back
 m.tab = m.tab_index("friend"); m.view = "list"; m.load_tab(m.tab)
 done = m.assist_heard("show me something cool")
 first = showing()
 check(f"'show me something cool': done here, not by its model ({done})", done is True)
-check(f"...one of Apps' on ({first})", first in SIMS + PROGS)
+check(f"...one of them on ({first})", first in PROGS)
 check(f"...what it is, said back ({spoken[-1] if spoken else None!r})", bool(spoken) and spoken[-1].startswith("Here's")
       and first.lower() in spoken[-1].lower())
 check(f"...and in the Bot's conversation ({m.friend.log[-1] if m.friend.log else None})",
@@ -107,16 +111,16 @@ for _ in range(60):
     seen.append(now)
     last = now
 check(f"asked 60 more times: never the same one twice in a row ({again})", again)
-check(f"...all five in turn, never the Clock or htop ({sorted(set(seen))})", set(seen) == set(SIMS + PROGS))
+check(f"...all four in turn, never the Clock or htop ({sorted(set(seen))})", set(seen) == set(PROGS))
 
-# a sim on already: not that one
-again = set()
-for _ in range(20):
-    started.append(None)
-    m.web_tab("Fish Tank"); m.cool_last = None
-    m.assist_heard("show us something neat")
-    again.add(showing())
-check(f"the Fish Tank on: never the Fish Tank again ({sorted(again)})", "Fish Tank" not in again and len(again) > 2)
+# with none of them: the Sequencer, on already or not (there's nothing else)
+SA.prog_path = lambda name: None
+started.append(None)
+m.web_tab("Sequencer"); m.cool_last = None
+done = m.assist_heard("show us something neat")
+check(f"none of Linux's here, and the Sequencer on: that's what there is ({showing()}, {done})",
+      done is True and showing() == "Sequencer")
+SA.prog_path = lambda name: "/usr/bin/" + name
 
 # one of Linux's on: it's stopped first, and it's not the one put on
 started.append(None)
@@ -126,32 +130,32 @@ m.assist_heard("show me something cool")
 check(f"nyancat on: stopped first ({stopped}), something else on ({showing()})", stopped == ["nyancat"]
       and showing() != "nyancat")
 
-# what it says: the Fish Tank's name and what it is
+# what it says: its name and what it is
 real = SA.random.choice
-SA.random.choice = lambda seq: next((t for t in seq if isinstance(t, dict) and t.get("name") == "Fish Tank"),
-                                    seq[0])
-started.append(None); m.cool_last = None; m.web_tab("Weather")
-m.assist_heard("show me something cool")
-SA.random.choice = real
-check(f"...said as: {spoken[-1]!r}", spoken[-1] == "Here's the Fish Tank: your fish, and your other Pietatos'.")
+
+
+def pick(name):
+    """Asked for something cool, from the Weather, with that one of them picked."""
+    SA.random.choice = lambda seq: next((t for t in seq if isinstance(t, dict) and t.get("name") == name), seq[0])
+    m.prog, m.prog_name, m.cool_last = None, None, None
+    started.append(None); m.web_tab("Weather")
+    m.assist_heard("show me something cool")
+    SA.random.choice = real
+    return spoken[-1]
+
+
+check(f"...said as: {pick('cmatrix')!r}", spoken[-1] == "Here's cmatrix: linux's falling code."
+      or spoken[-1] == "Here's cmatrix: Linux's falling code.")
+SA.prog_path = lambda name: None
+check(f"...or: {pick('Sequencer')!r}", spoken[-1] == "Here's the Sequencer: make a beat with your sounds.")
 m.dirty = True
 m.flush()
-m.fb.last.save(S + "/fish.png")
-check(f"...on the screen: the Fish Tank's page ({g.LIBRARY[m.tab]['name']}, {m.view})",
-      g.LIBRARY[m.tab]["name"] == "Fish Tank" and m.view == "list")
-
-# none installed: the Fish Tank, the only one there is then (from another page, and with it on already)
-SA.prog_path = lambda name: None
-started.append(None); m.cool_last = None
-picks = set()
-for on in ("Weather", "Fish Tank") * 5:
-    m.web_tab(on); m.cool_last = None
-    m.assist_heard("show me something cool")
-    picks.add((showing(), spoken[-1].startswith("Here's the Fish Tank")))
-check(f"nothing of Linux's here: the Fish Tank, on already or not ({sorted(picks)})", picks == {("Fish Tank", True)})
+m.fb.last.save(S + "/sequencer.png")
+check(f"...on the screen: the Sequencer's page ({g.LIBRARY[m.tab]['name']}, {m.view})",
+      g.LIBRARY[m.tab]["name"] == "Sequencer" and m.view == "list")
 
 # its model asking for it ("[[show me something cool]]"), in its own words
-m.cool_last = None
+started.append(None); m.cool_last = None; m.web_tab("Weather")
 m.model_asked("show me something cool", "Here's something fun!")
-check(f"asked for by its model: one put on ({showing()})", showing() in SIMS)
+check(f"asked for by its model: one put on ({showing()})", showing() in REST)
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}")

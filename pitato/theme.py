@@ -138,8 +138,8 @@ FONT_THIN = bundled_font("InterDisplay-Light.otf", FONT)
 FONT_UI = bundled_font("Inter-Regular.otf", FONT)
 FONT_UI_BOLD = bundled_font("Inter-SemiBold.otf", FONT_BOLD)
 
-# typefaces to pick from, in Notes and the Clock (static/fonts, free: their OFL.txt): the name each goes by, its file,
-# and how big it's set beside Inter for its small letters to look as big (a pixel font: its own sizes, notes.py's)
+# typefaces to pick from, in the Clock (static/fonts, free: their OFL.txt): the name each goes by, its file, and how
+# big it's set beside Inter for its small letters to look as big
 TYPEFACES = (("Clean", "Inter-Regular.otf", 1.0), ("Thin", "InterDisplay-Light.otf", 1.0),
              ("Bold", "Inter-SemiBold.otf", 1.0), ("Handwriting", "Caveat-Variable.ttf", 1.45),
              ("Typewriter", "CourierPrime-Regular.ttf", 1.2), ("Pixel", "PressStart2P-Regular.ttf", 0.62),
@@ -188,13 +188,12 @@ BADGE = {  # file type label colours in the Files tab
 PALETTES = {
     "Dark": {"BG": BG, "ROW": ROW, "TEXT": TEXT, "BODY": BODY, "MUTED": MUTED, "LINE": LINE, "DONE": DONE,
              "WARN": WARN, "KEY_FILL": KEY_FILL, "KEY_TEXT": KEY_TEXT, "PILL": PILL, "PILL_TEXT": PILL_TEXT,
-             "WWW_UNDERLINE": (58, 92, 124),           # (a link's line under it, in Web's pages: screens/www.py)
              "PI_BG": PI_BG, "PI_FG": PI_FG, "PI_DIM": PI_DIM, "PI_ACCENT": PI_ACCENT, "PI_UP": PI_UP,
              "PI_DOWN": PI_DOWN, "PH_AXIS": (58, 65, 76), "PH_REST": (78, 86, 98)},   # (PH_: the dashboards' greys,
     "Light": {"BG": (236, 239, 244), "ROW": (255, 255, 255), "TEXT": (20, 24, 31), "BODY": (64, 72, 86),
               "MUTED": (116, 124, 138), "LINE": (210, 215, 224), "DONE": (34, 136, 94), "WARN": (200, 58, 58),
               "KEY_FILL": (58, 64, 78), "KEY_TEXT": (246, 247, 249), "PILL": (44, 50, 62),   # (a notice: dark on a
-              "PILL_TEXT": (246, 247, 249), "WWW_UNDERLINE": (150, 182, 216),              #  light page, to stand out)
+              "PILL_TEXT": (246, 247, 249),                                                #  light page, to stand out)
               "PI_BG": (255, 255, 255), "PI_FG": (16, 18, 22), "PI_DIM": (112, 116, 124), "PI_ACCENT": (0, 118, 178),
               "PI_UP": (0, 146, 62), "PI_DOWN": (204, 44, 44), "PH_AXIS": (208, 213, 222),       # screens/pihole.py)
               "PH_REST": (170, 177, 188)},

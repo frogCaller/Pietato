@@ -1,8 +1,10 @@
-"""Apps' list, and what its worlds to watch share, in media mode (the Fish Tank's fish: test_fishtank.py). Apps' icon
-on the home screen; the list as it is: Group chat after the Fish Tank, and no Game of Life, Mandelbrot Set, Rock Paper
-Scissors or The Cookie any more, in the list or behind it (asked for by name, they're not there). Then a world opened
-from the list: its frames (mostly just its box), the box's round corners, START's options (each changes, and is kept;
-nothing's drawn meanwhile; R and L from there), a notice over it, full screen (kept, its card's buttons, off from
+"""Apps' list, and what its worlds to watch share, in media mode. The world tried here is one only the tests have
+(toy_world.py), in a box with its numbers beside it: the page any world can have. Apps' icon on the home screen; the
+list as it is: Group chat after the Clock, and no Band, Fish Tank, Game of Life, Mandelbrot Set, Rock Paper Scissors
+or The Cookie any more, in the list or behind it (asked for by name, they're not there; and what a Pietato that still
+has a Fish Tank says of its fish is nothing to this one). Then a world opened from the list: its frames (mostly just
+its box), the box's round corners, A pauses it, X pokes it, Y starts it again, START's options (each changes, and is
+kept; nothing's drawn meanwhile; R and L from there), a notice over it, full screen (kept, its card's buttons, off from
 the card, back at once the next time), for every one of them, each waiting while you're elsewhere, B back, and saved
 options that are broken."""
 import os, shutil, sys
@@ -12,13 +14,16 @@ try:
 except ImportError:
     sys.path.insert(0, SP + "/evdevlib")
 sys.path.insert(0, TESTS)
+import json  # noqa: E402
 import pietato_all as g
+import toy_world
 S = SP + "/tsims"
 shutil.rmtree(S, ignore_errors=True); os.makedirs(S + "/home/u")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PLEX_FILE = S + "/plex.json"
 g.home_dir = lambda: S + "/home/u"
 g.wifi_quality = lambda: 62.0
 g.cpu_temp = lambda: 48.0
+toy = toy_world.put_in(g)            # (a world in a box, for the page worlds share)
 ok_all = []
 
 
@@ -65,8 +70,8 @@ def frames(secs, step=0.05):
 
 
 apps = [a for a, _ in m.home_apps()]
-check(f"Apps' icon on the home screen, by the Bot ({len(apps)} icons, {g.home_cols(len(apps))} across)",
-      apps[apps.index("Bot") + 1] == "Apps" and len(apps) == 15 and g.home_cols(15) == 5)
+check(f"Apps' icon on the home screen, by the Bot ({len(apps)} icons)",
+      apps[apps.index("Bot") + 1] == "Apps" and len(apps) == 15)
 icon = g.draw_icon("Apps")
 check("...a sun, an orbit and three bodies on it", icon.size == (84, 84)
       and len(set(icon.tobytes()[i:i + 4] for i in range(0, 84 * 84 * 4, 4))) > 200)
@@ -77,38 +82,60 @@ m.press("a")
 SIMI = m.tab
 corner = (g.SIM_BOX[0], g.SIM_BOX[1])
 SHOWN = [it["title"] for it in m.tab_items()]
-check(f"A opens Apps: its list, all of them ({len(SHOWN)}); no LED backlight (the web page's Library has it), no Notes "
-      f"or Fortune Cookie", m.tab_type() == "group" and g.LIBRARY[m.tab]["name"] == "Apps"
-      and SHOWN == g.LIBRARY[SIMI]["children"]
-      and not {"LED backlight", "Notes", "Fortune Cookie"} & set(SHOWN))
-rows = [(it["title"], it.get("icon")) for it in m.tab_items()]
-check(f"...Group chat after the Fish Tank, each with its badge: {rows[:6]}", rows == [
-    ("Clock", "TIME"), ("Fish Tank", "FISH"), ("Group chat", "CHAT"),
-    ("Sequencer", "BEAT"), ("Band", "JAM"), ("Konami code", "CHEAT"), ("cmatrix", "CODE"), ("hollywood", "HACK"),
+check(f"A opens Apps: its list, all of them ({len(SHOWN) - 1}); no LED backlight (the web page's Library has it)",
+      m.tab_type() == "group" and g.LIBRARY[m.tab]["name"] == "Apps"
+      and SHOWN == g.LIBRARY[SIMI]["children"] and "LED backlight" not in SHOWN)
+rows = [(it["title"], it.get("icon")) for it in m.tab_items() if it["title"] != toy]
+check(f"...Group chat after the Clock, each with its badge: {rows[:6]}", rows == [
+    ("Clock", "TIME"), ("Group chat", "CHAT"),
+    ("Sequencer", "BEAT"), ("Konami code", "CHEAT"), ("cmatrix", "CODE"), ("hollywood", "HACK"),
     ("nyancat", "NYAN"), ("cacafire", "HEAT"), ("htop", "PROC")])
-gone = ("Game of Life", "Mandelbrot Set", "Rock Paper Scissors", "The Cookie")
-check(f"...no Game of Life, Mandelbrot Set, Rock Paper Scissors or The Cookie: not in the list, not among the apps, "
-      f"nothing of theirs behind it ({sorted(g.SIMS)})",
+gone = ("Band", "Fish Tank", "Fortune Cookie", "Game of Life", "Mandelbrot Set", "Notes", "Rock Paper Scissors",
+        "The Cookie", "Web")
+check(f"...none of what's been taken out ({', '.join(gone)}): not in the list, not among the apps, nothing of theirs "
+      f"behind it ({sorted(g.SIMS)})",
       not [n for n in gone if n in SHOWN or any(t["name"] == n for t in g.LIBRARY)]
-      and not {"life", "mandel", "rps", "cookie"} & set(g.SIMS)
-      and not [n for n in ("Life", "Mandelbrot", "RockPaperScissors", "rps_sprite", "CookiePage", "CookieScreen",
-                           "cookie_said") if hasattr(g, n)]
-      and not [f for f in ("mandelbrot.py", "cookie.py", "cookiepage.py", "screens/cookie.py")
+      and not {"band", "cookie", "fish", "fortune", "life", "mandel", "notes", "rps"} & set(g.SIMS)
+      and not [n for n in ("BandStage", "BandScreen", "BandBrain", "FishTank", "Aquarium", "FishScreen", "Life",
+                           "Mandelbrot", "RockPaperScissors", "rps_sprite", "CookiePage", "CookieScreen",
+                           "cookie_said", "Notes", "NotesScreen", "Fortune", "FortuneScreen", "WwwScreen",
+                           "PageLoader") if hasattr(g, n)]
+      and not [f for f in ("band.py", "bandplay.py", "bandstage.py", "screens/band.py", "fishtank.py", "fishlook.py",
+                           "screens/fishtank.py", "mandelbrot.py", "cookie.py", "cookiepage.py", "screens/cookie.py",
+                           "notes.py", "screens/notes.py", "fortune.py", "screens/fortune.py", "www.py",
+                           "screens/www.py")
                if os.path.exists(ROOT + "/pitato/" + f)]
-      and "cookie" not in m.state and not [a for a in dir(m) if "cookie" in a or "rps" in a])
-check("...asked for by name, the Bot knows of none of them (the Fish Tank, it does)",
-      not [n for n in ("game of life", "life", "the mandelbrot set", "mandelbrot", "rock paper scissors", "cookie",
-                       "the cookie") if g.app_named(n) is not None] and g.app_named("the fish tank") == "Fish Tank")
+      and "cookie" not in m.state and not [a for a in dir(m) if "cookie" in a or "rps" in a or "fish" in a
+                                           or a.startswith("band_") or a in ("gig", "web_band", "press_band")])
+check("...asked for by name, the Bot knows of none of them (the Clock, it does)",
+      not [n for n in ("the band", "band", "the fish tank", "fish", "aquarium", "game of life", "life",
+                       "the mandelbrot set", "mandelbrot", "rock paper scissors", "cookie", "the cookie")
+           if g.app_named(n) is not None]
+      and g.app_named("the clock") == "Clock")
+sys.path.append(ROOT + "/pitato")
+import webui  # noqa: E402
+routes = {r.rule for r in webui.app.url_map.iter_rules()}
+check("...and the Band's address on the web page is gone (one of yours that still has it gets no answer there)",
+      "/api/band" not in routes | set(webui.PEER_PATHS) and {"/api/party", "/api/rotten"} <= routes
+      and webui.app.test_client().post("/api/band", json={"kind": "invite"}).status_code in (403, 404, 405))
+FISH = {"fishtank": 1, "id": "aaaaaaaaaaaa", "name": "Kitchen", "accent": "Gold", "w": True, "food": [], "ate": [],
+        "decor": {"light": "Day"}, "grid": {"cells": {"Kitchen": [1, 0]}, "t": 1.0, "gap": [0, 0]},
+        "fish": {"tank": "Kitchen", "u": 0.5, "v": 0.5, "vx": 0.1, "vy": 0, "face": 1, "kind": "Betta", "ts": 1.0}}
+before = dict(m.state["settings"])
+m.camera.heard("10.0.0.21", json.dumps(FISH).encode())
+check(f"...one of yours that still has a Fish Tank says where its fish is: nothing to this one, no Pietato and no "
+      f"camera of it ({list(m.pie.heard)}, {m.camera.found_list()})", not m.pie.heard and not m.camera.found_list()
+      and m.state["settings"] == before)
 
 # ---- a world to watch, opened from the list -----------------------------------------------------------------------
-name = "Fish Tank"
+name = toy
 row = SHOWN.index(name)
 while m.sels[SIMI] != row:
     m.press("down")
 m.press("a")
 s = m.sim_game()
 key = s.key
-check(f"{name}: opens from the list", m.tab_type() == "sim" and g.LIBRARY[m.tab]["name"] == name and key == "fish")
+check(f"{name}: opens from the list", m.tab_type() == "sim" and g.LIBRARY[m.tab]["name"] == name and key == "bubbles")
 m.fb.parts.clear(); m.fb.wholes = 0
 n = frames(1.5)
 check(f"...{n / 1.5:.0f} frames a second, mostly just the box ({len(m.fb.parts)} in part, {m.fb.wholes} whole)",
@@ -121,6 +148,20 @@ check("...the box's round corner and edge stay as they are", shot.getpixel(corne
       and shot.getpixel((corner[0] + 1, corner[1] + 1)) == g.BG)
 hints = [label for _, label, *_ in m.sim_hints(s)]
 check(f"...its buttons: {hints}", hints[-1] == "Options" and s.poke_label in hints)
+was = s.clock
+m.press("a")
+frames(1)
+check(f"A: paused, and that's said over it ({s.clock - was:.2f} s on in a second, {m.sim_card[0]})", s.paused
+      and s.clock == was and m.sim_card[0] == ("paused",) and [h[1] for h in m.sim_hints(s)][0] == "Play")
+m.press("a")
+frames(0.5)
+check("...A again: on it goes", not s.paused and s.clock > was)
+n = len(s.bubbles)
+m.press("x")
+check(f"X: a poke ({n} bubbles, then {len(s.bubbles)})", len(s.bubbles) == n + 4)
+m.press("y")
+check(f"Y: a new start ({len(s.bubbles)} bubbles, {s.clock:.1f} s)", len(s.bubbles) == n and s.clock == 0.0)
+frames(1)
 m.press("start")
 rows = [k for k, _, _, _ in m.sim_rows(type(s))]
 check(f"...START: its options {rows}", m.sim_opts == 0 and rows[-1] == "full" and len(rows) == len(s.options) + 1)
@@ -238,17 +279,18 @@ check(f"each waits while you're elsewhere (its clock at {clock:.2f} s, now {s.cl
       s.clock - clock <= 0.11 and m.sim_game() is s and s.clock > 0)
 frames(0.5)
 check(f"...and goes on from there ({s.clock:.2f} s)", 0.3 <= s.clock - clock <= 0.61)
-check("a world follows held buttons itself only where it says so (Snake does; these, the usual repeat)",
-      not m.holds_buttons() and not m.takes_repeats("a") and not m.takes_repeats("left"))
+holders = sorted(k for k, kind in g.SIMS.items() if getattr(kind, "holds", False))
+check(f"a world follows held buttons itself only where it says so ({holders}; the rest, the usual repeat)",
+      holders == ["snake"] and m.sim_game().key == "bubbles" and not m.holds_buttons() and not m.takes_repeats("a")
+      and not m.takes_repeats("left"))
 m.press("b")
 m.press("b")
 check("B from the list: home", m.view == "home")
 
 # saved options that are broken
 m3 = g.Media(); m3.load_fonts(); m3.fb = FB(); m3.active = True
-m3.state["settings"].update(sim_fish_light="Dusk", sim_fish_kind=7)
-m3.tab = next(i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "fish")
+m3.state["settings"].update(sim_bubbles_light="Dusk", sim_bubbles_size=7)
+m3.tab = next(i for i, t in enumerate(g.LIBRARY) if t.get("sim") == "bubbles")
 f3 = m3.sim_game()
-check(f"broken saved options: the usual ones instead ({f3.values})", f3.values["light"] == "Day"
-      and f3.values["kind"] in dict((k, ways) for k, _, ways, _ in f3.options)["kind"])
+check(f"broken saved options: the usual ones instead ({f3.values})", f3.values == {"size": "Small", "light": "Day"})
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}")

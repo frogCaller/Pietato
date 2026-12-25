@@ -15,24 +15,28 @@ if _REPO not in sys.path:
 _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpicase", "bluetooth", "screen", "gpu", "radio", "tv", "library", "home",
           "weather", "documents", "filters", "cameras", "circle", "nearby", "voice", "listen", "bot", "crypto",
           "stocks",
-          "homeassistant", "pihole", "plex", "jellyfin", "computers", "sims", "clock", "notes", "fortune", "snake", "shrink", "update", "emulator", "discs", "games", "handoff",
-          "www", "chromium",
-          "inputs", "pilot", "control",
+          "homeassistant", "pihole", "plex", "plexads", "plexfree", "watchlist", "mp4cut", "reel", "jellyfin",
+          "computers", "sims", "clock", "snake", "shrink", "update", "emulator", "discs", "games", "handoff",
+          "chromium",
+          "inputs", "pilot", "mousekeys", "mouse", "mousedraw", "control",
           "screens.draw",
-          "screens.home", "screens.keyboard", "screens.player", "screens.plex", "screens.jellyfin", "screens.photos",
+          "screens.home", "screens.keyboard", "screens.player", "screens.plex", "screens.plexfree", "screens.jellyfin",
+          "screens.photos",
           "screens.reading", "screens.channels", "screens.radio", "screens.finance", "screens.remote", "screens.lights",
           "screens.camera", "screens.bot", "screens.sims", "screens.snake", "screens.games",
           "screens.settings", "screens.bluetooth", "screens.controller", "screens.weather", "screens.web", "screens.computers", "screens.progs", "screens.pihole", "screens.sysdash",
-          "screens.hasettings", "screens.websettings", "screens.www", "screens.chromium", "screens.handoff",
-          "screens.attract", "screens.together", "screens.konami", "screens.notes", "screens.fortune", "screens.pilot",
-          "screens.group", "fishtank", "screens.fishtank", "screens.lobby",
+          "screens.hasettings", "screens.websettings", "screens.chromium", "screens.handoff",
+          "screens.attract", "screens.together", "screens.konami", "screens.pilot",
+          "screens.mouse",
+          "screens.group", "timeset", "screens.timeset", "screens.lobby",
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
-          "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.band",
-          "hotspot", "screens.hotspot",
+          "screens.party", "soundbank", "soundboard", "screens.soundboard", "screens.rotten",
+          "walkie", "screens.walkie", "hotspot", "screens.hotspot", "airplay", "screens.airplay",
+          "settingscopy", "screens.settingscopy",
           "media", "app",
           "assist", "face", "screens.assist"]   # (last: their names never hide another module's, as computers' parse)
-_MAYBE = {"screens.hasettings", "screens.websettings", "www", "chromium", "screens.www", "screens.chromium",
+_MAYBE = {"screens.hasettings", "screens.websettings", "chromium", "screens.chromium",
           "assist", "face", "screens.assist"}   # (in the newer working copy only, for now)
 
 _reloading = "_mods" in globals()
@@ -56,6 +60,14 @@ for _m in _mods:                     # (what's asked of the bot, kept for this t
     if _m.__name__ == "pitato.circle":
         _m.GROUP_LOG = _os.path.join(_os.environ.get("PIETATO_TEST_WORK") or "/tmp", "tgroup_gk",
                                      f"group_{_os.getpid()}.json")
+    if _m.__name__ == "pitato.mouse":     # (Home > Control another Pietato asks everyone on the network for ESP32
+        _m.MOUSE_ASK = []                 # boards: a test asks nobody but the pretend ones it names itself)
+    if _m.__name__ == "pitato.timeset":   # (Apps > Clock's Set the time: this machine's own clock and time zone are
+        def _not_a_tests(*a, **k):        # never a test's to change, and the internet's never asked the time. A test
+            raise PermissionError("a test doesn't change this machine's clock or its time zone")   # that sets the
+        _m.set_zone = _m.set_clock = _not_a_tests                        # time puts its own in place of these
+        _m.keep_clock = lambda: None                                     # (test_timeset: and tries the real ones
+        _m.internet_offset = lambda *a, **k: None                        # on files of its own)
 
 
 class _AllOfIt(types.ModuleType):

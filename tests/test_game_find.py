@@ -35,6 +35,7 @@ os.makedirs(HOME + "/Music")
 g.STATE_FILE = S + "/state.json"; g.CACHE_DIR = S + "/cache"; g.PADS_FILE = S + "/pads.json"
 json.dump({"settings": {}}, open(g.STATE_FILE, "w"))
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 for t in g.LIBRARY:
     for key in ("files", "dirs"):
         if key in t:
@@ -75,7 +76,7 @@ m.keyreader.start = m.keyreader.stop = lambda: None   # (a real keyboard's typin
 gi = m.tab_index("games")
 m.open_app(gi)
 allrows = m.tab_items()
-check(f"the Games tab: Snake and the games ({len(allrows)})", len(allrows) == 1 + sum(map(len, NAMES.values())))
+check(f"the Games tab: Snake, Rotten and the games ({len(allrows)})", len(allrows) == 2 + sum(map(len, NAMES.values())))
 
 
 def labels():

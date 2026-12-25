@@ -4,7 +4,8 @@ with ▶ brings up the box for one of your codes (▶ isn't part of the code; HO
 another button: that button as itself. Put the code in with HOME let go or still held: it's done. HOME while the box
 is up: never mind, at once. Elsewhere HOME is as ever, as it goes down: the terminal's (the menus back), the Controls
 page's (not the terminal there either), while a code's put in on its page. A controller without HOME: SELECT and
-START together, the same. HOME held for ages: the next button is itself. The real main loop, with pretend
+START together, the same. HOME held for ages: the next button is itself. With the menus on a 1.69 inch LCD (the Pi's
+own screen, which can't show the terminal): HOME and ◀ stays put, and says so. The real main loop, with pretend
 controllers."""
 import os, sys, time, shutil, threading
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -306,6 +307,43 @@ check(f"HOME held for ages, then A: A as itself (an app opened, no box) ({m.view
 key(pad, e.BTN_MODE, False)
 check("...HOME let go: nothing", m.active and switches == [])
 g.HOT_HELD = 10.0
+
+# ---- a 1.69 inch LCD as this Pietato's screen: no terminal to go to --------------------------------------------------
+import pitato.lcd as L
+
+
+class Glass:
+    """The LCD's glass, as far as its screen asks of it."""
+    shown = None
+    def show(self, frame): Glass.shown = frame
+    def light(self, on): pass
+    def close(self): pass
+
+
+at_home()
+tv = m.fb
+m.screen_look = time.monotonic() + 60                  # (no TV's looked for meanwhile: this test's is always there)
+m.fb = L.LcdFb(Glass(), turn=90)
+del toasts[:]
+key(pad, e.BTN_MODE, True)
+key(pad, e.BTN_MODE, False)
+check(f"the menus on a 1.69 inch LCD (Settings > Screen > HATs > Menus and games), HOME on its own: nothing, and "
+      f"nothing said of a way to the terminal ({toasts})", m.active and switches == [] and toasts == []
+      and m.view == "home")
+key(pad, e.BTN_MODE, True)
+buttons(pad, "left")
+key(pad, e.BTN_MODE, False)
+check(f"...HOME held, then ◀: not the terminal, which that screen can't show (it would only go dark): said "
+      f"({switches}, {toasts})",
+      m.active and switches == [] and toasts == ["This screen can't show the terminal"] and m.view == "home")
+m.fb = tv
+key(pad, e.BTN_MODE, True)
+buttons(pad, "left")
+key(pad, e.BTN_MODE, False)
+check(f"...on a TV again: the terminal, as ever ({switches})", not m.active and switches == ["terminal"])
+key(pad, e.BTN_MODE, True)
+key(pad, e.BTN_MODE, False)
+switches.clear()
 
 done.set()
 wait(0.5)

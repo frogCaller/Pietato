@@ -1,7 +1,7 @@
 """Apps' programs keep going: started as media mode starts them (on its console: here a pretend one, a
 pty), with media mode's own loop ticking for 4 seconds, each is still running and still drawing at the end. Once on a
 640x480 screen as it is, once on an 800x480 HDMI screen turned 180 degrees and 90 degrees."""
-import json, os, pty, shutil, subprocess, sys, threading, time
+import fcntl, json, os, pty, shutil, struct, subprocess, sys, termios, threading, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
 import pietato_all as g
@@ -33,7 +33,8 @@ class FB:
 
 
 master, slave = pty.openpty()
-g.PROG_TTY = os.ttyname(slave)               # (the console: a pty here)
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 80, 0, 0))   # (80 by 30, as a console has a size:
+g.PROG_TTY = os.ttyname(slave)               # (the console: a pty here)    #  nyancat draws nothing on one with none)
 g.set_terminal_turn = lambda degrees, path=None: True
 got = bytearray()
 

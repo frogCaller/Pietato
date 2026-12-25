@@ -4,8 +4,8 @@ read against white), a notice a dark pill (to stand out). The home screen keeps 
 the pages are. Picked on the Pi or the web page, kept for next time, and nothing drawn before in the other look is
 left on the screen: every page comes out as it does on one that started in that look, and back in Dark, to the pixel
 as it was.
-What's dark anyway keeps its light words (the black before a video, Now playing's art). Notes starts on paper with
-dark ink on a light page, till you pick; the Clock's dial is white, its hands dark."""
+What's dark anyway keeps its light words (the black before a video, Now playing's art). The Clock's dial is white, its
+hands dark."""
 import json, os, shutil, subprocess, sys, time, types
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 sys.path.insert(0, TESTS)
@@ -226,22 +226,9 @@ check("...on_dark gives a dark page's colours whatever the pages are, the accent
       T.on_dark("TEXT") == DARK["TEXT"] and T.on_dark("ACCENT") == dict(T.ACCENTS)["Blue"]
       and T.on_dark("KEY_FILL") == DARK["KEY_FILL"])
 
-# ---- Notes: on paper with dark ink on a light page, till you pick; the Soundboard's buttons
-m2.go_home(); m2.open_app(tab("Notes")); m2.tick()
-note = m2.sims["notes"]
-img = drawn(m2)
-check(f"Notes on a light page: paper and dark ink, till you pick ({note.values['paper']}, {note.values['ink']})",
-      (note.values["paper"], note.values["ink"]) == ("Paper", "Ink") and has(img, dict(g.NOTE_PAPERS)["Paper"]) > 150000)
+# ---- the Soundboard's buttons, kept as pictures
 m2.go_home()
-m2.set_setting("look", "Dark")
-check(f"...back on a dark one: Night and White, as ever ({note.values['paper']}, {note.values['ink']})",
-      (note.values["paper"], note.values["ink"]) == ("Night", "White"))
-m2.set_setting("sim_notes_paper", "Navy")
-note.configure({"paper": "Navy"})
 m2.set_setting("look", "Light")
-check(f"one you picked is kept, whatever the pages are, and the other with it ({note.values['paper']}, "
-      f"{note.values['ink']}: white on navy still reads)", (note.values["paper"], note.values["ink"]) == ("Navy", "White"))
-m2.set_setting("sim_notes_paper", None)
 from pitato.soundboard import Soundboard
 board = Soundboard(616, 356)
 board.pads = {"a": ("Ding", "ready")}

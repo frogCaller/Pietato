@@ -1,7 +1,7 @@
 """Apps' Clock: the time and the date in the middle of the screen, on a dial (Analogue) or in big figures
 (Digital): A switches between them, left and right go through its fonts (the figures', AM and PM's, and the dial's
 12, 3, 6 and 9), up and down its colours, X its backgrounds, and Y turns the date on or off. START has them all, and
-its seconds."""
+its seconds, and Set the time (pitato/timeset.py)."""
 import math
 import time
 
@@ -88,6 +88,8 @@ class Clock(Sim):
                ("date", "Date", ("On", "Off"), "On"),
                ("colour", "Colour", tuple(n for n, _ in CLOCK_COLOURS), "Blue"),
                ("background", "Background", CLOCK_BACKS, "Dark"))
+    actions = (("time", "Set the time"),)   # START's card, after its options: A on it opens its own card
+                                            # (screens/timeset.py)
     bare = True                         # on the page itself: no box, and nothing beside it
     paced = True                        # its picture changes as each second begins (frame_in), not frame by frame
 

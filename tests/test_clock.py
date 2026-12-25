@@ -382,12 +382,32 @@ m.press("y")
 check("Y again: on", s.values["date"] == "On" and not s.paused)
 m.press("start")
 rows = [k for k, _, _, _ in m.sim_rows(type(s))]
-check(f"START: its options {rows}", m.sim_opts == 0 and rows == ["look", "font", "seconds", "date", "colour",
-                                                                  "background", "full"])
+check(f"START: its options, and Set the time after them {rows}", m.sim_opts == 0
+      and rows == ["look", "font", "seconds", "date", "colour", "background", "full", "time"])
 m.dirty = True; m.flush()
 m.fb.last.save(SP + "/clock_opts.png")
 card = np.asarray(m.fb.last)[78:432].astype(int)
 check("...the card fits between the bars", True)
+its, at = m.sim_card[1]
+check(f"...all its rows on the screen at once ({its.height} px from {at[1]}, of 480: the words under its name make "
+      f"way for them there)", at[1] >= 78 and at[1] + its.height <= 480 and its.height == 62 + 40 * len(rows) + 10)
+m.press("up")
+hints = m.sim_hints(s)
+m.dirty = True; m.flush()
+m.fb.last.save(SP + "/clock_opts_time.png")
+m.press("left"); m.press("right")
+check(f"▲ from the first: round to Set the time, which has nothing to choose (◀▶: nothing), and A opens: {hints}",
+      m.sim_opts == len(rows) - 1 and m.sim_value(type(s), "time") is None and getattr(m, "time_set", 0) is None
+      and hints == [("▲▼", "Choose"), ("A", "Open"), ("B", "Done")])
+m.press("a")
+opened = getattr(m, "time_set", None)
+check(f"...A: its card, on the time it is now ({opened and opened['at']}), START's card still under it",
+      isinstance(opened, dict) and opened["stage"] == "set" and m.sim_opts == len(rows) - 1
+      and opened["at"]["minute"] in {time.localtime(time.time() - ago).tm_min for ago in (0, 5)})
+m.press("b")
+check("...B: back to START's card, on its row", getattr(m, "time_set", 0) is None and m.sim_opts == len(rows) - 1)
+m.press("down")
+check("...▼ from it: round to the first", m.sim_opts == 0)
 m.press("down"); m.press("down"); m.press("right")
 check("...Seconds: Off (kept)", s.values["seconds"] == "Off" and m.setting("sim_clock_seconds") == "Off")
 m.press("down"); m.press("down"); m.press("right")
@@ -433,11 +453,12 @@ check(f"Seconds Off once more: its next frame a while away ({m.sim_next - fake[0
 m.press("b")
 check("B: back to the list, the Clock picked", m.tab == SIMI and m.sels[SIMI] == 0)
 m.press("down")
-check("the next one down is the Fish Tank (no Notes or Fortune Cookie in Apps any more)",
-      m.tab_items()[m.sels[SIMI]]["title"] == "Fish Tank")
+check("the next one down is Group chat",
+      m.tab_items()[m.sels[SIMI]]["title"] == "Group chat")
+m.web_tab("Snake")
 m.press("a")
-check("...and then the Fish Tank, in its box as before",
-      m.sim_game().key == "fish" and not m.sim_bare() and (m.sim_game().w, m.sim_game().h) == (436, 342))
+check("...and Snake opened after it, in a box of its own", m.sim_game().key == "snake" and not m.sim_bare()
+      and not m.sim_full())
 n = frames(1)
 check(f"...moving at once, not waiting for the Clock's minute ({n} frames in a second)", n >= 10)
 m.press("b")

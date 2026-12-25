@@ -15,6 +15,7 @@ from ..assist import best_match, BREAK_MINS, FOCUS_MINS, LAUNCH, normal, parse, 
     words_of
 from ..util import item
 from ..net import cam_key
+from ..system import on_pc
 from ..library import LIBRARY, read_streams, SLIDESHOW_SECS
 from ..radio import RADIO_GENRES, rb_stations
 from ..weather import wx_words
@@ -23,9 +24,8 @@ from ..tv import channel_row, ia_row, live_pick, SHELVES
 from .games import fold, game_matches
 from .progs import prog_path
 
-COOL_SKIP = ("Group chat", "Sequencer", "Band", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me
-                                                                                   # something cool"
-COOL_THE = ("Fish Tank",)                              # ("Here's the Fish Tank")
+COOL_SKIP = ("Group chat", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
+COOL_ELSE = ("Sequencer",)   # ...and what is only when none of the rest is here ("Here's the Sequencer")
 MUSIC_WORDS = ("music", "song", "songs", "album", "albums", "playlist", "tunes", "track", "tracks", "artist", "band",
                "radio", "station", "stations", "fm")
 ALL_MUSIC = ("music", "my music", "some music", "songs", "my songs", "some songs", "something", "anything",
@@ -392,10 +392,10 @@ class AssistScreen:
         if k == "weather":
             return self.weather_words()
         if k == "help":
-            return ("I can play your music, the radio and your games, put on cartoons, a film or a channel, show your "
-                    "photos or something cool, set timers and a focus timer, keep your list, notes and reminders, "
-                    "open apps, turn your lights on and off, turn the camera, and update, restart or shut down the Pi. "
-                    "Or we can just chat.")
+            return on_pc("I can play your music, the radio and your games, put on cartoons, a film or a channel, "
+                         "show your photos or something cool, set timers and a focus timer, keep your list, notes and "
+                         "reminders, open apps, turn your lights on and off, turn the camera, and update, restart or "
+                         "shut down the Pi. Or we can just chat.")
         if k == "open":
             return self.assist_open(a["app"])
         if k == "home":
@@ -412,7 +412,7 @@ class AssistScreen:
         straight after: no wake phrase needed), for a little while. do() gives what it says as it does it (quiet: shown,
         not said, as the game or what you watch has the speaker)."""
         self.assist_pending = {"do": do, "what": what, "quiet": quiet, "until": time.monotonic() + ASKED_FOR}
-        if self.ears.on:
+        if self.ears.on and not self.ears.button:     # (by a Whisplay HAT's button alone: you press it to answer)
             self.ears.wake_now()                       # (your answer: no wake phrase needed)
         return question
 
@@ -438,16 +438,16 @@ class AssistScreen:
 
     # -- something cool: one of Apps' -----------------------------------------------------------------------------
     def cool_choices(self):
-        """What "show me something cool" picks from: Apps' list (but its Clock, Notes, Fortune Cookie, htop and Konami
-        code), the ones here."""
+        """What "show me something cool" picks from: Apps' to watch, Linux's own (cmatrix and the like, not htop), the
+        ones here; its Sequencer, where there are none of those."""
         group = next((t for t in LIBRARY if t["name"] == "Apps"), {})
-        out = []
+        out, rest = [], []
         for name in group.get("children", []):
             t = next((t for t in LIBRARY if t["name"] == name), None)
             if t is None or name in COOL_SKIP or (t["type"] == "prog" and not prog_path(t["prog"])):
                 continue
-            out.append(t)
-        return out
+            (rest if name in COOL_ELSE else out).append(t)
+        return out or rest
 
     def assist_cool(self):
         """One of Apps', at random (not the one on now, nor the one shown last time), put on: what it is."""
@@ -462,7 +462,7 @@ class AssistScreen:
         if self.prog is not None:                      # (one of Linux's on now: off first, for the new one)
             self.prog_stop()
         self.web_tab(t["name"])
-        name = ("the " if t["name"] in COOL_THE else "") + t["name"]
+        name = ("the " if t["name"] in COOL_ELSE else "") + t["name"]
         about = t.get("about", "")
         return f"Here's {name}" + (f": {about[:1].lower() + about[1:]}." if about else ".")
 
@@ -618,14 +618,15 @@ class AssistScreen:
         if kind == "update":
             if self.updater.going():
                 return "It's updating already."
-            q = ("There's a new version. Update now? The Pi restarts when it's done. Say yes."
+            q = ("There's a new version. Update now? Pietato restarts when it's done. Say yes."
                  if self.updater.available()
-                 else "Look for a new version, and update if there is one? The Pi restarts if it does. Say yes.")
+                 else "Look for a new version, and update if there is one? Pietato restarts if it does. Say yes.")
             return self.assist_ask(q, lambda: self.assist_power("update"), "update")
         if kind == "shutdown":
-            return self.assist_ask("Shut down the Pi? Say yes.", lambda: self.assist_power("poweroff"), "shutting down")
+            return self.assist_ask(on_pc("Shut down the Pi? Say yes."), lambda: self.assist_power("poweroff"),
+                                   "shutting down")
         act = "restart" if app else "reboot"
-        return self.assist_ask("Restart media mode? Say yes." if app else "Restart the Pi? Say yes.",
+        return self.assist_ask("Restart media mode? Say yes." if app else on_pc("Restart the Pi? Say yes."),
                                lambda: self.assist_power(act), "restart")
 
     def assist_power(self, act):
@@ -633,7 +634,7 @@ class AssistScreen:
         if act == "update":
             err = self.updater.begin()
             if err:
-                return err
+                return on_pc(err)
             self.show_update()
             return ""
         self.system_do(act)

@@ -29,6 +29,7 @@ open(S + "/bin/aplay", "w").write('#!/bin/sh\nexec cat > /dev/null\n')
 os.chmod(S + "/bin/aplay", 0o755)
 os.environ["PATH"] = S + "/bin:" + os.environ["PATH"]
 g.home_dir = lambda: HOME
+g.STATIC = S                                     # (your own settings kept out: Home Assistant's lists Housewalk)
 g.CACHE_DIR = S + "/cache"; g.STATE_FILE = S + "/state.json"; g.PADS_FILE = S + "/pads.json"
 g.COMPUTERS_FILE = S + "/computers.json"; g.NET_ROOT = S + "/net"
 json.dump({"settings": {}}, open(g.STATE_FILE, "w"))

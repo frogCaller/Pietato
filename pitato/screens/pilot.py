@@ -2,16 +2,23 @@
 controller plugged into it would. Pick which one (A): from then on every button goes there instead (held ones too,
 so its games play as they should), this screen says which one it's controlling and that it's in touch, and HOME held
 on its own for two seconds lets go of it. And the other side: another of yours asking to control this one (its web
-page asks the main loop, app.py, which has the buttons), said on the screen as it begins and ends."""
+page asks the main loop, app.py, which has the buttons), said on the screen as it begins and ends.
+
+The list has computers and TVs too: each with an ESP32 board plugged into it (esp32/pietato_mouse, pitato/mouse.py),
+which is a mouse and keyboard to a computer, or a remote's keys to a TV (X on its row makes it the other's, and Y gives
+it a name). Picked the same way, this one's sticks and buttons work it, and the web page's remote does too; what's on
+the screen meanwhile is screens/mouse.py's, and HOME held lets go of it as it does of a Pietato."""
 import time
 import urllib.parse
 
 from ..inputs import BUTTONS, MEDIA_TOGGLE
+from ..mouse import Mice, MOUSE_LOOK, MOUSE_MOST, MOUSE_QUIET, MOUSE_URL
 from ..pilot import PILOT_LET_GO, PilotOut
 from ..power import wifi_power_save
 from ..system import wifi_dev
 from ..theme import ACCENT, BG, BODY, DONE, LINE, MUTED, ROW, TEXT, WARN
 from ..util import item
+from .games import peer_labels
 
 PILOT_LOOK = 3.0      # seconds between looks at which of your other Pietatos are on, while you pick one
 PILOT_DRAW = 0.1      # seconds between drawings of what's held, at most (drawing never holds up the next press)
@@ -32,7 +39,39 @@ class PilotScreen:
     def pilot_rows(self):
         """Your other Pietatos that are on, to pick from (Settings > Share with other Pietatos on, here and there)."""
         return [item("pilot:" + url, name, "pilot", url, sub=urllib.parse.urlsplit(url).hostname or "")
-                for url, name in self.saves_peers()]
+                for url, name in self.saves_peers()] + self.mouse_rows()
+
+    def mouse_rows(self):
+        """The computers and TVs on your network with an ESP32 board in them, after your Pietatos: each by the name
+        its board gives it (two of a name: the end of its address after it), and which of the two it's set up for, or
+        who has it now."""
+        mice = getattr(self, "mice", None)
+        found = mice.listed(time.monotonic()) if mice is not None else []
+        names = dict(peer_labels([(MOUSE_URL + b["addr"], b["name"]) for b in found]))
+        return [dict(item("pilot:" + MOUSE_URL + b["addr"], names[MOUSE_URL + b["addr"]], "pilot",
+                          MOUSE_URL + b["addr"],
+                          sub=(f"{b['busy']} is using it" if b["busy"] else "TV remote" if b["tv"] else
+                               "Mouse and keyboard") + f"  ·  {b['addr']}"),
+                     mouse={k: v for k, v in b.items() if k not in ("seen", "ts", "usb", "caps", "btn")})
+                for b in found]
+
+    def mice_tick(self, now):
+        """The boards asked whether they're there, every MOUSE_LOOK seconds while the list's up, and their answers
+        taken: True when the list isn't what they say now (one's come or gone, or says something else of itself)."""
+        mice = getattr(self, "mice", None)
+        if mice is None:
+            mice = self.mice = Mice(self.own_name(), known=self.state["mice"])
+        if now - mice.asked >= MOUSE_LOOK:
+            mice.look(now)
+        mice.take(now)
+        new = {b["addr"]: b["name"] for b in mice.listed(now) if self.state["mice"].get(b["addr"]) != b["name"]}
+        if new:                                        # (where they are, kept: asked by themselves next time)
+            kept = {k: v for k, v in self.state["mice"].items() if k not in new}
+            self.state["mice"] = dict(list({**kept, **new}.items())[-MOUSE_MOST:])
+            mice.known = list(self.state["mice"])
+            self.save_state()
+        shown = [r["mouse"] for r in self.items.get(self.tab) or [] if r.get("mouse")]
+        return shown != [r["mouse"] for r in self.mouse_rows()]
 
     def pilot_empty(self):
         """(big, small): none to pick."""
@@ -43,7 +82,29 @@ class PilotScreen:
     def pilot_hints(self):
         if self.pilot_on():
             return [("HOME", "Hold it to let go")]
+        board = self.pilot_board()
+        if board is not None:                          # (a computer's or a TV's: X makes it the other's)
+            return ([("A", "Take it" if board["busy"] else "Control it")]
+                    + ([("X", "Use as a mouse" if board["tv"] else "Use as a TV remote")]
+                       if board["both"] and not board["busy"] else [])
+                    + ([("Y", "Name it")] if self.pilot_names(board) else []) + [("B", "Back")])
         return [("A", "Control it"), ("B", "Back")] if self.tab_items() else [("B", "Back")]
+
+    def pilot_board(self):
+        """The row picked is a computer's or a TV's board: what its row has of it (None: it's a Pietato's, or
+        there's none)."""
+        rows, sel = self.tab_items(), self.sels.get(self.tab, 0)
+        return rows[sel].get("mouse") if sel < len(rows) else None
+
+    @staticmethod
+    def pilot_names(board):
+        """A board that can be given a name from here (an older sketch can't, nor what isn't a board)."""
+        return board["v"] >= 2 and board["kind"] == "esp32"
+
+    def mouse_named(self, board, name):
+        """Y on a board, and a name typed: it's called that from now on, on all of your Pietatos (it keeps it)."""
+        if getattr(self, "mice", None) is not None:
+            self.mice.rename(board["addr"], name)
 
     def pilot_has(self):
         """The buttons this one's controllers have (an N64 game there wants to know whether there's an L2, say)."""
@@ -55,6 +116,9 @@ class PilotScreen:
         been given one (kept from last time, or just typed)."""
         if self.pilot_on():
             return
+        if it.get("mouse"):                            # (a computer, through its board)
+            self.mouse_start(it)
+            return
         url = it["src"]
         if password is None:
             password = self.state["pilot"].get(url)
@@ -62,6 +126,11 @@ class PilotScreen:
         self.pilot_shown = None
         print(f"pilot: controlling {it['title']} ({url})", flush=True)
         self.dirty = True
+
+    def pilot_stick(self, axis, value):
+        """(The main loop.) A stick moved, for the computer: its pointer, or its wheel."""
+        if self.pilot_sticks():
+            self.mouse_stick(axis, value)
 
     def pilot_password(self, out):
         """Its web page has a password (Settings on its web page): typed here, once (kept, for next time). The one
@@ -79,10 +148,13 @@ class PilotScreen:
         self.dirty = True
         self.wake()
 
-    def pilot_press(self, name, down):
-        """(The main loop: a controller or a keyboard here.) A button, down or up, for the other one."""
+    def pilot_press(self, name, down, pad=None):
+        """(The main loop: a controller or a keyboard here.) A button, down or up, for the other one. pad: the
+        controller it's from (a computer's pointer is a stick's, or its d-pad's on one that has none)."""
         out = getattr(self, "pilot_out", None)
-        if out is not None:
+        if self.pilot_sticks():
+            self.mouse_press(name, down, pad)
+        elif out is not None:
             out.press(name, down)                      # (lit on the screen at its next tick: pilot_tick)
 
     def pilot_let_go(self):
@@ -90,6 +162,8 @@ class PilotScreen:
         out = getattr(self, "pilot_out", None)
         if out is not None:
             out.let_go()
+            if self.pilot_sticks():                    # (nor does it go on again and again on a computer's pages)
+                self.mouse_ui.again = self.mouse_ui.way = None
             self.dirty = True
 
     def pilot_stop(self, words=None):
@@ -97,21 +171,37 @@ class PilotScreen:
         out = getattr(self, "pilot_out", None)
         if out is None:
             return
-        self.pilot_out = None
-        out.stop()
+        self.pilot_drop()
         print(f"pilot: let go of {out.name}", flush=True)
         self.stir()
         self.toast(words or f"Stopped controlling {out.name}", 3)
         if self.pilot_page():
+            self.mice_stay(time.monotonic())
             self.pilot_look(time.monotonic())
         self.dirty = True
+
+    def pilot_drop(self):
+        """The other one let go of (it's told so), and what was on the screen for it."""
+        out, self.pilot_out = self.pilot_out, None
+        out.stop()
+        if getattr(out, "mouse", False):
+            self.mouse_stopped()
+
+    def mice_stay(self, now, but=None):
+        """The list's boards as they were before one of them (or another Pietato) was controlled: none was asked
+        whether it's there meanwhile, so the list comes back with them on it, the one picked still picked, and
+        not empty for a moment (but: one that didn't answer)."""
+        mice = getattr(self, "mice", None)
+        if mice is not None:
+            mice.stay(now, but)
 
     def pilot_look(self, now):
         """Which of your other Pietatos are on: the list as it is now (the one picked kept picked)."""
         self.pilot_looked = now
         rows = self.pilot_rows()
         was = self.items.get(self.tab) or []
-        if [(r["src"], r["title"]) for r in rows] == [(r["src"], r["title"]) for r in was]:
+        if [(r["src"], r["title"], r["sub"], r.get("mouse")) for r in rows] \
+                == [(r["src"], r["title"], r["sub"], r.get("mouse")) for r in was]:
             return
         sel = self.sels.get(self.tab, 0)
         picked = was[sel]["src"] if sel < len(was) else None
@@ -121,9 +211,22 @@ class PilotScreen:
         self.dirty = True
 
     def press_pilot(self, name, repeat):
-        """While it's controlling another one, only the web page's remote (or a touch) gets here: B lets go of it.
-        Otherwise the list as any is ("pass")."""
+        """While it's controlling another Pietato, only the web page's remote (or a touch) gets here: B lets go of
+        it. Otherwise the list as any is ("pass"), but for a computer's or a TV's board: X makes it the other's (its
+        row says which, once it's answered), and Y gives it a name."""
         if not self.pilot_on():
+            board = self.pilot_board()
+            if board is None or getattr(self, "mice", None) is None:
+                return "pass"
+            if name == "x" and board["both"] and not board["busy"]:
+                if not repeat:
+                    self.mice.switch(board["addr"])
+                return None
+            if name == "y" and self.pilot_names(board):
+                if not repeat:
+                    self.open_keyboard("What it's plugged into", board["name"],
+                                       lambda text: self.mouse_named(board, text))
+                return None
             return "pass"
         if name == "b" and not repeat:
             self.pilot_stop()
@@ -134,7 +237,7 @@ class PilotScreen:
         else is on the screen here now, or as it won't (said)."""
         out = getattr(self, "pilot_out", None)
         if out is None:
-            if self.pilot_page() and now - getattr(self, "pilot_looked", 0.0) >= PILOT_LOOK:
+            if self.pilot_page() and (self.mice_tick(now) or now - getattr(self, "pilot_looked", 0.0) >= PILOT_LOOK):
                 self.pilot_look(now)
             return
         if not self.pilot_page():
@@ -142,12 +245,13 @@ class PilotScreen:
             return
         state = out.status(now)
         if state == "failed":
-            self.pilot_out = None
-            out.stop()
+            self.pilot_drop()
             if out.why == "password":                  # (its web page has a password: typed here)
                 self.pilot_password(out)
             else:
                 self.toast(out.why or f"{out.name} not responding", 4)
+                gone = getattr(out, "mouse", False) and now - out.heard > MOUSE_QUIET   # (or another's taken it)
+                self.mice_stay(now, out.addr if gone else None)
                 self.pilot_look(now)
             self.dirty = True
             return
@@ -157,8 +261,9 @@ class PilotScreen:
         held = out.home_held(now)
         if held >= PILOT_LET_GO:
             self.pilot_stop()
-            return
-        if held or state != getattr(self, "pilot_shown", None):
+        elif self.pilot_sticks():                      # (a computer's or a TV's: its own pages)
+            self.mouse_tick(now)
+        elif held or state != getattr(self, "pilot_shown", None):
             self.dirty = True                          # (HOME's ring filling up; or in touch, or not)
         elif (out.held_now() != getattr(self, "pilot_lit", None)
               and now - getattr(self, "pilot_drawn", 0.0) >= PILOT_DRAW):
@@ -166,18 +271,25 @@ class PilotScreen:
 
     def pilot_tick_limit(self):
         """While it's controlling another: often enough for HOME's ring as it's held, and what's held lit."""
+        if self.pilot_sticks():
+            return self.mouse_tick_limit()
         out = getattr(self, "pilot_out", None)
         return 0.05 if out is not None and out.home_at is not None else PILOT_DRAW
 
     def pilot_art(self, d, x, mid, it):
-        """A row's dot: the other Pietato's colour (or a plain one, for one that doesn't say)."""
-        if not self.peer_dot(d, x + 6, mid, it["src"], r=6):
+        """A row's dot: the other Pietato's colour (or a plain one, for one that doesn't say). A computer: a mouse."""
+        if it.get("mouse"):
+            d.rounded_rectangle((x, mid - 9, x + 12, mid + 9), radius=6, outline=MUTED, width=2)
+            d.line((x + 6, mid - 6, x + 6, mid - 2), fill=MUTED, width=2)
+        elif not self.peer_dot(d, x + 6, mid, it["src"], r=6):
             d.ellipse((x, mid - 6, x + 12, mid + 6), outline=MUTED, width=2)
         return x + 26
 
     def render_pilot(self):
         """Controlling another one: its name, with its colour's dot; in touch or not; what's held down, lit on a
-        controller; and HOME's ring filling up as it's held."""
+        controller; and HOME's ring filling up as it's held. (A computer or a TV: screens/mouse.py.)"""
+        if self.pilot_sticks():
+            return self.render_mouse()
         out = self.pilot_out
         F = self.fonts
         img, d = self.canvas()

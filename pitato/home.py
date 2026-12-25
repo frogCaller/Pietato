@@ -266,15 +266,6 @@ def stepped(pic, depth, at=(0, 0)):
 
 
 # ---- the home screen: an icon for each tab ------------------------------------------
-HOME_COLS = (4, 5, 6)     # icons across: whichever fills the rows best (4 first, like a phone)
-
-
-def home_cols(n, rows=3):
-    """Columns for n icons so the last row isn't left with gaps (in up to `rows` rows)."""
-    def gaps(c):
-        r = -(-n // c)
-        return (r > rows, r * c - n)
-    return min(HOME_COLS, key=gaps)
 def home_layout(n, cols):
     """(row, column) of each icon on the home screen. A short last row sits in the middle, so
     there are no gaps at its end (its columns can be halves)."""
@@ -290,7 +281,7 @@ def home_layout(n, cols):
 
 
 HOME_ICONS = {    # tab name -> (its colour: its tile's tint, a line about it)
-    "Home": ((92, 128, 184), "Your TV remote, lights, Pi-hole and the web"),
+    "Home": ((92, 128, 184), "Your TV remote, lights, intercom and Pi-hole"),
     "TV": ((70, 122, 204), "Plex, Jellyfin, cartoons, films, news, sports, streams"),
     "Music": ((186, 104, 160), "Your music in ~/Music"),
     "Radio": ((132, 108, 214), "Internet radio"),
@@ -301,7 +292,7 @@ HOME_ICONS = {    # tab name -> (its colour: its tile's tint, a line about it)
     "Files": ((102, 128, 174), "Your files, and your other computers'"),
     "Camera": ((128, 135, 148), "Your cameras: watch, steer, take pictures"),
     "Bot": ((210, 138, 76), "Does what you ask, and chats with you"),
-    "Apps": ((118, 125, 140), "A fish tank, a soundboard and more"),
+    "Apps": ((118, 125, 140), "A clock, a sequencer and more"),
     "Finance": ((184, 142, 66), "Stocks and coins: prices and charts"),
     "System": ((128, 135, 148), "Temperature, WiFi, storage"),
     "Settings": ((134, 140, 152), "WiFi, Bluetooth, background, sound, controllers"),
@@ -342,6 +333,37 @@ def fin_glyph(bars, gap, line, P, B, k, bar_fill, gap_fill, line_fill):
     gap.polygon(P(*fin_arrow()), fill=gap_fill, outline=gap_fill, width=max(1, int(16 * k)))
     line.line(P(*FIN_LINE), fill=line_fill, width=max(1, int(14 * k)), joint="curve")
     line.polygon(P(*fin_arrow()), fill=line_fill)
+
+
+# Games' glyph, a game controller: its outline's left half (on the 252 square), from the dip in its top round to the
+# middle of its underside, as curves, each from where the last one ended. Its right half is the mirror of it
+CTRL_TOP = (104, 84)
+CTRL_CURVES = (((98, 84), (94, 74), (80, 74)), ((60, 74), (50, 86), (44, 108)),       # its shoulder, and its side
+               ((36, 138), (30, 164), (31, 184)), ((32, 198), (40, 205), (50, 204)),  # its grip
+               ((64, 203), (70, 186), (80, 170)), ((86, 160), (94, 156), (106, 156)))  # ...and back up to its body
+CTRL_BUTTONS = ((166, 96.5), (183.5, 114), (166, 131.5), (148.5, 114))                 # its four buttons' middles
+
+
+def ctrl_outline(steps=16):
+    """The controller's outline, all of it, as points."""
+    at, half = CTRL_TOP, [CTRL_TOP]
+    for a, b, end in CTRL_CURVES:
+        for j in range(1, steps + 1):
+            t = j / steps
+            u = 1 - t
+            half.append(tuple(u ** 3 * p + 3 * u * u * t * q + 3 * u * t * t * r + t ** 3 * s
+                              for p, q, r, s in zip(at, a, b, end)))
+        at = end
+    return half + [(252 - x, y) for x, y in reversed(half)]
+
+
+def ctrl_glyph(d, P, B, k, fill, hole):
+    """Games' glyph: a game controller, its d-pad and its buttons cut out of it (hole: what shows through them)."""
+    d.polygon(P(*ctrl_outline()), fill=fill)
+    d.rounded_rectangle(B(78, 92, 94, 136), radius=int(4 * k), fill=hole)
+    d.rounded_rectangle(B(64, 106, 108, 122), radius=int(4 * k), fill=hole)
+    for x, y in CTRL_BUTTONS:
+        d.ellipse(B(x - 9.6, y - 9.6, x + 9.6, y + 9.6), fill=hole)
 
 
 def tile_tint(name, face=None):
@@ -451,13 +473,7 @@ def draw_icon(name, size=84, card=True, lit=False, fine=1, face=None, pale=False
     elif look:                                     # Games: a console you have games for, its picture
         paste_console(mask, look[0], S, (0.21, 0.25, 0.79, 0.75))
     elif name == "Games":                          # a game controller
-        d.rounded_rectangle(B(34, 86, 218, 162), radius=R(38), fill=255)
-        for x0 in (38, 144):                         # its grips
-            d.ellipse(B(x0, 102, x0 + 70, 196), fill=255)
-        d.rounded_rectangle(B(78, 104, 96, 158), radius=R(4), fill=0)    # the d-pad
-        d.rounded_rectangle(B(60, 122, 114, 140), radius=R(4), fill=0)
-        for x, y in ((172, 110), (194, 131), (150, 131), (172, 152)):
-            ring(d, x, y, 10, 0)
+        ctrl_glyph(d, P, B, k, 255, 0)
     elif name == "Files":                          # a folder
         du.rounded_rectangle(B(36, 56, 116, 98), radius=R(12), fill=(150, 157, 168))
         du.rounded_rectangle(B(36, 74, 216, 196), radius=R(14), fill=(150, 157, 168))
@@ -661,13 +677,7 @@ def draw_glyph(name, size=52, face=None, pale=False):
     elif look:                                     # Games: a console you have games for, its picture
         paste_console(im, look[0], S, (0.10, 0.18, 0.90, 0.82), colour)
     elif name == "Games":                          # a game controller
-        d.rounded_rectangle(B(34, 88, 218, 162), radius=R(37), fill=colour)
-        for x0 in (40, 142):                         # its grips
-            d.ellipse(B(x0, 104, x0 + 70, 194), fill=colour)
-        d.rounded_rectangle(B(78, 104, 96, 158), radius=R(4), fill=dark)    # the d-pad
-        d.rounded_rectangle(B(60, 122, 114, 140), radius=R(4), fill=dark)
-        for x, y in ((170, 112), (192, 132), (148, 132), (170, 152)):
-            ring(x, y, 10, dark)
+        ctrl_glyph(d, P, B, k, colour, dark)
     elif name == "Files":                          # a folder
         back = (40, 104, 210)
         d.rounded_rectangle(B(38, 62, 112, 96), radius=R(10), fill=back)
@@ -865,13 +875,7 @@ def draw_bright_icon(name, size=72, face=None):
     elif look:                                     # Games: a console you have games for, its picture
         paste_console(im, look[0], S, (0.14, 0.20, 0.86, 0.80), (34, 38, 46) if sum(colour) > 520 else white)
     elif name == "Games":                          # a game controller
-        d.rounded_rectangle(B(34, 88, 218, 162), radius=int(37 * k), fill=white)
-        for x0 in (40, 142):                         # its grips
-            d.ellipse(B(x0, 104, x0 + 70, 194), fill=white)
-        d.rounded_rectangle(B(78, 104, 96, 158), radius=int(4 * k), fill=colour)    # the d-pad
-        d.rounded_rectangle(B(60, 122, 114, 140), radius=int(4 * k), fill=colour)
-        for x, y in ((170, 112), (192, 132), (148, 132), (170, 152)):
-            d.ellipse(B(x - 10, y - 10, x + 10, y + 10), fill=colour)
+        ctrl_glyph(d, P, B, k, white, colour)
     else:                                           # a tab added by hand: its first letter
         try:
             font = ImageFont.truetype(FONT_BOLD, int(120 * k))
@@ -879,3 +883,126 @@ def draw_bright_icon(name, size=72, face=None):
             font = ImageFont.load_default()
         d.text((S / 2, S / 2), (name[:1] or "?").upper(), font=font, fill=white, anchor="mm")
     return im.resize((size, size), Image.LANCZOS)
+
+
+# ---- Lines: each app drawn in strokes of one width, nothing behind it ----------------------------------------------
+LINE_STROKE = 16             # a stroke's width, on the 252 square the icons are laid out on
+
+
+def draw_line_icon(name, size=92):
+    """The Lines style's icon for an app: its shape in strokes of one width, round at their ends and corners, and
+    nothing behind it. A mask (how much of each pixel is the icon's): the home screen draws through it in whatever
+    colour it wants, so the app picked is the same shape in another colour. Drawn three times bigger and made
+    smaller, so its curves are smooth."""
+    from PIL import Image, ImageDraw
+    S = size * 3
+    k = S / 252
+    w = max(2, round(LINE_STROKE * k))
+    h = w / 2
+    m = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(m)
+
+    def dot(x, y, r=None, fill=255):
+        """A filled round spot (r: on the 252 square; none: a stroke's end)."""
+        r = h if r is None else r * k
+        d.ellipse((x * k - r, y * k - r, x * k + r, y * k + r), fill=fill)
+
+    def stroke(*pts, closed=False):
+        """A line through these points, round at each of them."""
+        pts = list(pts) + ([pts[0]] if closed else [])
+        d.line([(x * k, y * k) for x, y in pts], fill=255, width=w, joint="curve")
+        for x, y in pts:
+            dot(x, y)
+
+    def ring(x, y, r):
+        """A circle's line (r: to the middle of the line)."""
+        d.ellipse((x * k - r * k - h, y * k - r * k - h, x * k + r * k + h, y * k + r * k + h), outline=255, width=w)
+
+    def frame(x0, y0, x1, y1, r):
+        """A rounded box's line (its corners, to the middle of the line: r)."""
+        d.rounded_rectangle((x0 * k - h, y0 * k - h, x1 * k + h, y1 * k + h), radius=r * k + h, outline=255, width=w)
+
+    if name == "Home":                               # a house, its door
+        stroke((36, 128), (126, 48), (216, 128))
+        stroke((64, 118), (64, 208), (188, 208), (188, 118))
+        stroke((108, 208), (108, 160), (144, 160), (144, 208))
+    elif name == "TV":                               # a screen on its stand
+        frame(36, 54, 216, 174, 18)
+        stroke((126, 174), (126, 210))
+        stroke((88, 210), (164, 210))
+    elif name == "Music":                            # two notes, joined
+        ring(76, 178, 24)
+        ring(168, 160, 24)
+        stroke((100, 178), (100, 62), (192, 44), (192, 160))
+    elif name == "Radio":                            # a set: its aerial, its speaker, two dials
+        frame(36, 100, 216, 208, 18)
+        stroke((78, 100), (174, 44))
+        ring(94, 154, 24)
+        stroke((148, 138), (186, 138))
+        stroke((148, 170), (186, 170))
+    elif name == "Camera":                           # its body, the hump over the lens, the lens
+        frame(32, 86, 220, 200, 20)
+        stroke((90, 86), (104, 58), (148, 58), (162, 86))
+        ring(126, 143, 28)
+    elif name == "Photos":                           # a picture: hills, the sun over them
+        frame(36, 52, 216, 200, 18)
+        stroke((40, 168), (94, 120), (134, 156), (164, 130), (212, 174))
+        dot(166, 92, 13)
+    elif name == "Videos":                           # play, in a circle
+        ring(126, 126, 86)
+        d.polygon([(x * k, y * k) for x, y in ((104, 88), (170, 126), (104, 164))], fill=255)
+        stroke((104, 88), (170, 126), (104, 164), closed=True)
+    elif name == "Games":                            # a controller: its pad, two buttons
+        frame(26, 68, 226, 184, 56)
+        stroke((66, 126), (110, 126))
+        stroke((88, 104), (88, 148))
+        dot(160, 142, 11)
+        dot(186, 112, 11)
+    elif name == "Weather":                          # the sun, half behind a cloud
+        ring(92, 96, 28)
+        for a in (180, 225, 270, 315, 0):            # (its rays: the ones clear of the cloud)
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            stroke((92 + 52 * ca, 96 + 52 * sa), (92 + 62 * ca, 96 + 62 * sa))
+        cloud = ((90, 168, 42), (140, 140, 58), (188, 172, 38))   # (its puffs: each one's middle, and how far out)
+        for grow, fill in ((12, 0), (0, 255), (-LINE_STROKE, 0)):   # (room round it; the cloud; its inside)
+            for x, y, r in cloud:
+                dot(x, y, r + grow, fill)
+            d.rectangle(((90 - grow * 0.4) * k, 168 * k, (188 + grow * 0.4) * k, (210 + grow) * k), fill=fill)
+    elif name == "Finance":                          # a chart: its two edges, a line going up
+        stroke((44, 44), (44, 208), (212, 208))
+        stroke((82, 166), (116, 124), (150, 148), (206, 80))
+    elif name == "Bot":                              # a face: its aerial, two eyes, a mouth
+        frame(48, 90, 204, 202, 28)
+        stroke((126, 90), (126, 62))
+        dot(126, 52, 14)
+        dot(98, 138, 12)
+        dot(154, 138, 12)
+        stroke((104, 170), (148, 170))
+    elif name == "Apps":                             # three squares and a round one
+        for x0, y0 in ((40, 40), (140, 40), (40, 140)):
+            frame(x0, y0, x0 + 72, y0 + 72, 12)
+        ring(176, 176, 36)
+    elif name == "Files":                            # a folder
+        stroke((36, 200), (36, 58), (102, 58), (126, 86), (216, 86), (216, 200), closed=True)
+    elif name == "System":                           # a chip: its legs, its middle
+        frame(72, 72, 180, 180, 12)
+        d.rounded_rectangle((106 * k, 106 * k, 146 * k, 146 * k), radius=6 * k, fill=255)
+        for at in (96, 126, 156):
+            stroke((at, 36), (at, 64))
+            stroke((at, 188), (at, 216))
+            stroke((36, at), (64, at))
+            stroke((188, at), (216, at))
+    elif name == "Settings":                         # three sliders
+        for y, x in ((72, 164), (126, 88), (180, 150)):
+            stroke((40, y), (212, y))
+            dot(x, y, 18 + LINE_STROKE / 2, 0)
+            ring(x, y, 18)
+    else:                                            # a tab added by hand: a box, its first letter in it
+        from PIL import ImageFont
+        frame(44, 44, 208, 208, 36)
+        try:
+            font = ImageFont.truetype(FONT_BOLD, int(96 * k))
+        except OSError:
+            font = ImageFont.load_default()
+        d.text((S / 2, S / 2), (name[:1] or "?").upper(), font=font, fill=255, anchor="mm")
+    return m.resize((size, size), Image.LANCZOS)

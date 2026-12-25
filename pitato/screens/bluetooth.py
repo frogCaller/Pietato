@@ -3,6 +3,7 @@ and a keyboard's code to type in, big, while it pairs. pitato/bluetooth.py does 
 import time
 
 from ..screen import bt_outputs
+from ..system import on_pc
 from ..theme import ACCENT, BODY, DONE, MUTED, ROW, TEXT
 
 BT_BUSY = {"pair": "Pairing…", "connect": "Connecting…", "disconnect": "Disconnecting…", "forget": "Forgetting…"}
@@ -17,7 +18,7 @@ class BluetoothScreen:
         """(key, label, extra): the switch; your devices; the ones nearby; with a heading over each."""
         s = self.bt.snapshot()
         if s["there"] is False:
-            return [("bt_none", s["why"] or "This Pi has no Bluetooth", None)]
+            return [("bt_none", s["why"] or on_pc("This Pi has no Bluetooth"), None)]
         rows = [("bt_power", "Bluetooth", ["On", "Off"])]
         if not s["on"]:
             return rows
@@ -61,7 +62,7 @@ class BluetoothScreen:
         if s["there"] is None:
             return "…"
         if s["there"] is False:
-            return "Not on this Pi"
+            return "Not on this device"
         if not s["on"]:
             return "Off"
         n = sum(1 for d in s["devices"] if d["connected"])

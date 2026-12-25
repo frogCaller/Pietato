@@ -6,7 +6,9 @@ game folders for every system; Chromium from Ubuntu (chromium-browser: its snap)
 (multi-user.target) and says System > Desktop starts the desktop; the Loopback card's module from
 linux-modules-extra when it isn't there; the desktop's PipeWire told to leave the Loopback card alone; BlueALSA left
 out (PipeWire has Bluetooth's sound); config.txt and the GPi Case's overlays untouched. Without a desktop (Ubuntu
-Server): none of the desktop's, BlueALSA in. An update: the start-up target left as it is."""
+Server): none of the desktop's, BlueALSA in. An update: the start-up target left as it is. And what's said of it:
+the README and the project's web page both say which PCs (Ubuntu or Debian), and send you to docs/pc.md for the
+rest."""
 import os, re, shutil, subprocess, sys
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 F = SP + "/setupspin/full"
@@ -117,4 +119,22 @@ open(SP + "/out/setup_pc_update.out", "w").write(out)
 check(f"an update: no questions, and the start-up target left as you have it (exit {report(out, 'SETUP EXIT')})",
       report(out, "SETUP EXIT") == "0" and not any("set-default" in s for s in stub)
       and "[Y/n]" not in out and "[y/N]" not in out)
+
+# ---- what's said of it: the README and the project's web page say the same, and where the rest is ----
+readme = open(ROOT + "/README.md", encoding="utf-8").read()
+check("README.md says a PC with Ubuntu or Debian runs it (Ubuntu 24.04, as docs/pc.md has it), and sends you to "
+      "docs/pc.md for the rest", "PCs with Ubuntu or Debian" in readme and "Ubuntu 24.04" in readme
+      and "(docs/pc.md)" in readme)
+page = open(ROOT + "/docs/index.html", encoding="utf-8").read()
+check("docs/index.html (the project's web page) says so too, and sends you there",
+      "A PC with Ubuntu or Debian" in page and "/docs/pc.md" in page)
+works = re.search(r"\*\*Works on:\*\* (.*)", readme).group(1)
+kinds = [k for k in ("Raspberry Pi", "PC", "TrimUI Brick Pro") if k in works]
+check(f"...and names every kind of machine the README's Works on line does ({', '.join(kinds)})",
+      len(kinds) == 3 and all(k in page for k in kinds))
+images = re.findall(r"`([\w-]+)\.img\.xz`", readme)
+check(f"...and every SD card image the README lists ({', '.join(images)})",
+      len(images) >= 4 and all(f">{n}</code>" in page for n in images))
+check("...how to set one up is written down, in docs/pc.md",
+      "Ubuntu 24.04" in open(ROOT + "/docs/pc.md", encoding="utf-8").read())
 print("ALL OK" if all(ok_all) else f"{ok_all.count(False)} FAILED")

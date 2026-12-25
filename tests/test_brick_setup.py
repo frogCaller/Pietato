@@ -1042,8 +1042,9 @@ check(f"...the card images its README links to in this folder are in it ({links}
 own_readme = open(ROOT + "/README.md").read()
 check("Pietato's own README sends a Brick Pro to this folder's README",
       "TrimUI Brick Pro" in own_readme and "(trimui-brick-pro/README.md)" in own_readme)
-check("...the project's web page, which is a Raspberry Pi's, says nothing of it",
-      not any(w in open(ROOT + "/docs/index.html").read().lower() for w in ("trimui", "brick pro", "spruce")))
+page = open(ROOT + "/docs/index.html").read()
+check("...the project's web page names it too, and its card's image, and nothing of spruce",
+      "TrimUI Brick Pro" in page and ">brick-pro</code>" in page and "spruce" not in page.lower())
 quick = open(ROOT + "/setup.sh").read()
 quick = quick[quick.index("quick_update() {"):quick.index("if quick_update; then")]
 check("on a Pi, nothing of the folder's put in: an update that changed only it is a quick one (test_update_quick "

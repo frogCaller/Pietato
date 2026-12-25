@@ -134,6 +134,11 @@ def free_name(taken, stem, ext):
     return name
 
 
+def replaceable(sid):
+    """One of yours that a new recording can take the place of: a .wav, as recordings are (not the starter pack's)."""
+    return bool(sid) and not is_starter(sid) and sound_name(sid) is not None and sid.lower().endswith(".wav")
+
+
 def recording_name(taken):
     """The next recording's file: Recording 1.wav, Recording 2.wav..."""
     low = {t.lower() for t in taken}

@@ -167,7 +167,7 @@ ha = next(i for i, t in enumerate(g.LIBRARY) if t["name"] == "Home")
 m.tab, m.view = ha, "list"; m.load_tab(ha)          # (the TV Remote is in the Home Assistant menu)
 m.sels[m.tab] = [x["title"] for x in m.tab_items()].index("TV Remote"); m.press("a")
 assert wait_for(lambda: m.hass.tvstate.get("name"))
-m.press("select"); print("More:", [o[0] for o in m.remote_options()][:3])
+m.press("start"); print("More:", [o[0] for o in m.remote_options()][:3])
 m.press("a")                                        # Number pad is first
 print("pad open:", m.remote_pad is not None)
 for r, c in ((1, 2), (3, 1)):                       # 6, 0
@@ -182,7 +182,7 @@ m.press("start")
 assert wait_for(lambda: any(c[0] == "media_player/play_media" for c in ha_calls))
 time.sleep(0.3)
 print("samsung go:", [c for c in ha_calls if c[0] == "media_player/play_media"][-1][1], "| pad closed:", m.remote_pad is None)
-m.press("select"); m.press("a")
+m.press("start"); m.press("a")
 m.press("r"); m.press("l")
 m.remote_pad["r"], m.remote_pad["c"] = 2, 3; m.press("a")   # Last
 time.sleep(0.8)
@@ -196,7 +196,7 @@ m.hass.loaded = None
 m.sels[m.tab] = [x["title"] for x in m.tab_items()].index("TV Remote"); m.press("a")
 assert wait_for(lambda: m.hass.found and m.hass.style == "android")
 n = len(ha_calls)
-m.press("select"); m.press("a"); m.remote_pad["text"] = "7-1"; m.press("start")
+m.press("start"); m.press("a"); m.remote_pad["text"] = "7-1"; m.press("start")
 time.sleep(1.5)
 print("android 7-1:", [(c[0], c[1].get("command") or c[1].get("media_content_id")) for c in ha_calls[n:]])
 m.remote_pad = None

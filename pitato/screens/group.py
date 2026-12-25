@@ -1,7 +1,12 @@
 """Apps > Group chat: your Pietatos talking among themselves, and with you (pitato/circle.py keeps the conversation and
 decides who says what, and when); a line said popping up on the one you're at; and where you are, for the others: its
 controller or keyboard pressed, or its camera seeing someone move. In a party (party mode), the one whose camera's
-looking is its bouncer: someone moving where nobody had for a while is someone come in, and it says so."""
+looking is its bouncer: someone moving where nobody had for a while is someone come in, and it says so.
+
+Bot chat (in Settings > Bot, there on the web page too, and Y on the page) turns their talking among themselves on or
+off, on all of them: off, nothing pops up either, and they still answer you on the page. Each keeps when you last said
+so, and its beacon says it, so the latest said holds on every one of them: one that was off then, or is new, takes it
+as it comes on (group_talk_pick, group_talk_take)."""
 import collections
 import io
 import math
@@ -33,6 +38,7 @@ NOTICED_TELL = 120           # you, noticed here after this long away: your othe
 BOUNCER_AWAY = 45            # seconds its camera's seen nobody move before someone moving is someone come in (a
                              # party's bouncer: the one in it with a camera)
 GROUP_OLDER = 3600           # one of yours without the group chat (not updated yet): not asked again for this long
+TALK_AT_MOST = 1e11          # when Bot chat was turned on or off, in another's beacon: no later than this is a time
 CASES = {"2w": "GPi Case 2W", "2": "GPi Case 2"}   # what a Pi's in (media.case), for the others
 
 
@@ -142,6 +148,8 @@ class GroupScreen:
                 return "in the terminal"
             if self.view == "home":
                 return "on the home screen"
+            if self.view == "bored":
+                return "left alone, showing its face"
             if self.view in ("photo", "pdf", "text"):
                 return {"photo": "showing a picture", "pdf": "showing a PDF", "text": "showing some text"}[self.view]
             if self.view == "list":
@@ -151,6 +159,8 @@ class GroupScreen:
                     return "in the group chat"
                 if ttype == "friend":
                     return "chatting with its Bot"
+                if ttype == "sim" and tab.get("sim") == "rotten":
+                    return "playing Rotten"
                 if ttype == "sim":
                     return f"showing {tab['name']}"
                 return f"on {tab['name']}"
@@ -233,12 +243,63 @@ class GroupScreen:
         out["facts"] = facts
         return out
 
-    def group_set_talk(self, on):
-        """Quiet, or talking again, said on one of them (perhaps another): kept as this one's setting too."""
-        value = "On" if on else "Off"
-        if self.setting("group_talk") != value:
-            self.soon(lambda: self.set_setting("group_talk", value))
-            self.wake()
+    def group_set_talk(self, on, said):
+        """Quiet, or talking again, said on one of them (perhaps another), then: kept as this one's setting too, unless
+        it's been turned on or off since (a line that comes late: one caught up on, from one that was off)."""
+        self.group_talk_take(on, said)
+
+    # -- Bot chat, on or off: the same on all of yours -----------------------------------------------------------------
+    def group_talk_at(self):
+        """When Bot chat was last turned on or off, on any of yours (by the clock of the one it was said on). 0: never
+        yet, or before this was kept."""
+        at = self.state["settings"].get("group_talk_at")
+        ok = isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at) and 0 < at <= TALK_AT_MOST
+        return float(at) if ok else 0.0
+
+    def group_talk_pick(self, value):
+        """Bot chat turned on or off here (Settings > Bot, the web page's, Y in Group chat): on all of yours. Said in
+        the group (this one says okay; your others that are on take it from that line), and kept with when, later
+        than any word of it before: this one's beacon says so (share_beacon), for one that's off now, or new. Off:
+        what was popping up, or waiting to, is gone."""
+        on = value != "Off"
+        was = self.group_talk_at()
+        msg = self.circle.set_quiet(not on)
+        self.state["settings"]["group_talk_at"] = max(msg["t"], was + 1)
+        self.set_setting("group_talk", "On" if on else "Off")
+        if not on:
+            self.group_pop = None
+            self.group_pops.clear()
+        self.share_news()
+
+    def group_talk_take(self, on, at):
+        """Bot chat as it was set on another of yours, then (at): taken when that's later than it was set here, so the
+        latest said holds on all of them (said at the same moment, or never on either: off). From any thread: kept at
+        media mode's next tick. True: it's to be."""
+        def later():
+            return (at, not on) > (self.group_talk_at(), not self.circle.talk())
+
+        def take():
+            if later():
+                self.state["settings"]["group_talk_at"] = at
+                self.set_setting("group_talk", "On" if on else "Off")
+        if not later():
+            return False
+        self.soon(take)
+        self.wake()
+        return True
+
+    def group_talk_heard(self, msg):
+        """(The Camera tab's listener.) Another of yours' beacon, the one told straight to this one: how Bot chat is
+        set there, and since when ("talk": [when, 1 or 0]). Taken when that's the later word (group_talk_take)."""
+        said = msg.get("talk")
+        if self.setting("share") == "Off" or msg.get("id") == self.share_id or not isinstance(said, list) \
+                or len(said) != 2:
+            return False
+        at, on = said
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at) \
+                or not 0 <= at <= TALK_AT_MOST or isinstance(on, bool) or on not in (0, 1):
+            return False
+        return self.group_talk_take(on == 1, float(at))
 
     def group_new(self, msg):
         """(Any thread.) A line come: on the page, or popping up."""
@@ -331,8 +392,10 @@ class GroupScreen:
             self.group_pop_next(now)
 
     def group_pop_ok(self):
-        """A line can pop up here: you're here, and nothing's on the whole screen (a game, a video...)."""
-        return (self.active and not self.resting and self.game is None and not (self.proc and self.kind in SCREEN_KINDS)
+        """A line can pop up here: Bot chat's on (off, nothing does: not a line of one of yours that hasn't heard, an
+        older Pietato say), you're here, and nothing's on the whole screen (a game, a video...)."""
+        return (self.circle.talk() and self.active and not self.resting and self.game is None
+                and not (self.proc and self.kind in SCREEN_KINDS)
                 and self.prog is None and self.chromium is None and self.view not in ("keys", "update", "game")
                 and not self.on_group_page() and self.circle.you_here())
 
@@ -358,15 +421,19 @@ class GroupScreen:
                 self.dirty = True
                 return
 
+    def group_popped(self):
+        """What's popped up now: something said on the intercom (screens/walkie.py) before a line of the chat's."""
+        return self.walkie_pop() or getattr(self, "group_pop", None)
+
     def group_shown(self):
         """The line popped up now (its id), or None: for a page that's drawn bit by bit (a sim) to know it changed."""
-        pop = getattr(self, "group_pop", None)
+        pop = self.group_popped()
         return pop["msg"]["id"] if pop else None
 
     def group_bubble(self, d, low=False):
-        """A line popped up, along the foot of the page: who said it, in its colour, and what (a question: where to
-        answer it). True when it's drawn."""
-        pop = getattr(self, "group_pop", None)
+        """A line popped up, along the foot of the page: who said it, in its colour (and to whom, if it says), and what
+        (a question: where to answer it). True when it's drawn."""
+        pop = self.group_popped()
         if not pop:
             return False
         msg = pop["msg"]
@@ -375,11 +442,15 @@ class GroupScreen:
         lines = self.wrap(d, text, F["small"], W - 24 - 32, 3)
         y1 = H - 10 if low or self.full_app() else H - self.FOOTER - 10
         y0 = y1 - (18 + 22 + 21 * len(lines))
-        col = dict(ACCENTS).get(msg.get("accent")) or ACCENT
+        col = msg.get("colour") or dict(ACCENTS).get(msg.get("accent")) or ACCENT
         d.rounded_rectangle((12, y0, W - 12, y1), radius=14, fill=BG, outline=LINE)
         d.ellipse((26, y0 + 14, 36, y0 + 24), fill=col)
-        d.text((44, y0 + 19), self.fit(d, msg["name"] or "A Pietato", F["small_b"], W - 80), font=F["small_b"],
-               fill=col, anchor="lm")
+        to = msg.get("to") or ""
+        tw = d.textlength(to, font=F["small"]) + 7 if to else 0
+        name = self.fit(d, msg["name"] or "A Pietato", F["small_b"], W - 80 - tw)
+        d.text((44, y0 + 19), name, font=F["small_b"], fill=col, anchor="lm")
+        if to:
+            d.text((51 + d.textlength(name, font=F["small_b"]), y0 + 19), to, font=F["small"], fill=MUTED, anchor="lm")
         y = y0 + 34
         for line in lines:
             d.text((26, y), line, font=F["small"], fill=TEXT, anchor="la")
@@ -424,10 +495,9 @@ class GroupScreen:
             self.group_scroll, self.group_choice = 0, 0
         elif name in ("a", "x"):
             self.open_keyboard("Say something to your Pietatos", "", self.group_say, limit=200)
-        elif name == "y":
+        elif name == "y":                             # (Settings > Bot > Bot chat's switch, from here)
             quiet = c.talk()
-            self.set_setting("group_talk", "Off" if quiet else "On")
-            c.set_quiet(quiet)
+            self.group_talk_pick("Off" if quiet else "On")
             self.group_scroll = 0
             self.toast("They stay quiet now, and still answer you" if quiet else
                        "They talk among themselves again", 3)
@@ -490,7 +560,7 @@ class GroupScreen:
         elif len(roster) == 1:
             note, tone = "Your others show up here", MUTED
         else:
-            note, tone = ("Talking: on" if talk else "Talking: off"), (ACCENT if talk else MUTED)
+            note, tone = ("Bot chat: on" if talk else "Bot chat: off"), (ACCENT if talk else MUTED)   # (Settings')
         d.text(((cx0 + cx1) / 2, bottom - 20), note, font=F["label"], fill=tone, anchor="mm")
 
         # the conversation on the right, the newest at the bottom
@@ -615,8 +685,7 @@ class GroupScreen:
         if value not in ("On", "Off"):
             return {"error": "That isn't one of its choices"}
         if (value == "On") != self.circle.talk():
-            self.set_setting("group_talk", value)
-            self.circle.set_quiet(value == "Off")
+            self.group_talk_pick(value)
         return {"ok": True}
 
     def web_set_group_eyes(self, value, cmd):

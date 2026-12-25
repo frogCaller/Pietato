@@ -86,7 +86,7 @@ class SysDashScreen:
             d.ellipse((right - w + 10, y - 4, right - w + 18, y + 4), fill=light)
             d.text((right - w + 24, y), word, font=F["label"], fill=colour, anchor="lm")
             right -= w + 8
-        board = n.get("board") or n.get("host") or "This Pi"
+        board = n.get("board") or n.get("host") or on_pc("This Pi")
         d.text((20, y), self.fit(d, board, F["small"], right - 32), font=F["small"], fill=MUTED, anchor="lm")
         top, bottom = self.LIST_TOP + 28, H - self.FOOTER - 6
         rows = 5 if bottom - top >= 370 else 4

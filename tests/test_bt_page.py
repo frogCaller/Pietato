@@ -177,7 +177,7 @@ m.open_app(si)
 m.set_page = "root"
 m.set_sel = [k for k, _, _ in m.settings_rows()].index("bluetooth")
 m.bt.looked = 0.0
-check("no Bluetooth: its row says so", until(lambda: "Not on this Pi" in drawn(), 4))
+check("no Bluetooth: its row says so", until(lambda: "Not on this device" in drawn(), 4))
 m.press("a")
 check("...its page says why", until(lambda: "Bluetooth isn't running on this Pi" in drawn(), 4))
 shot("none")

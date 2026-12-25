@@ -101,7 +101,7 @@ class CharacterScreen:
             if job and job["id"] == self.voice_want:
                 return f"Getting it… {job['pct']}%"
             if not self.voice.supported():
-                return "Not on this Pi"
+                return "Not on this device"
             return voice_name(self.bot_voice()) if self.bot_voice() else "None"
         if key == "style":
             return self.friend.style()["name"]

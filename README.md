@@ -1,26 +1,41 @@
 # Pietato: Your Raspberry Pi Entertainment Hub
 
-Pietato turns a Raspberry Pi and a game controller into a media center for live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. With more than one Pi, they can play music together and sync ESP32 LED lights to the beat. It also works on a PC with Ubuntu or Debian, and in a GPi Case 2W or GPi Case 2.
+Pietato turns a Raspberry Pi and a game controller into a media center for live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. Your iPhone can play its sound on it too, with [AirPlay](docs/apps.md#airplay). With more than one Pi, they can play music together, talk to each other over the [intercom](docs/apps.md#intercom), play a game of [Rotten](docs/games.md#rotten) and sync ESP32 LED lights to the beat. It also works in a GPi Case 2W or GPi Case 2.
+
+**Works on:** Raspberry Pi, PCs with Ubuntu or Debian, and the [TrimUI Brick Pro](#trimui-brick-pro).
+
+**Website:** [frogcaller.github.io/Pietato](https://frogcaller.github.io/Pietato/)
 
 <p>
-  <img src="docs/home-screen.png" height="260">
-  <img src="docs/tv.gif" height="260">
-  <img src="docs/tv_remote.gif" height="260">
-  <img src="docs/obsbot-controller.gif" height="260">
+  <img src="docs/home-screen.png" height="260" alt="The home screen">
+  <img src="docs/tv.gif" height="260" alt="Watching TV">
+  <img src="docs/tv_remote.gif" height="260" alt="The TV remote">
+  <img src="docs/obsbot-controller.gif" height="260" alt="Steering a camera">
 </p>
 
 ## Install
 
-The easy way is an SD card image, for any 64-bit Pi (Zero 2 W, 3, 4, 5 or a Compute Module 4): from the
-[latest release](https://github.com/frogCaller/Pietato/releases/latest), the one ending in `hdmi.img.xz` for a
-TV or monitor, `gpi-case-2w.img.xz` for a GPi Case 2W, or `gpi-case-2.img.xz` for a GPi Case 2 (a Compute
-Module 4 without eMMC starts from the card). Write it to a microSD
-card (8 GB or more) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), under Use custom,
-adding the WiFi, time zone, username and password in its settings if you like (the WiFi can be set in
-Pietato's Settings too). Without them, the user is `pi`, with no password until you set one
-(`sudo passwd pi`).
+### SD card image (easiest)
 
-Or set it up yourself, on Raspberry Pi OS Lite:
+For a 64-bit Pi (Zero 2 W, 3, 4, 5 or Compute Module 4) or a TrimUI Brick Pro.
+
+1. From the [latest release](https://github.com/frogCaller/Pietato/releases/latest), download the image for your setup:
+
+   | Setup | File ending in |
+   | --- | --- |
+   | TV or monitor | `hdmi.img.xz` |
+   | GPi Case 2W | `gpi-case-2w.img.xz` |
+   | GPi Case 2, with a Compute Module 4 without eMMC | `gpi-case-2.img.xz` |
+   | TrimUI Brick Pro | `brick-pro.img.xz` |
+
+2. Write it to a microSD card (8 GB or more) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), under **Use custom**. For a Pi, you can add your WiFi, time zone, username and password there.
+3. Put the card in the Pi or the Brick Pro and turn it on.
+
+If you skip Imager's settings, add your WiFi in Pietato's Settings. On a Pi, the user is `pi`, with no password until you set one with `sudo passwd pi`.
+
+If you already have a Pietato, a new one can [copy its sign-ins and settings](docs/settings.md#another-pietatos-settings).
+
+### On Raspberry Pi OS Lite, Ubuntu or Debian
 
 ```
 git clone https://github.com/frogCaller/Pietato.git
@@ -28,18 +43,17 @@ cd Pietato
 sudo bash setup.sh
 ```
 
-It asks a few questions first: whether the Pi is in a GPi Case, then Default for everything the Pi can run,
-or Custom to pick, and the details for Home Assistant, Pi-hole, Ollama, Plex, Jellyfin and RetroAchievements if
-you use them. In a GPi Case, turn the SAFE SHUTDOWN switch behind the cartridge to ON, so switching the case off shuts
-the Pi down safely. The first time takes a while (an hour or more on a Pi 4 with everything in), so leave the
-Pi on until it says All set.
+It asks a few questions first. Pick Default for everything your Pi or PC can run, or Custom to choose. The first time can take an hour or more, so leave it on until it says All set.
 
-The same commands set it up [on a PC](docs/pc.md) with Ubuntu 24.04 or Debian 12 or 13, and
-[on an R36S](docs/handheld.md). To update, press Update software at the top of System's list: it puts in the
-newest version. [Setting it up](docs/setup.md) has the rest: setup.sh's options, updating, and taking it off.
+On a PC, it needs Ubuntu 24.04, or Debian 12 or 13. After that, the PC starts in Pietato instead of the desktop ([more](docs/pc.md)).
+
+### TrimUI Brick Pro
+
+Use the `brick-pro.img.xz` image above. If Imager asks about custom settings, say no. [Its own page](trimui-brick-pro/README.md) has the steps and the password.
 
 ## More
 
+- [Setup options, updating and removing it](docs/setup.md)
 - [The apps](docs/apps.md)
 - [Controllers](docs/controllers.md)
 - [The web page](docs/web-page.md)
@@ -51,7 +65,4 @@ newest version. [Setting it up](docs/setup.md) has the rest: setup.sh's options,
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The fonts in `static/fonts` (Atkinson Hyperlegible Next and Inter) have their
-own license, `OFL.txt`. The console pictures in `pitato/icons/consoles` are RetroArch's, under CC BY 4.0:
-see `CREDITS.txt` there. The Soundboard's starter sounds in `pitato/sounds` are in the public domain (CC0):
-`CREDITS.txt` there too.
+Pietato's own code is [MIT](LICENSE). The emulators, fonts, console pictures and sounds that come with it have their own licenses, listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).

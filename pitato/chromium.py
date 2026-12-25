@@ -1,9 +1,10 @@
-"""Chromium, the whole web, on a Pi 4 or 5 (setup.sh puts it in, with cage, which shows one program on the whole screen
-with no desktop round it): run as you, in a session of your own on a console of its own (systemd-run, as cage's own
-guide starts it), and shown by switching to that console. While it's up the controller is its mouse and a few of its
-keys: two of media mode's own uinput devices (named as its others are, so it never takes them for yours), and a thread
-moving the pointer and turning the wheel while the sticks, the d-pad, L or R are held. The pointer goes where it's put
-(an absolute one, as a tablet's), so it moves as fast as it's told, whatever the mouse settings."""
+"""Chromium, on a Pi 4 or 5 (setup.sh puts it in, with cage, which shows one program on the whole screen with no desktop
+round it), for Plex's free films that only its own player can play: run as you, in a session of your own on a console of
+its own (systemd-run, as cage's own guide starts it), and shown by switching to that console. While it's up the
+controller is its mouse and a few of its keys: two of media mode's own uinput devices (named as its others are, so it
+never takes them for yours), and a thread moving the pointer and turning the wheel while the sticks, the d-pad, L or R
+are held. The pointer goes where it's put (an absolute one, as a tablet's), so it moves as fast as it's told, whatever
+the mouse settings."""
 import glob
 import math
 import os

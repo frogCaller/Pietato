@@ -14,6 +14,7 @@ from ..computers import folder_name, Trouble
 from ..config import home_dir, web_private
 from ..games import GAME_SYSTEMS
 from ..handoff import BIG_KEEPS, FILE_MOST, HANDOFF_ASK, HANDOFF_GO, not_sent, VIDEO_KEEP_MOST
+from ..system import on_pc
 from ..util import copy_new, home_folder, human_size, item, kind_by_name
 from .games import PEER_JOBS
 from .handoff import handoff_post
@@ -158,7 +159,7 @@ class ComputersScreen:
 
     def net_menu_items(self):
         keep = [("keep", "Send to another Pietato")] if self.handoff_target() is not None else []
-        return [("back", "Back to the list"), ("save", "Save to this Pi")] + keep
+        return [("back", "Back to the list"), ("save", on_pc("Save to this Pi"))] + keep
 
     def net_menu_close(self):
         m = getattr(self, "net_menu", None)

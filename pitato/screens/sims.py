@@ -2,20 +2,17 @@
 import math
 import time
 
-from ..theme import ACCENT, BG, BODY, co_mix, LINE, look, MUTED, PILL, PILL_TEXT, ROW, TEXT
+from ..theme import ACCENT, BG, BODY, co_mix, LINE, MUTED, PILL, PILL_TEXT, ROW, TEXT
 from ..library import LIBRARY
 from ..sims import SIM_BOX, SIM_FLOOR, SIM_FULL, SIM_IN, SIM_PANEL
-from ..fishtank import FishTank, fish_default
 from ..backlight import Backlight
 from ..clock import Clock
-from ..notes import Notes
-from ..fortune import Fortune
-from ..snake import Snake, SNAKE_AI_HINT
+from ..snake import Snake, SNAKE_STOPPED
 from ..soundboard import Soundboard
-from ..bandstage import BandStage
+from ..rottenpage import Rotten
 
 
-SIMS = {s.key: s for s in (Clock, Notes, Fortune, FishTank, Backlight, Soundboard, BandStage, Snake)}
+SIMS = {s.key: s for s in (Clock, Backlight, Soundboard, Snake, Rotten)}
 CLOCK_KEYS = {"a": "look", "up": "colour", "down": "colour", "left": "font", "right": "font",
               "x": "background", "y": "date"}    # the Clock's buttons: the option each changes (its seconds: START's)
 
@@ -29,28 +26,34 @@ class SimScreen:
 
     @staticmethod
     def sim_rows(kind):
-        """START's card: the sim's options, then Full screen."""
-        return tuple(kind.options) + (SIM_FULL,)
+        """START's card: the sim's options, then Full screen (but for one that's always the whole screen), then what
+        A does something on (the Clock's Set the time): rows with no choices (None)."""
+        return (tuple(kind.options) + (() if getattr(kind, "whole", False) else (SIM_FULL,))
+                + tuple((k, label, None, None) for k, label in getattr(kind, "actions", ())))
 
     def sim_value(self, kind, key):
-        """One of a sim's options as you left it (kept with your settings), or its usual one."""
+        """One of a sim's options as you left it (kept with your settings), or its usual one. (None: a row A does
+        something on has none.)"""
         for k, _, ways, default in self.sim_rows(kind):
+            if k == key and ways is None:
+                return None
             if k == key:
                 v = self.setting("sim_full" if k == "full" else f"sim_{kind.key}_{k}")
-                if kind is FishTank and k == "kind" and v not in ways:
-                    default = fish_default(self.own_name())   # (a fish of its own, till you pick one)
-                if (look() == "Light" and kind.pale_defaults.get(k) in ways   # (a light page: Notes' paper and
-                        and all(self.setting(f"sim_{kind.key}_{j}") is None for j in kind.pale_defaults)):   # ink,
-                    default = kind.pale_defaults[k]                           # till you pick either)
                 return v if v in ways and not isinstance(v, bool) else default
         return None
 
     def sim_full(self):
-        """Full screen: just the sim, on the whole screen (for every sim). Not the LED backlight's page on a Pietato
-        with no LEDs of its own: what it says is beside its box and at its foot, and full screen has neither. Nor the
-        Soundboard: its page is the whole of it already, and SELECT there stops the sounds."""
-        return (self.setting("sim_full") == "On" and not self.sim_plain() and not self.board_tab()
-                and not self.band_tab())
+        """Full screen: just the sim, on the whole screen (for every sim; Rotten always is). Not the LED
+        backlight's page on a Pietato with no LEDs of its own: what it says is beside its box and at its foot, and
+        full screen has neither. Nor the Soundboard: its page is the whole of it already, and SELECT there stops the
+        sounds."""
+        return ((self.setting("sim_full") == "On" or self.sim_whole()) and not self.sim_plain()
+                and not self.board_tab())
+
+    def sim_whole(self):
+        """The sim on this page is always the whole screen (Rotten): Full screen isn't a choice there."""
+        kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
+        return bool(getattr(kind, "whole", False))
 
     def sim_plain(self):
         """This page is the LED backlight's on a Pietato with no LEDs of its own: your ESP32 boards' page."""
@@ -66,14 +69,24 @@ class SimScreen:
         kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
         return bool(getattr(kind, "bare", False))
 
+    def sim_beside(self):
+        """The sim on this page has its numbers beside its box (not Snake: its board's in the middle)."""
+        kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
+        return not self.sim_bare() and bool(getattr(kind, "beside", True))
+
     def sim_layout(self):
         """(the box, its numbers beside it, what changes from one frame to the next) on this screen: on a
         bigger one than the GPi Case's, the box is as much wider and taller, the numbers still at its right. A
-        bare sim (the Clock): the page between its bars, all of it."""
+        bare sim (the Clock): the page between its bars, all of it. One with nothing beside its box (Snake): the
+        box in the middle of the page."""
         W, H = (self.fb.w, self.fb.h) if self.fb else (640, 480)
         dx, dy = W - 640, H - 480
         if self.sim_bare():
             box = (0, SIM_BOX[1], W, SIM_BOX[3] + dy)
+            return box, box, box
+        if not self.sim_beside():
+            x0 = (W - (SIM_BOX[2] - SIM_BOX[0] + dx)) // 2
+            box = (x0, SIM_BOX[1], x0 + SIM_BOX[2] - SIM_BOX[0] + dx, SIM_BOX[3] + dy)
             return box, box, box
         box = (SIM_BOX[0], SIM_BOX[1], SIM_BOX[2] + dx, SIM_BOX[3] + dy)
         panel = (SIM_PANEL[0] + dx, SIM_PANEL[1], SIM_PANEL[2] + dx, SIM_PANEL[3] + dy)
@@ -102,14 +115,12 @@ class SimScreen:
         if kind is Clock:
             s.hours24 = self.setting("clock") == "24-hour"     # (Settings > Clock)
             s.full = self.sim_full()                           # (full screen: its dial a little smaller)
-        if kind is FishTank:
-            s.aq = self.aquarium                               # (the fish live on, here and on your others)
         if kind is Backlight:
             self.glow_page(s)                                  # (the LEDs, as they're lit and set: screens/glow.py)
         if kind is Soundboard:
             self.board_page(s)                                 # (its bank and buttons, as they are: screens/soundboard.py)
-        if kind is BandStage:
-            self.band_page(s)                                  # (who's on what, the chord, your buttons: screens/band.py)
+        if kind is Rotten:
+            self.rotten_page(s)                                # (who's playing, or its part in it: screens/rotten.py)
         return s
 
     def sim_set_full(self, on):
@@ -117,26 +128,29 @@ class SimScreen:
         self.set_setting("sim_full", "On" if on else "Off")
         if self.tab_type() == "sim":
             self.sim_game()                            # (the box grows or shrinks)
-        if on:
+        if on and not self.sim_whole():                # (Rotten: full screen whatever this is)
             self.toast("Full screen. SELECT again to leave it", 3)
 
     def sim_home(self):
-        """HOME on the Sequencer's pages or the Band's, where B is a button of theirs: back to Apps, as START's card
-        and B go elsewhere. From any of the Sequencer's pages (the Sequencer, Bounce, the Soundboard's buttons): the
-        one it's left on is the one it opens on the next time. False: not on either."""
-        if not (self.on_sim_page() and (self.board_tab() or self.band_tab())):
+        """HOME on the Sequencer's pages, where B is a button of theirs: back to Apps, as START's card and B go
+        elsewhere. From any of them (the Sequencer, Bounce, the Soundboard's buttons): the one it's left on is the one
+        it opens on the next time. In a game of Rotten: its card first (START's). False: not on any of them."""
+        if not (self.on_sim_page() and (self.board_tab() or self.rotten_tab())):
             return False
-        if self.board_tab():
-            self.board_open().card = None
+        if self.rotten_tab():
+            if self.rotten_home():
+                return True
         else:
-            self.band_open().card = None
+            self.board_open().card = None
         self.sim_close()
         if not self.back_out("sim"):
             self.go_home()
         return True
 
     def sim_close(self):
-        """START's card closes: the sim starts again if an option it needs that for has changed."""
+        """START's card closes (and the Clock's Set the time, over it): the sim starts again if an option it needs
+        that for has changed."""
+        self.time_set = None
         if self.sim_opts is None:
             return
         self.sim_opts = None
@@ -153,12 +167,8 @@ class SimScreen:
             return self.press_sim_opts(s, name, repeat)
         if s.key == "sound":                           # (the Soundboard: every button's its own, screens/soundboard.py)
             return self.press_board(s, name, repeat)
-        if s.key == "band":                            # (the Band: the same, screens/band.py)
-            return self.press_band(s, name, repeat)
-        if s.key in ("notes", "fortune"):              # (Notes, the Fortune Cookie: their own buttons, screens/)
-            got = (self.press_notes if s.key == "notes" else self.press_fortune)(s, name, repeat)
-            if got is not False:
-                return got
+        if s.key == "rotten":                          # (Rotten: the same, screens/rotten.py)
+            return self.press_rotten(s, name, repeat)
         if s.key == "glow":                            # (the LED backlight: its own buttons, screens/glow.py)
             got = self.press_glow(s, name, repeat)
             if got is not False:
@@ -177,12 +187,6 @@ class SimScreen:
         if repeat:
             return None
         full = self.sim_full()
-        if s.key == "fish" and name in ("a", "y"):     # (the Fish Tank: A calls your fish; Y's nothing there)
-            if name == "a":
-                self.aquarium.call()
-                self.toast("Here, fish!", 2)
-                self.dirty = True
-            return None
         if name == "a":
             s.paused = not s.paused
             if full and s.paused:                      # (nothing else on the screen says so)
@@ -192,7 +196,7 @@ class SimScreen:
         elif name == "y":
             s.restart()
             s.paused = False
-        elif name == "select":
+        elif name == "select" and not self.sim_whole():   # (one that's always the whole screen: nothing to change)
             self.sim_set_full(not full)
         elif name == "start":
             self.sim_opts = 0
@@ -227,13 +231,14 @@ class SimScreen:
         return self.chromium_shown() and name in ("up", "down", "left", "right", "l", "r")
 
     def press_sim_opts(self, s, name, repeat):
-        """START's card: up and down pick a row, left and right change it, A or B closes it."""
+        """START's card: up and down pick a row, left and right change it, A or B closes it (A on a row that does
+        something: that)."""
+        if self.time_set is not None:                      # (the Clock's Set the time, over it: screens/timeset.py)
+            return self.press_time(name, repeat)
         if s.key == "glow":                                # (the LED backlight's: screens/glow.py)
             return self.press_glow_opts(s, name, repeat)
         if s.key == "sound":                               # (the Soundboard's: screens/soundboard.py)
             return self.press_board_card(s, name, repeat)
-        if s.key == "band":                                # (the Band's: screens/band.py)
-            return self.press_band_card(s, name, repeat)
         rows = self.sim_rows(type(s))
         if name in ("l", "r"):
             return "pass"                                  # (switching apps closes it)
@@ -241,6 +246,8 @@ class SimScreen:
             self.sim_opts = (self.sim_opts + (1 if name == "down" else -1)) % len(rows)
         elif name in ("left", "right") and not repeat:
             key, _, ways, _ = rows[self.sim_opts]
+            if ways is None:                               # (a row A does something on: nothing to change)
+                return None
             ways = list(ways)
             new = ways[(ways.index(self.sim_value(type(s), key)) + (1 if name == "right" else -1)) % len(ways)]
             if key == "full":
@@ -249,6 +256,8 @@ class SimScreen:
             else:
                 self.set_setting(f"sim_{s.key}_{key}", new)
                 s.configure({key: new})
+        elif name == "a" and not repeat and rows[self.sim_opts][2] is None:
+            self.sim_act(s, rows[self.sim_opts][0])
         elif name in ("a", "b", "start") and not repeat:
             self.sim_close()
         else:
@@ -256,13 +265,22 @@ class SimScreen:
         self.dirty = True
         return None
 
+    def sim_act(self, s, key):
+        """A on a row of START's card that does something: the Clock's Set the time opens its card."""
+        if key == "time":
+            self.time_open()
+
     def sim_hints(self, s):
         if self.sim_opts is not None and s.key == "sound":
             return self.board_card_hints()
-        if self.sim_opts is not None and s.key == "band":
-            return self.band_card_hints()
+        if self.sim_opts is not None and self.time_set is not None:
+            return self.time_hints()
+        if self.sim_opts is not None and s.key != "glow":
+            rows = self.sim_rows(type(s))
+            does = rows[self.sim_opts % len(rows)][2] is None      # (a row A does something on)
+            return [("▲▼", "Choose"), ("A", "Open") if does else ("◀▶", "Change"), ("B", "Done")]
         if self.sim_opts is not None:
-            return self.glow_card_hints() if s.key == "glow" else [("▲▼", "Choose"), ("◀▶", "Change"), ("B", "Done")]
+            return self.glow_card_hints()
         own = s.hints()
         if own is not None:
             return own
@@ -322,21 +340,19 @@ class SimScreen:
 
     def sim_numbers(self, s, sig):
         """Beside a sim's box: its name, what it is, its numbers and (for some) a chart. The words that
-        don't change are kept, drawn again when sig changes. Snake: while the AI plays, its decisions there
-        instead (screens/snake.py); while you do, a word about that."""
+        don't change are kept, drawn again when sig changes. (Not Snake's: nothing's beside its board.)"""
         from ..fine import Image, ImageDraw
         world, panel, _ = self.sim_layout()
         W, H = panel[2] - panel[0], panel[3] - panel[1]
         stats = s.stats()
         top = 10
-        deciding = s.key == "snake" and s.ai
         if self.sim_still[0] != sig:
             img = Image.new("RGB", (W, H), BG)
             d = ImageDraw.Draw(img)
             self.sim_text(img, (0, top + 2), LIBRARY[self.tab].get("title") or LIBRARY[self.tab]["name"], "head",
                           TEXT, BG)
             y = top + 28
-            words = "" if deciding else SNAKE_AI_HINT if s.key == "snake" else s.blurb
+            words = s.blurb
             for line in self.wrap(d, words, self.fonts["status"], W, lines=6) if words else ():
                 self.sim_text(img, (0, y), line, "status", MUTED, BG)
                 y += 17
@@ -344,8 +360,6 @@ class SimScreen:
                 self.sim_text(img, (0, 154 + k * 24), label, "label", MUTED, BG)
             self.sim_still = (sig, img)
         img = self.sim_still[1].copy()
-        if deciding:
-            self.snake_deciding(img, s, top + 30)
         for k, (_, value) in enumerate(stats):
             y = 154 + k * 24
             if value.isdigit():
@@ -361,19 +375,22 @@ class SimScreen:
         return img
 
     def sim_overlay(self, s):
-        """The card over the box, if there's one, as (picture, where): START's options; Paused; a sim's
-        note (Snake's start and its game over). Full screen: just START's options."""
-        if self.sim_opts is not None and s.key == "glow":   # (the LED backlight's card: screens/glow.py)
+        """The card over the box, if there's one, as (picture, where): START's options; why Snake's AI isn't
+        playing (till it plays, or you do); Paused; a sim's note (Snake's start and its game over). Full screen:
+        just START's options."""
+        if self.sim_opts is not None and self.time_set is not None:   # (the Clock's Set the time: screens/timeset.py)
+            key = self.time_card_key()
+        elif self.sim_opts is not None and s.key == "glow":   # (the LED backlight's card: screens/glow.py)
             key = self.glow_card_key()
         elif self.sim_opts is not None and s.key == "sound":   # (the Soundboard's: screens/soundboard.py)
             key = self.board_card_key()
-        elif self.sim_opts is not None and s.key == "band":    # (the Band's: screens/band.py)
-            key = self.band_card_key()
         elif self.sim_opts is not None:
             key = ("opts", s.key, self.sim_opts, tuple(self.sim_value(type(s), k) for k, _, _, _ in self.sim_rows(type(s))),
                    self.sim_box(), ACCENT)
         elif self.sim_full():
             return None
+        elif getattr(s, "ai_said", "") and not s.ai:   # (Snake: why its AI isn't playing, in full)
+            key = ("said", s.ai_said)
         elif s.paused:
             key = ("paused",)
         elif s.note():
@@ -381,21 +398,29 @@ class SimScreen:
         else:
             return None
         if key != self.sim_card[0]:
-            self.sim_card = (key, self.glow_opts_card(s) if key[:2] == ("opts", "glow") else
+            self.sim_card = (key, self.time_card(s) if key[0] == "time" else
+                             self.glow_opts_card(s) if key[:2] == ("opts", "glow") else
                              self.board_opts_card(s) if key[:2] == ("opts", "sound") else
-                             self.band_opts_card(s) if key[:2] == ("opts", "band") else
                              self.sim_opts_card(s) if key[0] == "opts" else self.sim_note(s, key))
         return self.sim_card[1]
 
     def sim_note(self, s, key):
-        """A card of a few lines: in the middle of the box (Paused), or at its foot (a sim's note). Its words
-        are kept pictures: they come back again and again."""
+        """A card of a few lines: in the middle of the box (Paused; why Snake's AI isn't playing, its words as many
+        lines as they take, five at most), or at its foot (a sim's note). Its words are kept pictures: they come
+        back again and again."""
         from ..fine import Image, ImageDraw
         bx0, by0, bx1, by1 = self.sim_layout()[0]
         rows = []                                      # ([(text, font, colour)...], height)
-        middle = key[0] == "paused"
-        if middle:
+        middle = key[0] in ("paused", "said")
+        if key[0] == "paused":
             rows.append(([("Paused", "head", TEXT)], 30))
+        elif key[0] == "said":
+            stopped = key[1].startswith(SNAKE_STOPPED)
+            rows.append(([("The AI stopped" if stopped else "The AI can't play", "head", TEXT)], 30))
+            probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+            for line in self.wrap(probe, key[1][len(SNAKE_STOPPED):] if stopped else key[1], self.fonts["small"],
+                                  min(470, bx1 - bx0 - 90), lines=5):
+                rows.append(([(line, "small", BODY)], 22))
         elif key[0] == "note":
             rows += [([(key[1], "head", TEXT)], 30), ([(key[2], "small", BODY)], 24)]
         tiles = [[self.sim_tile(t, f, colour, ROW) for t, f, colour in segs] for segs, _ in rows]
@@ -408,7 +433,7 @@ class SimScreen:
                                               outline=LINE + (255,))
         y = py
         for (segs, h), ts, rw in zip(rows, tiles, widths):
-            x = (W - rw) / 2 if middle else px
+            x = (W - rw) / 2 if key[0] == "paused" else px
             for tile in ts:
                 img.paste(tile, (int(round(x)) - 1, int(round(y + h / 2)) - tile.height // 2))
                 x += tile.width - 2
@@ -425,7 +450,10 @@ class SimScreen:
         W = 404
         probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
         lede = self.wrap(probe, s.blurb, F["small"], W - 44, lines=3)
-        top = 56 + 20 * len(lede) + 6
+        (bx0, by0, bx1, by1), _ = self.sim_box()
+        if 56 + 20 * len(lede) + 6 + 40 * len(rows) + 10 > (self.fb.h if self.fb else 480) - by0 - 8:
+            lede = []                                  # (more rows than the screen has room for under what it is:
+        top = 56 + 20 * len(lede) + 6                  #  the rows, all of them, and not that)
         H = top + 40 * len(rows) + 10
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
@@ -443,6 +471,11 @@ class SimScreen:
                 d.rounded_rectangle((10, y, W - 11, y + 36), radius=8, fill=co_mix(ROW, TEXT, 0.07))
                 d.rectangle((10, y + 9, 13, y + 27), fill=ACCENT)
             d.text((26, mid), label, font=F["small"], fill=TEXT if on else BODY, anchor="lm")
+            if rows[i][2] is None:                     # (a row A does something on: said, while it's the one picked)
+                if on:
+                    d.text((W - 24, mid), "Press A", font=F["small_b"], fill=ACCENT, anchor="rm")
+                y += 40
+                continue
             value, font, x1 = str(self.sim_value(type(s), key)), F["small_b"] if on else F["small"], W - 24
             if value.endswith(":latest"):              # (a model's usual name: Ollama's own word for it)
                 value = value[:-7]
@@ -454,7 +487,6 @@ class SimScreen:
                 d.text((x1 - d.textlength(value, font=font) - 10, mid), "◀", font=F["small"], fill=ACCENT,
                        anchor="rm")
             y += 40
-        (bx0, by0, bx1, by1), _ = self.sim_box()
         if self.sim_full():
             by1 -= self.FOOTER                         # (the buttons show along the bottom meanwhile)
         return img, ((bx0 + bx1 - W) // 2, max(by0, (by0 + by1 - H) // 2))
@@ -536,21 +568,21 @@ class SimScreen:
             sig = (s.key, self.tab, tuple(label for label, _ in s.stats()), ACCENT)   # (drawn at once)
             pkey = (sig, tuple(s.stats()), len(s.history), s.look())                  # (...or every 0.25 s)
             old = self.sim_panel[0]
-            fresh = not bare and (old is None or old[0] != sig or (s.look_now and pkey[-1] != old[-1])
-                                  or (pkey != old and now - self.sim_panel[2] >= 0.25))
+            fresh = self.sim_beside() and (old is None or old[0] != sig or (s.look_now and pkey[-1] != old[-1])
+                                           or (pkey != old and now - self.sim_panel[2] >= 0.25))
             if fresh:
                 self.sim_panel = (pkey, self.sim_numbers(s, sig), now)
-        img = self.sim_base[1].copy()
         (bx, by, _, _), inset = self.sim_box()
-        if not full and not bare:
+        if s.key == "sound" and self.bounce_quick():   # (its Bounce, the balls moving: the rest of the page kept, and
+            self.render_bounce(s, (bx + inset, by + inset))    # just its shape drawn: screens/bounce.py)
+            self.sim_taps(s)
+            return
+        img = self.sim_base[1].copy()
+        if not full and self.sim_beside():
             img.paste(self.sim_panel[1], self.sim_layout()[1][:2])
         s.draw(img, bx + inset, by + inset)
         if not card_open:
-            for box, name in getattr(s, "taps", ()):   # (a sim's own places to tap: the Soundboard's buttons, or
-                if isinstance(name, tuple):            #  something of its own: its Sequencer's cells)
-                    self.tappable(box, *name)
-                else:
-                    self.tappable(box, "keys", name)
+            self.sim_taps(s)
         if not full:
             for tile, mask, at in self.sim_base[2]:
                 img.paste(tile, at, mask)
@@ -571,23 +603,34 @@ class SimScreen:
             fb.show_part(img, dirty if fresh else box)
         self.sim_shown = (key, getattr(fb, "frames", None), now, whole_t)
 
+    def sim_taps(self, s):
+        """A sim's own places to tap: the Soundboard's buttons, or something of its own (its Sequencer's cells)."""
+        for box, name in getattr(s, "taps", ()):
+            if isinstance(name, tuple):
+                self.tappable(box, *name)
+            else:
+                self.tappable(box, "keys", name)
+
     def sim_msg(self, img, low=False):
         """A notice (toast) over the sim: as msg_pill draws it, from a kept picture of the words. Low: at
-        the foot of the screen (full screen has no buttons along the bottom). While the Bot's bored: what it says."""
+        the foot of the screen (full screen has no buttons along the bottom). While the Bot's bored: what it says.
+        Where the notice is (x0, y0, x1, y1), where that's known: None for the others."""
         from ..fine import ImageDraw
         if self.bored_said():
             self.bored_bubble(ImageDraw.Draw(img), low=low)
-            return
+            return None
         if not self.msg:
-            if self.group_shown():                     # (a line said in the group chat, popped up)
-                self.group_bubble(ImageDraw.Draw(img), low=low)
-            return
+            if self.group_shown() and (not self.rotten_on() or self.walkie_pop()):   # (a line said in the group chat,
+                self.group_bubble(ImageDraw.Draw(img), low=low)   # popped up: not over a game of Rotten; or on the
+                                                       # intercom)
+            return None
         W, H = self.fb.w, self.fb.h
         tile = self.sim_tile(self.msg, "small", PILL_TEXT, PILL)
         if tile.width > W - 70:                        # (a long one: shortened, as usual)
             self.msg_pill(ImageDraw.Draw(img))
-            return
+            return None
         mw = tile.width - 2 + 32
         y0 = H - 48 if low else H - self.FOOTER - 46
         ImageDraw.Draw(img).rounded_rectangle(((W - mw) / 2, y0, (W + mw) / 2, y0 + 34), radius=17, fill=PILL)
         img.paste(tile, ((W - tile.width) // 2, y0 + 17 - tile.height // 2))
+        return (W - mw) // 2 - 1, y0 - 1, (W + mw) // 2 + 2, y0 + 36

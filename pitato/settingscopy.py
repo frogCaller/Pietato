@@ -411,28 +411,6 @@ class Settings(Item):
         return clean_name(self.words(v), 60)
 
 
-class Marks(Item):
-    """Web's bookmarks."""
-
-    def keep(self, m):
-        return [dict(x) for x in m.www_marks() if isinstance(x, dict)]
-
-    def get(self, m):
-        return self.keep(m) or None
-
-    def clean(self, v, addr=""):
-        out = [{"url": x["url"][:2000], "title": clean_name(x.get("title"), 120)}
-               for x in (v if isinstance(v, list) else [])[:200]
-               if isinstance(x, dict) and isinstance(x.get("url"), str) and re.match(r"https?://\S+$", x["url"])]
-        return out or None
-
-    def put(self, m, v):
-        m.www_marks()[:] = v
-
-    def said(self, v):
-        return f"{len(v)} bookmark" + ("" if len(v) == 1 else "s")
-
-
 def look_ok(key, v):
     if key == "wallpaper":                             # (Picture: a picture of the other one's, not here)
         return v in WALLPAPERS and v != "Picture"
@@ -493,7 +471,6 @@ ITEMS = [
           first=finance_first),
     BotFile("bot", "The Bot", [("bot.txt", False)], bot_words, was={"bot.txt": "friend.txt"}),
     Settings("weather", "Weather's location", ("location", "units"), place_ok, weather_words),
-    Marks("marks", "Web bookmarks"),
     Settings("look", "How it looks", LOOK_KEYS, look_ok,
              lambda v: ", ".join(str(v[k]) for k in ("wallpaper", "home_style", "accent", "look") if v.get(k))
              or "Its clock"),

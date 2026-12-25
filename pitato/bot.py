@@ -1,6 +1,7 @@
 """The bot: a model on another computer, through Ollama."""
 import glob
 import io
+import ipaddress
 import json
 import os
 import re
@@ -13,9 +14,11 @@ import urllib.request
 import uuid
 
 from .config import clean_name, read_config, read_own_bytes
+from .handheld import is_handheld
 from .listen import WAKE, tidy_phrase, wake_name
 from .util import UA
 from .net import OLLAMA_OPENER, read_capped
+from .system import is_pc
 
 
 # ---- the bot: a model on another computer, through Ollama ---------------------------------------------
@@ -40,6 +43,8 @@ FRIEND_HEAD = ("# Bot: a computer on your network running Ollama. On that comput
 FRIEND_PERSONA = ("You are a friendly little bot who lives on a small handheld screen: a Raspberry Pi "
                   "in a game-console case. Reply in one to three short sentences, as it has to fit on that "
                   "screen. Plain text: no emoji, no quotation marks, no markdown, no stage directions.")
+FRIEND_ON = "a small handheld screen: a Raspberry Pi in a game-console case"   # ...where it lives, on a Pi; elsewhere:
+FRIEND_ON_PC, FRIEND_ON_HANDHELD = "a computer's screen", "the screen of a handheld game console"
 # Settings > Bot > How it talks: (its key in bot.txt, its name, how it talks to its model, the words it says as it
 # does what you asked, what it says first when a timer or a reminder comes due). A persona of your own in bot.txt
 # is how it talks to its model, whichever this is.
@@ -223,6 +228,37 @@ def friend_tidy(text, limit=FRIEND_LIMIT):
     return line
 
 
+HERE_OLLAMA = "127.0.0.1"        # this Pietato's own Ollama, if it has one (decision models there: yours to pick too)
+
+
+def ollama_is_here(server):
+    """That computer with Ollama is this one: localhost, this machine's name, or an address of its own (the one it
+    reaches that address from: nothing's sent)."""
+    url = ollama_url(server)
+    host = (urllib.parse.urlsplit(url).hostname or "") if url else ""
+    if not host:
+        return False
+    if host in ("localhost", "::1") or host.startswith("127."):
+        return True
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:                                # (a name: this machine's own, or not; nothing looked up)
+        return host.lower().removesuffix(".local") == socket.gethostname().lower()
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((host, 9))
+            return s.getsockname()[0] == host
+    except OSError:
+        return False
+
+
+def ollama_where(server):
+    """A computer with Ollama as it's said: its address, and its port only when it isn't Ollama's own."""
+    url = ollama_url(server)
+    where = url.split("://", 1)[-1] if url else (server or "").strip()
+    return where[:-len(":11434")] if where.endswith(":11434") else where
+
+
 def ollama_url(server):
     """http://address:11434 from what was typed: an address or a name, a port or not. Only the
     machine and the port are kept: Ollama's calls are always at the top."""
@@ -253,6 +289,10 @@ class CantSee(ValueError):
     def __init__(self, model):
         super().__init__(FRIEND_BLIND.format(model=model))
         self.model = model
+
+
+class ModelTrouble(ValueError):
+    """A decision model Ollama won't run on that computer, and why (in its words): another one there might."""
 
 
 def cant_see(error, images):
@@ -320,10 +360,10 @@ def ollama_decide(server, model, state, instructions, choices, timeout, images=N
         if e.code == 404 and "model" not in e.detail.lower():
             raise ValueError("That computer's Ollama is too old for decision models (0.35 or newer)")
         if e.code == 404:
-            raise ValueError(f"That computer doesn't have {model}")
+            raise ModelTrouble(f"That computer doesn't have {model}")
         if cant_see(e, images):
             raise CantSee(model)
-        raise ValueError(f"{model} couldn't decide: {e.detail}")
+        raise ModelTrouble(e.detail if model in e.detail else f"{model} couldn't decide: {e.detail}")   # (named once)
     answer = (got.get("answers") or {}).get("pick") or {}
     pick = answer.get("choice")
     if pick not in choices:
@@ -728,6 +768,8 @@ class Friend:
         want = (self.conf.get("style") or "").strip().lower()
         key, name, voice, ok, hey = next((s for s in FRIEND_STYLES if s[0] == want), FRIEND_STYLES[0])
         persona = FRIEND_PERSONA.replace(" Reply in", f" {voice} Reply in", 1) if voice else FRIEND_PERSONA
+        if is_pc() or is_handheld():                  # (never told that it's on a Pi where it isn't)
+            persona = persona.replace(FRIEND_ON, FRIEND_ON_PC if is_pc() else FRIEND_ON_HANDHELD, 1)
         return {"key": key, "name": name, "persona": persona, "ok": ok, "hey": hey}
 
     def own_name(self):

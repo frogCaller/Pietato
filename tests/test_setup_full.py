@@ -129,6 +129,12 @@ if not ONLY or "ok" in ONLY:
     check(f"...as the player only ({report(fs, 'BLUEALSA')})", report(fs, "BLUEALSA") ==
           "[# Pietato (setup.sh): sound to Bluetooth headphones and speakers, the Pi as the player|[Service]|"
           f"ExecStart=|ExecStart={F}/bin/bluealsa -p a2dp-source|]")
+    air = [x for x in stub if "shairport-sync" in x]
+    check(f"...AirPlay: Shairport Sync put in, not started as it is, its own service left off ({air})",
+          [x for x in air if not x.startswith("dpkg")] == ["systemctl mask shairport-sync",
+                                                          "apt-get install -y shairport-sync",
+                                                          "systemctl unmask shairport-sync",
+                                                          "systemctl disable --now shairport-sync"])
     k = fs.index("All set. Reboot to start.")
     check(f"All set at the end, and no word of stopping early ({fs[k - 1:k + 1]}, exit {report(fs, 'SETUP EXIT')})",
           STOPPED not in fs and report(fs, "SETUP EXIT") == "0")

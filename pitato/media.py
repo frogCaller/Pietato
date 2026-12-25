@@ -12,8 +12,8 @@ import time
 import uuid
 
 from .theme import CUSTOM, custom_rgb, MUTED, nearest_accent, rgb_of, set_accent, set_custom, set_look, TEXT
-from .config import (clean_name, home_dir, HOME_STYLE_WAS, SCREEN_MODES, SETTINGS_DEFAULT, SETTINGS_GONE, STATE_FILE,
-                     TURN_DEGREES, WEB_PORT, web_private)
+from .config import (clean_name, home_dir, HOME_STYLE_WAS, LIGHT_WAS, SCREEN_MODES, SETTINGS_DEFAULT, SETTINGS_GONE,
+                     STATE_FILE, TURN_DEGREES, WEB_PORT, web_private)
 from .util import classify, clock, FILE_KINDS, find_files, IMAGE_EXTS, item, looks_like_text, title_of
 from .system import SysHistory, has_desktop, is_pc, on_pc, system_info, system_numbers, system_stopping
 from .handheld import has_emulationstation
@@ -46,7 +46,6 @@ from .snake import SnakeBrain
 from .shrink import Shrinker
 from .update import Updater
 from .computers import Computers
-from .www import Loader as PageLoader
 from .gpicase import (busy, case_kind, DOCK_MOST, DOCK_QUIET, DOCK_SETTLE_IN, DOCK_SETTLE_OUT, DOCK_WINDOW,
                       DockWatch, dock_tried, note_dock_restart, started_on_tv, SwitchWatch)
 from .inputs import HALT_TIDY, HALT_WAIT, KeyReader, show_shutdown_lines
@@ -54,8 +53,9 @@ from .screens.sims import SIMS
 from .screens.draw import DrawScreen
 from .screens.home import HomeScreen
 from .screens.keyboard import KeyboardScreen
-from .screens.player import PlayerScreen
+from .screens.player import GAME_KEYS, PlayerScreen
 from .screens.plex import PlexScreen
+from .screens.plexfree import FreeFilmScreen
 from .screens.jellyfin import JellyfinScreen
 from .screens.photos import PhotoScreen
 from .screens.reading import ReadingScreen
@@ -84,45 +84,52 @@ from .screens.progs import ProgScreen
 from .screens.sketch import SketchScreen
 from .screens.hasettings import HaSettingsScreen
 from .screens.websettings import WebSettingsScreen
-from .screens.www import WwwScreen
 from .screens.chromium import ChromiumScreen
 from .screens.rest import REST_TICK, RestScreen
 from .screens.handoff import HandoffScreen, SEND_AGAIN
 from .screens.attract import AttractScreen
-from .screens.notes import NotesScreen
-from .screens.fortune import FortuneScreen
 from .screens.together import TogetherScreen
 from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
+from .screens.walkie import WalkieScreen
+from .screens.airplay import AirplayScreen
+from .screens.settingscopy import CopyScreen
+from .screens.mouse import MouseScreen
 from .screens.group import GroupScreen
-from .screens.fishtank import FishScreen
+from .screens.timeset import TimeSetScreen
 from .screens.lobby import LobbyScreen
 from .screens.party import PartyScreen
 from .screens.soundboard import SoundboardScreen
 from .screens.bounce import BounceScreen
 from .screens.sequencer import SequencerScreen
-from .screens.band import BandScreen, Brain as BandBrain
+from .screens.rotten import RottenScreen
 from .screens.glow import GlowScreen
 from .screens.oled import OledScreen
 from .screens.eink import EinkScreen
+from .screens.dualeye import DualEyeScreen
+from .screens.hats import HatScreen
+from .screens.lcd import LcdScreen
 from .screens.music import MusicScreen
 
 _SAVING = threading.Lock()     # (state.json written one at a time: the shrinker's and radio's threads save too)
 UPDATE_STEP = 0.233            # seconds between the update screen's dots lighting up, one after another
 VT_WAKE = 0.5                  # seconds on the terminal's console, on the way to media mode's, waking a PC's screen
 SCREEN_LOOK = 5.0              # seconds between looks for a screen, where there's none (screen_tick)
+SETUP_SEED = "setup-settings.json"   # setup.sh's settings for it, beside STATE_FILE: taken in as it starts (take_setup)
+BOOT_ID = "/proc/sys/kernel/random/boot_id"   # (this start of the Pi's: the one setup.sh turned SPI on in, or not)
 
 
-class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, JellyfinScreen,
+class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, FreeFilmScreen, JellyfinScreen,
             PhotoScreen, ReadingScreen, ChannelScreen, RadioScreen, FinanceScreen, CharacterScreen,
             RemoteScreen, LightsScreen, CameraScreen, BotScreen, AssistScreen, SimScreen,
             SnakeScreen, GameScreen, SettingsScreen, HotspotScreen, BluetoothScreen, ControllerScreen, WeatherScreen,
             WebScreen,
             ComputersScreen, ProgScreen, PiholeScreen, SysDashScreen, SketchScreen, HaSettingsScreen,
-            WebSettingsScreen, WwwScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
-            KonamiScreen, NotesScreen, FortuneScreen, PilotScreen, GroupScreen, FishScreen,
-            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, SoundboardScreen, BounceScreen,
-            SequencerScreen, BandScreen, MusicScreen):
+            WebSettingsScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
+            KonamiScreen, PilotScreen, MouseScreen, GroupScreen, TimeSetScreen,
+            LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
+            SoundboardScreen, BounceScreen, SequencerScreen, RottenScreen, MusicScreen,
+            WalkieScreen, AirplayScreen, CopyScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
 
@@ -201,9 +208,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.net_saving = None       # ...the one now: {"src", "name", "done", "size"}
         self.net_saved = collections.deque()   # ...how each went, for the screen's thread to say
         self.camera = Camera()
-        self.camera.on_select = self.camera_select
+        self.camera.on_select = self.camera_full_flip       # (SELECT let go quickly, on one that turns)
+        self.camera.on_start_hold = self.camera_start_hold  # (START held, on one that turns)
         self.cam_list = False        # the Camera tab shows your cameras rather than one's picture
         self.cam_sel = 0
+        self.grid_sel = 0            # the grid's picked camera (several of yours at once): its place among yours
+        self.grid_img = None         # ...the grid as last drawn, when, on the whole screen or not: pictures go on it
         self.cam_menu = None         # a camera's settings (START on your cameras): {"addr", "sel"}
         self.cam_bot = None          # what the bot said it sees (SELECT): {"addr", "busy", "text", ...}
         self.friend = Friend()
@@ -243,15 +253,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.rest_wifi = None        # ...Wi-Fi's own power saving, turned on while it rests (its name: to turn off after)
         self.sims = {}               # Apps' sims, by key (each made the first time it's opened)
         self.board = None            # the Soundboard, once it's been opened (screens/soundboard.py)
-        self.gig = None              # the Band, while its page is up (screens/band.py)
-        self.band_brain = BandBrain()   # ...and who decides for its players: a decision model on your bot's computer
-        self.brain = SnakeBrain()     # Snake's AI: a decision model on your bot's computer
+        self.brain = SnakeBrain()     # Snake's AI: a decision model on your bot's computer (or this Pietato's own)
         self.brain_asked = None       # (game, step, round) it was last asked about
         self.brain_told = None        # ...and (that, what it was told about each move there), for the page
         self.brain_round = 0          # (one more each time it wakes up: an answer from before isn't used)
         self.brain_frame = 1.0 / SIM_FPS  # seconds a frame takes, of late (an answer's used on the next)
         self.brain_warned = set()     # models it's said can't keep up
-        self.brain_server = ""        # ...on which computer
         self.brain_looking = False    # it's asking which decision models there are
         self.game = None             # one of your own games, while it runs (pitato/games.py)
         self.game_menu = None        # ...its menu (HOME): {"sel", "confirm", "bg"}
@@ -266,21 +273,18 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.games_dir = None        # the Games tab's folder open: a console's (sys:gba), recent, fav, all; or None
         self.games_all = []          # every game (find_games), as the Games tab was last loaded
         self.home_drawn = None       # the view drawn last (the home screen come to anew: the Games icon moves on)
-        self.note_path = None        # Notes: the note on its page (None: a new one, not kept yet: screens/notes.py)
-        self.note_changed = None     # ...when you last typed in it, till it's kept
-        self.notes_reading = False   # ...a keyboard types into it (its page is up)
-        self.notes_kbs = frozenset()  # ...the keyboards that do
-        self.notes_aloud = False     # ...it's being read out loud
         self.sim_opts = None         # a sim's START card: the row picked on it, or None
         self.sim_t = None            # when the sim on screen last moved on
         self.lofi = None             # Now playing's lofi art (pitato/lofi.py), once it's been on
         self.lofi_card = (None, None)   # ...what's playing, in its corner: (what it says, its picture)
         self.lofi_next = 0.0         # ...when its next frame's due
-        self.beat_game = None        # Now playing's Game beat (pitato/beatgame.py), once it's been on
+        self.beat_game = None        # Now playing's Rhythm Survivor (pitato/beatgame.py), once it's been on
         self.game_next = 0.0         # ...when its next frame's due
         self.game_place = None       # ...where the song was heard at its last frame (the ear's beats since then)
         self.game_took = 0.0         # ...how long its last frame took to draw (the next: no sooner than half again)
         self.game_kept = {}          # ...its words along its top and foot, as last drawn (screens/player.py)
+        self.game_said = (0, 0.0, 0.0, -9.0)   # ...its frames lately, for the log: (how many, the time they took,
+                                               # since when, the last one's)
         self.sim_next = 0.0          # when its next frame is due
         self.sim_due = None          # ...for which sim, with which options (another, or them changed: one now)
         self.sim_base = (None, None, None)       # what doesn't move: (what it shows, it, the box's corners)
@@ -305,6 +309,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.today_sel = 0           # the thing picked on the Today page
         self.face_next = 0.0         # the bot's face: when it next looks different (a blink, a glance)
         self.face_step = False       # ...and it's to be drawn again (just it)
+        self.bounce_step = False     # Bounce's next frame's due (screens/bounce.py): just its shape and balls
+        self.walkie_open()           # Home > Intercom (screens/walkie.py): what's said here, and on your others
+        self.walkie_step = False     # ...its button's ring, as loud as it is now: just it
         self.face_shot = None        # ...the page it was drawn on: (it, where the face is, the screen's count, where)
         self.pie = PieInk(cameras=self.pie_cameras)   # PiE-ink on another Pi: asked first for what it has
         self.camera.on_pie = self.pie_heard
@@ -326,6 +333,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.fin_status = None       # "Looking…", or why it couldn't
         self.fin_token = 0           # (a search's answer is used only if it's the latest)
         self.last_shot = None        # a picture the Camera tab just saved, to select in Photos
+        self.last_video = None       # ...and a video, to select in Videos
         self.hass = HomeAssistant()
         self.lights = HomeLights()   # the Lights page, through the same Home Assistant
         self.pihole = Pihole()       # the Pi-hole page (in the Home tab), from Pi-hole itself
@@ -384,8 +392,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.handoff_to = None                 # the other Pietato a game, a video or a song goes to (screens/handoff.py)
         self.file_menu = None                  # HOME on what you're looking at: its menu (View on another Pietato)
         self.send_due = 0.0                    # ...X pressed once: X again before this sends what's playing
-        self.attract = None                    # a game playing by itself (Settings > Attract mode: screens/attract.py)
-        self.attract_wait = 0.0                # ...no games to play: not looked for again till then
+        self.attract = None                    # left alone: the Bot's face, then what it does (screens/attract.py)
         self.stirs = 0                         # how many times something's happened (a button, the web page)
         self.whose = None                      # a game started that has a guest here: whose game, asked
         self.invite = None                     # another of your Pietatos asking to play a game together (A or B:
@@ -451,14 +458,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.learn = None           # Settings > Controller: setting up a controller's buttons
         self.pads = None            # the controllers plugged in (the input loop sets this)
         self.pad_used = None        # ...the one last pressed: Settings > Swap A and B changes its buttons
-        self.www = None              # Web: the page open (its first page, a list, while it isn't shown)
-        self.www_shown = False
-        self.www_wait = None         # ...a page on its way: {"url", "host", "keep"}
-        self.www_back = []           # ...the pages before it
-        self.www_loader = PageLoader()
-        self.www_pics = collections.OrderedDict()   # ...its pictures, ready to draw (False: they couldn't be had)
-        self.www_pic_asked, self.www_pic_queue = set(), collections.deque()
-        self.www_pic_lock, self.www_pic_threads = threading.Lock(), 0
         self.chromium = None         # Chromium (a Pi 4's or 5's), while it's up: pitato/chromium.py
         self.chrome_menu = None      # ...its menu (HOME), on Pietato's screen: {"sel", "confirm"}
         self.chrome_url = None       # ...where it opens, the first time (its buttons shown first)
@@ -472,9 +471,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                                     # your Pietatos controlling this one, the same)
         self.lock = threading.Lock()
         self.state = {"pos": {}, "dur": {}, "settings": {}, "radio": {}, "cam_turn": {}, "cam_flip": {},
-                      "cam_flip_v": {}, "www": {}, "pilot": {},   # (pilot: another's web page password, by its address)
-                      "glow": {}}                                 # (glow: lights on your network that had this one's
-                                                                  #  beats, the last time it ran: screens/glow.py)
+                      "cam_flip_v": {}, "pilot": {},   # (pilot: another's web page password, by its address;
+                      "mice": {},                      #  mice: the ESP32 boards there have been, by theirs)
+                      "glow": {}}                      # (glow: lights on your network that had this one's beats, the
+                                                       #  last time it ran: screens/glow.py)
         self.fonts = None
         self.load_state()
         self.camera.turns = self.state["cam_turn"]   # (a camera's picture turned: kept with the rest)
@@ -499,8 +499,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                                lambda: "C" if self.setting("units") == "°C" else "F", pie=self.pie)
         self.weather.on_change = self.weather_drawn
         self.group_setup()                             # (Apps > Group chat: your Pietatos talking: screens/group.py)
-        self.fish_setup()                              # (Apps > Fish Tank: its fish lives on: screens/fishtank.py)
-        self.camera.on_fish = self.fish_heard          # (...and hears your others' where theirs are)
+        self.time_setup()                              # (Apps > Clock's Set the time: a time zone kept here)
 
     # -- settings ------------------------------------------------------------
     def setting(self, key):
@@ -509,8 +508,12 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return "Full screen" if v == "Fill" else "Fit"          # "Fill" is its old name
         if key == "home_style" and v in HOME_STYLE_WAS:
             return HOME_STYLE_WAS[v]                                # (what the styles were called at first)
+        if key == "lcd_led" and v in LIGHT_WAS:
+            return LIGHT_WAS[v]                                     # (...and a Whisplay HAT's light's choice)
         if key == "start" and v == "Desktop" and not has_desktop():
             return SETTINGS_DEFAULT.get(key)                        # (its desktop's gone since: the home screen)
+        if key == "start" and v == "Terminal UI":
+            return SETTINGS_DEFAULT.get(key)                        # (an earlier Pietato's choice, gone since: too)
         return SETTINGS_DEFAULT.get(key) if v is None else v
 
     def accent_shared(self):
@@ -557,6 +560,39 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             pass
         for key in SETTINGS_GONE:                      # (a setting there isn't any more: forgotten)
             self.state["settings"].pop(key, None)
+        self.take_setup()
+
+    def take_setup(self):
+        """Settings setup.sh left for it, beside its own (its Whisplay HAT question: that HAT's screen as this
+        Pietato's, the other HATs off; or its screen off): taken in as it starts (ones it has, as words), kept, and
+        setup.sh's file gone. The Pi's SPI turned on for it since the Pi last started: the LCD says to restart."""
+        path = os.path.join(os.path.dirname(STATE_FILE), SETUP_SEED)
+        try:
+            with open(path) as f:
+                seed = json.load(f)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError):
+            seed = None
+        if isinstance(seed, dict) and isinstance(seed.get("settings"), dict):
+            got = {k: v for k, v in seed["settings"].items()
+                   if k in SETTINGS_DEFAULT and isinstance(v, str) and len(v) <= 60}
+            self.state["settings"].update(got)
+            print(f"setup.sh's settings taken in: {', '.join(f'{k} {v}' for k, v in got.items()) or 'none'}",
+                  flush=True)
+            self.save_state()
+            boot = seed.get("spi_boot")
+            try:
+                with open(BOOT_ID) as f:
+                    now = f.read().strip()
+            except OSError:
+                now = ""
+            if isinstance(boot, str) and boot and boot == now:
+                self.lcd_restart = True                # (SPI's in config.txt, and on once the Pi restarts)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     def save_state(self):
         try:
@@ -654,14 +690,18 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
 
     def web_holds(self):
         """Where a button held down on the web page's remote is held down here too, till it's let go of there: a game
-        on the screen, and a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
-        while X or Y is, as with a controller). Anywhere else it's pressed once, and again and again while it's held,
-        as the menus want."""
-        return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page())
+        on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
+        while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
+        throws while A is), a computer or a TV this one's controlling (Home > Control another Pietato: held there as
+        long), Home > Intercom (you talk while A or X is), and Games > Rotten (your potato walks while the d-pad's
+        held). Anywhere else it's pressed once, and again and again while it's held, as the menus want."""
+        return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
+                                or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
+                                or bool(self.pilot_sticks()) or self.walkie_page() or self.rotten_walks())
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""
-        return self.on_camera_page() or (
+        return self.on_camera_page() or self.rotten_walks() or (
             self.on_sim_page() and self.sim_opts is None and getattr(SIMS.get(LIBRARY[self.tab].get("sim")), "holds", False))
 
     def tick_limit(self):
@@ -670,19 +710,23 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return REST_TICK                           # (resting: a look around once a second)
         if self.pilot_on():                            # (controlling another of yours: HOME's ring, as it's held)
             return self.pilot_tick_limit()
+        if self.walkie_page() and (self.walkie_going() or self.walkie_down()):   # (its button's ring, as loud as it
+            return 0.05                                # is; or A's down there, and may be held)
+        if self.plex_pending is not None and self.proc:    # (on or back in a Plex video, once you've stopped pressing)
+            return max(0.02, min(0.1, self.plex_pending_t - time.monotonic()))
         if self.view == "update":
             return max(0.0, min(0.25, self.update_next - time.monotonic()))   # (its dots' next step)
         if self.now_art():
             return max(0.0, min(0.25, self.lofi_next - time.monotonic()))   # (the lofi art's next frame)
         if self.now_game() and not self.paused:
-            return max(0.0, min(0.25, self.game_next - time.monotonic()))   # (Game beat's next frame)
+            return max(0.0, min(0.25, self.game_next - time.monotonic()))   # (Rhythm Survivor's next frame)
         if self.now_moving():                          # (Now playing's glow and its bars: their next frame)
             return max(0.0, min(0.25, self.pulse_next - time.monotonic()))
         if self.on_sim_page() and self.sim_opts is None:      # (its next frame; the Clock's: a second or so off)
             return max(0.0, min(0.25 if self.sim_paced() is not None else 0.05, self.sim_next - time.monotonic()))
         if self.on_face_page() or self.on_char_page():   # (the bot's face: as it next changes)
             return max(0.0, min(0.25, self.face_next - time.monotonic()))
-        return 0.1 if self.on_camera_page() else 0.25
+        return 0.1 if self.on_camera_page() or self.on_camera_grid() else 0.25
 
     def load_tab(self, i):
         tab = LIBRARY[i]
@@ -691,6 +735,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                              for p in find_files(tab["dirs"], tab["exts"])]
             if tab["kind"] == "video":
                 self.shrinker.poke()                   # (any new ones too big for this Pi: made smaller)
+                paths = [it["src"] for it in self.items[i]]
+                if self.last_video in paths:           # (the video just made on the Camera tab)
+                    self.sels[i] = paths.index(self.last_video)
+                    self.last_video = None
         elif tab["type"] == "photos":
             files = find_files(tab["dirs"], IMAGE_EXTS)
             files.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
@@ -706,7 +754,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             rows = []
             for name in tab["children"]:
                 ci = next(k for k, t in enumerate(LIBRARY) if t["name"] == name)
-                rows.append(dict(item("grp:" + name, name, "child", str(ci), sub=LIBRARY[ci].get("about", "")),
+                about = on_pc(LIBRARY[ci].get("about", ""))   # (htop's: what's running on the Pi, or the PC)
+                rows.append(dict(item("grp:" + name, name, "child", str(ci), sub=about),
                                  icon=LIBRARY[ci].get("badge", "")))
             self.items[i] = rows
         elif tab["type"] == "radio":
@@ -789,9 +838,11 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         elif tab["type"] == "camera":
             self.friend.load(self.friend_files())     # (SELECT: the bot, if there's one)
             self.camera.load(tab["files"], last=self.state.get("camera"))
+            self.camera.grid_on = bool(self.state.get("cam_grid")) and len(self.camera.cams) > 1   # (as it was left)
             self.camera.on_change = self.camera_changed
             self.camera.on_frame = self.camera_frame
             self.camera.on_saved = self.picture_saved
+            self.camera.on_recorded = self.video_saved
             if not self.camera.addr:
                 self.cam_list = True
             if self.active and self.tab == i and self.view == "list":
@@ -800,8 +851,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 else:
                     self.camera.start()
             self.items[i] = []
-        elif tab["type"] == "www":
-            self.items[i] = self.www_rows()
         elif tab["type"] == "games":
             self.items[i] = self.games_rows()
         elif tab["type"] == "sim":
@@ -947,26 +996,31 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         return isinstance(self.fb, NoScreen)
 
     def needs_screen(self, what):
-        """Something that draws on the screen itself (a video, a game, one of Apps' programs, Chromium), asked for
-        where there's none: said, on the web page too, and True."""
-        if not self.no_screen():
+        """Something that draws on the screen itself (a video, one of Apps' programs, Chromium), asked for where
+        there's none, or none it can draw on (a 1.69 inch LCD as this Pietato's screen: only Pietato draws on that,
+        its menus and a game's pictures): said, on the web page too, and True."""
+        if not self.no_video():
             return False
-        self.web_said = f"There's no screen here for {what}"
+        self.web_said = f"This screen can't show {what}" if self.lcd_screen() else f"There's no screen here for {what}"
         self.toast(self.web_said, 4)
         return True
 
     def screen_tick(self, now):
-        """No screen: looked for every few seconds. One's there now (a TV plugged in since): the menus go on it, where
-        they were."""
-        if now < self.screen_look or not self.no_screen():
+        """No screen, or only a 1.69 inch LCD as this Pietato's: one's looked for every few seconds. One's there now (a
+        TV plugged in since): the menus go on it, where they were, and the LCD's dark. (Not in the middle of a game
+        on the LCD: once that's over.)"""
+        if now < self.screen_look or not self.no_video():
             return
         self.screen_look = now + SCREEN_LOOK
+        if self.lcd_screen() and self.game is not None:
+            return
         try:
             fb = Framebuffer()
         except Exception:                              # (none yet)
             return
         print("a screen's turned up: the menus are on it now", flush=True)
-        self.fb = fb
+        was, self.fb = self.fb, fb
+        self.lcd_left(was)                             # (the LCD, if it had them: dark)
         self.rest_end()                                # (awake, if it was resting with nobody at the web page)
         self.forget_drawn()                            # (the menus may be another size on it)
         self.fine_scale()
@@ -989,8 +1043,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         """Every picture kept to draw quicker, forgotten: they were drawn at another scale, or in the other look."""
         self.forget_drawn()
         self.friend_pics, self.lofi_card, self.cam_base, self.sketch_fit = {}, (None, None), None, None
-        for kept in (self.sim_tiles, self.game_pics, self.icons, self.wx_icons, self.thumbs, self.www_pics,
-                     self.web_icons):
+        self.grid_img = None
+        for kept in (self.sim_tiles, self.game_pics, self.icons, self.wx_icons, self.thumbs, self.web_icons):
             kept.clear()
 
     def look_changed(self):
@@ -1002,8 +1056,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.face_shot = None
         for sim in self.sims.values():
             sim.relook()
-            if sim.pale_defaults:                      # (Notes' paper and ink, till you pick them: the look's)
-                sim.configure({k: self.sim_value(type(sim), k) for k in sim.pale_defaults})
 
     def enter(self):
         try:
@@ -1016,6 +1068,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.fb = NoScreen()                   # draw on. The menus are drawn all the same, for the web page)
                 self.screen_look = time.monotonic() + SCREEN_LOOK
                 print(f"no screen ({ex}): the menus are drawn for the web page", flush=True)
+                try:
+                    self.lcd_start()                   # (...and on a 1.69 inch LCD, set to be this Pietato's screen)
+                except Exception as ex:                # (never media mode's end: the web page has the menus)
+                    print(f"lcd: not this Pietato's screen: {ex!r}", flush=True)
             if getattr(self.fb, "power", None):        # (on, whatever it was left as: a rest that didn't end)
                 self.fb.power(True)
             self.fine_scale()
@@ -1069,7 +1125,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if not self.active:
             return
         self.rest_end()                                # (the screen on again, for the terminal)
-        self.notes_save()                              # (what you typed in Notes, kept)
         self.chromium_close()                          # (its console's: media mode's in front again first)
         self.prog_stop()
         if self.learn:                                 # the controller's buttons go back to keys
@@ -1107,13 +1162,14 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.ttyfd = None
             self.console_cursor(True)                  # (the console as it was, cursor and all)
         if self.fb:
+            if self.lcd_screen():
+                self.lcd_hat_stop()                    # (a Whisplay HAT's light and button first: they share its pins)
             self.fb.close()
             self.fb = None
         subprocess.run(["chvt", self.prev_vt])
         screen_out.terminal_turn_now()                 # (the terminal turned as the screen is: in text mode now)
 
     def shutdown(self):
-        self.notes_save()                              # (what you typed in Notes, kept first)
         self.eink_stop()                               # (an e-ink starts going white: it takes a couple of seconds)
         self.rest_end()                                # (the screen on again: "Shutting down" goes on it)
         self.chromium_close(wait=True)                 # (first, as it's on a console of its own: it goes too)
@@ -1124,10 +1180,13 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.computers.close_all()
         self.close_viewer()
         self.ears.stop()
+        self.walkie_close()                            # (what's being said here, or heard: over)
         self.camera.stop()
         self.camera.close()
         self.glow_stop()                               # (the LED backlight's LEDs dark)
         self.oled_stop()                               # (...and the OLED screen)
+        self.dual_stop()                               # (...and the DualEye module's eyes)
+        self.lcd_stop()                                # (...and a 1.69 inch LCD)
         self.oled_out_stop()
         self.ear_stop()                                # (...and Now playing's ear for the beat)
         self.lamps_stop()
@@ -1332,8 +1391,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.pilot_start(it)
         elif kind == "gamedir":
             self.games_open_dir(it)
-        elif kind in ("wwwgo", "wwwsearch", "wwwtype", "wwwchromium", "wwwpage"):
-            self.www_open_row(it)
         elif kind == "radiodir":
             self.radio_open(it["src"], it["title"])
         elif kind == "chdir":
@@ -1357,9 +1414,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         elif kind == "radiosearch":
             self.open_keyboard("Station name", "", lambda text: self.radio_open("search:" + text, f"“{text}”"))
         elif kind == "plexwant":
-            self.toast("That one isn't on your Plex server")
+            self.toast(self.plex_want_say(it), 4)
         elif kind == "plexdir":
-            self.plex_open(it["src"], it["title"], context=it.get("ptype", ""))
+            self.plex_open(it["src"], it["title"], context=it.get("ptype", ""), at=it.get("at"))
         elif kind == "jfsearch":
             self.open_keyboard("Search Jellyfin", "", lambda q: self.jf_open("search:" + q, f"“{q}”"))
         elif kind == "jfdir":
@@ -1428,7 +1485,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.system_show(self.system_rows())
 
     def show_update(self):
-        """The update under way: its screen, till the Pi restarts (or the update doesn't work)."""
+        """The update under way: its screen, till Pietato starts again (the Pi restarting, for an update that changed
+        more than Pietato's own files), or the update doesn't work."""
         if self.proc:
             self.stop()                                # (nothing plays over it)
         self.view = "update"
@@ -1467,8 +1525,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if waiting != act or time.monotonic() > until:
             self.confirm = (act, time.monotonic() + 4)
             if act == "update":
-                self.toast("Press A again to update. The Pi restarts when it's done" if self.updater.available()
-                           else "Press A again to get the newest version. If there is one, the Pi restarts", 4)
+                self.toast("Press A again to update. Pietato restarts when it's done" if self.updater.available()
+                           else "Press A again to get the newest version. If there is one, Pietato restarts", 4)
             elif act == "desktop":
                 self.toast("Press A again for the desktop. " + self.desktop_back(), 4)
             elif act == "es":
@@ -1677,6 +1735,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.guests_tell(ip)                       # (a game of its own, played on here: it takes it home)
         if msg.get("pietato") == 1 and "hotspot" in msg:
             self.hotspot_heard(ip, msg)                # (a newer hotspot than this one's: taken)
+        if msg.get("pietato") == 1 and "talk" in msg:
+            self.group_talk_heard(msg)                 # (Bot chat turned on or off since it was here: taken too)
 
     def share_tell(self, ip):
         """This Pietato's beacon, straight to one at ip."""
@@ -1715,6 +1775,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             tag = self.hotspot_tag()                   # (which hotspot it has: an older one's taken from it)
             if tag:
                 beacon["hotspot"] = tag
+            beacon["talk"] = [self.group_talk_at(), 1 if self.setting("group_talk") != "Off" else 0]   # (Bot chat,
+                                                       # on or off, and since when: the latest said is taken by all)
         return beacon
 
     def web_shared(self):
@@ -1767,6 +1829,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
     def tick(self):
         """Called every loop: track position, move on when something ends."""
         now = time.monotonic()
+        if self.bounce_only(now):                      # (Bounce, many times a second: most of them, just its balls)
+            return
         while self.soon_jobs:
             job = self.soon_jobs.popleft()
             try:
@@ -1777,21 +1841,20 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.net_tick()
         if self.net_saving or self.net_saved:
             self.net_save_tick(now)
-        if self.notes_reading or self.note_changed is not None or self.notes_shown():
-            self.notes_tick(now)                       # (Notes: the keyboard types into it while it's up; kept)
-        if self.view == "list" and self.tab_type() == "sim" and LIBRARY[self.tab].get("sim") == "fortune":
-            self.fortune_tick(now)                     # (the Fortune Cookie: read out loud, or not)
         if self.pilot_on() or (self.view == "list" and self.tab_type() == "pilot"):
             self.pilot_tick(now)                       # (Home > Control another Pietato)
+        self.walkie_tick(now)                          # (Home > Intercom: what's said here, or on your others)
         self.group_tick(now)                           # (Apps > Group chat: your Pietatos talking, and its pop-ups)
-        self.fish_tick(now)                            # (Apps > Fish Tank: this one's fish swims on, with your others')
+        self.time_tick(now)                            # (Apps > Clock's Set the time: A, waiting on the internet's)
         if self.party is not None:
             self.party_tick(now)                       # (party mode: leading one, or in another's: screens/party.py)
         self.glow_tick(now)                            # (your LED backlights: this one's music on them)
         self.oled_tick(now)                            # (your others' OLEDs: this one's music, as bars)
         self.eink_tick(now)                            # (an e-ink's weather and prices: fetched when they're due)
+        self.dual_tick(now)                            # (the DualEye module's eyes: as the Bot looks, and as set)
+        self.lcd_tick(now)                             # (a 1.69 inch LCD: lit a moment after it's picked, kept up)
         self.board_tick(now)                           # (Apps > Soundboard: its player, with its page; its sounds)
-        self.band_tick(now)                            # (Apps > Band: its player, the others in it, each bar ahead)
+        self.rotten_tick(now)                          # (Games > Rotten: the game goes on, here or at another's)
         if self.prog is not None:
             self.prog_tick()
         if self.chromium is not None:
@@ -1830,6 +1893,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         self.sound_tick(now)                          # (Bluetooth headphones come or go: the sound goes with them)
         self.settle_tick(now)                         # (a player started paused: paused once it listens)
         self.music_back(now)                          # (music a game or a video stopped, back after it)
+        self.airplay_tick(now)                        # (AirPlay: a phone's sound, begun here, paused, or done)
         self.res_tick(now)                            # (a new resolution nobody said to keep: back it goes)
         self.bt.watch("screen", self.on_bt_page())    # (Bluetooth looked at while its page is open)
         if self.boot_song and now >= self.boot_song:   # Settings > Random song at start-up
@@ -1839,10 +1903,11 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             self.np_until = 0.0
             if self.active and self.view == "home":
                 self.dirty = True
-        if self.active and (self.view in ("home", "list", "game") or self.attract_on()):
-            self.attract_tick(now)                     # (left idle: the Bot gets bored, Settings > Attract mode)
+        if self.active and (self.view == "home" or self.attract_on()):
+            self.attract_tick(now)                     # (left alone: the Bot's face, then something to do)
         if self.invite is not None:
             self.invite_tick(now)                      # (asked to play together, and not answered: no thanks)
+        self.copy_tick(now)                            # (Settings > Copy settings: how it's going, here or there)
         if self.konami_in is not None or self.konami_rec is not None or self.konami_pick is not None \
                 or self.konami_ha:
             self.konami_tick(now)                      # (a code being put in: done once you stop a moment)
@@ -1913,7 +1978,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                     time.time() - max(fr.last_said(), self.friend_opened_at) >= gap * self.friend_jitter:
                 fr.remark(self.friend_topic())
                 self.friend_jitter = random.uniform(0.7, 1.3)
-        if self.on_camera_page() or self.on_camera_list():
+        if self.on_camera_page() or self.on_camera_list() or self.on_camera_grid():
             self.camera.usb_look()                    # (a USB camera plugged in or taken out: it says so itself)
         if self.on_camera_page():
             if self.camera.check_hold() or self.camera.stale_changed():
@@ -1936,17 +2001,20 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.sim_due, self.sim_next = due, 0.0  # wait is over)
         if self.on_sim_page() and self.sim_opts is None and now >= self.sim_next:
             paced = self.sim_paced()
-            if paced is not None:                      # (the Clock: as each second begins, and not in between)
+            if self.bounce_ready():                    # (Bounce, its balls moving: just them)
+                self.bounce_next(now)
+            elif paced is not None:                    # (the Clock: as each second begins, and not in between)
                 self.sim_next = now + paced.frame_in(time.time())
+                self.dirty = True
             else:
                 fps = self.sim_fps()
                 nxt = self.sim_next + 1.0 / fps          # (a steady beat; behind, it starts again)
                 self.sim_next = nxt if nxt > now else now + 1.0 / fps
-            self.dirty = True
+                self.dirty = True
         if self.now_art() and not self.resting and now >= self.lofi_next:   # (Now playing's lofi art: its rain...)
             self.lofi_next = now + 1.0 / self.lofi_fps()
             self.dirty = True
-        if (self.now_game() and not self.paused and not self.resting   # (...or its Game beat: its dancer; still
+        if (self.now_game() and not self.paused and not self.resting   # (...or Rhythm Survivor: its dancer; still
                 and now >= self.game_next):                                 # while it's paused; where it's slow to
             self.game_next = now + max(1.0 / GAME_FPS, 1.5 * self.game_took)   # draw, two thirds of the time)
             self.dirty = True
@@ -1980,6 +2048,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.open_pdf(v["result"], v["title"])
         if not self.proc:
             return
+        if self.showing is not None and self.free_tick(now):
+            return                                     # (one of Plex's free films: its ads are on, or it's being found)
         if self.kind == "plex" and self.proc.poll() is None:
             if self.plex_mode is None and self.pos >= 0:
                 base = self.plex_base
@@ -2002,26 +2072,30 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             done = bool(length) and pos > length * 0.9
             if quick:
                 self.player_report(self.proc, f"a {self.vod_name(it)} video")
-            if quick and it and self.ahead_gave_up():  # (played with some in hand, and it wouldn't: as before, then)
-                self.plex_restart(self.plex_base)
+            if quick and it and (self.reel_gave_up() or self.ahead_gave_up()):   # (played with some in hand, and it
+                                                       # wouldn't: as before, then)
+                self.plex_restart(self.showing.back if self.showing is not None else self.plex_base)
                 return
             if quick:
                 self.ahead_not_it()                    # (nor as before: so it wasn't how it was played)
             self.ahead_stop()
             self.proc = None
             self.plex_finish(it, pos, self.plex_session, done)
+            self.free_over()
             self.kind, self.cur = None, None
-            if quick:
+            if quick and not done:                     # (gone on in it to just before its end: that's not it)
                 self.toast(f"{self.vod_name(it)} couldn't play this one", 5)
             elif not done:
                 self.toast("Playback stopped. Press A to pick up where you left off", 5)
             nxt = self.qi + 1
             if (done and it and it.get("ptype") == "episode" and nxt < len(self.queue)
-                    and self.queue[nxt].get("series") == it.get("series")):
+                    and all(self.queue[nxt].get(k) == it.get(k) for k in ("ptype", "series", "at"))):
                 self.play_plex(self.queue, nxt, start=0)       # on to the next episode
             else:
                 self.view = "list"
                 self.dirty = True
+            return
+        if self.kind == "airplay":                     # (a phone's: its own tick looks after it)
             return
         if self.proc.poll() is not None:
             was = self.kind
@@ -2071,7 +2145,14 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
                 self.dirty = True
 
     def release(self, name):
-        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium)."""
+        """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
+        dancer stops walking that way, or throwing (A); that's all you say on the intercom (A or X)."""
+        self.walkie_let_go(name)                       # (wherever it's let go of: the microphone never stays open)
+        self.rotten_release(name)                      # (...nor does your potato walk on, in Rotten)
+        if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
+            self.game_hold(name, False)
+        elif getattr(self, "beat_game", None) is not None and name == "a":
+            self.game_fire(False)
         if self.chromium_shown():
             self.release_chromium(name)
             return
@@ -2089,10 +2170,10 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.resting:                               # (resting: the press wakes the screen, and does nothing else)
             self.stir()
             return None
-        if self.attract_on():                          # (a game playing by itself: START plays it, the rest go back)
-            return self.attract_press(name, repeat)
+        if self.attract_on():                          # (left alone, the Bot doing something: START or A, it's
+            return self.attract_press(name, repeat)    #  yours; the rest go back home)
         self.stir()
-        if self.view == "update":                      # (updating: nothing to press till the Pi restarts)
+        if self.view == "update":                      # (updating: nothing to press till it restarts)
             return None
         if self.prog is not None:                      # the buttons are cmatrix's and htop's keys (the others': B)
             return self.press_prog(name, repeat)
@@ -2122,6 +2203,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return self.press_sketch(name, repeat)
         if self.view == "mediamenu":                   # HOME on a video or Now playing: Play on another Pietato
             return self.press_media_menu(name, repeat)
+        if self.proc and self.kind == "plex" and self.free_busy():
+            self.free_press(name)                      # (one of Plex's free films: its ads are on, or it's being found)
+            return None
         if self.proc and self.kind == "plex":
             length = (self.cur or {}).get("dur") or 0
             if name == "a":
@@ -2204,24 +2288,38 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
         if self.view == "now" and self.kind in LISTEN_KINDS:
             if repeat:
                 return None
+            if self.now_game() and name in GAME_KEYS:  # (Rhythm Survivor: the d-pad walks the dancer, A held
+                if name == "x":                         #  throws note after note, B drops a bomb, L and R the
+                    name = "a"                          #  volume; X plays and pauses, as A does elsewhere here)
+                else:
+                    if name == "a":
+                        self.game_fire(True)
+                    elif name == "b":
+                        self.game_bomb()
+                    elif name in ("l", "r"):
+                        self.set_volume(VOLUME_STEP if name == "r" else -VOLUME_STEP)
+                    else:
+                        self.game_hold(name, True)
+                    self.dirty = True
+                    return None
             if self.party_press(name):                 # (party mode: pausing and skipping, for all of them)
                 return None
-            radio = self.kind == "radio"
+            radio = self.kind in ("radio", "airplay")  # (◀▶ go to the next one, not along it)
             if name == "a":
                 self.cmd("pause")
                 self.paused = not self.paused
             elif name in ("left", "right") and not radio:
                 self.cmd(f"seek {10 if name == 'right' else -10} 0")
                 self.paused = False
-            elif name == "select":                     # lofi art on the whole screen, then Game beat (a Pi quick
-                art, game = self.setting("now_art"), self.bars_here()   # enough for it), then neither (kept)
+            elif name == "select":                     # lofi art on the whole screen, then Rhythm Survivor (on a
+                art, game = self.setting("now_art"), self.bars_here()   # Pi quick enough), then neither (kept)
                 nxt = "On" if art not in ("On", "Game") else "Game" if art == "On" and game else "Off"
                 self.set_setting("now_art", nxt)
                 self.lofi_next = self.game_next = 0.0
                 if nxt == "On":
-                    self.toast("Lofi art. SELECT for Game beat" if game else "Lofi art. SELECT to leave it", 3)
+                    self.toast("Lofi art. SELECT for Rhythm Survivor" if game else "Lofi art. SELECT to leave it", 3)
                 elif nxt == "Game":
-                    self.toast("Game beat. SELECT to leave it", 3)
+                    self.toast("Rhythm Survivor: d-pad walks, hold A to throw, B bombs, SELECT leaves", 5)
             elif name == "l" or (radio and name == "left"):
                 self.skip(-1)
             elif name in ("r", "start") or (radio and name == "right"):
@@ -2274,16 +2372,16 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             r = self.press_pilot(name, repeat)
             if r != "pass":
                 return r
+        if ttype == "walkie":
+            r = self.press_walkie(name, repeat)
+            if r != "pass":
+                return r
         if ttype == "konami":
             r = self.press_konami(name, repeat)
             if r != "pass":
                 return r
         if ttype == "chat":
             r = self.press_group(name, repeat)
-            if r != "pass":
-                return r
-        if ttype == "www":
-            r = self.press_www(name, repeat)
             if r != "pass":
                 return r
         if ttype == "system":
@@ -2491,12 +2589,24 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
     def flush(self):
         """Redraw the screen if something changed (never over a video, or 'Shutting down'): just the camera's
         picture, if that's all that did."""
-        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step) and self.fb) \
-                or time.monotonic() < self.halting or self.resting:
+        if not (self.active and (self.dirty or self.cam_fresh or self.update_step or self.face_step or self.bounce_step
+                                 or self.walkie_step) and self.fb) or time.monotonic() < self.halting or self.resting:
             return
         if self.proc_owns_screen():
             return
         shown = getattr(self.fb, "frames", None)       # (what was on the screen: its taps, if they're its)
+        if self.bounce_step and not self.dirty:        # (Bounce: just its shape and balls)
+            self.bounce_step = False
+            if self.bounce_ready():
+                self.bounce_frame()
+                self.taps_kept(shown)
+                return
+        if not self.dirty and self.walkie_step:        # (the intercom: just its button's ring)
+            self.walkie_step = False
+            if self.walkie_page():
+                self.render_walkie(ring=True)
+            self.taps_kept(shown)
+            return
         if not self.dirty and self.update_step:        # (updating: just its dots, on a step)
             self.update_step = False
             if self.view == "update":
@@ -2505,23 +2615,24 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Je
             return
         if not self.dirty and self.face_step and not self.cam_fresh:   # (the bot's face: just it)
             self.face_step = False
-            if self.view == "list" and (self.on_face_page() or self.on_char_page()):
+            if (self.view == "list" and (self.on_face_page() or self.on_char_page())) or self.view == "bored":
                 self.render_face()
             self.taps_kept(shown)
             return
         if not self.dirty:
             self.cam_fresh = False
-            if self.view == "list" and self.on_camera_page():
+            if self.view == "list" and (self.on_camera_page() or self.on_camera_grid()):
                 self.render_camera(picture_only=True)
             self.taps_kept(shown)
             return
-        self.dirty = self.cam_fresh = self.update_step = self.face_step = False
+        self.dirty = self.cam_fresh = self.update_step = self.face_step = self.bounce_step = self.walkie_step = False
         if self.view == "update":
             self.update_drawn = time.monotonic()
         if self.view == "home" and self.home_drawn != "home":
             self.games_face_next()                     # (come to the home screen: the Games icon, its next console)
         self.home_drawn = self.view
-        draw = {"home": self.render_home, "keys": self.render_keys, "help": self.render_help,
+        draw = {"home": self.render_home, "bored": self.render_bored_face, "keys": self.render_keys,
+                "help": self.render_help,
                 "learn": self.render_learn, "gamemenu": self.render_game_menu, "invite": self.render_invite,
                 "whose": self.render_whose,
                 "konami": self.render_konami_in, "filemenu": self.render_file_menu, "mediamenu": self.render_media_menu,

@@ -33,6 +33,7 @@ BARS_LEAST, BARS_MOST = 36, 0.36  # Now playing's bars: no shorter than this (th
 BARS_FALL = 0.6                  # ...what a bar keeps of its height each frame as it falls
 GRID_LIT = 0.75                  # ...and round the picked cover in Music's grid
 COVERS_KEPT = 12                 # songs' covers kept ready for Now playing (each COVER_SIDE a side at most)
+COVER_MOST = 40_000_000          # pixels a cover can have (a bigger picture isn't opened: it wouldn't fit in a Pi)
 GRID_GAP = 16                    # Music's grid: the least between two covers (the menus' pixels)...
 GRID_WORDS = 38                  # ...the room under each for its name, and the gap to the next row
 GRID_SIDE = (96, 190)            # ...a cover's side: no smaller, no bigger
@@ -79,7 +80,7 @@ class MusicScreen:
         src = it.get("src") or ""
         if "://" in src:
             src = "cover:" + it["cover"] if it.get("cover") else ""
-        if it.get("kind") != "audio" or not src:
+        if it.get("kind") not in ("audio", "airplay") or not src:   # (airplay: a phone's, its cover a file too)
             return None, None
         if self.covers is None:
             self.covers = collections.OrderedDict()
@@ -108,6 +109,8 @@ class MusicScreen:
                 found = src[6:] if src.startswith("cover:") else cover_file(src)   # (one brought here: the picture)
                 if found:
                     im = Image.open(found)
+                    if im.width * im.height > COVER_MOST:
+                        raise ValueError(f"a picture too big to open ({im.width} x {im.height})")
                     im.draft("RGB", (COVER_SIDE, COVER_SIDE))
                     im = im.convert("RGB")
                     im.thumbnail((COVER_SIDE, COVER_SIDE))
@@ -177,12 +180,14 @@ class MusicScreen:
 
     # -- the glow, following the beat; the bars ---------------------------------------------------------------------
     def now_followed(self):
-        """What's on Now playing can be followed as it's heard, on its own page or as Game beat (not the lofi art,
-        not resting): a song of yours (a file, the ear hears it again), or a station MPlayer shares the sound of (its
-        Tap)."""
+        """What's on Now playing can be followed as it's heard, on its own page or as Rhythm Survivor (not the lofi
+        art, not resting): a song of yours (a file, the ear hears it again), or a station MPlayer shares the sound of
+        (its Tap)."""
         if not (self.active and self.view == "now" and self.proc is not None and self.setting("now_art") != "On"
                 and not self.resting and not self.proc_owns_screen()):
             return False
+        if self.kind == "airplay":                     # (a phone's: its player says what it plays)
+            return True
         if self.kind == "radio":
             return bool(getattr(self.proc, "shares_sound", False))
         return self.kind == "audio" and "://" not in ((self.cur or {}).get("src") or "")
@@ -254,8 +259,8 @@ class MusicScreen:
         self.pulse_tick(now)
 
     def pulse_tick(self, now):
-        """The ear for the song on Now playing (for its bars, and Game beat's beats), kept or let go; the bars' next
-        frame, when it's due."""
+        """The ear for the song on Now playing (for its bars, and Rhythm Survivor's beats), kept or let go; the next
+        bars' frame, when it's due."""
         if not self.bars_wanted():
             if self.ear is not None:
                 self.ear_stop()
@@ -269,7 +274,7 @@ class MusicScreen:
             self.ear_stop()                            # (a station's: the player's own sound, its Tap)
         if self.paused:
             self.pos_off = None                        # (where it is, said afresh when it plays on)
-        if now >= self.pulse_next and not self.now_game():   # (Game beat: its own frames, its own pace)
+        if now >= self.pulse_next and not self.now_game():   # (Rhythm Survivor: its own frames, its own pace)
             self.pulse_next = now + 1.0 / PULSE_FPS
             self.pulse_frame()
 
@@ -283,6 +288,8 @@ class MusicScreen:
         MPlayer shares it (as loud as at full volume, whatever the volume); None while there's nothing to show."""
         if self.paused or not self.bars_wanted():
             return None
+        if self.kind == "airplay":
+            return self.airplay_levels()
         if self.kind == "radio":
             tap = self.sound_tap
             return tap.levels(time.monotonic(), 0.0 if self.muted else self.volume / 100 * SOFTVOL_TOP) \
@@ -302,7 +309,7 @@ class MusicScreen:
         """The bars a frame on: just their box goes to the screen, the rest as the page was drawn. (The whole page
         again if something else has been on the screen since; none while a notice or a bubble's up.)"""
         shot, fb = self.now_shot, self.fb
-        if self.msg or getattr(self, "group_pop", None) or self.bored_said():
+        if self.msg or self.group_popped() or self.bored_said():
             return
         if self.dirty or shot is None or shot[2] != getattr(fb, "frames", None) or not hasattr(fb, "show_part"):
             self.dirty = True
@@ -422,6 +429,8 @@ class MusicScreen:
         if self.kind == "radio":
             return it.get("title", ""), self.meta.get("song") or it.get("sub") or "", "", \
                 f"Station {self.qi + 1} of {len(self.queue)}"
+        if self.kind == "airplay":
+            return it.get("title", ""), it.get("sub", ""), self.meta.get("album") or "", self.airplay_from()
         src = it.get("src", "")
         folder = os.path.basename(os.path.dirname(src)) if "://" not in src else ""
         return (self.meta.get("title") or it.get("title", ""), self.meta.get("artist") or folder,
@@ -476,7 +485,7 @@ class MusicScreen:
         F = self.fonts
         img, d = self.canvas()
         it = self.cur or {"title": "", "src": "", "sub": ""}
-        radio = self.kind == "radio"
+        radio, phone = self.kind == "radio", self.kind == "airplay"   # (phone: a phone's sound, screens/airplay.py)
         lay = self.now_layout()
         W, ax, ay, side = lay["W"], lay["ax"], lay["ay"], lay["side"]
         pics = self.now_pics(it, lay)
@@ -504,7 +513,7 @@ class MusicScreen:
         if record:
             d.text((tx, y + 1), self.fit(d, record, F["small"], tw), font=F["small"], fill=BODY, anchor="lm")
         foot = ay + side - 10
-        nxt = None if radio or self.shuffle or self.repeat or self.qi + 1 >= len(self.queue) \
+        nxt = None if radio or phone or self.shuffle or self.repeat or self.qi + 1 >= len(self.queue) \
             else self.queue[self.qi + 1]["title"]
         if nxt:
             d.text((tx, foot), self.fit(d, "Next: " + nxt, F["small"], tw), font=F["small"], fill=soft, anchor="lm")
@@ -519,7 +528,7 @@ class MusicScreen:
             self.now_bars = (box, levels)
 
         bar = lay["bar"]
-        if not radio:
+        if not radio and not (phone and not self.meta.get("length")):   # (a phone doesn't always say how long it is)
             length = self.meta.get("length") or (self.length(it) if it.get("kind") else 0) or 0
             d.rounded_rectangle((ax, bar, W - ax, bar + 5), radius=2, fill=empty)
             if length:
@@ -531,10 +540,13 @@ class MusicScreen:
             hints = [("A", "Pause" if not self.paused else "Play"), ("◀▶", "Seek"), ("L R", "Prev/next"),
                      ("Y", "In order" if self.repeat else "Repeat" if self.shuffle else "Shuffle"),   # (what it
                      ("SELECT", "Art"), ("B", "List")]                                                #  does next)
-        else:
+        if phone:
+            hints = [("A", "Pause" if not self.paused else "Play"), ("◀▶", "Prev/next"),
+                     ("▲▼", "Volume"), ("SELECT", "Art"), ("B", "Home" if self.now_from == "home" else "List")]
+        elif radio:
             hints = [("A", "Pause" if not self.paused else "Play"), ("◀▶", "Station"),
                      ("▲▼", "Volume"), ("SELECT", "Art"), ("B", "List")]
-        self.now_buttons(d, lay, colour, radio)
+        self.now_buttons(d, lay, colour, radio or phone)
         self.footer(d, hints)
         self.fb.show(img)
         self.now_shot = (img, pics, getattr(self.fb, "frames", None))
