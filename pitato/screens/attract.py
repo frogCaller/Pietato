@@ -457,18 +457,18 @@ class AttractScreen:
         return say["text"] if say and a["kind"] not in ("game", "toy", "face") else ""
 
     def bored_bubble(self, d, low=False):
-        """What it said, along the foot of the page with its face (over a notice's place: low, at the foot of the
-        screen, when there are no buttons along it). True when it's drawn."""
+        """What it said, at the foot of the page with its face, on a card as wide as its words (over a notice's place:
+        low, at the foot of the screen, when there are no buttons along it). True when it's drawn."""
         text = self.bored_said()
         if not text:
             return False
         F, W, H = self.fonts, self.fb.w, self.fb.h
         face = friend_face(text)[0]
         fw = d.textlength(face, font=F["small"])
-        lines = self.wrap(d, text, F["small"], W - 24 - 28 - fw - 12, 4)
+        lines, wide = self.card_words(d, text, F["small"], W - 24 - 28 - fw - 12, 4)
         y1 = H - 10 if low or self.full_app() else H - self.FOOTER - 10
         y0 = y1 - (20 + 21 * len(lines))
-        d.rounded_rectangle((12, y0, W - 12, y1), radius=14, fill=BG, outline=LINE)
+        d.rounded_rectangle((12, y0, min(W - 12, round(52 + fw + wide)), y1), radius=14, fill=BG, outline=LINE)
         d.text((26, y0 + 10), face, font=F["small"], fill=ACCENT, anchor="la")
         x, y = 26 + fw + 12, y0 + 10
         for line in lines:

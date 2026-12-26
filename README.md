@@ -1,10 +1,17 @@
-# Pietato: Your Raspberry Pi Entertainment Hub
+# Pietato: Raspberry Pis that play together
 
-Pietato turns a Raspberry Pi and a game controller into a media center for live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. Your iPhone can play its sound on it too, with [AirPlay](docs/apps.md#airplay). With more than one Pi, they can play music together, talk to each other over the [intercom](docs/apps.md#intercom) and sync ESP32 LED lights to the beat. It also works in a GPi Case 2W or GPi Case 2.
+Put Pietato on the TV, in the kitchen and in a handheld. They find each other on your WiFi and work together.
 
-**Works on:** Raspberry Pi, PCs with Ubuntu or Debian, and the [TrimUI Brick Pro](#trimui-brick-pro).
+<p>
+  <img src="docs/together.gif" alt="A TV, a small screen and a handheld: the same song on all three, one talking to the others, a game watched from another room, and one tune across them all">
+</p>
 
-**Website:** [frogcaller.github.io/Pietato](https://frogcaller.github.io/Pietato/)
+- **Music:** the same song or radio station in every room, [at the same moment](docs/apps.md#party-mode). ESP32 LED lights keep the beat.
+- **Intercom:** [talk to the other rooms](docs/apps.md#intercom), live or with a message.
+- **Games:** [carry one on](docs/games.md#with-another-pietato) in another room, join in as player 2, or link two Game Boy games to trade.
+- **Buttons:** [work one from another](docs/controllers.md#another-pietato), like the TV's from the handheld.
+
+One is enough to start. On its own, it's a media center you use with a game controller: live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. Your iPhone can play its sound on it too, with [AirPlay](docs/apps.md#airplay).
 
 <p>
   <img src="docs/home-screen.png" height="260" alt="The home screen">
@@ -12,6 +19,10 @@ Pietato turns a Raspberry Pi and a game controller into a media center for live 
   <img src="docs/tv_remote.gif" height="260" alt="The TV remote">
   <img src="docs/obsbot-controller.gif" height="260" alt="Steering a camera">
 </p>
+
+**Works on:** Raspberry Pi (in a GPi Case 2W or GPi Case 2 too), PCs with Ubuntu or Debian, and the [TrimUI Brick Pro](#trimui-brick-pro).
+
+**Website:** [frogcaller.github.io/Pietato](https://frogcaller.github.io/Pietato/)
 
 ## Install
 

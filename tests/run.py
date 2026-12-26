@@ -205,10 +205,12 @@ def what_said(rc, fails, lines):
     said = [l[5:].strip() for l in fails]
     if rc != 0 and last and not last.startswith("FAIL"):   # (it stopped short: on what, then what had failed by then)
         said.insert(0, last)
-    told = [s[:160 if k == 0 else 90] for k, s in enumerate(said or [last])]
+    said = said or [last]
+    each = max(90, 1500 // len(said))                # (one thing: all it says, or nearly; many: a few words each)
+    told = [s[:each] for s in said]
     if len(told) > 4:
         told[4:] = [f"and {len(told) - 4} more"]
-    seen = [l[:300] for l in fails[:20]]             # (for GitHub's summary: what failed, or how it ended)
+    seen = [l[:1500] for l in fails[:20]]            # (for GitHub's summary: what failed, or how it ended)
     if rc != 0 or not fails:
         seen += [l[:300] for l in lines[-25:]]
     return why, f"{why}: {'; '.join(told)}", seen
@@ -224,8 +226,8 @@ def github_note(failed, again, total, mins):
 
     def note(kind, title, rows):
         said, left = [], 3500                    # (a note holds only so much: the rest are in the summary)
-        for name, why, _ in rows:
-            line = f"{name} ({why})"[:500]
+        for name, why, _ in rows:                # (...each test's share of it the same, so each is named)
+            line = f"{name} ({why})"[:max(160, 3500 // len(rows) - 1)]
             if len(line) > left:
                 said.append(f"...and {len(rows) - len(said)} more: in this run's summary")
                 break

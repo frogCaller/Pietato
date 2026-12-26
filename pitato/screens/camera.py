@@ -641,18 +641,19 @@ class CameraScreen:
         return hints
 
     def camera_told(self, d, told, bottom):
-        """What the bot said it sees, across the foot of the picture, with its face; or that it's
-        looking. (Above which camera this is.)"""
+        """What the bot said it sees, at the foot of the picture, with its face, on a card as wide as its words; or that
+        it's looking. (Above which camera this is.)"""
         F, W = self.fonts, self.fb.w
         busy = told["busy"]
         face = friend_face(told["text"], "error" if told["error"] else "", busy)[0]
         fw = d.textlength(face, font=F["small"])
         tw = W - 24 - 28 - fw - 12
-        lines = ["Looking…"] if busy else self.wrap(d, told["text"], F["small"], tw, 4)
+        lines, wide = self.card_words(d, "Looking…" if busy else told["text"], F["small"], tw, 4)
         note = "" if busy else self.fit(d, told["note"], F["small"], tw)
+        wide = max(wide, d.textlength(note, font=F["small"]))
         y1 = bottom - 52
         y0 = y1 - (20 + 21 * len(lines) + (21 if note else 0))
-        d.rounded_rectangle((12, y0, W - 12, y1), radius=14, fill=BG)
+        d.rounded_rectangle((12, y0, min(W - 12, round(52 + fw + wide)), y1), radius=14, fill=BG)
         d.text((26, y0 + 10), face, font=F["small"], fill=ACCENT, anchor="la")
         x, y = 26 + fw + 12, y0 + 10
         for line in lines:

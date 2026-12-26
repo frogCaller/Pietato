@@ -1,15 +1,17 @@
 """Your Pietatos' group chat (pitato/circle.py, screens/group.py, nearby.py's beacons, webui.py's /api/group): what
-each is made of, sized up; three of them on a pretend clock, talking (remarks now and then, answers, not too many,
-not at night), one going quiet (missed by one of them only, then you're asked whether it'll be back: No, a goodbye,
-and it isn't listed; back, and it's welcomed), you saying something (answered), Quiet (on all of them; they still
-answer you), where you are (a hello where you've come to), and one that was off catching up; a party's bouncer (the
-one in it with a camera) saying so when someone comes in, now and then, and the others answering. Then media mode's
-part: the page (the Bot's Group: ◀ and ▶ between it and Chat, and between Yes and No while they ask you something;
-opened by the name it had in Apps too), its buttons, a line popping up where you are (not in a game), the beacon told
-straight to yours saying more than the one to everyone, a line from one that isn't yours turned away, and its camera:
-someone moving, and at a party, someone come in after nobody had moved for a while. Last, two real Pietatos
-(peer_pietato.py) saying lines to each other through their web pages, and a third catching up."""
+each is made of, sized up; three of them on a pretend clock, talking (remarks now and then, answers, not too many, not
+at night), one going quiet (missed by one of them only, then you're asked whether it'll be back: No, a goodbye, and it
+isn't listed; back, and it's welcomed), you saying something (answered), Quiet (on all of them; they still answer
+you), where you are (a hello where you've come to), and one that was off catching up; a party's bouncer (the one in it
+with a camera) saying so when someone comes in, now and then, and the others answering. Then media mode's part: the
+page (the Bot's Group: ◀ and ▶ between it and Chat, and between Yes and No while they ask you something; opened by the
+name it had in Apps too), its buttons, a line popping up where you are (not in a game; its card as wide as its words,
+and the Bot's other cards), the beacon told straight to yours saying more than the one to everyone, a line from one
+that isn't yours turned away, and its camera: someone moving, and at a party, someone come in after nobody had moved
+for a while. Last, two real Pietatos (peer_pietato.py) saying lines to each other through their web pages, and a third
+catching up."""
 import importlib, io, json, os, random, shutil, subprocess, sys, time, urllib.error
+import numpy as np
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 S = SP + "/tgroup"
 shutil.rmtree(S, ignore_errors=True)
@@ -479,6 +481,56 @@ m.dirty = True; m.flush()
 m.group_pop["until"] = 0
 m.group_tick(time.monotonic())
 check("...for a while", m.group_pop is None)
+
+
+def card(text, name="Den", **more):
+    """A line popped up over the home screen: its card's edges (left, top, right, bottom), from what of the screen it
+    changes; and the lines its words are on."""
+    m.msg, m.dirty = None, True
+    m.flush()
+    was = np.asarray(FB.last.convert("RGB")).astype(int)
+    m.group_pop = {"msg": dict(GOOD, id="c" * 16, text=text, name=name, **more), "until": time.monotonic() + 60}
+    m.dirty = True; m.flush()
+    ys, xs = np.nonzero(np.abs(np.asarray(FB.last.convert("RGB")).astype(int) - was).sum(axis=-1)[280:])
+    m.group_pop = None
+    return (int(xs.min()), int(ys.min()) + 280, int(xs.max()), int(ys.max()) + 280), m.card_laid[1][0]
+
+
+one, lines = card("is talking")
+check(f"its card's only as wide as its words, on the left ({one}, of 640)", one[0] == 12 and 100 < one[2] < 160
+      and one[3] - one[1] < 64 and lines == ["is talking"])
+two, lines = card("Can somebody bring the big scissors up from the garage when you come?")
+check(f"...a longer line: on two, as narrow as two can be ({two}; {lines})", 200 < two[2] < 360 and len(lines) == 2
+      and two[1] == one[1] - 21 and two[3] == one[3]
+      and " ".join(lines) == "Can somebody bring the big scissors up from the garage when you come?")
+words = " ".join(["It's dry till about four, then there's rain on and off all evening."] * 3)
+three, lines = card(words)
+check(f"...a lot to say: three lines, across the page if it takes that ({three})", 440 < three[2] <= 628
+      and len(lines) == 3 and " ".join(lines) == words)
+more, lines = card(words * 3)
+check(f"...more than fits in that: cut short, as wide as the page has room for ({more}; {lines[-1][-12:]!r})",
+      600 < more[2] <= 628 and more[1] == three[1] and len(lines) == 3 and lines[-1].endswith("…"))
+named, lines = card("Hi", name="The one in the garage", to="to everyone")
+check(f"...a name longer than what it says: all of the name, and who it's to ({named})", 300 < named[2] < 380)
+
+
+def drawn_on(draw):
+    """How wide the card is that something draws on an empty page (from its left edge to its right)."""
+    img, d = m.canvas((9, 200, 9))
+    draw(d)
+    xs = np.nonzero((np.asarray(img.convert("RGB")).astype(int) != (9, 200, 9)).any(axis=(0, 2)))[0]
+    return int(xs.min()), int(xs.max())
+
+
+was_said, m.bored_said = m.bored_said, lambda: "What a sight."
+bored = drawn_on(m.bored_bubble)
+m.bored_said = was_said
+looking = drawn_on(lambda d: m.camera_told(d, {"busy": True, "text": "", "note": "", "error": False}, 400))
+sees = drawn_on(lambda d: m.camera_told(d, {"busy": False, "text": "A cat.", "note": "What's on the table?",
+                                            "error": False}, 400))
+check(f"...so is the Bot's, bored ({bored}), and what it says of a camera's picture: while it looks ({looking}), and "
+      f"what it sees, with what it was asked under it ({sees})", all(x[0] == 12 and x[1] < 270 for x in
+                                                                    (bored, looking, sees)) and sees[1] > looking[1])
 m.game = type("Run", (), {"ended": False, "game": {"title": "Tetris"}})()
 m.group_heard(dict(GOOD, id="4" * 16, text="Not now"))
 check("...not over a game", m.group_pop is None and m.group_doing() == "playing Tetris")

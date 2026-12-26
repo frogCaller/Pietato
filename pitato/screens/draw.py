@@ -99,6 +99,7 @@ class DrawScreen:
     STATUS_H, HEADER, LIST_TOP = Bar(26, 0), Bar(68, 40), Bar(76, 48)   # status bar, tab line (Full screen apps: the
     ROW_H, FOOTER = 48, Bar(48, 8)                                      # app's name), first row
     GRID_COLS, CELL_H = 4, 116
+    card_laid = None             # the words of the last card over a page, as they were laid out (card_words)
 
     def full_app(self):
         """Settings > Appearance > Full screen apps: an app on the whole screen, no status bar, tabs or buttons along
@@ -249,6 +250,29 @@ class DrawScreen:
         if len(out) > lines:
             out = out[:lines - 1] + [self.fit(d, " ".join(out[lines - 1:]), font, width)]
         return [self.fit(d, l, font, width) for l in out]
+
+    def card_words(self, d, text, font, most, lines):
+        """What a card over the page says, laid out so that the card's no wider than its words: (its lines, how wide the
+        widest is). No more lines than that, and none wider than two thirds of the most they may be, unless it doesn't
+        all fit in those; then as narrow as so many lines can be. (The same words again: as they were. A camera's card
+        is drawn with each of its pictures.)"""
+        key = (text, int(most), lines, id(font))
+        if self.card_laid and self.card_laid[0] == key:
+            return self.card_laid[1]
+        out = self.wrap(d, text, font, most * 2 / 3, lines)
+        if " ".join(out) != " ".join(text.split()):
+            out = self.wrap(d, text, font, most, lines)
+
+        def widest(rows):
+            return max((d.textlength(row, font=font) for row in rows), default=0)
+        wide = widest(out)
+        while len(out) > 1:
+            less = self.wrap(d, text, font, wide - 1, len(out))
+            if " ".join(less) != " ".join(out):        # (any narrower, and there'd be more lines, or words cut short)
+                break
+            out, wide = less, widest(less)
+        self.card_laid = key, (out, wide)
+        return out, wide
 
     def key_w(self, d, label):
         """How wide a hint's buttons are, drawn (key): a letter's 22, a word's as long as it is, two letters' both."""

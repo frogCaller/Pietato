@@ -5,7 +5,7 @@ there again; one that fails every time; and one that ends badly without a word. 
 (1: something failed), the logs (the first go's kept beside the second's), and GitHub's notes: an error for what
 failed, a warning for what needed its second go, both in the run's summary with what each said. Just the two that
 pass: 0 and ALL OK, the warning still there. --once: no second go. And one where several things fail, and that stops
-short: GitHub's note counts them, and names each."""
+short: GitHub's note counts them, and names each. One thing that fails with a lot to say: all of it is there."""
 import os, re, shutil, signal, subprocess, sys
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 
@@ -139,7 +139,7 @@ check(f"--once: no second go, it has failed ({rc}, {out[-1:]})", rc == 1
       and not os.path.exists(logs + "/test_b_late.first.log"))
 # ---- several things that fail, and it stops short --------------------------------------------------------------------
 pretend("test_e_many", '''print("ok   this went well")
-for thing in ("the first thing " + "x" * 200, "the second", "the third", "the fourth", "the fifth"):
+for thing in ("the first thing " + "x" * 300, "the second", "the third", "the fourth", "the fifth"):
     print("FAIL " + thing)
 print("ValueError: that's no number")
 raise SystemExit(1)
@@ -149,7 +149,23 @@ note = next((l for l in out if l.startswith("::error")), "")
 check(f"one where five things fail before it stops short: GitHub's note says what it stopped on, then names what "
       f"failed, each a few words, and how many more ({note})", rc == 1
       and note == "::error title=1 of 1 tests failed::test_e_many (exit 1: ValueError: that's no number; "
-                  "the first thing " + "x" * 74 + "; the second; the third; and 2 more)")
+                  "the first thing " + "x" * 234 + "; the second; the third; and 2 more)")
+# ---- one thing that fails, with a lot to say -------------------------------------------------------------------------
+long_one = "a list first: " + "and one more, " * 40 + "then what it should have been"
+pretend("test_f_long", f'print("FAIL {long_one}")\nprint("FAILED 1")\n')
+rc, out, summary, logs = run("long", "test_f_long")
+note = next((l for l in out if l.startswith("::error")), "")
+check(f"one thing that fails, with a lot to say ({len(long_one)} characters): GitHub's note has all of it, its end too "
+      f"({note[-60:]!r}), and so has the summary",
+      rc == 1 and note == f"::error title=1 of 1 tests failed::test_f_long (1 FAIL: {long_one})"
+      and f"FAIL {long_one}" in summary.splitlines())
+for i in range(20):
+    pretend(f"test_g_{i:02d}", f'print("FAIL {long_one}")\nprint("FAILED 1")\n')
+rc, out, summary, logs = run("lots", "--once", *(f"test_g_{i:02d}" for i in range(20)))
+note = next((l for l in out if l.startswith("::error")), "")
+check(f"...twenty tests that fail, each with as much to say: a little of each, and every one of them named "
+      f"({len(note)} characters)", rc == 1 and len(note) < 4000
+      and all(f"test_g_{i:02d} (1 FAIL: a list first: " in note for i in range(20)))
 try:
     os.kill(int(open(T + "/late-went").read()), signal.SIGKILL)      # (what that one left running: this test's
 except OSError:                                                      #  to stop)

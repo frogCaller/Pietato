@@ -3,11 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pietato: a media center for your Raspberry Pi</title>
-<meta name="description" content="Turn a Raspberry Pi and a controller into a media center: live TV, videos, music, radio, photos, your smart home and your games on one home screen. Free and open source.">
-<meta property="og:title" content="Pietato">
-<meta property="og:description" content="Turn a Raspberry Pi and a controller into a media center.">
-<meta property="og:image" content="landing/tv-home.webp">
+<title>Pietato: Raspberry Pis that play together</title>
+<meta name="description" content="Put Pietato on a few Raspberry Pis and they work together: the same music in every room, an intercom, and games and videos that move from one to another. Free and open source.">
+<link rel="canonical" href="https://frogcaller.github.io/Pietato/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pietato">
+<meta property="og:title" content="Raspberry Pis that play together">
+<meta property="og:description" content="The same music in every room, an intercom, and games that move from one to another.">
+<meta property="og:url" content="https://frogcaller.github.io/Pietato/">
+<meta property="og:image" content="https://frogcaller.github.io/Pietato/landing/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A TV, a small screen and a handheld, all playing the same song">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="landing/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&amp;family=Atkinson+Hyperlegible+Mono:wght@400;500&amp;family=Fredoka:wght@500;600;700&amp;display=swap">
 <style>
@@ -21,6 +29,17 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 .navlink:hover{color:#2E2621 !important}
 .tvimg{transition:opacity .16s}
 @media (prefers-reduced-motion: reduce){.tvimg,.key{transition:none}}
+.rooms{display:grid;grid-template-columns:minmax(0,2.9fr) minmax(0,1.62fr) minmax(0,1fr);gap:0 clamp(22px,3.6vw,48px);align-items:end}
+.room{margin:0;min-width:0}
+.room figcaption{margin-top:18px;text-align:center;font-family:'Fredoka',system-ui,sans-serif;font-size:17px;font-weight:500;line-height:1.2;color:#5F5852}
+.glass{position:relative;overflow:hidden;background:#0F141C}
+.glass img{position:absolute;inset:0;width:100%;height:100%}
+.spud{width:84px;height:auto}
+.said{position:absolute;right:0;bottom:calc(100% + 20px);padding:9px 18px 10px;border-radius:16px;background:#FFFFFF;box-shadow:0 0 0 2px #2E2621,0 3px 0 2px #2E2621;font-family:'Fredoka',system-ui,sans-serif;font-size:21px;font-weight:600;line-height:1.2;white-space:nowrap;color:#2E2621}
+.said::before,.said::after{content:'';position:absolute;right:64px;border:solid transparent;border-top-color:#2E2621}
+.said::before{top:100%;margin-top:2px;border-width:14px 11px 0}
+.said::after{top:100%;margin:-1px 3px 0 0;border-width:10px 8px 0;border-top-color:#FFFFFF}
+@media (max-width:760px){.rooms{grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:46px 24px}.room.tv{grid-column:1/-1}.room figcaption{margin-top:14px;font-size:16px}.spud{width:54px}.said{display:none}}
 ::selection{background:#2E2621;color:#DDEFE6}
 </style>
 </head>
@@ -43,6 +62,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 <span style="font-family: 'Fredoka', system-ui, sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-height: 1; color: #2E2621"><span style="color: #D94368">Pie</span>tato</span>
 </a>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; font-family: 'Fredoka', system-ui, sans-serif; font-weight: 500; font-size: 18px">
+<a class="navlink" href="#together" style="color: #5F5852; text-decoration: none; padding: 10px 2px">Together</a>
 <a class="navlink" href="#apps" style="color: #5F5852; text-decoration: none; padding: 10px 2px">Apps</a>
 <a class="navlink" href="#bot" style="color: #5F5852; text-decoration: none; padding: 10px 2px">Bot</a>
 <a class="navlink" href="#web" style="color: #5F5852; text-decoration: none; padding: 10px 2px">Web page</a>
@@ -54,21 +74,41 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 </header>
 
 <section style="padding: 0 24px">
-<div style="max-width: 1240px; margin: 0 auto; padding: 64px 0 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 56px 64px">
-<div style="flex: 1 1 380px; min-width: 0; max-width: 520px">
+<div style="max-width: 1240px; margin: 0 auto; padding: 36px 0 64px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px 72px">
+<div style="flex: 1.15 1 420px; min-width: 0">
 <p style="margin: 0 0 22px"><span style="display: inline-flex; align-items: center; gap: 10px; padding: 6px 15px 6px 9px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 0 0 2px #2E2621; font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 600; line-height: 1.2; color: #2E2621"><svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="21" rx="3.5" fill="#5DB36A" stroke="#2E2621" stroke-width="2.5"></rect><rect x="5" y="4.6" width="15" height="3" rx="1" fill="#2E2621"></rect><rect x="7.5" y="11" width="8" height="7" rx="1.2" fill="#2E2621"></rect><rect x="23.5" y="8.5" width="9" height="4.5" fill="#E4E9E6" stroke="#2E2621" stroke-width="1.5"></rect><rect x="23.5" y="14.5" width="9" height="4.5" fill="#E4E9E6" stroke="#2E2621" stroke-width="1.5"></rect><circle cx="19.5" cy="18" r="1.3" fill="#F2CB63"></circle></svg><span>A Raspberry Pi project</span></span></p>
-<h1 style="margin: 0; font-family: 'Fredoka', system-ui, sans-serif; font-size: clamp(40px, 4.5vw, 62px); line-height: 1.05; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance">Turn a Raspberry Pi and a controller into a media center.</h1>
-<p style="margin: 24px 0 0; font-size: 19px; line-height: 1.55; color: #4B433D">If you have a Pi and a controller, Pietato puts live TV, videos, music, radio, photos, your smart home and the games you own on one home screen. It works in a GPi Case too.</p>
-<div style="margin-top: 34px; display: flex; flex-wrap: wrap; gap: 18px 16px">
+<h1 style="margin: 0; font-family: 'Fredoka', system-ui, sans-serif; font-size: clamp(42px, 5.2vw, 70px); line-height: 1.03; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance">Raspberry Pis that play together.</h1>
+</div>
+<div style="flex: 1 1 400px; min-width: 0; max-width: 540px">
+<p style="margin: 0; font-size: 19px; line-height: 1.55; color: #4B433D">Put Pietato on the TV, in the kitchen and in your hand. They find each other on your WiFi, play the same music, work as an intercom, and pass games and videos from room to room. One is enough to start.</p>
+<div style="margin-top: 26px; display: flex; flex-wrap: wrap; gap: 18px 16px">
 <a class="key" href="https://github.com/frogCaller/Pietato/releases/latest" style="display: inline-flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 9px 22px 9px 10px; border-radius: 16px; background: #C8284F; color: #FFFFFF; font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px #2E2621, 0 4px 0 2px #2E2621"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #FFFFFF; color: #2E2621; font-size: 16px; font-weight: 700">A</span><span>Get the SD card image</span></a>
 <a class="key" href="https://github.com/frogCaller/Pietato" style="display: inline-flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 9px 22px 9px 10px; border-radius: 16px; background: #FFFFFF; color: #2E2621; font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px #2E2621, 0 4px 0 2px #2E2621"><span aria-hidden="true" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #2E2621; color: #FFFFFF; font-size: 16px; font-weight: 700">Y</span><span>See the code</span></a>
 </div>
-<p style="margin: 22px 0 0; font-size: 15px; color: #5F5852">Free and open source, MIT licensed.</p>
+</div>
 </div>
 
-<div style="flex: 1.5 1 480px; min-width: 0">
-<div style="position: relative; padding-top: 56px">
-<svg viewBox="0 0 240 232" width="92" height="89" aria-hidden="true" style="position: absolute; top: 0; right: 9%">
+<div data-deck style="margin-top: 40px">
+<div class="rooms">
+<figure class="room tv">
+<div style="padding: 12px; border-radius: 24px; background: #2E2621; box-shadow: 0 6px 0 #1A1512">
+<div class="glass" style="aspect-ratio: 16 / 9; border-radius: 13px">
+<img class="tvimg" data-shot="0" src="landing/together-music-tv.webp" aria-hidden="false" alt="The same song playing on the TV" style="opacity: 1">
+<img class="tvimg" data-shot="1" src="landing/together-intercom-tv.webp" aria-hidden="true" alt="On the TV, over the song that's playing: Handheld, Dinner's ready!" style="opacity: 0">
+<img class="tvimg" data-shot="2" src="landing/together-games-tv.webp" aria-hidden="true" alt="Housewalk, a Game Boy Advance game, on the TV" style="opacity: 0">
+<img class="tvimg" data-shot="3" src="landing/together-sequencer-tv.webp" aria-hidden="true" alt="The Sequencer on the TV, with steps 1 to 16" style="opacity: 0">
+</div>
+</div>
+<div aria-hidden="true" style="display: flex; flex-direction: column; align-items: center">
+<div style="width: 84px; height: 16px; background: #2E2621"></div>
+<div style="width: 210px; max-width: 60%; height: 10px; border-radius: 6px; background: #2E2621"></div>
+</div>
+<figcaption>Living room</figcaption>
+</figure>
+<figure class="room">
+<div style="position: relative; padding: 0 3px 10px">
+<svg viewBox="0 0 240 232" class="spud" aria-hidden="true" style="position: absolute; right: 10%; bottom: calc(100% - 8px)">
 <path d="M119 44 C108 28 90 24 82 33 C90 46 107 50 119 44 Z" fill="#5DB36A" stroke="#2E2621" stroke-width="5" stroke-linejoin="round"></path>
 <path d="M121 44 C127 24 145 15 158 21 C155 37 138 48 121 44 Z" fill="#7CCB7E" stroke="#2E2621" stroke-width="5" stroke-linejoin="round"></path>
 <path d="M120 40 C163 38 195 66 197 114 C199 152 191 190 167 212 C147 230 95 232 73 214 C49 194 41 158 43 118 C45 72 79 42 120 40 Z" fill="#E7BE84"></path>
@@ -82,6 +122,117 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 <ellipse cx="91" cy="120" rx="6" ry="3.5" fill="#FF8FAB" opacity="0.85"></ellipse>
 <ellipse cx="149" cy="120" rx="6" ry="3.5" fill="#FF8FAB" opacity="0.85"></ellipse>
 </svg>
+<div style="position: relative; padding: 11px; border-radius: 20px; background: #F2CB63; box-shadow: 0 0 0 3px #2E2621, 0 7px 0 3px #2E2621">
+<div class="glass" style="aspect-ratio: 5 / 3; border-radius: 10px; box-shadow: 0 0 0 2px #2E2621">
+<img class="tvimg" data-shot="0" src="landing/together-music-kitchen.webp" aria-hidden="false" alt="The same song on the kitchen's screen" style="opacity: 1">
+<img class="tvimg" data-shot="1" src="landing/together-intercom-kitchen.webp" aria-hidden="true" alt="The same message on the kitchen's screen" style="opacity: 0">
+<img class="tvimg" data-shot="2" src="landing/together-games-kitchen.webp" aria-hidden="true" alt="The kitchen's home screen, which says Living room is playing Housewalk" style="opacity: 0">
+<img class="tvimg" data-shot="3" src="landing/together-sequencer-kitchen.webp" aria-hidden="true" alt="Steps 17 to 32 on the kitchen's screen" style="opacity: 0">
+</div>
+</div>
+</div>
+<figcaption>Kitchen</figcaption>
+</figure>
+<figure class="room">
+<div style="position: relative">
+<div class="tvimg said" data-shot="1" aria-hidden="true" style="opacity: 0">Dinner’s ready!</div>
+<svg viewBox="-3 -3 346 493" width="100%" aria-hidden="true" style="display: block">
+<path d="M30 0H310A30 30 0 0 1 340 30V432A46 46 0 0 1 294 478H46A46 46 0 0 1 0 432V30A30 30 0 0 1 30 0Z" transform="translate(0 9)" fill="#2E2621" stroke="#2E2621" stroke-width="6"></path>
+<path d="M30 0H310A30 30 0 0 1 340 30V432A46 46 0 0 1 294 478H46A46 46 0 0 1 0 432V30A30 30 0 0 1 30 0Z" fill="#60AAE4" stroke="#2E2621" stroke-width="6"></path>
+<rect x="20" y="22" width="300" height="233" rx="16" fill="#2E2621"></rect>
+<text x="170" y="283" text-anchor="middle" style="font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.2px" fill="#2E2621"><tspan fill="#FFFFFF">Pie</tspan>tato</text>
+<path d="M63 315h22a8 8 0 0 1 8 8v23h23a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8H93v23a8 8 0 0 1-8 8H71a8 8 0 0 1-8-8v-23H40a8 8 0 0 1-8-8v-14a8 8 0 0 1 8-8h23v-23a8 8 0 0 1 8-8z" fill="rgba(46,38,33,0.38)"></path>
+<path d="M71 312h14a8 8 0 0 1 8 8v23h23a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8H93v23a8 8 0 0 1-8 8H71a8 8 0 0 1-8-8v-23H40a8 8 0 0 1-8-8v-14a8 8 0 0 1 8-8h23v-23a8 8 0 0 1 8-8z" fill="#F3EEE8"></path>
+<g fill="rgba(46,38,33,0.38)"><circle cx="262" cy="326" r="18"></circle><circle cx="226" cy="361" r="18"></circle><circle cx="298" cy="361" r="18"></circle><circle cx="262" cy="396" r="18"></circle><rect x="121" y="434" width="42" height="10" rx="5"></rect><rect x="177" y="434" width="42" height="10" rx="5"></rect></g>
+<circle cx="262" cy="323" r="18" fill="#F3EEE8"></circle><circle cx="226" cy="358" r="18" fill="#F3EEE8"></circle><circle cx="298" cy="358" r="18" fill="#FF7C9A"></circle><circle cx="262" cy="393" r="18" fill="#4FB7A5"></circle>
+<g text-anchor="middle" style="font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 700" fill="#2E2621"><text x="262" y="329">X</text><text x="226" y="364">Y</text><text x="298" y="364">A</text><text x="262" y="399">B</text></g>
+</svg>
+<div class="glass" style="position: absolute; left: 10.12%; top: 7.51%; width: 79.77%; aspect-ratio: 4 / 3; border-radius: 5px">
+<img class="tvimg" data-shot="0" src="landing/together-music-hand.webp" aria-hidden="false" alt="The same song on the handheld" style="opacity: 1">
+<img class="tvimg" data-shot="1" src="landing/together-intercom-hand.webp" aria-hidden="true" alt="The intercom on the handheld: Dinner's ready!, heard by Kitchen and Living room" style="opacity: 0">
+<img class="tvimg" data-shot="2" src="landing/together-games-hand.webp" aria-hidden="true" alt="The same moment of the game on the handheld" style="opacity: 0">
+<img class="tvimg" data-shot="3" src="landing/together-sequencer-hand.webp" aria-hidden="true" alt="Steps 33 to 48 on the handheld" style="opacity: 0">
+</div>
+</div>
+<figcaption>Handheld</figcaption>
+</figure>
+</div>
+<div style="margin: 24px auto 0; max-width: 640px; display: flex; align-items: center; gap: 14px">
+<button class="key" type="button" aria-label="Before" data-step="-1" style="flex: none; width: 60px; height: 46px; border: 0; border-radius: 14px 14px 14px 22px; background: #FFFFFF; color: #2E2621; font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 2px #2E2621, 0 3px 0 2px #2E2621">L</button>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; font-family: 'Fredoka', system-ui, sans-serif">
+<button class="tab" type="button" aria-pressed="true" data-tab="0" data-say="Start Party mode on one and they all play the same song at the same moment, each through its own speaker." style="min-height: 44px; padding: 6px clamp(8px, 1.2vw, 13px); border: 0; background: none; font: inherit; font-size: clamp(16px, 1.6vw, 18px); font-weight: 600; cursor: pointer; color: #2E2621; box-shadow: inset 0 -3px 0 #2E2621">Music</button>
+<button class="tab" type="button" aria-pressed="false" data-tab="1" data-say="Hold a button and talk, or type a message. Everyone hears it, or just the one you pick." style="min-height: 44px; padding: 6px clamp(8px, 1.2vw, 13px); border: 0; background: none; font: inherit; font-size: clamp(16px, 1.6vw, 18px); font-weight: 600; cursor: pointer; color: #5F5852; box-shadow: inset 0 -3px 0 transparent">Intercom</button>
+<button class="tab" type="button" aria-pressed="false" data-tab="2" data-say="Watch a game from another room, join in as player 2, or carry it on there from the same moment." style="min-height: 44px; padding: 6px clamp(8px, 1.2vw, 13px); border: 0; background: none; font: inherit; font-size: clamp(16px, 1.6vw, 18px); font-weight: 600; cursor: pointer; color: #5F5852; box-shadow: inset 0 -3px 0 transparent">Games</button>
+<button class="tab" type="button" aria-pressed="false" data-tab="3" data-say="One tune across all of them: each has its own 16 steps, and they all play it." style="min-height: 44px; padding: 6px clamp(8px, 1.2vw, 13px); border: 0; background: none; font: inherit; font-size: clamp(16px, 1.6vw, 18px); font-weight: 600; cursor: pointer; color: #5F5852; box-shadow: inset 0 -3px 0 transparent">Sequencer</button>
+</div>
+<button class="key" type="button" aria-label="Next" data-step="1" style="flex: none; width: 60px; height: 46px; border: 0; border-radius: 14px 14px 22px 14px; background: #FFFFFF; color: #2E2621; font-family: 'Fredoka', system-ui, sans-serif; font-size: 19px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 2px #2E2621, 0 3px 0 2px #2E2621">R</button>
+</div>
+<p data-saying aria-live="polite" style="margin: 14px auto 0; max-width: 34em; min-height: 3em; text-align: center; font-size: 18px; color: #4B433D; text-wrap: balance">Start Party mode on one and they all play the same song at the same moment, each through its own speaker.</p>
+</div>
+</div>
+</section>
+
+<section aria-label="What you need" style="padding: 0 24px">
+<div style="max-width: 1240px; margin: 0 auto; padding: 36px 0 0; border-top: 2px solid #2E2621; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px 56px">
+<div>
+<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A Raspberry Pi</h2>
+<p style="margin: 0; color: #4B433D">A Zero 2 W, 3, 4, 5 or Compute Module 4. A PC with Ubuntu or Debian, or a TrimUI Brick Pro, works too.</p>
+</div>
+<div>
+<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A controller</h2>
+<p style="margin: 0; color: #4B433D">Any USB or Bluetooth one. A keyboard works too, and two can play on two controllers.</p>
+</div>
+<div>
+<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A screen</h2>
+<p style="margin: 0; color: #4B433D">Any TV or monitor on HDMI. In a GPi Case 2W or GPi Case 2, it uses the case's own screen and buttons.</p>
+</div>
+</div>
+</section>
+
+<section id="together" style="padding: 112px 24px 0">
+<div style="max-width: 1240px; margin: 0 auto">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 64px">
+<h2 style="margin: 0; flex: 1 1 380px; font-family: 'Fredoka', system-ui, sans-serif; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance">What they do together.</h2>
+<p style="margin: 0 0 6px; flex: 1 1 380px; max-width: 30em; font-size: 18px; color: #4B433D">Turn on a second one and they find each other. There’s no account to make and no server to run. Away from home, one can make the WiFi for the rest.</p>
+</div>
+<div style="margin-top: 44px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 34px 48px">
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">The same song everywhere</h3>
+<p style="margin: 0; color: #4B433D">Party mode plays your music, or a radio station, in step on all of them. ESP32 LED lights keep the beat.</p>
+</div>
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">An intercom</h3>
+<p style="margin: 0; color: #4B433D">Talk live, leave a voice message, or type one for the bot’s voice to read. If you missed it, play it again.</p>
+</div>
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">Carry on in another room</h3>
+<p style="margin: 0; color: #4B433D">Send a game, a video or a song to another one, and it goes on there from where you were.</p>
+</div>
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">Two can play</h3>
+<p style="margin: 0; color: #4B433D">Join a game on another one as player 2, or link two Game Boy games to trade Pokémon.</p>
+</div>
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">One works another</h3>
+<p style="margin: 0; color: #4B433D">If the one on the TV has no controller, use the buttons on the one in your hand.</p>
+</div>
+<div style="border-top: 2px solid #2E2621; padding-top: 16px">
+<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A look in the other room</h3>
+<p style="margin: 0; color: #4B433D">Plug a USB camera into one and watch it on the others.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="apps" style="padding: 112px 24px 0">
+<div style="max-width: 1240px; margin: 0 auto">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 44px 64px">
+<div style="flex: 1 1 340px; min-width: 0; max-width: 480px">
+<h2 style="margin: 0; font-family: 'Fredoka', system-ui, sans-serif; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance">On its own, it’s a media center.</h2>
+<p style="margin: 20px 0 0; font-size: 18px; color: #4B433D">TV, videos, music, radio, photos, your smart home and the games you own: fifteen apps on one home screen. Move with the d-pad and press A to open. On a small screen, they’re on two pages.</p>
+</div>
+<div data-deck style="flex: 1.5 1 480px; min-width: 0">
+<div>
 <div style="position: relative; padding: 12px; border-radius: 24px; background: #2E2621; box-shadow: 0 6px 0 #1A1512">
 <div style="position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 13px; background: #0F141C">
 <img class="tvimg" data-shot="0" src="landing/tv-home.webp" aria-hidden="false" alt="Pietato's home screen on a TV: the time and weather, and fifteen apps from Home and TV to System and Settings" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1">
@@ -113,31 +264,6 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 </div>
 <p style="margin: 12px 0 0; text-align: center; font-size: 15px; color: #5F5852">Press L or R to switch apps, the same as on your controller.</p>
 </div>
-</div>
-</section>
-
-<section aria-label="What you need" style="padding: 0 24px">
-<div style="max-width: 1240px; margin: 0 auto; padding: 36px 0 0; border-top: 2px solid #2E2621; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px 56px">
-<div>
-<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A Raspberry Pi</h2>
-<p style="margin: 0; color: #4B433D">A Zero 2 W, 3, 4, 5 or Compute Module 4. A PC with Ubuntu or Debian, a TrimUI Brick Pro or an R36S works too.</p>
-</div>
-<div>
-<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A controller</h2>
-<p style="margin: 0; color: #4B433D">Any USB or Bluetooth one. A keyboard works too, and two can play on two controllers.</p>
-</div>
-<div>
-<h2 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 22px; font-weight: 600">A screen</h2>
-<p style="margin: 0; color: #4B433D">Any TV or monitor on HDMI. In a GPi Case 2W or GPi Case 2, it uses the case's own screen and buttons.</p>
-</div>
-</div>
-</section>
-
-<section id="apps" style="padding: 112px 24px 0">
-<div style="max-width: 1240px; margin: 0 auto">
-<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 64px">
-<h2 style="margin: 0; flex: 1 1 380px; font-family: 'Fredoka', system-ui, sans-serif; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance">Fifteen apps on one home screen.</h2>
-<p style="margin: 0 0 6px; flex: 1 1 380px; max-width: 30em; font-size: 18px; color: #4B433D">Move with the d-pad and press A to open. Here they are, in the order they sit on the home screen. On a small screen, they're on two pages.</p>
 </div>
 
 <div style="margin-top: 44px; padding: clamp(24px, 3.4vw, 44px) clamp(18px, 3vw, 40px); border-radius: 28px; background: #FBFDFB; box-shadow: 0 0 0 2px #2E2621; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(138px, 18%), 1fr)); gap: 36px 22px">
@@ -222,10 +348,6 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 <div>
 <h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 20px; font-weight: 600">Bigger consoles on a bigger Pi</h3>
 <p style="margin: 0; color: #4B433D">N64, PSP, DS and Dreamcast games play on a Pi 4 or 5 or a PC. PlayStation 2, GameCube and Wii games play on a PC.</p>
-</div>
-<div>
-<h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 20px; font-weight: 600">More than one Pietato</h3>
-<p style="margin: 0; color: #4B433D">Join a game on another as player 2, link two Game Boy games to trade Pokémon, or work one with another's buttons. Your saves follow you.</p>
 </div>
 <div>
 <h3 style="margin: 0 0 6px; font-family: 'Fredoka', system-ui, sans-serif; font-size: 20px; font-weight: 600">Button codes</h3>
@@ -331,13 +453,13 @@ a:focus-visible,button:focus-visible{outline:3px solid #2F6FA8;outline-offset:3p
 <ol style="list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-direction: column; gap: 20px">
 <li style="display: flex; align-items: flex-start; gap: 16px"><span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2E2621; color: #FFFFFF; font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 600">1</span><span style="color: #4B433D">Download the image for your setup from the <a href="https://github.com/frogCaller/Pietato/releases/latest">latest release</a>: the one ending in <code style="font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; padding: 1px 6px; border-radius: 6px; background: #E9F3EE; color: #2E2621">hdmi</code> for a TV or monitor, <code style="font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; padding: 1px 6px; border-radius: 6px; background: #E9F3EE; color: #2E2621">gpi-case-2w</code> or <code style="font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; padding: 1px 6px; border-radius: 6px; background: #E9F3EE; color: #2E2621">gpi-case-2</code> for a GPi Case, or <code style="font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 14px; padding: 1px 6px; border-radius: 6px; background: #E9F3EE; color: #2E2621">brick-pro</code> for a TrimUI Brick Pro.</span></li>
 <li style="display: flex; align-items: flex-start; gap: 16px"><span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2E2621; color: #FFFFFF; font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 600">2</span><span style="color: #4B433D">Write it to a microSD card (8 GB or more) with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>, under Use custom. For a Pi, you can add your WiFi there, or do it later in Settings.</span></li>
-<li style="display: flex; align-items: flex-start; gap: 16px"><span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2E2621; color: #FFFFFF; font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 600">3</span><span style="color: #4B433D">Put the card in and turn it on.</span></li>
+<li style="display: flex; align-items: flex-start; gap: 16px"><span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2E2621; color: #FFFFFF; font-family: 'Fredoka', system-ui, sans-serif; font-size: 16px; font-weight: 600">3</span><span style="color: #4B433D">Put the card in and turn it on. For a second one, do the same again: it can copy the first one’s settings.</span></li>
 </ol>
 </div>
 
 <div style="flex: 1 1 420px; min-width: 0; box-sizing: border-box; padding: 36px; border-radius: 28px; background: #FBFDFB; box-shadow: 0 0 0 2px #2E2621">
 <h3 style="margin: 0; font-family: 'Fredoka', system-ui, sans-serif; font-size: 25px; font-weight: 600">Or set it up yourself</h3>
-<p style="margin: 12px 0 0; color: #4B433D">On Raspberry Pi OS Lite, <a href="https://github.com/frogCaller/Pietato/blob/main/docs/pc.md">Ubuntu or Debian</a>, or <a href="https://github.com/frogCaller/Pietato/blob/main/docs/handheld.md">an R36S</a>:</p>
+<p style="margin: 12px 0 0; color: #4B433D">On Raspberry Pi OS Lite, or <a href="https://github.com/frogCaller/Pietato/blob/main/docs/pc.md">Ubuntu or Debian</a>:</p>
 <pre style="margin: 18px 0 0; padding: 20px 22px; border-radius: 16px; background: #192124; overflow-x: auto; font-family: 'Atkinson Hyperlegible Mono', ui-monospace, monospace; font-size: 15px; line-height: 1.75; color: #F3EEE8">git clone https://github.com/frogCaller/Pietato.git
 cd Pietato
 sudo bash setup.sh</pre>
@@ -374,17 +496,17 @@ sudo bash setup.sh</pre>
 
 </div>
 <script>
-(function () {
-  var shots = document.querySelectorAll('[data-shot]'), tabs = document.querySelectorAll('[data-tab]'), now = 0;
+document.querySelectorAll('[data-deck]').forEach(function (deck) {
+  var shots = deck.querySelectorAll('[data-shot]'), tabs = deck.querySelectorAll('[data-tab]'), say = deck.querySelector('[data-saying]'), now = 0;
   function show(i) {
-    now = (i + shots.length) % shots.length;
-    shots.forEach(function (im, k) { im.style.opacity = k === now ? 1 : 0; im.setAttribute('aria-hidden', k === now ? 'false' : 'true'); });
+    now = (i + tabs.length) % tabs.length;
+    shots.forEach(function (im) { var on = +im.dataset.shot === now; im.style.opacity = on ? 1 : 0; im.setAttribute('aria-hidden', on ? 'false' : 'true'); });
     tabs.forEach(function (b, k) { var on = k === now; b.setAttribute('aria-pressed', on); b.style.color = on ? '#2E2621' : '#5F5852';
-      b.style.boxShadow = 'inset 0 -3px 0 ' + (on ? '#2E2621' : 'transparent'); });
+      b.style.boxShadow = 'inset 0 -3px 0 ' + (on ? '#2E2621' : 'transparent'); if (on && say) say.textContent = b.dataset.say; });
   }
   tabs.forEach(function (b) { b.addEventListener('click', function () { show(+b.dataset.tab); }); });
-  document.querySelectorAll('[data-step]').forEach(function (b) { b.addEventListener('click', function () { show(now + +b.dataset.step); }); });
-})();
+  deck.querySelectorAll('[data-step]').forEach(function (b) { b.addEventListener('click', function () { show(now + +b.dataset.step); }); });
+});
 </script>
 </body>
 </html>

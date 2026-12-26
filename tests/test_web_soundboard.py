@@ -665,9 +665,13 @@ async def browse():
               f"button ({[r_ for r_ in got['mine'] if r_[0] == 'Recording 1.wav']}), and on the Pi's",
               0.05 < rec[0] <= 3.0 and rec[2:] == (1, 2) and level.endswith("%") and len(os.listdir(FOLDER)) == n_before + 1
               and until(lambda: on_pi("Recording 1.wav") is not None, 1.5) and "Recording 1 is on" in got["toast"])
-        # ...again, in its place
+        # ...again, in its place (a tone put there first: the pretend microphone only beeps, and two recordings of that
+        # are the same to the byte now and then)
         row = ".sb-row[data-id='Recording 1.wav']"
-        was, size = open(FOLDER + "/Recording 1.wav", "rb").read(), len(os.listdir(FOLDER))
+        was, size = wav(0.3), len(os.listdir(FOLDER))
+        with open(S + "/up/tone.wav", "wb") as f:
+            f.write(was)
+        os.replace(S + "/up/tone.wav", FOLDER + "/Recording 1.wav")
         links = await pg.evaluate("[...document.querySelectorAll('.sb-list .sb-row')].map((r) => [r.dataset.id, "
                                   "[...r.querySelectorAll('.sb-acts .linkbtn')].map((b) => b.textContent).join('|')])")
         where = on_pi("Recording 1.wav")
