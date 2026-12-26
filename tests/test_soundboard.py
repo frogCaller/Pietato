@@ -944,11 +944,10 @@ def players():
 apps = next(t for t in g.LIBRARY if t["name"] == "Apps")
 si = next(k for k, t in enumerate(g.LIBRARY) if t["name"] == "Sequencer")
 ai = g.LIBRARY.index(apps)
-check("Apps has the Sequencer (after Group chat, before Konami code), its Soundboard one of its pages, and it's "
+check("Apps has the Sequencer (after the Clock, before Konami code), its Soundboard one of its pages, and it's "
       "one of the Bot's \"something cool\" only when none of Linux's programs is here; asked for by its name, or as "
       "the Soundboard (what it was called before: a Konami code kept from then, the web page)",
-      apps["children"][apps["children"].index("Group chat"):][:3] == ["Group chat", "Sequencer",
-                                                                               "Konami code"]
+      apps["children"][:3] == ["Clock", "Sequencer", "Konami code"]
       and g.LIBRARY[si]["sim"] == "sound"
       and "Sequencer" in g.COOL_ELSE and g.app_named("the sequencer") == "Sequencer"
       and g.app_named("the soundboard") == "Sequencer" and g.RENAMED.get("Soundboard") == "Sequencer")

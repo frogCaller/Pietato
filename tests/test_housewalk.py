@@ -588,11 +588,11 @@ g.home_dir = lambda: H2
 m.games_q, m.games_dir = None, None
 rows = m.games_rows()
 check(f"no games of your own: Snake, Housewalk, and where your own go ({[r['key'] for r in rows]})",
-      [r["key"] for r in rows] == ["grp:Snake", "grp:Rotten", HW.GAME_FILE, "games:where"])
+      [r["key"] for r in rows] == ["grp:Snake", HW.GAME_FILE, "games:where"])
 os.remove(HA_TXT)
 rows = m.games_rows()
 check(f"...without Home Assistant: Snake, and where your own go ({[r['key'] for r in rows]})",
-      [r["key"] for r in rows] == ["grp:Snake", "grp:Rotten", "games:where"])
+      [r["key"] for r in rows] == ["grp:Snake", "games:where"])
 g.home_dir = lambda: H
 
 # ---- its house editor on the web page (Library > Housewalk): Save puts the game in Games, and keeps the house -------

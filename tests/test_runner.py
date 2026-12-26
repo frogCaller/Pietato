@@ -4,7 +4,8 @@ program of its own running and a file in its folder) and passes its second, whic
 there again; one that fails every time; and one that ends badly without a word. What's said of each, how the run ends
 (1: something failed), the logs (the first go's kept beside the second's), and GitHub's notes: an error for what
 failed, a warning for what needed its second go, both in the run's summary with what each said. Just the two that
-pass: 0 and ALL OK, the warning still there. --once: no second go."""
+pass: 0 and ALL OK, the warning still there. --once: no second go. And one where several things fail, and that stops
+short: GitHub's note counts them, and names each."""
 import os, re, shutil, signal, subprocess, sys
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 
@@ -82,7 +83,7 @@ rc, out, summary, logs = run("all")
 print("\n".join("     | " + l for l in out))
 check("a test that passes: said once", has(out, r"ok   test_a_fine \(\d+s\)")
       and not any("test_a_fine" in l for l in out if not l.startswith("ok ")))
-a, b = where(out, r"again test_b_late \(2 FAIL, \d+s: once more, on its own\)"), where(
+a, b = where(out, r"again test_b_late \(1 FAIL, \d+s: once more, on its own\)"), where(
     out, r"ok   test_b_late \(\d+s, on its second go\)")
 check("one that fails its first go and passes its second: said to be run once more, what it said shown, then ok",
       0 <= a < b and "     | FAIL late the first time" in out[a:b] and not has(out, r"FAIL test_b_late.*"))
@@ -92,8 +93,8 @@ check("...the first go's log kept beside it, and its folder as it left it",
       "FAIL late the first time" in open(logs + "/test_b_late.first.log").read()
       and os.path.exists(T + "/work-all/test_b_late.first/left.txt")
       and not os.path.exists(T + "/work-all/test_b_late/left.txt"))
-a, b = where(out, r"again test_c_never \(2 FAIL, \d+s: once more, on its own\)"), where(
-    out, r"FAIL test_c_never \(2 FAIL, \d+s\)")
+a, b = where(out, r"again test_c_never \(1 FAIL, \d+s: once more, on its own\)"), where(
+    out, r"FAIL test_c_never \(1 FAIL, \d+s\)")
 check("one that fails every time: run once more, then failed", 0 <= a < b
       and os.path.exists(logs + "/test_c_never.first.log") and os.path.exists(logs + "/test_c_never.log"))
 check("one that ends badly without a word: the same, with how it ended",
@@ -103,15 +104,15 @@ check(f"how the run ends: 1, what failed, and what needed its second go ({rc}, {
       and has(out, r"2 of 4 failed \(\d+ min\): test_c_never test_d_silent")
       and "(1 passed on a second go: test_b_late)" in out and not has(out, r"ALL OK.*"))
 check("GitHub's notes: an error for what failed, with why", "::error title=2 of 4 tests failed::"
-      "test_c_never (2 FAIL: never right)%0Atest_d_silent (exit 3: starting)" in out)
+      "test_c_never (1 FAIL: never right)%0Atest_d_silent (exit 3: starting)" in out)
 check("...a warning for what needed its second go, with why",
-      "::warning title=1 of 4 tests passed on their second go::test_b_late (2 FAIL: late the first time)" in out)
+      "::warning title=1 of 4 tests passed on their second go::test_b_late (1 FAIL: late the first time)" in out)
 check("the run's summary: what failed, and what each said",
-      "**2 of 4 tests failed**" in summary and "| `test_c_never` | 2 FAIL: never right |" in summary
+      "**2 of 4 tests failed**" in summary and "| `test_c_never` | 1 FAIL: never right |" in summary
       and "| `test_d_silent` | exit 3: starting |" in summary
       and "<code>test_c_never</code>: what it said</summary>" in summary)
 check("...and what passed on a second go, with what it said the first time",
-      "**1 passed on a second go**" in summary and "| `test_b_late` | 2 FAIL: late the first time |" in summary
+      "**1 passed on a second go**" in summary and "| `test_b_late` | 1 FAIL: late the first time |" in summary
       and "<code>test_b_late</code>: what it said the first time</summary>" in summary
       and summary.index("**1 passed on a second go**") > summary.index("| `test_d_silent`"))
 
@@ -121,7 +122,7 @@ check(f"just the two that pass: 0 and ALL OK, the second go said ({rc}, {out[-3:
       and has(out, r"ALL OK: 2 tests \(\d+ min\)") and "(1 passed on a second go: test_b_late)" in out
       and has(out, r"ok   test_b_late \(\d+s, on its second go\)"))
 check("...GitHub's notes: no error, the warning", not any(l.startswith("::error") for l in out)
-      and "::warning title=1 of 2 tests passed on their second go::test_b_late (2 FAIL: late the first time)"
+      and "::warning title=1 of 2 tests passed on their second go::test_b_late (1 FAIL: late the first time)"
       in out)
 check("...its summary: all passed, and which on a second go", summary.startswith("All 2 tests passed")
       and "**1 passed on a second go**" in summary and "tests failed" not in summary)
@@ -133,9 +134,22 @@ check(f"one that passes, on its own: nothing about second goes ({out[-1:]})", rc
 # ---- --once: no second go --------------------------------------------------------------------------------------------
 rc, out, summary, logs = run("once", "--once", "test_a_fine", "test_b_late")
 check(f"--once: no second go, it has failed ({rc}, {out[-1:]})", rc == 1
-      and has(out, r"FAIL test_b_late \(2 FAIL, \d+s\)") and not any(l.startswith("again") for l in out)
+      and has(out, r"FAIL test_b_late \(1 FAIL, \d+s\)") and not any(l.startswith("again") for l in out)
       and has(out, r"1 of 2 failed \(\d+ min\): test_b_late")
       and not os.path.exists(logs + "/test_b_late.first.log"))
+# ---- several things that fail, and it stops short --------------------------------------------------------------------
+pretend("test_e_many", '''print("ok   this went well")
+for thing in ("the first thing " + "x" * 200, "the second", "the third", "the fourth", "the fifth"):
+    print("FAIL " + thing)
+print("ValueError: that's no number")
+raise SystemExit(1)
+''')
+rc, out, summary, logs = run("many", "test_e_many")
+note = next((l for l in out if l.startswith("::error")), "")
+check(f"one where five things fail before it stops short: GitHub's note says what it stopped on, then names what "
+      f"failed, each a few words, and how many more ({note})", rc == 1
+      and note == "::error title=1 of 1 tests failed::test_e_many (exit 1: ValueError: that's no number; "
+                  "the first thing " + "x" * 74 + "; the second; the third; and 2 more)")
 try:
     os.kill(int(open(T + "/late-went").read()), signal.SIGKILL)      # (what that one left running: this test's
 except OSError:                                                      #  to stop)

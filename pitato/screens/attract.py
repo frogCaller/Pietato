@@ -482,10 +482,10 @@ class AttractScreen:
         _, page = self.bot_palette()
         img, d = self.canvas(page)
         W, H = self.fb.w, self.fb.h
-        face_at, box = self.face_only_draw(d, page)
+        face_at, box = self.face_only_draw(img, page)
         self.tappable((0, 0, W, H), "keys", "b")
         self.fb.show(img)
-        self.face_shot = (img, box, getattr(self.fb, "frames", None), face_at, page)   # (next: just its face)
+        self.face_kept(img, box, face_at, page)
 
     # -- ending -----------------------------------------------------------------------------------------------------
     def bored_end_one(self):
@@ -587,7 +587,7 @@ class AttractScreen:
             d = ImageDraw.Draw(img)
             own = tuple(self.bot_palette()[1])[:3]
             d.rounded_rectangle((0, 0, w - 1, h - 1), radius=14, fill=own + (255,), outline=MUTED, width=2)
-            self.draw_bot_face(d, (w // 2, 42, 52), look="idle", back=own)
+            self.draw_bot_face(img, (w // 2, 42, 52), look="idle", back=own)
             font = self.fonts["small"]
             for text, y, colour in (("Playing by itself", 74, TEXT), ("START to play", 92, MUTED)):
                 tw = d.textlength(text, font=font)

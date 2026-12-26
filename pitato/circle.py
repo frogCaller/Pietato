@@ -1,4 +1,4 @@
-"""Your Pietatos' group chat (Apps > Group chat): they talk among themselves, and with you.
+"""Your Pietatos' group chat (the Bot's Group page): they talk among themselves, and with you.
 
 Each Pietato keeps the conversation (GROUP_LOG) and sends each line said on it to your others that are on, which keep
 it too; one that was off asks the others what it missed. Each one's beacon (media.py's share_beacon) says what it's

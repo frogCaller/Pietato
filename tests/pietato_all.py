@@ -32,11 +32,11 @@ _ORDER = ["theme", "config", "asyou", "util", "lengths", "net", "system", "gpica
           "glow", "party", "screens.glow", "oled", "screens.oled", "eink", "screens.eink",
           "cover", "coverfind", "ear", "screens.music",
           "screens.party", "soundbank", "soundboard", "seqlink", "screens.seqlong", "screens.soundboard",
-          "screens.rotten",
-          "walkie", "screens.walkie", "hotspot", "screens.hotspot", "airplay", "screens.airplay",
+          "walkie", "screens.walkie", "screens.buttons", "hotspot", "screens.hotspot", "airplay", "screens.airplay",
           "settingscopy", "screens.settingscopy",
           "media", "app",
-          "assist", "face", "screens.assist"]   # (last: their names never hide another module's, as computers' parse)
+          "assist", "face", "screens.smoothface",
+          "screens.assist"]   # (last: their names never hide another module's, as computers' parse)
 _MAYBE = {"screens.hasettings", "screens.websettings", "chromium", "screens.chromium",
           "assist", "face", "screens.assist"}   # (in the newer working copy only, for now)
 
@@ -61,6 +61,12 @@ for _m in _mods:                     # (what's asked of the bot, kept for this t
     if _m.__name__ == "pitato.circle":
         _m.GROUP_LOG = _os.path.join(_os.environ.get("PIETATO_TEST_WORK") or "/tmp", "tgroup_gk",
                                      f"group_{_os.getpid()}.json")
+    if _m.__name__ == "pitato.screen":    # (this machine's own screen is never a test's to draw on, where it has one,
+        def _not_this_one(self, dev="/dev/fb0", turn=None, _real=_m.Framebuffer.__init__):   # as GitHub's does: none
+            if dev == "/dev/fb0":                                                             # is found, and each test
+                raise FileNotFoundError(2, "No such file or directory", dev)                  # has a pretend one)
+            _real(self, dev, turn)
+        _m.Framebuffer.__init__ = _not_this_one
     if _m.__name__ == "pitato.mouse":     # (Home > Control another Pietato asks everyone on the network for ESP32
         _m.MOUSE_ASK = []                 # boards: a test asks nobody but the pretend ones it names itself)
     if _m.__name__ == "pitato.timeset":   # (Apps > Clock's Set the time: this machine's own clock and time zone are

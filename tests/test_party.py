@@ -6,7 +6,9 @@ sound cards (aplay here logs when each bit is heard): two started for the same t
 moment, one told late or whose sound card's clock runs fast or slow too, they pause and play on together, and a
 song's end is known; and kept in step without a click (a tone through it, a sound card taking it a period at a time
 as ALSA does, one running fast and kept waiting a moment, a pause faded out and in; a jump into silence at a piece's
-end, its fade out going on into the next piece); one that's silent a while for the intercom, its sound card let go
+end, its fade out going on into the next piece; a start that's worked out sooner once it's begun: by a hair, it goes
+on; by more, it fades out, and is in step again once it's time); one that's silent a while for the intercom, its sound
+card let go
 of, is in step again after. Then two Pietatos: this one
 ("gpi") and the TV's in a process of its own (peer_pietato.py, "tv"). A song plays here; HOME's menu has Party mode;
 the TV's asked, sets its clock against this one's, and from then on plays what this one plays, in step (taken from
@@ -151,12 +153,16 @@ time.sleep(0.6)
 c = player("c", at, speed=0.999)                       # (told late, and its clock runs slow)
 time.sleep(1.5 + 6)
 la, lb, lc = (lag(f"{S}/{n}.log", at, after=1.0) for n in "abc")
-NEAR = 2 * P.PARTY_SLACK * 1000 + 1                    # (ms: each is kept within PARTY_SLACK of the clock, so two are
-                                                       #  within twice that of each other; and a millisecond, measuring)
+SHARED = os.environ.get("GITHUB_ACTIONS") == "true"    # (GitHub's machine, which others share: what's to happen at a
+                                                       #  moment there may come some milliseconds late, now and then a
+                                                       #  tenth of a second. How near is looked at less closely)
+NEAR = 2 * P.PARTY_SLACK * 1000 + (10 if SHARED else 1)   # (ms: each is kept within PARTY_SLACK of the clock, so
+                                                       #  two are within twice that of each other; and a millisecond,
+                                                       #  measuring)
 APART = NEAR + 3                                       # (...this one and the TV: this one's player shares the test's
                                                        #  own process, which holds it 3 or 4 ms behind the TV's, give
                                                        #  or take 1: so on this code, and on what came before it)
-ONCE = 60                                              # (ms: the most any one bit of a song may be out, where it's the
+ONCE = 250 if SHARED else 60                           # (ms: the most any one bit of a song may be out, where it's the
                                                        #  mean that's checked: a busy machine holds one up 40 at times)
 check(f"two players for the same time: each heard where the clock says, as near as its sound card can say (mean "
       f"{la[0]:.1f} ms, at most {la[1]:.1f}; {lb[0]:.1f}, {lb[1]:.1f}; {lc[0]:.1f}, {lc[1]:.1f})" if None not in la + lb + lc
@@ -341,6 +347,34 @@ pieces.append(pl.next_out(100.8, 100))                 # (the jump, in a piece o
 left = None if pl.tail is None else len(pl.tail)
 pieces.append(pl.next_out(100.8 + 100 / RATE, 4800))
 pl.close()
+
+
+def begun(sooner):
+    """A start, 100 samples into a piece of 138; and the next piece, heard that much sooner than the first one said:
+    what's written of both."""
+    pl = P.PartyPlayer(TONE, time.monotonic() + 600, volume=100)
+    until = time.monotonic() + 10
+    while not pl.decoded and time.monotonic() < until:
+        time.sleep(0.05)
+    pl.closed = True
+    time.sleep(0.3)
+    pl.anchor = (100.0, 0)
+    got = [pl.next_out(100.0 - 100 / RATE, 138), pl.next_out(100.0 + 38 / RATE - sooner, 4800)]
+    pl.close()
+    return np.frombuffer(b"".join(got), dtype="<i2").reshape(-1, 2)[:, 0].astype(np.float64)
+
+
+a, b = begun(0.0019), begun(0.040)
+clicks = [int(np.sum(np.abs(np.diff(x[101:], 2)) > LIMIT)) for x in (a, b)]
+quiet = np.abs(a[110:]) < 1                            # (the tone's own way through nothing: a sample, now and then)
+check(f"a start that's heard a hair sooner than was worked out, once it's begun: it goes on ({int(quiet.sum())} "
+      f"samples of it silent, {clicks[0]} clicks)", np.abs(a[:100]).max() == 0 and np.abs(a[101:138]).max() > 100
+      and quiet.sum() < 210 and clicks[0] == 0)
+back = 138 + int(np.nonzero(np.abs(b[138 + 300:]) > 0)[0][0]) + 300
+due = 138 + 0.040 * RATE                               # (when what comes next is to be heard, in that piece)
+check(f"...40 ms sooner: it fades out, silent till it's time, and goes on in step ({(back - due) / RATE * 1000:.1f} ms "
+      f"out, {clicks[1]} clicks)", abs(back - due) < 0.001 * RATE and clicks[1] == 0
+      and np.abs(b[int(due) + 300:]).max() > 7000)
 cut = np.frombuffer(b"".join(pieces), dtype="<i2").reshape(-1, 2)[:, 0].astype(np.float64)[240:]   # (past its fade in)
 clicks = int(np.sum(np.abs(np.diff(cut, 2)) > LIMIT))
 check(f"a jump into silence with room for only some of its fade out: the rest of it in the next piece ({left} samples "

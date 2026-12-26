@@ -385,6 +385,7 @@ class PartyPlayer:
         self.stop_at = None                            # (when it pauses, the sample it pauses on): paused from then
         self.done_at = None                            # when its last sound plays (the leader's clock), once it's known
         self.played = 0                                # samples written to aplay of it (not silence)
+        self.sounding = False                          # ...and it's one of those that was written last
         self.x = 0.0                                   # where it is: a fraction of a sample on from self.next
         self.drift = None                              # how far out of step it is, worked out over a while (samples:
                                                        # + behind the clock, - ahead of it)
@@ -594,12 +595,17 @@ class PartyPlayer:
                 left = n - i
                 if self.until is not None and t < self.until:   # (ahead, after a jump: silence till the clock's there)
                     k = min(left, max(1, int(np.ceil((self.until - t) * rate))))
+                    self.sounding = False
                     out.append(self.quiet(k))
                     i += k
                     continue
                 self.until = None
-                want = self.sample_at(t)
+                want, early = self.sample_at(t), 0.0
+                if want is None and self.sounding and self.stop_at is None:   # (only just begun, and heard sooner than
+                    early = self.anchor[0] - t         #  was worked out last time, so not yet after all: by a hair, it
+                    want = self.anchor[1] - int(round(early * rate))   # goes on; by more, it's put right, below)
                 if want is None:                       # (silence: till it starts, or plays on, or for the rest)
+                    self.sounding = False
                     at = self.anchor[0] if self.stop_at is None else None
                     k = left if at is None or at <= t else min(left, max(1, int((at - t) * rate)))
                     out.append(self.quiet(k))
@@ -609,8 +615,8 @@ class PartyPlayer:
                 if self.stop_at is not None and self.stop_at[0] > t:   # (a pause coming: up to it, this time)
                     left = min(left, max(1, int(np.ceil((self.stop_at[0] - t) * rate))))
                 err = want - (self.next + self.x)      # (+: behind the clock; -: ahead of it)
-                if self.played == 0 or self.snap or (abs(err) > PARTY_JUMP * rate
-                                                     and abs(self.drift or 0.0) > PARTY_JUMP * rate / 2):
+                if self.played == 0 or self.snap or early > PARTY_SLACK or (
+                        abs(err) > PARTY_JUMP * rate and abs(self.drift or 0.0) > PARTY_JUMP * rate / 2):
                     self.snap = False                  # (far out, its very start, or its clock just set better: put
                     if self.jump(err, out, left, t):   #  right at once)
                         break
@@ -625,8 +631,10 @@ class PartyPlayer:
                 if got is None:                        # (nothing to play now)
                     if self.decoded and self.done_at is None:
                         self.done_at = t               # (the end: its last sound's heard then)
+                    self.sounding = False
                     out.append(self.quiet(left))
                     break
+                self.sounding = True
                 out.append(self.tailed(self.shaped(got, t)))
                 i += len(got)
         a = np.concatenate(out)[:n] if out else np.zeros((n, 2), dtype=np.float32)
@@ -638,7 +646,8 @@ class PartyPlayer:
         click. True: the rest of this is silence (it isn't decoded that far yet, or it's over)."""
         fresh = self.played == 0
         fade = int(PARTY_FADE * self.rate)
-        was = None if fresh else self.peek(fade)       # (what it was about to play)
+        was = None if fresh else self.peek(fade)       # (what it was about to play...
+        up = 1.0 - self.fade / fade                    #  ...as loud as it's got to, if it's still fading in)
         self.x, self.drift, self.trim, self.landing, self.off_since = 0.0, 0.0, 1.0, False, None
         self.until = None
         e = int(round(err))
@@ -649,7 +658,8 @@ class PartyPlayer:
             if drop < e:
                 if self.decoded and self.done_at is None:
                     self.done_at = t                   # (it's over: what was due is past its end)
-                self.tail = self.fading(was, fade)     # (or not decoded yet: let go of as it comes)
+                self.sounding = False
+                self.tail = self.fading(was, fade, up)   # (or not decoded yet: let go of as it comes)
                 out.append(self.quiet(left))
                 self.fade, self.xfade = fade, None
                 return True
@@ -658,8 +668,8 @@ class PartyPlayer:
             else:
                 self.xfade = (was, 0)                  # (faded out as what's due now's faded in: take's)
         elif e < 0:                                    # (ahead: silence till the clock's there, it faded out into it)
-            self.until = t - e / self.rate
-            self.tail = self.fading(was, fade)         # (all of its fade out: what this piece hasn't room for, in
+            self.until, self.sounding = t - e / self.rate, False
+            self.tail = self.fading(was, fade, up)     # (all of its fade out: what this piece hasn't room for, in
             out.append(self.quiet(min(-e, left)))      #  the next)
             self.fade, self.xfade = fade, None
             return False
@@ -680,14 +690,15 @@ class PartyPlayer:
         src = np.frombuffer(bytes(self.pcm[:(int(i0[-1]) + 2) * FRAME]), dtype="<i2").reshape(-1, 2).astype(np.float32)
         return src[i0] * (1 - f) + src[i0 + 1] * f
 
-    def fading(self, was, k):
-        """k samples: was, faded out (as loud as it's set), then silence. None when there's nothing to fade."""
+    def fading(self, was, k, up=1.0):
+        """k samples: was, faded out (from as loud as it's set, or that much of it: up), then silence. None when there's
+        nothing to fade."""
         if was is None or not len(was) or not k:
             return None
         a = np.zeros((k, 2), dtype=np.float32)
         m = min(k, len(was))
         ramp = 1.0 - np.arange(1, m + 1, dtype=np.float32) / (len(was) + 1)
-        a[:m] = was[:m] * (ramp * self.volume / 100.0)[:, None]
+        a[:m] = was[:m] * (ramp * up * self.volume / 100.0)[:, None]
         return a
 
     def tailed(self, a):

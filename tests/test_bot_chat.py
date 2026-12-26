@@ -1,5 +1,5 @@
-"""Bot chat, on or off (Settings > Bot > Bot chat; screens/group.py): your Pietatos talking among themselves in Apps >
-Group chat, and popping up where you are. The row: with the Bot's own settings, not on Settings' first page (there
+"""Bot chat, on or off (Settings > Bot > Bot chat; screens/group.py): your Pietatos talking among themselves on the
+Bot's Group page, and popping up where you are. The row: with the Bot's own settings, not on Settings' first page (there
 while they share), on to start with, the foot of the page saying whose it is. Off: said in the group, as Y there says
 it, and told to your others; kept, with when;
 nothing pops up (one that was up is gone, the okay it gets doesn't, nor a line from one of yours that hasn't heard,
@@ -7,7 +7,7 @@ which stays in the conversation); on again, they do. The same on all of yours: e
 straight to yours, not the one to everyone) says how it's set and since when, and the latest said is taken, on one
 that was off when you said it too; not an older word, its own, nonsense, or anything while sharing's off; said at the
 same moment, or never said on either, off. A line that comes late (caught up on) doesn't undo what was said since. Y
-in Group chat and the web page's Settings are the same switch. Last, real Pietatos (peer_pietato.py): quiet said on
+on Group and the web page's Settings are the same switch. Last, real Pietatos (peer_pietato.py): quiet said on
 one is on another through its line, on a new one that never had that line through a beacon, and talking again, said
 on that one, goes back the same way."""
 import json, os, shutil, subprocess, sys, time
@@ -229,12 +229,11 @@ m.web_group({"from": "10.0.0.21", "msg": dict(late, id="7" * 16, t=E + 400, on=F
 m.tick()
 check("...Quiet, said on another, as ever: off here", (m.setting("group_talk"), at_of()) == ("Off", E + 400))
 
-# ---- the same switch: Y in Group chat, and the web page's ----------------------------------------------------------
-m.tab, m.view = m.tab_index("chat"), "list"
-m.load_tab(m.tab)
+# ---- the same switch: Y on the Bot's Group page, and the web page's ------------------------------------------------
+m.bot_open("group")
 was, n_said = at_of(), len(said)
 m.press("y")
-check("Y in Group chat is the same switch: on again, kept with when, told",
+check("Y on Group is the same switch: on again, kept with when, told",
       m.setting("group_talk") == "On" and at_of() > was and len(said) == n_said + 1
       and said[-1][1]["kind"] == "talk" and said[-1][1]["on"] is True and kept().get("group_talk_at") == at_of())
 m.dirty = True; m.flush()

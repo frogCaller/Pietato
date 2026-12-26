@@ -32,6 +32,16 @@ GO_SUPER = {**FACE, F + "1": "select", F + "2": "start", F + "5": "home"}
 GO_ADVANCE = {**FACE, F + "1": "select", F + "6": "start", F + "5": "home"}
 GAMEPADS = {"GO-Super Gamepad": GO_SUPER, "GO-Advance Gamepad": GO_ADVANCE, "GO-Advance Gamepad (rev 1.1)": GO_ADVANCE}
 
+# a built-in gamepad's buttons that are nothing of Pietato's: what each of them does is yours to pick (Settings >
+# Buttons: screens/buttons.py). Its name -> [(evdev's name for the button, a word for it that's kept with your settings,
+# what it's called, what it does till you've picked something: a word of screens/buttons.py's)]. None of these handhelds
+# has any here; a TrimUI Brick Pro's own start puts its own in (trimui-brick-pro/setup.sh).
+EXTRAS = {}
+# ...and the built-in gamepads whose right stick goes through the menus too, as the left one does (a game's still the
+# game's): their names. A TrimUI Brick Pro's own start adds its own. None of these handhelds: some have no right stick,
+# whatever their gamepad says.
+BOTH_STICKS = set()
+
 _found = {}
 
 
@@ -92,6 +102,14 @@ def gamepad_codes(dev_name):
         return None
     from evdev import ecodes                       # (here: what's said and the web page need no evdev)
     return {getattr(ecodes, code): button for code, button in GAMEPADS[dev_name].items()}
+
+
+def extra_codes(dev_name):
+    """The gamepad's buttons that are nothing of Pietato's: evdev's code -> the word for it ({}: it has none)."""
+    if not EXTRAS.get(dev_name):
+        return {}
+    from evdev import ecodes
+    return {getattr(ecodes, code): word for code, word, _, _ in EXTRAS[dev_name] if hasattr(ecodes, code)}
 
 
 def battery(supply=None):

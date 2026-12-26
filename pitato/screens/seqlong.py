@@ -443,8 +443,6 @@ class SeqLongScreen:
             return why
         if self.party_on():
             return "It's in a party"
-        if self.rotten_on():
-            return "It's in a game of Rotten"
         if b is not None and b.long is not None:
             j = b.long
             return "It has others in its own" if j.mine else f"It's in {j.tune.name(j.tune.lead) or 'another'}'s"

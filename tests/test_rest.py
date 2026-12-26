@@ -1,12 +1,14 @@
-"""Settings > Battery saver, and the screen resting. Whether it's on its battery: a GPi Case (the GPi Case 2 not on its
-dock's TV), a laptop's battery discharging (not a controller's, not with the charger in). With the saver on, after a
-while with nothing happening: the screen black, then its picture off; nothing drawn; the page's polling stopped;
-Wi-Fi's power saving on (and back as it was after); the main loop once a second. A press wakes it and does nothing
-else; then presses work again. Not while there's something to watch (a video, a game, the camera, the keyboard, a
-slideshow, the web page watching); music keeps playing while it rests; reading waits longer. The web page watching
-wakes it from its own thread. Off: never. Settings on the Pi and the web page. Then the real main loop (app.py) with
-a pretend controller and the control server: a press (HOME too) only wakes it, the web page's press too, a touch on
-the web page's screen only wakes it, anything else done there wakes it and is done, and something plugged in wakes it.
+"""Settings > Battery saver, and the screen resting. Whether it's on its battery: a GPi Case (the GPi Case 2 not on
+its dock's TV), a laptop's battery discharging (not a controller's, not with the charger in). With the saver on,
+after a while with nothing happening: the screen black, then its picture off; nothing drawn; the page's polling
+stopped; Wi-Fi's power saving on (and back as it was after); the main loop once a second. A press wakes it and does
+nothing else; then presses work again. Not while there's something to watch (a video, a game, the camera, the
+keyboard, a slideshow, the web page watching); music keeps playing while it rests; reading waits longer. The web page
+watching wakes it from its own thread. Off: never. The screen off because you asked for it (a Konami code, one of
+Settings > Buttons): dark till something's pressed, the battery saver off too, whatever's on it; a video and a game
+paused first; not over an update. Settings on the Pi and the web page. Then the real main loop (app.py) with a
+pretend controller and the control server: a press (HOME too) only wakes it, the web page's press too, a touch on the
+web page's screen only wakes it, anything else done there wakes it and is done, and something plugged in wakes it.
 Leaving for the terminal, and the case's power switch, turn the screen back on first."""
 import json, os, shutil, sys, threading, time, urllib.request
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -273,6 +275,43 @@ m.set_setting("battery", "Auto")
 check("resting", settle(lambda: m.resting, 5))
 m.set_setting("battery", "Off")
 check("...turned off while it rests: awake", settle(lambda: not m.resting, 3))
+
+# ...but when you ask for it: a Konami code, say
+m.go_home()
+m.stir()
+m.konami_do("rest")
+ticks(1.5)
+check(f"a code that turns the screen off, the battery saver off: it's off, and it stays off ({FB.powered[-1:]})",
+      m.resting and FB.powered[-1] is False)
+m.press("down")
+ticks(0.3)
+check("...a press: on again, and it stays on", not m.resting and FB.powered[-1] is True)
+m.web_tab("Music")
+m.proc, m.kind, m.cur = music, "audio", g.item(f"{H}/Music/song.mp3", "song", "audio", f"{H}/Music/song.mp3")
+m.view = "now"
+real_watch, m.worth_watching = m.worth_watching, lambda now: True   # (a song's picture up, or a game it goes with)
+m.konami_do("rest")
+ticks(0.8)
+check("...with something on the page to watch: off all the same, and the music plays on", m.resting
+      and m.proc is music and not m.paused)
+m.press("b")
+m.worth_watching = real_watch
+told, m.cmd = [], lambda c: told.append(c)
+m.kind, m.view, m.paused = "video", "now", False
+m.rest_ask()
+check(f"...over a video: it waits, paused ({told[:1]})", m.resting and m.paused and told[:1] == ["pause"])
+del m.cmd
+m.rest_end()
+m.proc, m.kind, m.cur, m.paused = None, None, None, False
+m.view = "update"
+m.rest_ask()
+check("...not over an update", not m.resting)
+m.go_home()
+m.rest_ask()
+m.view = "wait"                                        # (something to be seen has come up by itself)
+ticks(0.3, flush=False)
+check("...and on again for something that's to be seen", not m.resting)
+m.go_home()
 m.set_setting("battery", "On")
 m.case = None
 m.battery_seen = None

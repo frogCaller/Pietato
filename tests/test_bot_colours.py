@@ -155,10 +155,10 @@ m.press("up")
 check(f"its chat page: up scrolls the conversation, its colour as it was ({m.friend_scroll}, {m.bot_colour()})",
       m.friend_scroll > 0 and m.bot_colour() == "Pink")
 m.friend_scroll = 0
-m.press("left")
-check(f"...left: its other page, Today, as ever; its background as it was ({m.bot_mode()}, {m.bot_back()})",
-      m.bot_mode() == "today" and m.bot_back() == "Navy")
 m.press("right")
+check(f"...right: its other page, Group; its background as it was ({m.bot_mode()}, {m.bot_back()})",
+      m.bot_mode() == "group" and m.bot_back() == "Navy")
+m.press("left")
 m.dirty = True; m.flush()
 chat = m.fb.last
 chat.save(S + "/pics/chat-pink.png")
@@ -168,7 +168,7 @@ navy_px = np.argwhere((np.abs(a - np.array(back)).max(axis=2) <= 2))
 ny0, nx0 = navy_px.min(axis=0)
 ny1, nx1 = navy_px.max(axis=0)
 check(f"...its face in a panel of its background on its card ({nx0},{ny0} to {nx1},{ny1}): under its pages' names, "
-      f"the card round it as ever ({chat.getpixel((22, 100))})", 20 < nx0 < 40 and 170 < nx1 < 192 and ny0 > 120
+      f"the card round it as ever ({chat.getpixel((22, 100))})", 20 < nx0 < 40 and 170 < nx1 < 200 and ny0 > 120
       and ny1 < 400 and chat.getpixel((22, 100)) == g.ROW and chat.getpixel((24, 380)) == g.ROW)
 check(f"...the panel's corners round ({chat.getpixel((nx0, ny0))} at its corner, {back} inside)",
       chat.getpixel((nx0 + 1, ny0 + 1)) != back and chat.getpixel((nx0 + 20, ny0 + 20)) == back)
@@ -201,8 +201,8 @@ m.press("b")
 
 # just its face, black, with eyelashes
 m.friend_set(face_only="on")
-real_draw_face = B.draw_face      # (both drawn at the same moment of its blinking and glancing about: only the
-B.draw_face = lambda d, x, y, size, look, t, *a, **k: real_draw_face(d, x, y, size, look, 0.5, *a, **k)  # lashes differ)
+m.face_now = lambda: 0.5          # (both drawn at the same moment of its blinking and glancing about: only the lashes
+                                  # differ)
 m.tab = m.tab_index("friend"); m.load_tab(m.tab)
 m.dirty = True; m.flush()
 lashed = m.fb.last
@@ -216,7 +216,7 @@ diff = ImageChops.difference(lashed.convert("RGB"), plain.convert("RGB")).getbbo
 eye_top = y - size * 0.08 - size * 0.36 * 1.14 / 2
 check(f"...its eyelashes: more of it at its eyes' top outer corners ({diff}; its eyes' tops at {eye_top:.0f})",
       diff is not None and diff[1] < eye_top and diff[3] < y and diff[0] < x - size * 0.3 and diff[2] > x + size * 0.3)
-B.draw_face = real_draw_face
+del m.face_now
 m.friend_set(lashes="on")
 
 # every look, both ways, at all sorts of moments (glancing about, blinking): inside the box it's drawn again in

@@ -17,7 +17,6 @@ from ..util import item
 from ..screen import aplay_device, screen_turn, sound_place
 from ..system import machine_mark, on_pc
 from ..library import LIBRARY
-from ..rottenlook import rotten_card
 from ..snake import snake_card
 from ..consoles import draw_console
 from ..games import (ANALOG_SYSTEMS, art_path, ArtFinder, bios_missing, built_for_other_pi, find_core, find_games,
@@ -148,13 +147,13 @@ class GameScreen:
     """The Games tab: Snake and your own games; a game while it plays, and its menu (HOME)."""
 
     def games_rows(self):
-        """Snake and Rotten, then the games in your Games folder (a word on where they go, if there are none). More than
-        a dozen: a folder for each console instead (and the ones played last, your favourites, all of them), and in a
+        """Snake, then the games in your Games folder (a word on where they go, if there are none). More than a
+        dozen: a folder for each console instead (and the ones played last, your favourites, all of them), and in a
         folder, its games. While you're finding one (START): just the ones with what you typed in their names (of
         all of them), those starting with it first."""
-        rows = [dict(item("grp:" + t["name"], t["name"], "child", str(k), sub=t.get("about", "")), icon=t.get("badge",
-                ""))
-                for k, t in enumerate(LIBRARY) if t.get("sim") in ("snake", "rotten")]
+        snake = next(k for k, t in enumerate(LIBRARY) if t.get("sim") == "snake")
+        rows = [dict(item("grp:Snake", "Snake", "child", str(snake), sub=LIBRARY[snake].get("about", "")),
+                     icon=LIBRARY[snake].get("badge", ""))]
         games = find_games()
         self.games_all = games
         words = fold(getattr(self, "games_q", None)).split()
@@ -663,8 +662,8 @@ class GameScreen:
 
     def game_pic(self, it, kind):
         """A row's picture, ready to draw: "thumb" (on its row), "panel" (beside the list) or "back" (soft,
-        behind the list). Snake's is a little board from the game, the snake about to eat an apple; Rotten's
-        is three of its potatoes. None: there isn't one."""
+        behind the list). Snake's is a little board from the game, the snake about to eat an apple. None:
+        there isn't one."""
         from ..fine import Image
         from PIL import ImageFilter, ImageOps
         if it.get("kind") == "child":
@@ -690,8 +689,7 @@ class GameScreen:
         if src == "icon":
             if kind == "back":
                 return None
-            card = rotten_card if it["title"] == "Rotten" else snake_card
-            pic = made_fine(card({"thumb": GAME_THUMB, "tile": GAMES_TILE}.get(kind, 132) * s, fine=s), s)
+            pic = made_fine(snake_card({"thumb": GAME_THUMB, "tile": GAMES_TILE}.get(kind, 132) * s, fine=s), s)
         else:
             try:
                 art = Image.open(src)

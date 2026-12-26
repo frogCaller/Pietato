@@ -344,20 +344,30 @@ check("...back to one that can: a topic again", "sight" in topics and fr.sees())
 m.tab = fi; m.view = "list"
 m.press("x")
 opts = [o[1] for o in m.friend_options()]
-check(f"X: a menu: {opts}", m.friend_more is not None and opts == ["send", "snap", "character", "clear"])   # (START: its settings)
+check(f"X: a menu: {opts}", m.friend_more is not None
+      and opts == ["day", "send", "snap", "character", "clear"])       # (START: its settings)
 m.flush()
 menu_shot = shots[-1]
 m.press("b")
 check("B closes it (and stays on the Bot page)", m.friend_more is None and m.tab == fi and m.view == "list")
 
+
+def pick(what):
+    """X, and that in its menu."""
+    m.press("x")
+    for _ in range([w for _, w in m.friend_options()].index(what)):
+        m.press("down")
+    m.press("a")
+
+
 # send a picture from Photos (it's been quiet a while: going to Photos and back isn't opening the page)
 for x in fr.log:
     x["t"] -= 7200
 fr.busy = True
-m.press("x"); m.press("a")
+pick("send")
 check("not while it's busy", m.tab == fi and m.picking is None and m.friend_more is None)
 fr.busy = False
-m.press("x"); m.press("a")
+pick("send")
 pi = m.tab_index("photos")
 check("Send a picture: Photos, picking for the bot", m.tab == pi and m.picking == "bot")
 m.flush()
@@ -381,7 +391,7 @@ check(f"its model was shown it: {fr.log[-1]['text']!r}", asked[-1]["model"] == "
       and "Sam sent you the attached picture." in asked[-1]["prompt"] and "Sam now says: what is this?" in asked[-1]["prompt"]
       and fr.log[-1]["text"] == "What a big orange picture!")
 # ...or no word at all
-m.press("x"); m.press("a")
+pick("send")
 m.sels[pi] = [os.path.basename(it["src"]) for it in m.tab_items(pi)].index("leaf.png")
 m.press("a"); m.keyboard_key("done")
 check("sent without a word", settle(lambda: not fr.busy) and fr.log[-2]["who"] == "you" and fr.log[-2]["text"] == ""
@@ -389,9 +399,9 @@ check("sent without a word", settle(lambda: not fr.busy) and fr.log[-2]["who"] =
       and asked[-1]["prompt"].rstrip().endswith("Say something about the picture."))
 # B in Photos: nothing sent; L/R: not picking any more
 n = len(fr.log)
-m.press("x"); m.press("a"); m.press("b")
+pick("send"); m.press("b")
 check("B in Photos: back, nothing sent", m.tab == fi and m.picking is None and len(fr.log) == n)
-m.press("x"); m.press("a"); m.press("r")
+pick("send"); m.press("r")
 check("R in Photos: on to the next app, not picking any more", m.picking is None and m.tab != pi)
 m.tab = fi; m.view = "list"
 # a broken picture
@@ -401,7 +411,7 @@ check(f"a picture that can't be opened: {fr.log[-1]['text']!r}", fr.log[-1]["kin
       and "can't be opened" in fr.log[-1]["text"] and fr.log[-2]["text"] == "look at this")
 
 # take a picture from the menu
-m.press("x"); m.press("down"); m.press("a")
+pick("snap")
 check("Take a picture, from the menu", settle(lambda: not fr.busy) and fr.log[-1]["kind"] == "photo"
       and fr.log[-2]["text"] == "Take a picture")
 m.flush()
@@ -457,7 +467,7 @@ m.friend_pic(live)
 check(f"the Bot page's pictures: only those in the conversation are kept ({len(m.friend_pics)})",
       list(m.friend_pics) == [live] and m.friend_pics[live])
 # HOME: nothing left half-open
-m.press("x"); m.press("a")
+pick("send")
 check("picking in Photos...", m.picking == "bot")
 g.subprocess.run = lambda *a, **k: None
 m.prev_vt = "1"

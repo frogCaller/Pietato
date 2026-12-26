@@ -1,8 +1,8 @@
 """The bot as an assistant, in media mode. What you ask it to do (pitato/assist.py says what that is) is done here at
 once: its answer kept in the conversation, said out loud when it has a voice (not over music that's playing), and
 shown as a notice when its page isn't up. Timers, the focus timer and reminders speak up as they come due, wherever
-you are, and the next one to end shows in the status bar. The Bot's Today page: your list, reminders, timers and
-notes."""
+you are, and the next one to end shows in the status bar. Your day is on the Bot's Chat page: a little of it under
+its face, and the whole of it (your list, reminders, timers and notes) with X > Your list."""
 import difflib
 import os
 import random
@@ -24,14 +24,17 @@ from ..tv import channel_row, ia_row, live_pick, SHELVES
 from .games import fold, game_matches
 from .progs import prog_path
 
-COOL_SKIP = ("Group chat", "Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
+COOL_SKIP = ("Clock", "htop", "Konami code")   # Apps' that aren't for "show me something cool"
 COOL_ELSE = ("Sequencer",)   # ...and what is only when none of the rest is here ("Here's the Sequencer")
 MUSIC_WORDS = ("music", "song", "songs", "album", "albums", "playlist", "tunes", "track", "tracks", "artist", "band",
                "radio", "station", "stations", "fm")
 ALL_MUSIC = ("music", "my music", "some music", "songs", "my songs", "some songs", "something", "anything",
              "some tunes", "tunes", "a song", "my playlist", "everything", "all my music", "all my songs")
 RADIO_ASK = ("the radio", "radio", "some radio", "a radio station", "a station", "the station", "my radio")
-TODAY_ROWS = 7              # things on your list shown on the Today page at once
+TODAY_ROWS = 7              # things on your list shown at once, with the whole of it up (X > Your list on the Bot)
+DAY_ROW = 20                # your day under the Bot's face: how far apart its lines are...
+DAY_TIMERS = DAY_REMINDERS = 3   # ...and how many timers, and how many of today's reminders, before your list
+DAY_SOON = 6 * 3600         # ...a reminder this soon is one of them, tomorrow's too (late in the evening)
 ANNOUNCE_SECS = 8           # how long a timer's or a reminder's notice stays up
 ALARM_LOOK = 6              # ...and the bot's face looks up, for this long
 ASKED_FOR = 20              # a question it asked (shut down? a game?): yes or no to it, till then
@@ -753,9 +756,8 @@ class AssistScreen:
         return out
 
     def assist_open(self, app):
-        if app == "Today":                             # (the Bot's own page of your list and timers)
-            self.set_setting("bot_mode", "today")
-            self.web_tab("Bot")
+        if app == "Today":                             # (your list and timers: on the Bot's Chat page)
+            self.bot_open("day")
             return ""
         if self.web_tab(app) is None:
             return None
@@ -977,8 +979,8 @@ class AssistScreen:
 
     # -- timers and reminders coming due --------------------------------------------------------------------------
     def assist_tick(self, now):
-        """The main loop: timers and reminders said as they come due (twice a second, at most), and the Today page's
-        timers counting down each second while it's up."""
+        """The main loop: timers and reminders said as they come due (twice a second, at most), and your list's timers
+        counting down each second while it's up (under the Bot's face, on its Chat page, by the minute)."""
         if now < self.assist_next:
             return
         self.assist_next = now + 0.5
@@ -986,10 +988,10 @@ class AssistScreen:
         if A.timers or A.reminders:
             for kind, it in A.due(time.time()):
                 self.assist_announce(kind, it)
-        if A.timers and self.on_today_page() and not self.resting:
-            sec = int(time.time())
-            if sec != self.assist_shown:
-                self.assist_shown = sec
+        if A.timers and not self.resting and (self.on_today_page() or self.on_friend_page()):
+            left = int(time.time()) if self.on_today_page() else [self.timer_left(x) for x in A.timers]
+            if left != self.assist_shown:
+                self.assist_shown = left
                 self.dirty = True
 
     def assist_announce(self, kind, it):
@@ -1031,9 +1033,13 @@ class AssistScreen:
         if not A.timers:
             return ""
         x = A.timers[0]
+        return {"focus": "Focus ", "break": "Break "}.get(x.get("kind"), "") + self.timer_left(x)
+
+    @staticmethod
+    def timer_left(x):
+        """How long a timer has left, by the minute: "4 min", "1h 05"."""
         mins = max(1, int((x["until"] - time.time() + 59.999) // 60))
-        when = f"{mins // 60}h {mins % 60:02d}" if mins >= 60 else f"{mins} min"
-        return {"focus": "Focus ", "break": "Break "}.get(x.get("kind"), "") + when
+        return f"{mins // 60}h {mins % 60:02d}" if mins >= 60 else f"{mins} min"
 
     @staticmethod
     def countdown(left):
@@ -1042,7 +1048,53 @@ class AssistScreen:
         return f"{left // 3600}:{left % 3600 // 60:02d}:{left % 60:02d}" if left >= 3600 else \
             f"{left // 60}:{left % 60:02d}"
 
-    # -- the Bot's Today page --------------------------------------------------------------------------------------
+    # -- your day: on the Bot's Chat page, under its face, and the whole of it (X > Your list) ----------------------
+    def day_rows(self):
+        """Your day, as it's under the Bot's face: [(what it is, when, its words)]: the timers going, today's
+        reminders, then what's still to do."""
+        A, now = self.assist, time.time()
+        out = [("timer", self.timer_left(x), {"focus": "Focus", "break": "Break"}.get(
+            x.get("kind"), (x.get("label") or "timer"))) for x in list(A.timers)[:DAY_TIMERS]]
+        today = time.strftime("%Y%m%d", time.localtime(now))
+        soon = [r for r in list(A.reminders)
+                if r["at"] - now < DAY_SOON or time.strftime("%Y%m%d", time.localtime(r["at"])) == today]
+        out += [("reminder", self.clock_text(time.localtime(r["at"])), r["text"]) for r in soon[:DAY_REMINDERS]]
+        return out + [("task", "", x["text"]) for x in A.open_tasks()]
+
+    def draw_day(self, d, x0, x1, y0, y1):
+        """...drawn, in the Bot's card: as much of it as there's room for (nothing, when there's nothing). Tapped: the
+        whole of it."""
+        F, rows, rh = self.fonts, self.day_rows(), DAY_ROW
+        room = int((y1 - y0) // rh)
+        if not rows or room < 1:
+            return
+        self.tappable((x0, y0, x1, y1), "botpage", "day")
+        more = len(rows) - room + 1 if len(rows) > room > 1 else 0   # (room for one: just what's next)
+        for k, (kind, when, words) in enumerate(rows[:room - 1 if more else room]):
+            y, x = y0 + k * rh + rh / 2, x0
+            if kind == "task":
+                d.ellipse((x + 1, y - 5, x + 11, y + 5), outline=MUTED, width=2)
+                x += 19
+            else:
+                d.text((x, y), when, font=F["label"], fill=ACCENT, anchor="lm")
+                x += d.textlength(when, font=F["label"]) + 8
+            d.text((x, y), self.fit(d, words, F["label"], x1 - x), font=F["label"], fill=BODY, anchor="lm")
+        if more:
+            d.text((x0, y0 + (room - 1) * rh + rh / 2), f"and {more} more", font=F["label"], fill=MUTED, anchor="lm")
+
+    def day_open(self):
+        """Your list, timers, reminders and notes, in the conversation's place (B: the conversation again)."""
+        self.friend_more = None
+        self.confirm = (None, 0.0)
+        self.bot_day, self.today_sel = True, 0
+        self.dirty = True
+
+    def day_close(self):
+        self.bot_day = False
+        self.confirm = (None, 0.0)
+        self.friend_scroll = 0
+        self.dirty = True
+
     def today_rows(self):
         """The things on your list, open ones first (the ticked-off ones after, most recent first)."""
         A = self.assist
@@ -1053,8 +1105,12 @@ class AssistScreen:
         rows = self.today_rows()
         n = len(rows)
         self.today_sel = max(0, min(self.today_sel, n - 1)) if n else 0
-        if name in ("l", "r", "b"):
+        if name in ("l", "r"):
             return "pass"
+        if name == "b":
+            if not repeat:
+                self.day_close()
+            return None
         if name in ("up", "down"):
             if n:
                 self.today_sel = (self.today_sel + (1 if name == "down" else -1)) % n
@@ -1081,7 +1137,7 @@ class AssistScreen:
             if not fr.ready():
                 self.toast("Set up your bot to plan your day: Settings > Bot", 4)
             elif fr.say("Plan my day: what should I do when, with what's on my list, my reminders and the weather?"):
-                self.set_setting("bot_mode", "chat")
+                self.day_close()                       # (the conversation: its answer's there)
                 self.friend_opened()
             else:
                 self.toast("Still thinking about the last one", 2)
@@ -1096,7 +1152,7 @@ class AssistScreen:
         return None
 
     def today_typed(self, text):
-        """Typed on the Today page: something it does (a reminder, a timer...), else a thing for your list."""
+        """Typed on your list: something it does (a reminder, a timer...), else a thing for it."""
         if not text.strip():
             return
         if not self.assist_heard(text):
@@ -1104,7 +1160,7 @@ class AssistScreen:
                 self.toast(f"Added {text.strip()} to your list", 2)
 
     def render_today(self, d, x0, x1, top, bottom):
-        """Your timers, your list, your reminders and your notes, on the right of the Bot's page."""
+        """Your timers, your list, your reminders and your notes, on the right of the Bot's Chat page."""
         F, A = self.fonts, self.assist
         now = time.time()
         h24 = self.setting("clock") == "24-hour"

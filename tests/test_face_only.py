@@ -1,8 +1,9 @@
 """Settings > Bot > Just its face: the Bot's chat page as only its face, big, in the middle of the screen, nothing
 else on it (no words, no tabs, no buttons along the bottom); its frames as it changes, just its face again; A talks
 to it when it can hear (else the keyboard, as ever); a tap on its face on the web page does what A does; its X menu
-over it, with that menu's buttons, and back to the face after; Today as it was; the web page's setting. And the
-thinking dots: well above its eyes now, on the page and in the face's own box. Pictures saved, to look at."""
+over it, with that menu's buttons, and back to the face after; your list, with its face in its card, and B back to
+the face; the web page's setting. And the thinking dots: well above its eyes now, on the page and in the face's own
+box. Pictures saved, to look at."""
 import json, os, shutil, sys, time
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 S = SP + "/t_faceonly"
@@ -203,17 +204,18 @@ m.press("b")
 m.flush()
 check("...B: just its face again", m.friend_more is None and outside_blank(m.fb.last, box))
 
-# Today: as it was (its face in its card, your day beside it): SELECT for its chat page, then left
-m.press("select")
-m.press("left")
+# your list (its menu's Your list): its face in its card, your list beside it; B: just its face again
+m.press("x")
+m.friend_more["sel"] = [what for _, what in m.friend_options()].index("day")
+m.press("a")
 m.flush()
-today = m.fb.last
-today.save(S + "/pics/today.png")
-check(f"Today: as it was, not just its face ({m.bot_mode()})", m.bot_mode() == "today" and not outside_blank(today, box))
-m.press("right")
-m.press("select")
+day = m.fb.last
+day.save(S + "/pics/list.png")
+check("X > Your list: your list, its face in its card, not just its face", m.on_today_page() and m.on_face_page()
+      and not m.on_face_only() and not outside_blank(day, box))
+m.press("b")
 m.flush()
-check("...and back: just its face", m.bot_mode() == "chat" and outside_blank(m.fb.last, box))
+check("...B: just its face again", m.on_face_only() and outside_blank(m.fb.last, box))
 
 # a bigger screen: still in the middle, still as big as fits
 m.fb.w, m.fb.h = 960, 540

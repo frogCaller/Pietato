@@ -679,7 +679,7 @@ async def browse():
                                      "b.disabled)]")
         await pg.wait_for_function("document.querySelector('.sb-rec .sb-time').textContent >= '0:02'", timeout=8000)
         await pg.click(".sb-rec .btn2:has-text('Stop')")
-        await pg.wait_for_selector(".sb-do .btn2:has-text('Record')", timeout=10000)
+        await pg.wait_for_selector(".sb-do .btn2:has-text('Record'):enabled", timeout=10000)   # (once it's kept there)
         toast = (await pg.evaluate(LOOK))["toast"]
         after = await pg.evaluate("document.querySelector('.sb-list-h h4').textContent")
         check(f"...Re-record, on its row (a wav of yours has it: {links}): recorded again, its name over it meanwhile "
@@ -761,9 +761,11 @@ async def browse():
         await pg.fill(".sb-bpm input", "999")
         await pg.press(".sb-bpm input", "Enter")
         typed = until(lambda: b.clock.bpm == 240, 3)
-        await pg.wait_for_timeout(300)
-        check(f"...one too fast: the fastest there is ({b.clock.bpm:.0f})", typed
-              and await pg.evaluate("document.querySelector('.sb-bpm input').value") == "240")
+        try:                                            # (the page's told a moment after)
+            await pg.wait_for_function("document.querySelector('.sb-bpm input').value === '240'", timeout=6000)
+        except Exception:
+            typed = False
+        check(f"...one too fast: the fastest there is ({b.clock.bpm:.0f}), and here", typed)
         await pg.click(".sb-loop .seg[aria-label=Length] button:has-text('4 bars')")
         await pg.click(".sb-loop .seg[aria-label='Snap to the beat'] button:has-text('Off')")
         await pg.click(".sb-loop .seg[aria-label='Click while recording'] button:has-text('Off')")

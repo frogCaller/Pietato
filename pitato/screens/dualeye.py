@@ -315,7 +315,7 @@ class DualEyeScreen:
 
     def dual_follows(self):
         """They follow you: Look's Follow me, with a camera plugged in; not while something's on that wants the Pi to
-        itself (a game, a video, Chromium and the rest: as Group chat's camera doesn't look then)."""
+        itself (a game, a video, Chromium and the rest: as the group chat's camera doesn't look then)."""
         return (self.dual_setting("dual_look") == "Follow me" and self.dual_camera() is not None
                 and self.game is None and not (self.proc and self.kind in SCREEN_KINDS) and self.prog is None
                 and self.chromium is None)

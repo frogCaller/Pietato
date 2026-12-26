@@ -97,6 +97,8 @@ for look in F.LOOKS:
             n += 1
             a, b = face_pic(look, t, lashes, mod=old), face_pic(look, t, lashes)
             c = face_pic(look, t, lashes, shape=F.face_shape(dict(F.SHAPE_DEFAULTS)))
+            if look == "thinking":                     # (all but its dots, over its eyes: they swell and fade now)
+                a, b, c = (im.crop((0, 300 - 84, 600, 600)) for im in (a, b, c))
             if ImageChops.difference(a, b).getbbox() is None and ImageChops.difference(a, c).getbbox() is None:
                 same.append(look)
 check(f"its face as it's always looked: every look, with lashes or not, the same to the pixel ({len(same)} of {n})",

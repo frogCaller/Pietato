@@ -3861,7 +3861,7 @@ function drawFriend() {
   show.onclick = () => friendDo("open");
   const links = el("div", "fr-links");
   links.append(show);
-  const day = button("linkbtn", "Show your day on the Pi");          // (the Bot's Today page)
+  const day = button("linkbtn", "Show your day on the Pi");          // (the whole of your list, on the Bot)
   day.onclick = () => friendDo("today");
   links.append(day);
   face.append(el("div", "face", FR.data ? FR.data.face : "(•‿•)"), el("div", "fr-model", ""), links,

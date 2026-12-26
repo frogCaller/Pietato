@@ -173,7 +173,7 @@ def run_one(name, path, base, logs, python, extra_path):
             out.write(f"(run.py: this machine's consoles put back as they were: {', '.join(back)})\n")
     text = open(log, errors="replace").read()
     lines = text.splitlines()
-    fails = [l for l in lines if l.startswith("FAIL")]
+    fails = [l for l in lines if l.startswith("FAIL") and not l.startswith("FAILED")]   # (its last line's its count)
     ok = rc == 0 and not fails and any("ALL OK" in l for l in lines[-5:])
     return ok, rc, fails, lines, time.time() - t0
 
@@ -201,12 +201,17 @@ def left_behind(work):
 def what_said(rc, fails, lines):
     """A failed test's why, in a few words, and what to show of it (its FAIL lines, or how it ended)."""
     why = f"exit {rc}" if rc != 0 else (f"{len(fails)} FAIL" if fails else "no ALL OK")
-    said = fails[0][5:] if fails else next((x for x in reversed(lines)
-                                            if x.strip() and not x.startswith("(run.py")), "")
+    last = next((x for x in reversed(lines) if x.strip() and not x.startswith("(run.py")), "").strip()
+    said = [l[5:].strip() for l in fails]
+    if rc != 0 and last and not last.startswith("FAIL"):   # (it stopped short: on what, then what had failed by then)
+        said.insert(0, last)
+    told = [s[:160 if k == 0 else 90] for k, s in enumerate(said or [last])]
+    if len(told) > 4:
+        told[4:] = [f"and {len(told) - 4} more"]
     seen = [l[:300] for l in fails[:20]]             # (for GitHub's summary: what failed, or how it ended)
     if rc != 0 or not fails:
         seen += [l[:300] for l in lines[-25:]]
-    return why, f"{why}: {said.strip()[:160]}", seen
+    return why, f"{why}: {'; '.join(told)}", seen
 
 
 def github_note(failed, again, total, mins):
@@ -220,7 +225,7 @@ def github_note(failed, again, total, mins):
     def note(kind, title, rows):
         said, left = [], 3500                    # (a note holds only so much: the rest are in the summary)
         for name, why, _ in rows:
-            line = f"{name} ({why})"[:240]
+            line = f"{name} ({why})"[:500]
             if len(line) > left:
                 said.append(f"...and {len(rows) - len(said)} more: in this run's summary")
                 break

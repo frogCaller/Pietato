@@ -9,6 +9,7 @@ import time
 from ..theme import ACCENT, accent_for, BG, BODY, CUSTOM, custom_rgb, DONE, LINE, MUTED, rgb_text, ROW, TEXT, WARN
 from ..config import ACCENT_PARTS, ACCENT_STEP, LED_PARTS, SETTINGS, SETTINGS_PAGES, TURN_DEGREES, WALLPAPERS
 from .oled import HAT_FLIP
+from .buttons import EXTRA_KEY, EXTRA_LIST, EXTRA_PAGE
 from .dualeye import DUAL_KEYS
 from .hats import EINK_HAT, LCD_HATS, OLED_HAT
 from .lcd import LIGHT_BEAT, WHISPLAY
@@ -68,7 +69,7 @@ class SettingsScreen:
                                  ("f_mic", "Microphone", ["Auto"] + [c["name"] for c in found])) if r[0] in listen]
             rows += [("f_face", "Just its face", ["On", "Off"])]
             if self.setting("share") != "Off":
-                # your Pietatos talking among themselves (Apps > Group chat) and popping up where you are: on or off on
+                # your Pietatos talking among themselves (the Bot's Group) and popping up where you are: on or off on
                 # all of them, while they share (screens/group.py's group_talk_pick)
                 rows.append(("group_talk", "Bot chat", ["On", "Off"]))
             return rows
@@ -86,6 +87,8 @@ class SettingsScreen:
                 [("res_none", "No TV or monitor on HDMI", None)]
         if self.set_page == "wallpaper":
             return [("wall", name, name) for name in WALLPAPERS]
+        if self.set_page == EXTRA_LIST:
+            return self.extra_pick_rows()
         if self.set_page in SETTINGS_PAGES:
             return self.settings_page_rows(self.set_page)
         return self.settings_root_rows()
@@ -109,6 +112,8 @@ class SettingsScreen:
                     and self.setting("turn") in (None, "Off"):
                 continue
             elif key == "hats" and not self.oled_can():   # (HATs: a Pi with its pins free)
+                continue
+            elif key == EXTRA_PAGE and not self.extra_buttons():   # (Buttons: a handheld with some to spare)
                 continue
             elif key == "oled" and self.hat_now() != OLED_HAT:   # (...the one that's on: its own rows)
                 continue
@@ -136,9 +141,9 @@ class SettingsScreen:
         return self.settings_here(SETTINGS)
 
     def settings_page_rows(self, page):
-        """One of its pages of settings: Appearance ("appearance"), Screen ("display"), or Screen's HATs
-        ("hats")."""
-        return self.settings_here(SETTINGS_PAGES[page])
+        """One of its pages of settings: Appearance ("appearance"), Screen ("display"), Screen's HATs ("hats"), or
+        Buttons."""
+        return self.extra_rows() if page == EXTRA_PAGE else self.settings_here(SETTINGS_PAGES[page])
 
     def settings_all_rows(self):
         """Every setting there is here, the pages' with the first page's (the web page's Settings: its own parts)."""
@@ -151,6 +156,8 @@ class SettingsScreen:
             return self.setting("wallpaper") or ""
         if page == "hats":
             return self.hat_value()
+        if page == EXTRA_PAGE:
+            return self.extra_value()
         return "No screen" if self.no_screen() else self.res_here()
 
     def sound_value(self):
@@ -203,6 +210,8 @@ class SettingsScreen:
 
     def settings_now(self, key):
         """A setting's choice, as its row shows it."""
+        if key.startswith(EXTRA_KEY):                  # (one of Buttons')
+            return self.extra_does(key[len(EXTRA_KEY):])
         return self.sound_shown() if key == "sound" else self.hat_now() if key == "hat" else self.setting(key)
 
     def settings_pick(self, key, value):
@@ -287,6 +296,8 @@ class SettingsScreen:
             return self.press_friend_settings(name, repeat, key, extra)
         elif self.set_page == "resolution":
             self.press_resolution(name, repeat, key, extra)
+        elif self.set_page == EXTRA_LIST:
+            self.press_extra_pick(name, repeat, extra)
         elif name == "b" and self.set_page in SETTINGS_PAGES:   # (a page of settings: back to the one it's on, on
             if not repeat:                                       # its row)
                 self.set_page, self.set_sel = self.settings_place(self.set_page)
@@ -333,6 +344,8 @@ class SettingsScreen:
                 self.set_sel = WALLPAPERS.index(cur) if cur in WALLPAPERS else 0
             elif key == "pad":
                 self.start_learn()
+            elif key.startswith(EXTRA_KEY):            # (all it can do, to pick from)
+                self.extra_pick_open(key)
             elif extra:
                 cur = self.settings_now(key)
                 i = extra.index(cur) if cur in extra else 0
@@ -839,7 +852,9 @@ class SettingsScreen:
                  "friend": "Bot  ›  Settings" if self.bot_settings else "Settings  ›  Bot",
                  "f_models": "Bot  ›  Model", "f_voices": "Bot  ›  Voice",
                  "appearance": "Settings  ›  Appearance", "display": "Settings  ›  Screen",
-                 "hats": "Settings  ›  Screen  ›  HATs",
+                 "hats": "Settings  ›  Screen  ›  HATs", EXTRA_PAGE: "Settings  ›  Buttons",
+                 EXTRA_LIST: "Settings  ›  Buttons  ›  " + dict(
+                     (k, name) for k, name, _ in self.extra_rows()).get(self.extra_picks, ""),
                  "resolution": "Settings  ›  Screen  ›  Resolution"}.get(self.set_page, "Settings")
         d.text((20, self.LIST_TOP + 10), crumb, font=F["small"], fill=MUTED, anchor="lm")
         boot = boot_resolution() if self.set_page == "resolution" else None
@@ -917,6 +932,11 @@ class SettingsScreen:
                 elif key == "res" and extra == boot:
                     d.text((W - 28, mid), "Using", font=F["small"], fill=ACCENT, anchor="rm")
                 continue
+            if self.set_page == EXTRA_LIST:            # (what a button can do, and what it does now)
+                d.text((30, mid), label, font=F["row"], fill=TEXT if on else BODY, anchor="lm")
+                if extra == self.settings_now(self.extra_picks):
+                    d.text((W - 28, mid), "Using", font=F["small"], fill=ACCENT, anchor="rm")
+                continue
             if self.set_page == "f_models":
                 fr = self.friend
                 d.text((30, mid), self.fit(d, label, F["row"], W - 200), font=F["row"],
@@ -962,6 +982,7 @@ class SettingsScreen:
                      self.eink_value() if key == "eink" else
                      self.lcd_value() if key == "lcd" else
                      self.hat_value() if key == "hat" else
+                     self.extra_label(key) if key.startswith(EXTRA_KEY) else
                      self.res_value() if key == "resolution" else self.setting(key))
             x1 = W - 28
             if extra and on:                          # ◀ value ▶
@@ -1018,6 +1039,8 @@ class SettingsScreen:
             hints = ([("A", "Use this")] if rows[sel][0] == "f_pick" else []) + [("X", "Ask again"), ("B", "Back")]
         elif self.set_page == "resolution":
             hints = ([("A", "Use this")] if rows[sel][0] == "res" else []) + [("B", "Back")]
+        elif self.set_page == EXTRA_LIST:
+            hints = [("A", "Use this"), ("B", "Back")]
         else:
             key = rows[sel][0]
             back = ("B", "Back" if self.set_page in SETTINGS_PAGES else "Home")
@@ -1025,13 +1048,13 @@ class SettingsScreen:
             if key in ("wifi", "bluetooth", "friend", "resolution", "homeassistant", "copy") or key in SETTINGS_PAGES:
                 hints = [("A", {"friend": "Set up", "homeassistant": "Set up", "wifi": "Networks",
                                 "bluetooth": "Devices", "appearance": "Open", "display": "Open",
-                                "hats": "Open", "copy": "Open"}.get(key, "Change")),
+                                "hats": "Open", "copy": "Open", EXTRA_PAGE: "Open"}.get(key, "Change")),
                          ("L R", "Tabs"), back]
             elif key == "pad":
                 hints = [("A", "Set up buttons"), ("X", "Reset"), ("L R", "Tabs"), ("B", "Home")]
             elif key == "pad_swap" and self.pad_in_hand() is not None:   # (which controller: on the right)
                 right = self.fit(d, self.pad_in_hand().dev.name.strip(), F["small"], 220)
-            elif key == "wallpaper":
+            elif key == "wallpaper" or key.startswith(EXTRA_KEY):
                 hints.insert(1, ("A", "See them all"))
         self.footer(d, hints, right=right)
         self.fb.show(img)

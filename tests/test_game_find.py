@@ -76,7 +76,7 @@ m.keyreader.start = m.keyreader.stop = lambda: None   # (a real keyboard's typin
 gi = m.tab_index("games")
 m.open_app(gi)
 allrows = m.tab_items()
-check(f"the Games tab: Snake, Rotten and the games ({len(allrows)})", len(allrows) == 2 + sum(map(len, NAMES.values())))
+check(f"the Games tab: Snake and the games ({len(allrows)})", len(allrows) == 1 + sum(map(len, NAMES.values())))
 
 
 def labels():

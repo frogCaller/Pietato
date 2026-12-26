@@ -1,13 +1,14 @@
 """Your Pietatos' group chat (pitato/circle.py, screens/group.py, nearby.py's beacons, webui.py's /api/group): what
-each is made of, sized up; three of them on a pretend clock, talking (remarks now and then, answers, not too many, not
-at night), one going quiet (missed by one of them only, then you're asked whether it'll be back: No, a goodbye, and
-it isn't listed; back, and it's welcomed), you saying something (answered), Quiet (on all of them; they still answer
-you), where you are (a hello where you've come to), and one that was off catching up; a party's bouncer (the one in
-it with a camera) saying so when someone comes in, now and then, and the others answering. Then media mode's part: the
-page, its buttons, a line popping up where you are (not in a game), the beacon told straight to yours saying more than
-the one to everyone, a line from one that isn't yours turned away, and its camera: someone moving, and at a party,
-someone come in after nobody had moved for a while. Last, two real Pietatos (peer_pietato.py) saying lines to each
-other through their web pages, and a third catching up."""
+each is made of, sized up; three of them on a pretend clock, talking (remarks now and then, answers, not too many,
+not at night), one going quiet (missed by one of them only, then you're asked whether it'll be back: No, a goodbye,
+and it isn't listed; back, and it's welcomed), you saying something (answered), Quiet (on all of them; they still
+answer you), where you are (a hello where you've come to), and one that was off catching up; a party's bouncer (the
+one in it with a camera) saying so when someone comes in, now and then, and the others answering. Then media mode's
+part: the page (the Bot's Group: ◀ and ▶ between it and Chat, and between Yes and No while they ask you something;
+opened by the name it had in Apps too), its buttons, a line popping up where you are (not in a game), the beacon told
+straight to yours saying more than the one to everyone, a line from one that isn't yours turned away, and its camera:
+someone moving, and at a party, someone come in after nobody had moved for a while. Last, two real Pietatos
+(peer_pietato.py) saying lines to each other through their web pages, and a third catching up."""
 import importlib, io, json, os, random, shutil, subprocess, sys, time, urllib.error
 from paths import SP, TESTS  # noqa: E402  (this test's folder of work; tests)
 S = SP + "/tgroup"
@@ -366,8 +367,8 @@ g.Framebuffer = FB
 json.dump({"settings": {"name": "Den", "accent": "Teal"}}, open(g.STATE_FILE, "w"))
 m = g.Media(); m.load_fonts(); m.fb = FB(); m.active = True
 APPS = next(t for t in g.LIBRARY if t["name"] == "Apps")["children"]
-check(f"Apps has Group chat, after the Clock ({APPS[:6]})", APPS[APPS.index("Clock") + 1] == "Group chat"
-      and g.LIBRARY[m.tab_index("chat")]["parent"] == "Apps")
+check(f"it's one of the Bot's pages, not one of Apps' ({APPS[:4]})", "Group chat" not in APPS
+      and not [t for t in g.LIBRARY if t["name"] == "Group chat"] and g.BOT_MODES == ("chat", "group"))
 now = time.time()
 K = "http://10.0.0.21:5432"
 m.pie.hear("10.0.0.21", {"pietato": 1, "id": "bbbbbbbbbbbb", "port": 5432, "host": "Kitchen", "accent": "Gold",
@@ -396,10 +397,39 @@ m.you_noticed()
 full = m.share_beacon("Den", full=True)
 check(f"...straight to yours: what it's doing and what it's made of, and that you're here ({full})",
       full["doing"] and full["hw"]["c"] >= 1 and full["you"] == 0 and "cookie" not in full)
-m.tab, m.view = m.tab_index("chat"), "list"
-m.load_tab(m.tab)
+BOT = m.tab_index("friend")
+m.open_app(BOT)
+check(f"the Bot: its Chat page first ({m.group_doing()})", m.on_friend_page() and not m.on_group_page()
+      and m.group_doing() == "chatting with its Bot")
+m.press("right")
 m.dirty = True; m.flush()
-check("the page: drawn", FB.last is not None and FB.last.size == (640, 480))
+check(f"...right: Group ({m.where_text()}). The page: drawn", m.on_group_page() and not m.on_friend_page()
+      and not m.on_face_page() and m.where_text() == "Bot › Group"
+      and FB.last is not None and FB.last.size == (640, 480))
+m.press("right")
+check("...right again: still there (it's the last); left: Chat; and back", m.on_group_page()
+      and (m.press("left"), m.on_friend_page())[1] and (m.press("right"), m.on_group_page())[1])
+m.press("start")
+sets = m.on_bot_settings() and m.set_page == "friend" and "group_talk" in [r[0] for r in m.settings_rows()]
+m.press("b")
+check("START: the Bot's settings (Bot chat's among them), and B back to Group", sets and m.on_group_page())
+m.press("b")
+ways = [("home, and the Bot opened", lambda: m.open_app(BOT))] + [
+    (f"\"{name}\"", fn) for name, fn in (("open group chat", lambda: m.assist_heard("open group chat")),
+                                        ("a code kept from when it was in Apps",
+                                         lambda: m.konami_do("open:Group chat")),
+                                        ("the web page's word for it",
+                                         lambda: m.web_command({"cmd": "open", "app": "Group chat"})))]
+got = []
+for what, fn in ways:
+    fn()
+    got.append((what, m.on_group_page(), g.LIBRARY[m.tab]["name"]))
+    m.go_home()
+    if len(got) > 1:                                   # (each from the other page)
+        m.set_setting("bot_mode", "chat")
+check(f"B goes home, and it's opened again as it was left; and by its name, from wherever it could be before ({got})",
+      m.view == "home" and all(ok and name == "Bot" for _, ok, name in got))
+m.bot_open("group")
 check("...where you are, and what each is doing", [(r["name"], r["you_here"]) for r in m.circle.roster()]
       == [("Den", True), ("Kitchen", False)] and m.group_doing() == "in the group chat")
 said = []
@@ -426,6 +456,21 @@ check("...from one that isn't, turned away",
       and m.circle.find("2" * 16) is None and not m.web_group_since(0, "10.0.0.99")["ok"])
 got = m.web_group_since(now - 60, "10.0.0.21")
 check("what's been said, for one of yours that was off", got["ok"] and "1" * 16 in [x["id"] for x in got["msgs"]])
+m.web_group({"from": "10.0.0.21", "msg": dict(GOOD, id="6" * 16, t=time.time(), kind="ask", about="Attic",
+                                              text="Is Attic coming back?")})
+m.tick()
+ways = [m.group_choice]
+for name in ("right", "right", "left"):
+    m.press(name)
+    ways.append((m.group_choice, m.on_group_page()))
+m.press("left")
+check(f"asked something: ◀ and ▶ go from Yes to No and back ({ways}); ◀ on Yes, the page before it",
+      m.circle.open_ask() is not None and ways == [0, (1, True), (1, True), (0, True)] and m.on_friend_page())
+m.press("right")
+m.press("right")
+m.press("a")
+check(f"...No, and A: answered ({said[-1][1].get('choice')})", m.on_group_page() and said[-1][1]["kind"] == "answer"
+      and said[-1][1].get("choice") == "No" and m.circle.open_ask() is None)
 m.view, m.tab = "home", 0
 m.group_heard(dict(GOOD, id="3" * 16, text="Pop!"))
 check("a line come while you're here, on the home screen: it pops up",

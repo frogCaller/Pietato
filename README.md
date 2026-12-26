@@ -1,6 +1,6 @@
 # Pietato: Your Raspberry Pi Entertainment Hub
 
-Pietato turns a Raspberry Pi and a game controller into a media center for live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. Your iPhone can play its sound on it too, with [AirPlay](docs/apps.md#airplay). With more than one Pi, they can play music together, talk to each other over the [intercom](docs/apps.md#intercom), play a game of [Rotten](docs/games.md#rotten) and sync ESP32 LED lights to the beat. It also works in a GPi Case 2W or GPi Case 2.
+Pietato turns a Raspberry Pi and a game controller into a media center for live TV, videos, music, radio, photos, smart home controls, security cameras and the games you own. Your iPhone can play its sound on it too, with [AirPlay](docs/apps.md#airplay). With more than one Pi, they can play music together, talk to each other over the [intercom](docs/apps.md#intercom) and sync ESP32 LED lights to the beat. It also works in a GPi Case 2W or GPi Case 2.
 
 **Works on:** Raspberry Pi, PCs with Ubuntu or Debian, and the [TrimUI Brick Pro](#trimui-brick-pro).
 

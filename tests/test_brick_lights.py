@@ -4,7 +4,11 @@ for the switch's pin. Flipped, the lights go off; flipped again, they're on as t
 with Settings > LED lights saying so. Every flip does something to be seen: after Settings has turned them on or off
 itself, with the lights left as they are (lit by something else, or dark), and with the screen resting (it wakes, and
 the lights with it; music's beats on them, with the screen dark, just go off). Started again, they're as they were
-left. The pin that can't be read for a moment isn't a flip; no switch, or spruce running the Brick: nothing's read."""
+left. The pin that can't be read for a moment isn't a flip; no switch, or spruce running the Brick: nothing's read.
+And its five buttons that Pietato has no use for (Settings > Buttons, test_buttons): Home on its left side, held to talk
+from the start, both Fn buttons and both sticks' clicks, by the codes TrimUI's own program hands them on with; and what
+any of them can do to the lights: on or off, their next colour, their next effect. Its right stick goes through the
+menus, as its left one does: on the axes TrimUI's program has it on, and L2 and R2 still themselves."""
 import json
 import os
 import re
@@ -281,5 +285,89 @@ loop(0.3)
 put(PIN, "0\n" if way == "1" else "1\n")
 loop(1.0, lambda: row()[0] == "Off")
 check(f"...then the other way: a flip ({row()[0]})", row()[0] == "Off")
+
+# ---- its five spare buttons, and what they can do to the lights ------------------------------------------------------
+own_ones = [(word, name, m.extra_does(word)) for word, name, _ in m.extra_buttons()]
+check(f"its buttons that are nothing of Pietato's: {own_ones}", own_ones == [
+    ("side", "Home (left side)", "talk"), ("fn1", "Left Fn", "none"), ("fn2", "Right Fn", "none"),
+    ("l3", "Left stick click", "none"), ("r3", "Right stick click", "none")])
+E = brick.e
+codes = brick.handheld.extra_codes("TRIMUI Player1")
+check(f"...by the codes its own program hands them on with ({codes}), none of them one of Pietato's",
+      codes == {E.KEY_HOMEPAGE: "side", E.KEY_F1: "fn1", E.KEY_F2: "fn2", E.BTN_THUMBL: "l3", E.BTN_THUMBR: "r3"}
+      and not set(codes) & set(brick.handheld.gamepad_codes("TRIMUI Player1")))
+
+
+class OwnPad:                                          # (its axes, as TrimUI's program makes them)
+    name, path = "TRIMUI Player1", "/dev/input/event9"
+    axes = {**{a: (-32760, 32760) for a in (E.ABS_X, E.ABS_Y, E.ABS_RX, E.ABS_RY)}, E.ABS_Z: (0, 255),
+            E.ABS_RZ: (0, 255), E.ABS_HAT0X: (-1, 1), E.ABS_HAT0Y: (-1, 1)}
+
+    def absinfo(self, axis): return type("Range", (), dict(zip(("min", "max"), self.axes[axis])))()
+    def capabilities(self, verbose=False, absinfo=True): return {E.EV_KEY: [E.BTN_SOUTH], E.EV_ABS: list(self.axes)}
+    def grab(self): pass
+
+
+stick = brick.inputs.Pad(OwnPad(), "gamepad")
+
+
+def moved(axis, value):
+    return stick.translate(type("Ev", (), {"type": E.EV_ABS, "code": axis, "value": value})())
+
+
+stick.menus = True
+went = {name: moved(axis, value) + moved(axis, 0) for name, axis, value in (
+    ("left", E.ABS_Y, 32760), ("right", E.ABS_RY, 32760), ("right, across", E.ABS_RX, -32760),
+    ("L2", E.ABS_Z, 255), ("R2", E.ABS_RZ, 255))}
+check(f"its right stick goes through the menus as its left one does ({went})", went == {
+    "left": [("down", True), ("down", False)], "right": [("down", True), ("down", False)],
+    "right, across": [("left", True), ("left", False)], "L2": [("l2", True), ("l2", False)],
+    "R2": [("r2", True), ("r2", False)]})
+stick.menus = False
+check("...and nothing where a game's up", moved(E.ABS_RY, 32760) + moved(E.ABS_RX, 32760) == [])
+labels = [label for _, label in m.extra_all()]
+at = labels.index("Screen off")
+check(f"...the lights among what they can do ({labels[at:at + 4]})", labels[at + 1:at + 4] == [
+    "LED lights on or off", "Next LED colour", "Next LED effect"])
+
+
+def pressed(word, does):
+    m.set_setting("button_" + word, does)
+    m.msg = None
+    m.extra_button(word, True)
+    m.extra_button(word, False)
+    loop()
+    return m.msg
+
+
+for key, value in (("brick_light", "On"), ("brick_light_colour", "Accent"), ("brick_light_effect", "Steady")):
+    m.set_setting(key, value)
+off, on = (pressed("fn1", "leds"), row()[0]), (pressed("fn1", "leds"), row()[0])
+check(f"on or off, as the switch does ({off}, {on})", off == ("Lights off", "Off") and on == ("Lights on", "On"))
+seen = []
+for _ in range(len(brick.LIGHT_COLOURS) + 1):
+    said = pressed("fn2", "led_colour")
+    seen.append(m.setting("brick_light_colour"))
+    if said != f"Lights: {seen[-1]}":
+        break
+check(f"the next colour: each of them, and round again ({seen})", seen == list(brick.LIGHT_COLOURS) + ["Accent"])
+pressed("fn2", "led_colour")
+lit = lights_now()["effect_rgb_hex_m"]
+seen = []
+for _ in brick.LIGHT_EFFECTS:
+    pressed("l3", "led_effect")
+    seen.append(m.setting("brick_light_effect"))
+check(f"...on the lights there and then ({lit}); the next effect ({seen})", lit == brick.LIGHT_COLOURS["White"]
+      and seen == list(brick.LIGHT_EFFECTS)[1:] + ["Steady"])
+pressed("fn1", "leds")
+was = m.setting("brick_light_colour")
+said = pressed("fn2", "led_colour")
+check(f"off: the next colour turns them on, in the one they had ({said!r}, {row()})", said == "Lights on"
+      and row() == ("On", was))
+m.set_setting("brick_light", "As they are")
+lights_as("1", "1", "15")
+said = pressed("fn2", "led_colour")
+check(f"as they are, and lit: in the next colour, from here ({said!r}, {row()})", row()[0] == "On"
+      and said == f"Lights: {row()[1]}" and lights_now()["enable"] == "1")
 print("ALL OK" if all(ok_all) else f"FAILED {ok_all.count(False)}")
 os._exit(0 if all(ok_all) else 1)

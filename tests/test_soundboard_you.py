@@ -3,7 +3,9 @@ folder's owner (gpitest here), in its group and the audio, video and render ones
 privileges, a little ahead of the menus; aplay, arecord and FFmpeg, which it starts, the same (FFmpeg behind
 everything else). What it makes is yours: your Soundboard folder, a recording in it, the sounds FFmpeg read kept in
 your .cache; and the banks' file, which media mode writes (as root), is yours too. Your home folder root's: as root,
-as before. In a mount namespace of its own: everything it makes is on a tmpfs at /srv there."""
+as before. In a mount namespace of its own: everything it makes is on a tmpfs at /srv there, and Pietato's own files
+too, where you can read them, as setup.sh puts them (the project's folder may be in a home folder that's shut to
+others: GitHub's is)."""
 import json, os, pwd, grp, shutil, subprocess, sys, time, wave
 
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -11,6 +13,8 @@ if os.environ.get("ASYOU_NS") != "1":
     os.execvpe("unshare", ["unshare", "-m", sys.executable, os.path.abspath(__file__)], dict(os.environ, ASYOU_NS="1"))
 subprocess.run(["mount", "--make-rprivate", "/"], check=True)
 subprocess.run(["mount", "-t", "tmpfs", "-o", "mode=755", "tmpfs", "/srv"], check=True)
+shutil.copytree(ROOT + "/pitato", "/srv/pietato/pitato", ignore=shutil.ignore_patterns("__pycache__"))
+os.environ["PITATO_ROOT"] = "/srv/pietato"             # (where pietato_all finds it)
 
 sys.path.insert(0, TESTS)
 import numpy as np  # noqa: E402

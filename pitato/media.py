@@ -92,6 +92,7 @@ from .screens.together import TogetherScreen
 from .screens.konami import KonamiScreen
 from .screens.pilot import PilotScreen
 from .screens.walkie import WalkieScreen
+from .screens.buttons import ButtonsScreen
 from .screens.airplay import AirplayScreen
 from .screens.settingscopy import CopyScreen
 from .screens.mouse import MouseScreen
@@ -101,9 +102,9 @@ from .screens.lobby import LobbyScreen
 from .screens.party import PartyScreen
 from .screens.soundboard import SoundboardScreen
 from .screens.bounce import BounceScreen
+from .screens.smoothface import FacePace, SmoothFace
 from .screens.sequencer import SequencerScreen
 from .screens.seqlong import SeqLongScreen
-from .screens.rotten import RottenScreen
 from .screens.glow import GlowScreen
 from .screens.oled import OledScreen
 from .screens.eink import EinkScreen
@@ -135,8 +136,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             WebSettingsScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, PilotScreen, MouseScreen, GroupScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
-            SoundboardScreen, BounceScreen, SequencerScreen, SeqLongScreen, RottenScreen, MusicScreen,
-            WalkieScreen, AirplayScreen, CopyScreen):
+            SoundboardScreen, BounceScreen, SequencerScreen, SeqLongScreen, MusicScreen,
+            WalkieScreen, ButtonsScreen, AirplayScreen, CopyScreen, SmoothFace):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
 
@@ -311,14 +312,16 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.friend_pics = {}        # a picture's id -> (it, its rounded corners) as the Bot page shows it
         self.assist = Assist()       # what you ask the bot to do: your list, reminders, timers (screens/assist.py)
         self.assist_next = 0.0       # ...when it next looks for one come due
-        self.assist_shown = 0        # ...the second the Today page's timers were last drawn for
+        self.assist_shown = 0        # ...how long its timers had left, as they were last drawn on the Bot
         self.alarm_until = 0.0       # ...one just come due: its face looks up till then
-        self.today_sel = 0           # the thing picked on the Today page
+        self.today_sel = 0           # the thing picked on your list (the Bot's: X > Your list)
         self.face_next = 0.0         # the bot's face: when it next looks different (a blink, a glance)
         self.face_step = False       # ...and it's to be drawn again (just it)
+        self.face_pace = FacePace()  # ...moving, how many times a second (screens/smoothface.py)
         self.bounce_step = False     # Bounce's next frame's due (screens/bounce.py): just its shape and balls
         self.walkie_open()           # Home > Intercom (screens/walkie.py): what's said here, and on your others
         self.walkie_step = False     # ...its button's ring, as loud as it is now: just it
+        self.extra_held = {}         # a handheld's own buttons held down now (screens/buttons.py): its word -> what for
         self.face_shot = None        # ...the page it was drawn on: (it, where the face is, the screen's count, where)
         self.pie = PieInk(cameras=self.pie_cameras)   # PiE-ink on another Pi: asked first for what it has
         self.camera.on_pie = self.pie_heard
@@ -505,7 +508,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.weather = Weather(lambda: self.setting("location"),
                                lambda: "C" if self.setting("units") == "°C" else "F", pie=self.pie)
         self.weather.on_change = self.weather_drawn
-        self.group_setup()                             # (Apps > Group chat: your Pietatos talking: screens/group.py)
+        self.group_setup()                             # (the Bot's Group page: your Pietatos talking: screens/group.py)
         self.time_setup()                              # (Apps > Clock's Set the time: a time zone kept here)
 
     # -- settings ------------------------------------------------------------
@@ -641,6 +644,18 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.msg, self.msg_until = on_pc(text), time.monotonic() + secs   # (on a PC: "the PC", not "the Pi")
         self.dirty = True
 
+    def say_there(self, text, secs=3):
+        """A notice where it's seen: by the game, over its picture, while one plays; by the player, over a video; else
+        on the page (toast). Not while the screen's dark."""
+        if self.resting:
+            return
+        if self.game is not None and self.view == "game":
+            self.game.send("notice " + on_pc(text))
+        elif self.proc_owns_screen() and self.proc is not None:
+            self.osd(on_pc(text).replace('"', "'").replace("\\", "/")[:120], int(secs * 1000))
+        else:
+            self.toast(text, secs)
+
     def video_shrunk(self, old, new):
         """A video swapped for its smaller copy (on the shrinker's thread): where you were in it, and its length,
         go with it."""
@@ -703,21 +718,29 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         on the screen, a camera's picture (one that turns is steered for as long as the d-pad's held, and zooms
         while X or Y is, as with a controller), Rhythm Survivor (its dancer walks while the d-pad's held, and
         throws while A is), a computer or a TV this one's controlling (Home > Control another Pietato: held there as
-        long), Home > Intercom (you talk while A or X is), and Games > Rotten (your potato walks while the d-pad's
-        held). Anywhere else it's pressed once, and again and again while it's held, as the menus want."""
+        long), and Home > Intercom (you talk while A or X is). Anywhere else it's pressed once, and again and again
+        while it's held, as the menus want."""
         return self.active and ((self.view == "game" and self.game is not None) or self.on_camera_page()
                                 or (self.view == "now" and self.kind in LISTEN_KINDS and self.now_game())
-                                or bool(self.pilot_sticks()) or self.walkie_page() or self.rotten_walks())
+                                or bool(self.pilot_sticks()) or self.walkie_page())
 
     def holds_buttons(self):
         """Pages that follow buttons held down themselves (no key repeat)."""
-        return self.on_camera_page() or self.rotten_walks() or (
+        return self.on_camera_page() or (
             self.on_sim_page() and self.sim_opts is None and getattr(SIMS.get(LIBRARY[self.tab].get("sim")), "holds", False))
+
+    def right_stick_menus(self):
+        """The right stick goes through the menus just now, on a handheld where it does that (handheld.py's
+        BOTH_STICKS: the main loop asks): not in a game that's on the screen, which has it or not, as it always did."""
+        gaming = self.game is not None and self.view == "game" and not getattr(self.game, "attract", False)
+        return self.active and not gaming
 
     def tick_limit(self):
         """How long the input loop may wait before the next tick."""
         if self.resting:
             return REST_TICK                           # (resting: a look around once a second)
+        if self.walkie_asks():                         # (the intercom, by a button of its own: your others are asked
+            return 0.05                                # to listen in a moment, if it's still held)
         if self.pilot_on():                            # (controlling another of yours: HOME's ring, as it's held)
             return self.pilot_tick_limit()
         if self.walkie_page() and (self.walkie_going() or self.walkie_down()):   # (its button's ring, as loud as it
@@ -824,10 +847,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             self.items[i] = self.lights_rows()
         elif tab["type"] == "konami":
             self.items[i] = self.konami_rows()
-        elif tab["type"] == "chat":                    # Apps > Group chat (screens/group.py)
-            self.items[i] = []
-            if self.active and self.tab == i and self.view == "list":
-                self.group_opened()
         elif tab["type"] == "pilot":                   # Home > Control another Pietato: which of yours are on
             self.items[i] = self.pilot_rows()
             self.pilot_looked = time.monotonic()
@@ -843,7 +862,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         elif tab["type"] == "friend":
             self.friend.load(tab["files"])
             self.items[i] = []
-            if self.active and self.tab == i and self.view == "list" and self.bot_mode() == "chat":
+            if self.tab == i and self.on_group_page():
+                self.group_opened()
+            elif self.tab == i and self.on_friend_page():
                 self.friend_opened()
         elif tab["type"] == "camera":
             self.friend.load(self.friend_files())     # (SELECT: the bot, if there's one)
@@ -900,6 +921,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.confirm = (None, 0.0)
         self.picking = None                            # (picking a picture: not any more)
         self.friend_more = None
+        self.bot_day = False
         self.bot_settings_close()
         self.games_q = None                            # (finding a game: not any more)
         self.sim_close()
@@ -1839,8 +1861,8 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
     def tick(self):
         """Called every loop: track position, move on when something ends."""
         now = time.monotonic()
-        if self.bounce_only(now):                      # (Bounce, many times a second: most of them, just its balls)
-            return
+        if self.bounce_only(now) or self.face_alone(now):   # (Bounce, or the Bot's face, many times a second: most of
+            return                                     # them, just its balls, or just it)
         while self.soon_jobs:
             job = self.soon_jobs.popleft()
             try:
@@ -1854,7 +1876,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         if self.pilot_on() or (self.view == "list" and self.tab_type() == "pilot"):
             self.pilot_tick(now)                       # (Home > Control another Pietato)
         self.walkie_tick(now)                          # (Home > Intercom: what's said here, or on your others)
-        self.group_tick(now)                           # (Apps > Group chat: your Pietatos talking, and its pop-ups)
+        self.group_tick(now)                           # (your Pietatos talking: the Bot's Group page, its pop-ups)
         self.time_tick(now)                            # (Apps > Clock's Set the time: A, waiting on the internet's)
         if self.party is not None:
             self.party_tick(now)                       # (party mode: leading one, or in another's: screens/party.py)
@@ -1864,7 +1886,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         self.dual_tick(now)                            # (the DualEye module's eyes: as the Bot looks, and as set)
         self.lcd_tick(now)                             # (a 1.69 inch LCD: lit a moment after it's picked, kept up)
         self.board_tick(now)                           # (Apps > Soundboard: its player, with its page; its sounds)
-        self.rotten_tick(now)                          # (Games > Rotten: the game goes on, here or at another's)
         if self.prog is not None:
             self.prog_tick()
         if self.chromium is not None:
@@ -2158,7 +2179,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
         """Button let go: stops the camera turning or zooming, or goes to the game (or Chromium); Rhythm Survivor's
         dancer stops walking that way, or throwing (A); that's all you say on the intercom (A or X)."""
         self.walkie_let_go(name)                       # (wherever it's let go of: the microphone never stays open)
-        self.rotten_release(name)                      # (...nor does your potato walk on, in Rotten)
         if getattr(self, "beat_game", None) is not None and name in ("up", "down", "left", "right"):
             self.game_hold(name, False)
         elif getattr(self, "beat_game", None) is not None and name == "a":
@@ -2388,10 +2408,6 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 return r
         if ttype == "konami":
             r = self.press_konami(name, repeat)
-            if r != "pass":
-                return r
-        if ttype == "chat":
-            r = self.press_group(name, repeat)
             if r != "pass":
                 return r
         if ttype == "system":

@@ -23,16 +23,19 @@ from ..handheld import is_handheld
 from ..bot import (
     Friend, FRIEND_BUBBLE, FRIEND_CHATTER, FRIEND_HEAD, FRIEND_HELLO_AFTER, FRIEND_KEEP, FRIEND_PAGES,
     FRIEND_PIC_ROOM, FRIEND_SIGHT, FRIEND_STYLES, FRIEND_TOPICS)
-from ..face import draw_face, face_colours, face_reach, face_shape, face_wait, FACE_BACKS, FACE_COLOURS, MOODS, \
+from ..face import face_colours, face_reach, face_shape, face_wait, FACE_BACKS, FACE_COLOURS, MOODS, MOVE_FPS, \
     Roam, roam_at, ROAM_HOME, ROAM_LEAD, ROAM_LOOKS, ROAM_SECS, ROAM_SLOT, SHAPE_DEFAULTS, shape_step
+from .smoothface import face_on, face_wiped
 
-BOT_MODES = ("today", "chat")           # the Bot's pages, left to right: your day, chatting
-BOT_MODE_NAMES = {"today": "Today", "chat": "Chat"}
+BOT_MODES = ("chat", "group")           # the Bot's pages, left to right: chatting, your Pietatos' group chat
+BOT_MODE_NAMES = {"chat": "Chat", "group": "Group"}
+BOT_CARD = (190, 0.28, 320)     # the card on the left of each: this wide at least, this much of the screen, at most
 FACE_MOOD_SECS = 90             # the face shows how it felt about what it said for this long, then its everyday look
 HOLD_AFTER = 1.0                # Pauses music: seconds after the bot's done (listening, thinking, talking) it plays on
-FACE_SIZE = 96                  # the face, across (on its chat page: in its panel, its background's colour)
-FACE_PANEL = (10, 48, 30)       # ...that panel, a square: in from its card's sides, down from its card's top (under
-                                # its pages' names), how round its corners. Its model or the day, under it
+FACE_SIZE = 96                  # the face, across (on its chat page: in its panel, its background's colour), in...
+FACE_PANEL = (10, 48, 30)       # ...that panel: in from its card's sides, down from its card's top (under its pages'
+                                # names), how round its corners. Its model under it, and your day
+FACE_PANEL_TALL = (160, 0.44)   # ...how tall: this, or on a bigger screen this much of its card, its face with it
 FACE_ONLY_SIZE = (0.52, 0.66)   # Just its face: as wide as this much of the screen's width, or this much of its height
 FACE_ONLY_FPS = 8               # ...and on a Pi Zero, at most this many frames a second while it's busy (a big face)
 FACE_ONLY_ROAM = (0.36, 0.16)   # ...looking round the room, it goes this far from the screen's middle at most (of its
@@ -57,9 +60,10 @@ FACE_CAN_DO = ("You can do things for them. When they ask you to play one of the
 
 class BotScreen:
     """The Bot tab: chatting, its pictures and its voice, and Settings > Bot."""
+    bot_day = False              # your list, in the conversation's place on its Chat page (X > Your list)
 
     def on_bot_page(self):
-        """The Bot is on screen (chatting, or with your day: not its settings)."""
+        """The Bot is on screen (chatting, with your list, or your Pietatos' chat: not its settings)."""
         return self.active and self.view == "list" and self.tab_type() == "friend" and not self.bot_settings
 
     def on_bot_settings(self):
@@ -76,14 +80,19 @@ class BotScreen:
             self.dirty = True
 
     def bot_mode(self):
-        """The Bot's page: your day ("today": your list, timers, reminders and notes) or chatting ("chat"). Left and
-        right go from one to the other."""
+        """The Bot's page: chatting ("chat", with your day: your list, timers, reminders and notes) or your Pietatos'
+        chat ("group": screens/group.py). Left and right go from one to the other."""
         mode = self.setting("bot_mode")
         return mode if mode in BOT_MODES else "chat"
 
+    def bot_card(self):
+        """The card on the left of the Bot's pages: where it starts, and where it ends, across."""
+        least, share, most = BOT_CARD
+        return 16, 16 + int(max(least, min(most, self.fb.w * share)))
+
     def bot_label(self, d, mid):
         """At the top of the Bot's card (mid: its middle): its pages, the one it's on lit (left and right go from one
-        to the other), the two of them in the middle of it. Each keeps its place, lit or not."""
+        to the other, or a tap on its name), the two of them in the middle of it. Each keeps its place, lit or not."""
         F = self.fonts
         cur = self.bot_mode()
         words = [BOT_MODE_NAMES[mode] for mode in BOT_MODES]
@@ -96,6 +105,7 @@ class BotScreen:
                 d.text((x + 19, y + 13), word, font=F["small"], fill=TEXT, anchor="lm")
             else:
                 d.text((x + 13, y + 13), word, font=F["small"], fill=MUTED, anchor="lm")
+            self.tappable((x, y - 6, x + tw + 26, y + 32), "botpage", mode)
             x += tw + 30
 
     # -- the bot ---------------------------------------------------------------
@@ -104,15 +114,15 @@ class BotScreen:
 
     def on_friend_page(self):
         """The Bot is on screen, chatting."""
-        return self.on_bot_page() and self.bot_mode() == "chat"
+        return self.on_bot_page() and self.bot_mode() == "chat" and not self.bot_day
 
     def on_today_page(self):
-        """The Bot is on screen, with your day."""
-        return self.on_bot_page() and self.bot_mode() == "today"
+        """The Bot is on screen, with your list in the conversation's place."""
+        return self.on_bot_page() and self.bot_mode() == "chat" and self.bot_day
 
     def on_face_page(self):
-        """The Bot's face is on screen (chatting, or with your day; or left alone: screens/attract.py's)."""
-        return (self.on_bot_page() and self.bot_mode() in ("chat", "today")) or self.bored_face_up()
+        """The Bot's face is on screen (chatting, or with your list; or left alone: screens/attract.py's)."""
+        return (self.on_bot_page() and self.bot_mode() == "chat") or self.bored_face_up()
 
     def bot_face_only(self):
         """Settings > Bot > Just its face: its chat page is only its face, big, on the whole screen, with no words,
@@ -812,6 +822,7 @@ class BotScreen:
             opts.append(("Stop talking", "hush"))
         elif self.bot_voice() and any(x["who"] == "friend" for x in list(self.friend.log)):
             opts.append(("Say it again", "speak"))
+        opts.append(("Your list", "day"))
         opts.append(("Send a photo", "send"))
         if self.friend_camera():
             opts.append(("Take a picture", "snap"))
@@ -889,6 +900,8 @@ class BotScreen:
                             self.ears.wake_now()
                         elif not self.ears.wake_now():
                             self.toast(self.ears.error or "It isn't listening yet", 3)
+                    elif what == "day":
+                        self.day_open()
                     elif what == "send":
                         self.friend_pick()
                     elif what == "character":
@@ -920,7 +933,8 @@ class BotScreen:
         elif name == "start" or (name == "a" and not fr.ready()):
             self.friend_setup()
         elif not fr.ready():
-            pass
+            if name == "x":                            # (its menu's the rest, once it's set up)
+                self.day_open()
         elif name == "a":
             if fr.busy:
                 self.toast("Still thinking about the last one", 2)
@@ -942,38 +956,49 @@ class BotScreen:
         return None
 
     def press_bot(self, name, repeat):
-        """The Bot: left and right go from one of its pages to the other (Today, Chat; not while its menu is open; on
-        just its face, they change its background); the rest is up to the one on screen. Its settings, while they're
-        open on it: theirs."""
+        """The Bot: left and right go from one of its pages to the other (Chat, Group; not while its menu is open; on
+        just its face, they change its background; between Yes and No, while the group asks you something); the rest
+        is up to the one on screen. Its settings, while they're open on it: theirs."""
         if self.bot_settings:
             return self.press_settings(name, repeat)
         mode = self.bot_mode()
-        if name in ("left", "right") and self.friend_more is None and mode == "chat" and self.bot_face_only():
+        if name in ("left", "right") and self.on_friend_page() and self.friend_more is None and self.bot_face_only():
             if not repeat:
                 self.bot_back_step(-1 if name == "left" else 1)
+            return None
+        if mode == "group" and self.group_choose(name, repeat):
             return None
         if name in ("left", "right") and self.friend_more is None:
             i = BOT_MODES.index(mode) + (1 if name == "right" else -1)
             if not repeat and 0 <= i < len(BOT_MODES):
                 self.bot_set_mode(BOT_MODES[i])
             return None
-        return self.press_today(name, repeat) if mode == "today" else self.press_friend(name, repeat)
+        if mode == "group":
+            return self.press_group(name, repeat)
+        return self.press_today(name, repeat) if self.bot_day else self.press_friend(name, repeat)
 
     def bot_set_mode(self, mode):
-        """Today or chat, kept for next time."""
+        """Chat or Group, kept for next time."""
         self.friend_more = None
         self.confirm = (None, 0.0)
+        self.bot_day = False
         self.set_setting("bot_mode", mode)
-        if mode == "chat" and self.on_friend_page():
+        if self.on_group_page():
+            self.group_opened()
+        elif self.on_friend_page():
             self.friend_opened()
         self.dirty = True
 
     def bot_open(self, mode):
-        """The Bot on the screen, chatting or with your day (the web page): its settings closed, if they were open on
-        it."""
-        self.set_setting("bot_mode", mode)
-        self.bot_settings_close()
-        self.web_tab("Bot")
+        """The Bot on the screen at one of its pages, or ("day") with your list there: its settings closed, if they
+        were open on it."""
+        day = mode == "day"
+        self.set_setting("bot_mode", "chat" if day else mode)
+        self.go_home()
+        self.tab, self.view, self.bot_day = self.tab_index("friend"), "list", day
+        self.today_sel = 0
+        self.load_tab(self.tab)
+        self.dirty = True
 
     def friend_send(self, text, picture=None):
         if picture is None and self.assist_heard(text):  # (something it does: done at once)
@@ -1264,16 +1289,25 @@ class BotScreen:
         x0, y0, x1, y1 = self.face_box(face_at)
         return max(0, x0), max(0, y0), min(self.fb.w, x1), min(self.fb.h, y1)
 
-    def face_only_draw(self, d, back, was=None):
-        """Just its face, drawn (d: the whole screen's picture's; back: its colour) where it is now. was: the box it
+    def face_place(self, t):
+        """Where its face is at t on the page that's up, and how it looks: (its middle and its size, (x, y, size)),
+        face_how's). On just its face: wherever it's got to."""
+        only = self.on_face_only()
+        at = self.face_only_at(t) if only else self.face_shot[3]
+        look = self.char_preview_look() if self.on_char_page() else self.face_look()
+        lead = self.face_roam.lead(t) if only and self.face_roam is not None else None
+        return at, self.face_how(look, t, lead, at[2])
+
+    def face_only_draw(self, img, back, was=None):
+        """Just its face, drawn (img: the whole screen's picture; back: its colour) where it is now. was: the box it
         was last drawn in, wiped first. (Where its middle is and how big, the box it's drawn in now)."""
         now = self.face_now()
         face_at = self.face_only_at(now)
         lead = self.face_roam.lead(now) if self.face_roam is not None else None
         box = self.face_only_box(face_at)
         for b in (was, box) if was is not None else ():
-            d.rectangle((b[0], b[1], b[2] - 1, b[3] - 1), fill=back)
-        self.draw_bot_face(d, face_at, back=back, t=now, lead=lead)
+            face_wiped(img, b, back)
+        self.draw_bot_face(img, face_at, back=back, t=now, lead=lead)
         return face_at, box
 
     def render_face_only(self):
@@ -1290,16 +1324,18 @@ class BotScreen:
             self.draw_friend_menu(d, (W - FRIEND_MENU[0]) / 2, max(16, (H - self.FOOTER - mh) / 2))
             self.footer(d, [("▲▼", "Choose"), ("A", "OK"), ("B", "Close")], pill=False, always=True)
             self.fb.show(img)
-            self.face_shot = None                      # (its face's frames: the menu's left as it is)
+            self.face_shot = self.face_quick = None    # (its face's frames: the menu's left as it is)
             return
-        face_at, box = self.face_only_draw(d, page)
+        face_at, box = self.face_only_draw(img, page)
         self.tappable((0, 0, W, H), "keys", "a")       # (wherever it's got to: anywhere on the screen)
         self.fb.show(img)
-        self.face_shot = (img, box, getattr(self.fb, "frames", None), face_at, page)   # (next: just its face)
+        self.face_kept(img, box, face_at, page)
 
     def render_friend(self):
         from ..fine import Image, ImageDraw
-        if self.bot_mode() != "today" and self.bot_face_only():
+        if self.bot_mode() == "group":                 # (screens/group.py)
+            return self.render_group()
+        if self.bot_face_only() and not self.bot_day:
             return self.render_face_only()
         F = self.fonts
         fr = self.friend
@@ -1307,33 +1343,37 @@ class BotScreen:
         W, H = self.fb.w, self.fb.h
         self.header(img, d)
         top, bottom = self.LIST_TOP + 4, H - self.FOOTER - 10
-        today = self.bot_mode() == "today"
-        # its face, in a card on the left: under its pages' names, in a panel of its own in its colours
+        day = self.bot_day
+        # its face, in a card on the left: under its pages' names, in a panel of its own in its colours; its model and
+        # your day under it
         face, back = self.bot_palette()
-        cx0, cx1 = 16, 196
+        cx0, cx1 = self.bot_card()
         d.rounded_rectangle((cx0, top, cx1, bottom), radius=18, fill=ROW)
         side, below, round_ = FACE_PANEL
         py0 = top + below
-        py1 = min(py0 + (cx1 - cx0) - 2 * side, bottom - 74)   # (square. Room under it for its model or the day)
+        tall = min(cx1 - cx0 - 2 * side, max(FACE_PANEL_TALL[0], round((bottom - top) * FACE_PANEL_TALL[1])))
+        py1 = min(py0 + tall, bottom - 74)             # (room under it for its model, whatever the screen)
         d.rounded_rectangle((cx0 + side, py0, cx1 - side, py1), radius=round_, fill=back)
-        face_at = ((cx0 + cx1) / 2, (py0 + py1) / 2 + FACE_SIZE * 0.06, FACE_SIZE)   # (its eyes and mouth in the
-                                                                                     # middle of it)
-        self.draw_bot_face(d, face_at, back=back)
+        size = round(FACE_SIZE * (py1 - py0) / FACE_PANEL_TALL[0])
+        face_at = ((cx0 + cx1) / 2, (py0 + py1) / 2 + size * 0.06, size)   # (its eyes and mouth in the middle of it)
+        self.draw_bot_face(img, face_at, back=back)
         speaking = self.voice.speaking
         hearing = self.ears.state == "listening" and not fr.busy and not speaking
         now = time.localtime()
         status = (fr.doing or "Thinking…") if fr.busy else ("Speaking…" if self.voice.talking() else "Thinking…") \
             if speaking else "Listening…" if hearing else \
-            f"{time.strftime('%A', now)} {now.tm_mday}" if today else \
+            f"{time.strftime('%A', now)} {now.tm_mday}" if day else \
             self.fit(d, fr.model, F["small"], cx1 - cx0 - 24) if fr.ready() else "Not set up"
         lit = fr.busy or speaking or hearing
         d.text(((cx0 + cx1) / 2, py1 + 22), status, font=F["small"], fill=ACCENT if lit else MUTED, anchor="mm")
         self.bot_label(d, (cx0 + cx1) / 2)
+        if not day:
+            self.draw_day(d, cx0 + 14, cx1 - 12, py1 + 38, bottom - 8)
 
-        # the conversation on the right, the newest at the bottom (above a notice while one is up); or your day
+        # the conversation on the right, the newest at the bottom (above a notice while one is up); or your list
         x0, x1 = cx1 + 14, W - 16
         pw, ph = x1 - x0, bottom - top - (44 if self.msg else 0)
-        if today:
+        if day:
             self.render_today(d, x0, x1, top, top + ph)
         elif not fr.ready():
             lines = [("Set up your bot to chat", F["big"], TEXT), ("", F["small"], MUTED),
@@ -1396,26 +1436,25 @@ class BotScreen:
             img.paste(panel, (x0, top))
             if self.friend_scroll:
                 d.text((x0 + pw / 2, top + ph - 4), "▼", font=F["small"], fill=MUTED, anchor="mb")
-        if fr.ready() and self.friend_more is not None and not today:   # the X menu, over the conversation
+        if fr.ready() and self.friend_more is not None and not day:   # the X menu, over the conversation
             self.draw_friend_menu(d, x0 + (pw - FRIEND_MENU[0]) / 2, top + 30)
             hints = [("▲▼", "Choose"), ("A", "OK"), ("B", "Close")]
-        elif today:
+        elif day:
             rows = self.today_rows()
             it = rows[max(0, min(self.today_sel, len(rows) - 1))] if rows else None
-            hints = [("◀▶", "Pages"), ("A", "Add")]
+            hints = [("A", "Add")]
             if it is not None:
                 hints.append(("X", "Not done" if it.get("done") else "Done"))
             if fr.ready():
                 hints.append(("Y", "Plan my day"))
-            hints.append(("START", "Stop focus" if self.assist.focus() else "Focus"))
+            hints += [("START", "Stop focus" if self.assist.focus() else "Focus"), ("B", "Chat")]
         elif fr.ready():
             hints = [("◀▶", "Pages"), ("A", "Talk"), ("X", "More"), ("SELECT", "Just its face"), ("START", "Settings")]
         else:
-            hints = [("◀▶", "Pages"), ("A", "Set up"), ("SELECT", "Just its face"), ("L R", "Tabs"), ("B", "Home")]
+            hints = [("◀▶", "Pages"), ("A", "Set up"), ("X", "Your list"), ("SELECT", "Just its face"), ("B", "Home")]
         self.footer(d, hints)
         self.fb.show(img)
-        box = self.face_box(face_at)
-        self.face_shot = (img, box, getattr(self.fb, "frames", None), face_at, back)
+        self.face_kept(img, self.face_box(face_at), face_at, back)
 
     # -- its face ---------------------------------------------------------------------------------------------
     def face_look(self):
@@ -1441,42 +1480,51 @@ class BotScreen:
         x, y, size = face_at
         return int(x - size * 0.78), int(y - size * 0.68), int(x + size * 0.78 + 1), int(y + size * 0.47 + 1)
 
-    def draw_bot_face(self, d, face_at, look=None, back=None, t=None, lead=None):
-        """Its face, as face_at says (x, y, size), in its colour, on back (its card's colour, or the screen's: just
-        its face), with its eyelashes if it has them. t: as it is then (now, unless said); lead: where its eyes are
-        led (just its face, on its way somewhere)."""
-        x, y, size = face_at
-        look = look or self.face_look()
+    def draw_bot_face(self, img, face_at, look=None, back=None, t=None, lead=None):
+        """Its face on a picture (img), as face_at says (x, y, size), in its colour, on back (its card's colour, or the
+        screen's: just its face), with its eyelashes if it has them. t: as it is then (now, unless said); lead: where
+        its eyes are led (just its face, on its way somewhere)."""
         face, own = self.bot_palette()
-        font = self.fonts["face"] if size >= 2 * FACE_SIZE else self.fonts["small"]   # (its z's, as big as it is)
-        draw_face(d, x, y, size, look, self.face_now() if t is None else t, face, own if back is None else back,
-                  font=font, lashes=self.bot_lashes(), shape=self.bot_shape(), lead=lead)
+        t = self.face_now() if t is None else t
+        face_on(img, self.face_paints((face, tuple(own if back is None else back))), face_at,
+                self.face_how(look or self.face_look(), t, lead, face_at[2]))
+
+    def face_kept(self, img, box, face_at, back):
+        """The page its face is on has just been shown (img, its face at face_at, in box of it, on back): kept, for just
+        its face to be drawn again as it changes."""
+        self.face_shot = (img, box, getattr(self.fb, "frames", None), face_at, back)
+        self.face_begin(img, box, back)
 
     def render_face(self):
         """Just its face, a frame on (a blink, a glance, its mouth as it talks): the rest as the page was drawn. The
         whole page again if something else has been on the screen since."""
-        from ..fine import ImageDraw
         shot, fb = getattr(self, "face_shot", None), self.fb
-        if shot is None or shot[2] != getattr(fb, "frames", None) or not hasattr(fb, "show_part"):
+        if self.face_quick is not None and shot is not None and self.face_mine():   # (straight on the screen)
+            self.face_frame()
+            self.bounce_paced(self.face_pace, time.monotonic())
+            return
+        if shot is None or shot[2] != getattr(fb, "frames", None) or not hasattr(fb, "show_part") \
+                or self.face_quick is not None:
             self.dirty = True
             return
         img, box, _, face_at, back = shot
-        d = ImageDraw.Draw(img)
         if self.on_face_only():                        # (just its face: wherever it's got to)
-            face_at, new = self.face_only_draw(d, back, was=box)
+            face_at, new = self.face_only_draw(img, back, was=box)
             fb.show_part(img, (min(box[0], new[0]), min(box[1], new[1]), max(box[2], new[2]), max(box[3], new[3])))
             self.face_shot = (img, new, getattr(fb, "frames", None), face_at, back)
             return
-        d.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=back)
-        self.draw_bot_face(d, face_at, look=self.char_preview_look() if self.on_char_page() else None, back=back)
+        face_wiped(img, box, back)
+        self.draw_bot_face(img, face_at, look=self.char_preview_look() if self.on_char_page() else None, back=back)
         fb.show_part(img, box)
         self.face_shot = (img, box, getattr(fb, "frames", None), face_at, back)
 
-    def face_tick(self, now):
+    def face_tick(self, now, alone=False):
         """The main loop: its face's next frame, when it's due (as it changes, not all the time): on the Bot, or on
-        its Character page."""
+        its Character page. While it moves, as many a second as the machine manages, on a steady beat (smoothface.py);
+        where it's drawn as part of the page, a few. alone: this is all there is to do this time (face_alone)."""
         char = self.on_char_page()
         only = self.on_face_only()
+        self.face_moving = False
         if not only:                                   # (just its face: in the middle again, the next time it's there)
             self.face_roam = None
         if not (self.on_face_page() or char) or self.resting:
@@ -1484,22 +1532,36 @@ class BotScreen:
         if only and self.friend_more is not None:      # (just its face, with its menu there instead: nothing to draw,
             self.face_next = max(self.face_next, now + 0.25)   # and the main loop waits as it does for any menu)
             return
+        rate = self.face_rate()
         slow = 0.0
-        if self.pi_slow and self.fb is not None and not getattr(self.fb, "same", True):
+        if rate:                                       # (straight on the screen: at the pace the machine manages)
+            pass
+        elif self.pi_slow and self.fb is not None and not getattr(self.fb, "same", True):
             slow = 0.2                                 # (a Pi Zero on a TV: each frame scaled up costs it more)
         elif self.pi_slow and only:
             slow = 1.0 / FACE_ONLY_FPS                 # (...or with just its face, big: more of it to draw)
-        way = None
+        t, step = self.face_now(), 1.0 / (rate or MOVE_FPS)
+        look = self.char_preview_look() if char else self.face_look()
+        if self.face_changed(look):                    # (it's begun to listen, or to think, say: at once)
+            self.face_next = now
+        way, moves = None, self.face_turning(t)
         if only:                                       # (just its face: it's set off for somewhere else on the screen:
-            was, t = self.face_roam, self.face_now()   #  drawn now, not at its next blink)
+            was = self.face_roam                       #  drawn now, not at its next blink)
             way = self.face_way(t)
-            if way is not was or (way.moving(t) and self.face_next > now + max(0.05, slow)):
+            moves = moves or way.moving(t)
+            if way is not was:
                 self.face_next = now
+        if moves and self.face_next > now + max(step, slow):
+            self.face_next = now
+        wait = face_wait(look, now, rate)
+        self.face_moving = moves or wait <= step
         if now < self.face_next:
             return
-        wait = face_wait(self.char_preview_look() if char else self.face_look(), now)
-        if way is not None:                            # (on its way: a frame every twentieth of a second; else, by
-            wait = min(wait, 0.05 if way.moving(t) else   # the next time it might set off)
-                       (math.floor(t / ROAM_SLOT) + 1) * ROAM_SLOT - t + 0.001)
-        self.face_next = now + max(wait, slow)
+        if moves:                                      # (on its way: a frame every twentieth of a second, or as many
+            wait = min(wait, step)                     #  as there are to be...
+        elif way is not None:                          # ...else, by the next time it might set off)
+            wait = min(wait, (math.floor(t / ROAM_SLOT) + 1) * ROAM_SLOT - t + 0.001)
+        on = self.face_next + step                     # (moving: on a steady beat, whenever this look happened to be)
+        self.face_next = on if rate and self.face_moving and on > now else now + max(wait, slow)
         self.face_step = True
+        self.face_pace.began, self.face_pace.kind = now if rate else None, 0 if alone else 1

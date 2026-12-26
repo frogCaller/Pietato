@@ -1,6 +1,6 @@
-"""Apps > Group chat: your Pietatos talking among themselves, and with you (pitato/circle.py keeps the conversation and
-decides who says what, and when); a line said popping up on the one you're at; and where you are, for the others: its
-controller or keyboard pressed, or its camera seeing someone move. In a party (party mode), the one whose camera's
+"""The Bot's Group page: your Pietatos talking among themselves, and with you (pitato/circle.py keeps the conversation
+and decides who says what, and when); a line said popping up on the one you're at; and where you are, for the others:
+its controller or keyboard pressed, or its camera seeing someone move. In a party (party mode), the one whose camera's
 looking is its bouncer: someone moving where nobody had for a while is someone come in, and it says so.
 
 Bot chat (in Settings > Bot, there on the web page too, and Y on the page) turns their talking among themselves on or
@@ -63,7 +63,7 @@ def eyes_moved(a, b, most=EYES_MOVED):
 
 
 class GroupScreen:
-    """Apps > Group chat, its pop-ups, and noticing you (group_setup makes the group: media mode's start)."""
+    """The Bot's Group page, its pop-ups, and noticing you (group_setup makes the group: media mode's start)."""
 
     def group_setup(self):
         self.you_at = None           # when you were last noticed here (a button, a key; its camera): by the clock
@@ -155,12 +155,8 @@ class GroupScreen:
             if self.view == "list":
                 tab = LIBRARY[self.tab]
                 ttype = tab.get("type")
-                if ttype == "chat":
-                    return "in the group chat"
                 if ttype == "friend":
-                    return "chatting with its Bot"
-                if ttype == "sim" and tab.get("sim") == "rotten":
-                    return "playing Rotten"
+                    return "in the group chat" if self.on_group_page() else "chatting with its Bot"
                 if ttype == "sim":
                     return f"showing {tab['name']}"
                 return f"on {tab['name']}"
@@ -257,7 +253,7 @@ class GroupScreen:
         return float(at) if ok else 0.0
 
     def group_talk_pick(self, value):
-        """Bot chat turned on or off here (Settings > Bot, the web page's, Y in Group chat): on all of yours. Said in
+        """Bot chat turned on or off here (Settings > Bot, the web page's, Y on Group): on all of yours. Said in
         the group (this one says okay; your others that are on take it from that line), and kept with when, later
         than any word of it before: this one's beacon says so (share_beacon), for one that's off now, or new. Off:
         what was popping up, or waiting to, is gone."""
@@ -322,7 +318,7 @@ class GroupScreen:
             self.eyes.start()
 
     def eyes_ok(self):
-        """Its camera may look now: Group chat's camera on (SELECT there), sharing on, and nothing on that wants the
+        """Its camera may look now: Group's camera on (SELECT there), sharing on, and nothing on that wants the
         Pi to itself (a game, a video, Chromium, cmatrix and the rest, an update)."""
         return (self.setting("group_eyes") != "Off" and self.setting("share") != "Off" and self.game is None
                 and not (self.proc and self.kind in SCREEN_KINDS) and self.prog is None and self.chromium is None
@@ -330,7 +326,7 @@ class GroupScreen:
 
     def bouncer_on(self):
         """This one's a party's bouncer: it's in one (leading it, or in another's), and its own camera's looking (a
-        camera plugged into it, Group chat's camera on: eyes_loop)."""
+        camera plugged into it, Group's camera on: eyes_loop)."""
         return self.party_on() and self.eyes_looking
 
     def eyes_saw(self, moved, now):
@@ -438,7 +434,7 @@ class GroupScreen:
             return False
         msg = pop["msg"]
         F, W, H = self.fonts, self.fb.w, self.fb.h
-        text = msg["text"] + ("  Answer in Apps > Group chat." if msg["kind"] == "ask" else "")
+        text = msg["text"] + ("  Answer in Bot > Group." if msg["kind"] == "ask" else "")
         lines = self.wrap(d, text, F["small"], W - 24 - 32, 3)
         y1 = H - 10 if low or self.full_app() else H - self.FOOTER - 10
         y0 = y1 - (18 + 22 + 21 * len(lines))
@@ -459,7 +455,7 @@ class GroupScreen:
 
     # -- the page ------------------------------------------------------------------------------------------------
     def on_group_page(self):
-        return self.active and self.view == "list" and self.tab_type() == "chat"
+        return self.on_bot_page() and self.bot_mode() == "group"
 
     def group_opened(self):
         self.group_scroll, self.group_choice = 0, 0
@@ -477,6 +473,17 @@ class GroupScreen:
             self.group_scroll = 0
             self.dirty = True
 
+    def group_choose(self, name, repeat):
+        """◀▶ while they're asking you something: from Yes to No and back. False: not that (◀ on Yes: the Bot's page
+        before this one)."""
+        to = {"left": 0, "right": 1}.get(name)
+        if to is None or to == self.group_choice or self.circle.open_ask() is None:
+            return False
+        if not repeat:
+            self.group_choice = to
+            self.dirty = True
+        return True
+
     def press_group(self, name, repeat):
         if name in ("l", "r", "b"):
             return "pass"
@@ -488,9 +495,7 @@ class GroupScreen:
         if repeat:
             return None
         ask = c.open_ask()
-        if name in ("left", "right") and ask is not None:
-            self.group_choice = 0 if name == "left" else 1
-        elif name == "a" and ask is not None:
+        if name == "a" and ask is not None:
             c.answer(ask, CHOICES[self.group_choice])
             self.group_scroll, self.group_choice = 0, 0
         elif name in ("a", "x"):
@@ -501,6 +506,8 @@ class GroupScreen:
             self.group_scroll = 0
             self.toast("They stay quiet now, and still answer you" if quiet else
                        "They talk among themselves again", 3)
+        elif name == "start":                         # (the Bot's settings: Bot chat's among them)
+            self.friend_setup()
         elif name == "select":
             off = self.setting("group_eyes") != "Off"
             self.set_setting("group_eyes", "Off" if off else "On")
@@ -527,11 +534,12 @@ class GroupScreen:
         talk = c.talk()
         self.group_drawn = self.group_signature()
 
-        # who's in it, on a card on the left: this one first. Each: its name (YOU: you're with it), what it is, and
-        # what it's doing (or how long it's been quiet)
-        cx0, cx1 = 16, 16 + int(max(190, min(320, W * 0.28)))
+        # who's in it, on a card on the left, under the Bot's pages' names: this one first. Each: its name (YOU: you're
+        # with it), what it is, and what it's doing (or how long it's been quiet)
+        cx0, cx1 = self.bot_card()
         d.rounded_rectangle((cx0, top, cx1, bottom), radius=18, fill=ROW)
-        y, room, tw = top + 12, bottom - 44, cx1 - cx0 - 46
+        self.bot_label(d, (cx0 + cx1) / 2)
+        y, room, tw = top + 52, bottom - 34, cx1 - cx0 - 46
         for k, m in enumerate(roster):
             if y + 52 > room:
                 d.text((cx0 + 32, y + 8), f"and {len(roster) - k} more", font=F["label"], fill=MUTED, anchor="lm")
@@ -591,7 +599,7 @@ class GroupScreen:
         if ask is not None:
             hints = [("◀▶", "Yes or No"), ("A", "Answer"), ("X", "Say something")]
         else:
-            hints = [("A", "Say something")]
+            hints = [("◀▶", "Pages"), ("A", "Say something")]
         hints += [("Y", "Quiet" if talk else "Let them talk")]
         if self.camera.own.found:                     # (a USB camera plugged in: it can look for you)
             hints.append(("SELECT", "Camera off" if self.setting("group_eyes") != "Off" else "Camera on"))

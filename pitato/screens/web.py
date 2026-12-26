@@ -16,7 +16,7 @@ from ..screen import fine_scale, grab_screen, Later, screen_size, slow_pi, web_s
 from ..term import console_vt
 from ..radio import RADIO_GENRES, RADIO_STATIONS, RADIO_TTL, rb_stations
 from ..tv import CLASSIC, FILM_BADGES, FILMS, live_pick, TOON_BADGES
-from ..library import LIBRARY, LISTEN_KINDS, read_streams, RENAMED, SCREEN_KINDS, VOLUME_STEP
+from ..library import GROUP_CHAT, LIBRARY, LISTEN_KINDS, read_streams, RENAMED, SCREEN_KINDS, VOLUME_STEP
 from ..home import draw_icon, HOME_ICONS, WALLS, wallpaper
 from ..cameras import CAM_FOUND_FOR, edit_cameras, read_cameras
 from ..voice import BOT_VOICES, VOICE_MB, voices_here
@@ -88,6 +88,8 @@ class WebScreen:
             names += [lvl["title"] for lvl in self.jf_stack[1:]]
         elif self.tab_type() == "lights" and self.lights_scenes:
             names.append("Scenes")
+        elif self.on_group_page():
+            names.append("Group")
         if self.view in ("chromium", "chromenu", "chromehow"):   # (one of Plex's free films, on its own page)
             names.append("Chromium")
         if self.view in ("photo", "pdf", "text", "filemenu") and self.v.get("title"):
@@ -367,8 +369,6 @@ class WebScreen:
                 self.switch_tab(step)
                 self.dirty = True
             return []
-        if kind == "rotten":                           # (Rotten: a row, one of them in a meeting, something to say)
-            return self.rotten_tap(*args)
         if kind == "seq" and self.board_shown() and self.sim_opts is None:   # a cell of the Soundboard's Sequencer
             return self.seq_tap(*args)
         if kind == "mouse":                            # a computer's or a TV's pages (Home > Control another Pietato)
@@ -377,6 +377,12 @@ class WebScreen:
         if kind == "kb" and self.view == "keys" and self.kb:   # a key on the keyboard on the screen
             self.kb["r"], self.kb["c"] = args
             return ["a"]
+        if kind == "botpage" and self.on_bot_page():   # (the Bot: one of its pages' names, or your day under its
+            if args[0] == "day":                       #  face: the whole of your list)
+                self.day_open()
+            elif args[0] != self.bot_mode() or self.bot_day:
+                self.bot_set_mode(args[0])
+            return []
         if kind == "walkie" and self.walkie_page():    # (something said on the intercom: played again)
             w = self.walkie_open()
             line = next((ln for ln in w.lines if ln["n"] == args[0] and ln["sound"]), None)
@@ -847,6 +853,9 @@ class WebScreen:
         return True
 
     def web_tab(self, name):
+        if name == GROUP_CHAT:                         # (the Bot's Group page)
+            self.bot_open("group")
+            return self.tab
         i = next((k for k, t in enumerate(LIBRARY) if t["name"] == name), None)
         if i is not None and LIBRARY[i]["type"] == "prog":        # (no page of its own: Apps, and it)
             self.web_tab(LIBRARY[i]["parent"])
@@ -886,8 +895,6 @@ class WebScreen:
             return {"error": why} if why else {"ok": True}
         if c == "soundboard":                          # (the web page's Soundboard changed something: looked at now)
             return self.board_web(cmd)
-        if c == "rotten":                              # (Rotten: another of yours asks this one to play, or says)
-            return self.web_rotten(cmd)
         if c == "sequencer":                           # (the Sequencer: another of yours adds this one to its own...)
             return self.web_seqlong(cmd)
         if c == "open":
@@ -1148,8 +1155,8 @@ class WebScreen:
                 "styles": [[k, n] for k, n, *_ in FRIEND_STYLES], "today": self.web_today()}
 
     def web_today(self):
-        """The Bot's Today page, for the web page: your list, timers, reminders and notes. (The control server's
-        thread: copies of them.)"""
+        """Your day, for the web page's Bot: your list, timers, reminders and notes. (The control server's thread:
+        copies of them.)"""
         A, now = self.assist, time.time()
         h24 = self.setting("clock") == "24-hour"
         return {"tasks": [{"text": x["text"], "done": bool(x.get("done")), "t": x.get("t", 0)}
@@ -1220,7 +1227,7 @@ class WebScreen:
         if do in ("open", "today"):
             if not self.web_ready():
                 return {"error": "There's no screen to show it on"}
-            self.bot_open("today" if do == "today" else "chat")
+            self.bot_open("day" if do == "today" else "chat")
             return {"ok": True}
         if do == "set":
             if "voice" in cmd:

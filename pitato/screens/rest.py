@@ -10,6 +10,7 @@ at its web page: the menus are drawn for the page alone, so there's nothing to d
 import threading
 import time
 
+from ..library import SCREEN_KINDS
 from ..power import battery_discharging, wifi_power_save
 from ..screen import sound_on_hdmi, sound_route
 from ..system import wifi_dev
@@ -19,11 +20,14 @@ REST_READING = 600.0    # ...with a photo, a PDF or a text open (you may be read
 REST_WATCHED = 30.0     # seconds since the web page last asked for the screen's picture: someone's watching it
 REST_UNSEEN = 30.0      # seconds with nothing happening before one with no screen rests (nobody's at its web page)
 REST_TICK = 1.0         # seconds between the main loop's looks around while it rests
+REST_FOR = ("update", "learn", "keepres", "wait", "invite")   # what comes on the screen by itself that's to be seen, a
+                                                              # rest you asked for or not
 BATTERY_LOOK = 10.0     # seconds between looks at whether it's on its battery (Auto)
 
 
 class RestScreen:
     """Settings > Battery saver, and the screen resting."""
+    rest_asked = None       # you asked for this rest: what was on the screen then
 
     def saver_on(self):
         """The battery saver's on: Settings > Battery saver is On, or Auto (as it comes) while it runs on its battery."""
@@ -100,7 +104,11 @@ class RestScreen:
         """The main loop: the screen rests after a while with nothing happening (the battery saver on), and wakes when
         it's asked to, or when there's something to watch after all."""
         if self.resting:
-            if self.rest_wake or not self.active or self.worth_watching(now) or not self.rests():
+            if self.rest_asked is not None:            # (till something's pressed, or there's something else to see)
+                over = self.view != self.rest_asked and self.view in REST_FOR
+            else:
+                over = self.worth_watching(now) or not self.rests()
+            if self.rest_wake or not self.active or over:
                 self.rest_end()
             return
         if not self.active or self.fb is None:
@@ -110,6 +118,21 @@ class RestScreen:
             return
         if now - self.stirred >= self.rest_after() and self.rests():
             self.rest_start()
+
+    def rest_ask(self):
+        """The screen off because you asked for it (a button in Settings > Buttons, one of your Konami codes): dark till
+        something's pressed, whatever's on it, the battery saver on or off. A game's paused first (its menu), and a
+        video; music plays on."""
+        if self.resting or not self.active or self.fb is None or self.view in REST_FOR or self.learn:
+            return
+        if self.game is not None and self.view == "game" and not getattr(self.game, "attract", False):
+            self.game_menu_open()
+            if self.view == "game":                    # (it's still starting: not now)
+                return
+        elif self.proc and self.kind in SCREEN_KINDS and self.kind != "live" and not self.paused:
+            self.web_player("pause")
+        self.rest_start()
+        self.rest_asked = self.view
 
     def rest_start(self):
         """The screen dark, nothing drawn, the page on it quiet, Wi-Fi saving its power."""
@@ -138,6 +161,7 @@ class RestScreen:
         if not self.resting:
             return
         self.resting = self.rest_wake = False
+        self.rest_asked = None
         self.stirred = time.monotonic()
         if self.screen_off and self.fb is not None and not self.fb.power(True):
             print("rest: the screen didn't say it's on again", flush=True)

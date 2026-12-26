@@ -116,9 +116,11 @@ assert m.set_page == "root" and root[:5] == ["wifi", "bluetooth", "appearance", 
 moved = {"wallpaper", "home_style", "accent", "look", "app_full", "screen", "resolution", "turn", "oled", "eink",
          "hat_flip"}
 assert not moved & set(root), root                       # (theirs are on the two pages, and only there)
-assert root == [k for k, _, _ in g.SETTINGS if k != "airplay"] and len(root) == len(set(root))
+assert root == [k for k, _, _ in g.SETTINGS if k not in ("airplay", "buttons")] and len(root) == len(set(root))
+                                                         # (Buttons: a handheld's that has some to spare, test_buttons)
 m.airplay_can = lambda: True                             # (AirPlay's there once Shairport Sync is: setup.sh puts it in)
-assert keys() == [k for k, _, _ in g.SETTINGS] and "AirPlay" in [label for _, label, _ in m.settings_rows()]
+assert keys() == [k for k, _, _ in g.SETTINGS if k != "buttons"]
+assert "AirPlay" in [label for _, label, _ in m.settings_rows()]
 m.airplay_can = lambda: False
 assert dict((k, label) for k, label, _ in g.SETTINGS)["homeassistant"] == "Home Assistant"
 m.set_sel = root.index("appearance")

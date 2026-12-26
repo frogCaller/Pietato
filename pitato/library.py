@@ -10,6 +10,7 @@ from .tv import ia_best
 RENAMED = {"Simulator": "Apps",  # what an app was called before: asked for by that name (a code kept from then, the
            "Soundboard": "Sequencer",     # web page's address for it), it opens as it's called now
            "Walkie-talkie": "Intercom"}
+GROUP_CHAT = "Group chat"         # the Bot's Group page, opened by a name of its own (it was one of Apps' before)
 LIBRARY = [
     {"name": "Home", "type": "group", "empty": "",
      "children": ["TV Remote", "Lights", "Intercom", "Pi-hole", "Control another Pietato"]},
@@ -29,7 +30,7 @@ LIBRARY = [
     {"name": "Finance", "type": "finance", "files": [settings_glob("finance.txt")], "empty": ""},
     {"name": "Bot", "type": "friend", "files": [settings_glob("bot.txt")], "empty": ""},
     {"name": "Apps", "type": "group", "empty": "",
-     "children": ["Clock", "Group chat", "Sequencer", "Konami code", "cmatrix", "hollywood",
+     "children": ["Clock", "Sequencer", "Konami code", "cmatrix", "hollywood",
                   "nyancat", "cacafire", "htop"]},     # (not the LED backlight: the web page's Library has it)
     {"name": "Files", "type": "browser", "empty": "This folder is empty"},
     {"name": "System", "type": "system", "empty": ""},
@@ -66,14 +67,9 @@ LIBRARY = [
     # inside the Games tab
     {"name": "Snake", "type": "sim", "sim": "snake", "parent": "Games", "badge": "EAT", "title": "Snake",
      "about": "Eat the apples, don't crash", "empty": ""},
-    {"name": "Rotten", "type": "sim", "sim": "rotten", "parent": "Games", "badge": "SPUD",
-     # (rotten.py, rottenpage.py)
-     "about": "Find the rotten one, together", "empty": ""},
     # inside Apps
     {"name": "Clock", "type": "sim", "sim": "clock", "parent": "Apps", "badge": "TIME",
      "about": "The time and the date", "empty": ""},
-    {"name": "Group chat", "type": "chat", "parent": "Apps", "badge": "CHAT",   # (screens/group.py, circle.py)
-     "about": "Your Pietatos, talking", "empty": ""},
     {"name": "LED backlight", "type": "sim", "sim": "glow", "parent": "Apps", "badge": "LED",   # (backlight.py,
      "about": "The LEDs behind your TV", "empty": ""},   # glow.py. Not in Apps' list: the web page's Library has it.
                                                          # Its page here still, if the web page asks for it by name)
@@ -93,6 +89,12 @@ LIBRARY = [
     {"name": "htop", "type": "prog", "prog": "htop", "parent": "Apps", "badge": "PROC",
      "about": "What's running on the Pi", "empty": ""},
 ]
+
+
+def app_names():
+    """All that's opened by name: each app (Apps' too), and the group chat, after the Bot."""
+    return [n for t in LIBRARY for n in ([t["name"], GROUP_CHAT] if t["type"] == "friend" else [t["name"]])]
+
 
 MEDIA_VT = 7          # spare console the menu and player draw on
 

@@ -29,6 +29,12 @@ read by a voice on the one that hears it; with none there either, it's on its sc
 X on something that's been said sends it again: to one of them or to everyone, picked then, and none but that one
 hears it; a voice as the very same sound, what was typed with its words.
 
+By a button of its own (a handheld's: Settings > Buttons), wherever you are: held, everyone hears you, whoever's picked
+on the page, from the first word on, till it's let go of; a card says who hears you, and who did. Only brushed, your
+others never know. Music and a film wait meanwhile, live TV and a game are silent, and all of them go on after; what's
+said back in the middle of it is heard then. For a voice message, too. Not while another talks, or with no microphone.
+With the screen off, it comes on.
+
 Then just one of them, with another on as well (the attic's): ▲▼, or a tap, picks who hears it, everyone or one of
 them. Typed, live and a voice message each go to the one that's picked, which says it's just to it, and the other one
 hears nothing of it and isn't asked. While that one isn't on, nobody hears anything, everyone least of all; it's found
@@ -1561,6 +1567,192 @@ check(f"...and it's on the list, to play again ({m.walkie.lines[-1]['secs']:.1f}
 check("...and the one that was picked out still is", m.walkie.mark is again)
 tap("b")
 den_say("walkie close")
+
+# ---- by a button of its own, wherever you are ------------------------------------------------------------------------
+HOME_BUTTON = ("side", "Home")
+until(lambda: not m.walkie_going(), 8)
+on_loop(m.go_home)
+until(lambda: not m.walkie.page, 3)
+told = [m.say_there]
+says = []
+m.say_there = lambda text, secs=3: (says.append(text), told[0](text, secs))[1]
+
+
+def hold(down=True, message=False):
+    on_loop(lambda: m.walkie_hold(down, HOME_BUTTON, message))
+
+
+def card():
+    return ((m.walkie_pop() or {}).get("msg") or {}).get("text")
+
+
+def fresh():
+    until(lambda: not m.walkie_going() and not m.walkie.kept and m.walkie.pop is None and den_look()["pop"] is None, 12)
+    tidy()
+    del says[:], toasts[:], listened[:]
+
+
+fresh()
+m.walkie.to = ("http://127.0.0.9:1", "Elsewhere")      # (picked on its page, and not on: this is for everyone)
+lines_before, n = list(m.walkie.lines), m.walkie.count
+hold()
+first = card()
+check(f"a button of its own, held on the home screen: the den hears you, and a card says so ({first}, then {card()})",
+      first == "Calling…" and until(lambda: card() == "Den hears you. Let go when you're done", 6) and m.view == "home"
+      and m.group_shown() is not None and until(lambda: (den_look()["pop"] or {}).get("text") == "is talking", 3))
+time.sleep(1.4)
+sound = m.walkie.talk.sound
+hold(False)
+until(lambda: m.walkie.talk is None, 4)
+line = m.walkie.lines[-1]
+got, before = how_heard("den", pcm_of(sound), mic_began())
+check(f"...let go of: that's all ({line['secs']:.1f} s), and it was heard from its first word, for everyone "
+      f"({[(round(a, 2), round(b, 3)) for a, b in got]}, {before:.0f} dB before it)", m.walkie.count == n + 1
+      and line["to"] is None and 1.2 < line["secs"] < 3.5 and len(got) and np.mean([b > 0.99 for _, b in got]) >= 0.5
+      and before < -45)
+check(f"...who heard it, on the card, for a moment ({card()})", until(lambda: card() == "Heard by Den", 6)
+      and until(lambda: m.walkie.pop is None, 5))
+check(f"...and the bot listens again ({listened})", listened and listened[-1] is False)
+m.walkie.to = None
+
+fresh()
+hold()
+time.sleep(0.05)
+hold(False)
+until(lambda: m.walkie.talk is None, 4)
+time.sleep(0.6)
+check(f"only brushed: your others never know, and it says how ({says})", says == ["Hold it down while you talk"]
+      and not log_of("den") and den_look()["pop"] is None and not den_look()["hearing"]
+      and m.walkie.count == n + 1 and card() is None and not m.walkie.kept)
+
+fresh()
+on_loop(play_song)
+song = Player.all[-1]
+hold()
+until(lambda: card() and "hears" in card(), 6)
+quiet = m.paused
+hold(False)
+until(lambda: not m.paused, 8)
+check(f"music on here: paused while you talk, and on again ({[c for c in song.told if c == 'pause']})", quiet
+      and m.proc is song and song.told.count("pause") == 2 and song.returncode is None)
+on_loop(m.stop)
+
+fresh()
+on_loop(play_film)
+video = Player.all[-1]
+hold()
+until(lambda: "Talking to everyone. Let go when you're done" in says, 6)
+quiet = m.paused, video.told.count("pause")
+time.sleep(0.5)
+hold(False)
+until(lambda: not m.paused, 6)
+osd = [c for c in video.told if "osd_show_text" in c]
+check(f"a film: it waits while you talk, says so itself, and goes on ({quiet}, {osd})", quiet == (True, 1)
+      and m.proc is video and video.told.count("pause") == 2 and any("Talking to everyone" in c for c in osd)
+      and video.returncode is None)
+until(lambda: not m.walkie.kept, 8)
+on_loop(lambda: setattr(m, "kind", "live"))
+del video.told[:]
+fresh()
+hold()
+until(lambda: "Talking to everyone. Let go when you're done" in says, 6)
+hold(False)
+until(lambda: not m.walkie_going() and any(c.split()[-2:] == [str(m.volume), "1"] for c in video.told), 6)
+loud = [c for c in video.told if " volume " in c]
+check(f"live TV goes on, silent meanwhile ({loud})", "pause" not in video.told and not m.paused
+      and loud == ["pausing_keep volume 0 1", f"pausing_keep volume {m.volume} 1"])
+on_loop(m.stop)
+
+# one that answers while you talk over a film, where the sound card takes one thing at a time
+fresh()
+open(ROOM + "/here.one", "w").close()
+on_loop(play_film)
+video = Player.all[-1]
+hold()
+until(lambda: "Talking to everyone. Let go when you're done" in says, 6)
+den_say("walkie say Coming!")
+until(lambda: m.walkie.coming, 8)
+hold(False)
+check("somebody says something meanwhile: it's heard once you're done, over the film that waited",
+      until(lambda: found_in(raw_of("here"), read_aloud("Coming!"))[1] > 0.99, 10))
+until(lambda: Player.all[-1] is not video and m.proc is Player.all[-1], 8)
+check(f"...and the film's on again after, playing ({Player.all[-1].args[-2:]})", Player.all[-1] is not video
+      and m.proc is Player.all[-1] and not m.paused and Player.all[-1].target == "/v/film.mp4")
+on_loop(m.stop)
+os.remove(ROOM + "/here.one")
+
+fresh()
+run, m.game_tick = Run(), lambda now: None
+on_loop(as_a_game)
+hold()
+until(lambda: any(c.startswith("notice") for c in run.told), 6)
+time.sleep(0.4)
+hold(False)
+until(lambda: "sound -" in run.told, 6)
+check(f"in a game: its sound's off while you talk, it says you're on, and its sound's on again ({run.told})",
+      run.told == ["sound null", "notice Talking to everyone. Let go when you're done", "sound -"] and m.game is run)
+until(lambda: not m.walkie.kept, 8)
+on_loop(no_game)
+m.game_tick = was_tick
+
+fresh()
+hold(message=True)
+until(lambda: card() == "Say your message. It's sent when you let go", 4)
+time.sleep(1.4)
+quiet = not log_of("den") and not den_look()["hearing"]
+sound = m.walkie.talk.sound
+hold(False)
+check(f"held for a voice message: it's sent as it's let go of, not before ({says})", quiet and until(
+    lambda: (den_look()["pop"] or {}).get("text") == "left a voice message", 5)
+      and until(lambda: card() == "Heard by Den", 8) and found_in(raw_of("den"), pcm_of(sound))[1] > 0.99
+      and m.walkie.lines[-1]["message"])
+fresh()
+hold(message=True)
+hold(False)
+until(lambda: m.walkie.talk is None, 4)
+time.sleep(0.3)
+check(f"...only brushed: not sent ({says})", says == ["Hold it down while you say your message"] and not log_of("den"))
+
+fresh()
+den_say("walkie open")
+until(lambda: den_look()["mic"], 5)
+den_say("walkie talk")
+until(lambda: m.walkie.coming, 6)
+hold()
+hold(False)
+check(f"one of the others is talking: it waits for them ({says})", says == ["Den is talking"] and m.walkie.talk is None)
+den_say("walkie done")
+den_say("walkie close")
+fresh()
+on_loop(open_page)
+until(lambda: m.walkie.page and m.walkie.mic_here, 4)
+hold()
+hints = m.list_hints()
+until(lambda: m.walkie_now()[1] == "Talk now", 6)
+on_loop(m.go_home)
+time.sleep(0.6)
+still = m.walkie.talk is not None and m.walkie.mic is not None
+hold(False)
+check(f"on its own page too, and it goes on as you leave that ({hints})", still and until(lambda: m.walkie.talk is None,
+        4)
+      and hints == [("HOME", "Let go when you're done")])
+fresh()
+on_loop(m.rest_ask)
+dark = m.resting
+hold()
+check("the screen off: it comes on, and you're heard", dark and not m.resting and until(
+    lambda: card() == "Den hears you. Let go when you're done", 6))
+hold(False)
+fresh()
+g.ASOUND = NONE
+hold()
+hold(False)
+check(f"no microphone: it says so ({says})", says == ["The intercom needs a microphone to talk into"]
+      and m.walkie.talk is None)
+g.ASOUND = MICS
+fresh()
+m.say_there = told[0]
+m.walkie.lines = type(m.walkie.lines)(lines_before, maxlen=m.walkie.lines.maxlen)
 
 # ---- just one of them ------------------------------------------------------------------------------------------------
 on_loop(open_page)

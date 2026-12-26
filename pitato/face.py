@@ -3,11 +3,13 @@ and show what it's doing (listening, thinking, talking) and how it feels (happy,
 the colour you pick, on the background you pick, its eyes and mouth the shape you make them, with eyelashes if you
 like (the Bot's Character).
 face_state() says how it looks at a moment; draw_face() draws it; face_wait() says when it next changes, so the
-screen is only drawn again when it does (a blink, a glance), not all the time.
+screen is only drawn again when it does (a blink, a glance), not all the time. FacePaint draws it with soft edges, to
+a part of a pixel, each of its parts (an eye, its mouth) kept once it's drawn: many times a second, on a small Pi too.
 Just its face, on the whole screen (screens/bot.py): it looks round the room, going from one place on the screen to
 another now and then, its eyes first (roam_at, Roam)."""
 import math
 
+from .fine import big_font
 from .theme import BG
 
 LOOKS = ("idle", "happy", "sad", "cool", "curious", "sleepy", "thinking", "listening", "talking", "alert")
@@ -16,11 +18,14 @@ MOODS = {   # the bot's moods (bot.py's friend_face) as looks
     "sleepy": "sleepy", "thinking": "thinking", "plain": "idle", "surprised": "alert"}
 BLINK = 0.16               # seconds a blink takes
 GLANCE = 0.28              # ...and a glance, from one place to the next
-BUSY_FPS = 12              # frames a second while it's talking, thinking or listening (the rest: as it changes)
+BUSY_FPS = 12              # frames a second while it's talking, thinking or listening (the rest: as it changes)...
+MOVE_FPS = 20              # ...through a blink or a glance...
 SLEEPY_FPS = 5             # ...and while it dozes (its eyes and its z's drift slowly)
+SLEEPY_MOST = 15           # (where it's drawn smoothly, as many as the machine manages; dozing, no more than this)
 STILL = ("thinking", "listening", "talking", "alert")   # (looks whose eyes don't glance about)
 LISTEN_GAP = 0.05          # listening: its sound's arcs start this far (of its size) past the eye's edge
 THINK_DOTS = 0.5           # thinking: its dots this far (of its size) above its middle, a gap above its eyes
+THINK_RATE = 3.0           # ...as many of them light up a second, one after another, each swelling and fading
 LASH_WIDE = 0.032          # an eyelash: a short stroke this wide (of its size) where it leaves the eye...
 LASH_TIP = 0.5             # ...narrowing to this much of that at its end, rounded off there
 LASHES = ((38, 0.06), (60, 0.065), (82, 0.06))   # three on each eye's top outer corner: where (degrees round from
@@ -158,31 +163,39 @@ def face_state(look, t, lead=None):
     return opened, (dx, dy), mouth, grow
 
 
-def face_wait(look, t):
+def face_wait(look, t, fps=None):
     """Seconds until the face looks different from how it looks at t (for when to draw it next): a frame every
-    twentieth of a second through a blink or a glance, none between them."""
+    twentieth of a second through a blink or a glance, none between them. fps: as many frames a second as that instead,
+    while it moves (where it's drawn smoothly)."""
     if look in ("talking", "thinking", "listening"):
-        return 1.0 / BUSY_FPS
+        return 1.0 / (fps or BUSY_FPS)
     if look == "sleepy":
-        return 1.0 / SLEEPY_FPS
+        return 1.0 / (min(fps, SLEEPY_MOST) if fps else SLEEPY_FPS)
     k = math.floor(t / 4.0)
     soon = []
     for kk in (k - 1, k, k + 1):
         start, double = _blink_at(kk)
         end = start + BLINK + (BLINK + 0.12 if double else 0)
         if start <= t < end:
-            return 1.0 / 20
+            return 1.0 / (fps or MOVE_FPS)
         if start > t:
             soon.append(start - t)
     if look not in STILL:
         g = math.floor(t / 3.0)
         if t - g * 3.0 < GLANCE and _gaze_at(g) != _gaze_at(g - 1):
-            return 1.0 / 20
+            return 1.0 / (fps or MOVE_FPS)
         n = g + 1
         while _gaze_at(n) == _gaze_at(n - 1) and n < g + 8:   # (the next time they move)
             n += 1
         soon.append(n * 3.0 - t)
     return max(0.02, min(soon))
+
+
+def thinking_dot(k, t):
+    """How lit the k-th of its three thinking dots is at t, 0 to 1: each swells as its turn comes, and fades into the
+    next one's."""
+    off = abs((t * THINK_RATE - k - 0.5 + 1.5) % 3.0 - 1.5)        # (of a turn, from the middle of its own)
+    return _ease(1.25 - off * 1.25)
 
 
 def _mix(a, b, k):
@@ -341,11 +354,11 @@ def draw_face(d, cx, cy, size, look, t, colour, back, font=None, lashes=False, s
     # what goes with it
     if look == "thinking":                             # three dots, one after another, well clear of its eyes
         for k in range(3):
-            on = int(t * 3) % 3 == k
-            r = size * (0.032 if on else 0.024)
+            on = thinking_dot(k, t)
+            r = size * (0.024 + 0.008 * on)
             x = cx + size * 0.36 + k * size * 0.1
             y = min(cy - size * THINK_DOTS, ey - eh / 2 - size * 0.07)   # (above tall eyes, too)
-            d.ellipse((x - r, y - r, x + r, y + r), fill=colour if on else soft)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=_mix(back, colour, 0.18 + 0.82 * on))
     elif look == "listening":                          # sound coming in, from one side (a little way off the eye)
         for k in range(3):
             phase = (t * 1.6 - k * 0.33) % 1.0
@@ -389,3 +402,184 @@ def face_reach(shape=None, lashes=False):
             _REACH.clear()
         _REACH[key] = ((n - x0 + 1) / n, (n - y0 + 1) / n, (x1 - n + 1) / n, (y1 - n + 1) / n)
     return _REACH[key]
+
+
+# ---- drawn smoothly --------------------------------------------------------------------------------------------------
+# draw_face, as it is, says what to draw; here that's noted down instead (Noted), and split into its parts: what stands
+# by itself (an eye with its glint and lashes, the mouth, a dot). Each part is drawn FINE times as finely and made
+# smaller, so its edges are soft and it can be anywhere within a pixel, and it's kept, in the pixels of the screen it's
+# for: the same part again, a little further on, is only put there. It's drawn as how much of its colour each pixel has
+# (SOLID: all of it. From there on to 255: the glint in its eyes), and a table has the screen's pixel for each.
+SOLID = 200                     # how much of its colour a pixel has: all of it (0: its background's)
+FINE = ((420, 4), (840, 3), (0, 2))   # drawn this many times as finely, up to so big (its size, in the screen's pixels)
+KEPT_MOST = 4_000_000           # the kept parts' bytes at most (past that, all let go)
+WHITE = (255, 255, 255)
+
+
+def _arc_box(x0, y0, x1, y1, a0, a1, width):
+    """The box the arc from a0 to a1 degrees of the ellipse in (x0, y0, x1, y1) is in, its line that wide inward."""
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    turns = [a0, a1] + [a for a in range(-360, 721, 90) if a0 < a < a1]
+    xs = [cx + r * math.cos(math.radians(a)) for a in turns for r in (rx, max(0, rx - width))]
+    ys = [cy + r * math.sin(math.radians(a)) for a in turns for r in (ry, max(0, ry - width))]
+    return math.floor(min(xs)) - 1, math.floor(min(ys)) - 1, math.ceil(max(xs)) + 1, math.ceil(max(ys)) + 1
+
+
+class Noted:
+    """(draw_face's d.) What it's asked to draw, noted down: [(its box, how much of the colour, what it is, its numbers,
+    the rest)], everything in whole pixels of a picture s times as fine as the screen's. (A box's corners are pixels,
+    both in it, and a point's the middle of one, as in fine.py.) letters: its font's size, times this."""
+
+    def __init__(self, s, letters):
+        self.s, self.letters, self.shapes = s, letters, []
+
+    def _note(self, box, fill, what, nums, more=()):
+        self.shapes.append((box, fill[0], what, tuple(nums), more))
+
+    def _box(self, xy):
+        s = self.s
+        return [round(xy[0] * s), round(xy[1] * s), round(xy[2] * s) + s - 1, round(xy[3] * s) + s - 1]
+
+    def _wide(self, width):
+        return max(1, round(width * self.s))
+
+    def _points(self, xy):
+        h = (self.s - 1) / 2
+        flat = [v for p in xy for v in p] if isinstance(xy[0], tuple) else xy
+        return [round(v * self.s + h) for v in flat]
+
+    def rounded_rectangle(self, xy, radius=0, fill=None):
+        b = self._box(xy)
+        r = min(round(radius * self.s), (b[2] - b[0]) // 2, (b[3] - b[1]) // 2)
+        self._note(tuple(b), fill, "rounded_rectangle", b, (max(0, r),))
+
+    def ellipse(self, xy, fill=None, outline=None, width=1):
+        b = self._box(xy)
+        self._note(tuple(b), fill or outline, "ellipse" if fill else "ring", b, () if fill else (self._wide(width),))
+
+    def arc(self, xy, start, end, fill=None, width=1):
+        b, w = self._box(xy), self._wide(width)
+        self._note(_arc_box(*b, start, end, w), fill, "arc", b, (start, end, w))
+
+    def chord(self, xy, start, end, fill=None):
+        b = self._box(xy)
+        self._note(_arc_box(*b, start, end, 0), fill, "chord", b, (start, end))
+
+    def _spread(self, pts, by):
+        return min(pts[::2]) - by, min(pts[1::2]) - by, max(pts[::2]) + by, max(pts[1::2]) + by
+
+    def line(self, xy, fill=None, width=1):
+        pts, w = self._points(xy), self._wide(width)
+        self._note(self._spread(pts, w // 2 + 1), fill, "line", pts, (w,))
+
+    def polygon(self, xy, fill=None):
+        pts = self._points(xy)
+        self._note(self._spread(pts, 0), fill, "polygon", pts)
+
+    def text(self, xy, text, font=None, fill=None, anchor=None):
+        big = big_font(font, self.letters)
+        if big is None:
+            return
+        x, y = (round(v * self.s) for v in xy)
+        half = big.size
+        self._note((x - half, y - half, x + half, y + half), fill, "text", (x, y), (text, big, anchor))
+
+
+def _meet(a, b, s):
+    """Two boxes of a picture s times as fine as the screen's have one of the screen's pixels in both."""
+    return a[0] // s <= b[2] // s and b[0] // s <= a[2] // s and a[1] // s <= b[3] // s and b[1] // s <= a[3] // s
+
+
+def _around(a, b):
+    return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+
+def face_parts(shapes, s):
+    """Its parts, of what draw_face drew (Noted's shapes, s times as fine): [(the box it's in, its shapes in order)].
+    What meets is one part, so no two of their boxes do. A cut (none of its colour: a smiling eye's lower half) only
+    takes from what it's on, however far it goes."""
+    parts = []                                         # [box, {the shapes' numbers}]
+    for n, (box, much, *_) in enumerate(shapes):
+        if not much:
+            for p in parts:
+                if _meet(p[0], box, s):
+                    p[1].add(n)
+            continue
+        it = [box, {n}]
+        while True:                                    # (as it grows, it may meet another)
+            on = next((k for k, p in enumerate(parts) if _meet(p[0], it[0], s)), None)
+            if on is None:
+                break
+            p = parts.pop(on)
+            it = [_around(it[0], p[0]), it[1] | p[1]]
+        parts.append(it)
+    return [(box, [shapes[n] for n in sorted(ns)]) for box, ns in parts]
+
+
+class FacePaint:
+    """The face drawn smoothly, in one face colour on one background. table: what each of a part's levels (0 to 255,
+    SOLID its colour) is as a screen's pixel, or a picture's: 256 of them (shades(), packed as the screen has them)."""
+
+    def __init__(self, table):
+        self.table, self.kept, self.held = table, {}, 0
+
+    @staticmethod
+    def shades(colour, back):
+        """The 256 colours of the table: from the background's to its colour (SOLID), and on to the glint's white."""
+        if colour == back:
+            return [tuple(back)] * 256
+        return [_mix(back, colour, i / SOLID) if i <= SOLID else _mix(colour, WHITE, (i - SOLID) / (255 - SOLID))
+                for i in range(256)]
+
+    def parts(self, cx, cy, size, look, t, font=None, letters=1.0, lashes=False, shape=None, lead=None):
+        """Its parts as it looks at t, its middle at cx, cy and as big as size, all in the screen's pixels: [(x, y, a
+        name for it: the same for the same part, its rows of pixels)]. letters: the screen's pixels to one of font's."""
+        s = next(fine for most, fine in FINE if size <= most or not most)
+        noted = Noted(s, s * letters)
+        draw_face(noted, cx, cy, size, look, t, (SOLID,), (0,), font=font, lashes=lashes, shape=shape, lead=lead)
+        out = []
+        for box, shapes in face_parts(noted.shapes, s):
+            x, y = box[0] // s, box[1] // s
+            w, h = box[2] // s + 1 - x, box[3] // s + 1 - y
+            dx, dy = x * s, y * s
+            name = (s, w, h, tuple((what, much, tuple(v - (dy if k % 2 else dx) for k, v in enumerate(nums)), more)
+                                   for _, much, what, nums, more in shapes))
+            out.append((x, y, name, self.part(name)))
+        return out
+
+    def part(self, name):
+        """A part's pixels, kept from the last time it was drawn or drawn now."""
+        got = self.kept.get(name)
+        if got is None:
+            got = self.table[self.draw(*name)]
+            if self.held + got.nbytes > KEPT_MOST:
+                self.kept, self.held = {}, 0
+            self.kept[name] = got
+            self.held += got.nbytes
+        return got
+
+    @staticmethod
+    def draw(s, w, h, shapes):
+        """How much of its colour each of a part's pixels has (w by h of them): its shapes, drawn s times as finely."""
+        import numpy as np
+        from PIL import Image, ImageDraw
+        im = Image.new("L", (w * s, h * s), 0)
+        d = ImageDraw.Draw(im)
+        for what, much, nums, more in shapes:
+            if what == "rounded_rectangle":
+                d.rounded_rectangle(nums, more[0], fill=much)
+            elif what == "ellipse":
+                d.ellipse(nums, fill=much)
+            elif what == "ring":
+                d.ellipse(nums, outline=much, width=more[0])
+            elif what == "arc":
+                d.arc(nums, more[0], more[1], fill=much, width=more[2])
+            elif what == "chord":
+                d.chord(nums, more[0], more[1], fill=much)
+            elif what == "line":
+                d.line(nums, fill=much, width=more[0])
+            elif what == "polygon":
+                d.polygon(nums, fill=much)
+            else:
+                d.text(nums, more[0], fill=much, font=more[1], anchor=more[2])
+        return np.asarray(im.reduce(s))

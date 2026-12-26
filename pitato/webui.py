@@ -311,7 +311,7 @@ PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "comp
              "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten", "/api/sequencer",
+              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/sequencer",
               "/api/settings_copy")
 PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
                                             # password if it has one (another of yours controlling this one can do what
@@ -1255,22 +1255,6 @@ def walkie():
     cmd = {k: body[k] for k in ("kind", "key", "port", "rate", "text", "read", "message", "only") if k in body}
     cmd["from"] = request.remote_addr
     return pi_reply(ask_pi("POST", "/walkie", cmd, timeout=8))
-
-
-ROTTEN_KEYS = ("kind", "key", "port", "v", "why", "text")
-
-
-@app.post("/api/rotten")
-def rotten():
-    """Rotten (Games > Rotten: pitato/rotten.py, screens/rotten.py): another of your Pietatos asks this one to play
-    (it's asked on its screen), or not any more; to the one that asked, that it's no; or a line for this one to say
-    out loud, playing as the other's bot. (The game itself has a connection of its own: rottenlink.py.)"""
-    body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body.get("kind") not in ("invite", "stop", "no", "say"):
-        return jsonify(ok=False, error="What's that?"), 400
-    cmd = {k: body[k] for k in ROTTEN_KEYS if k in body}
-    cmd["from"] = request.remote_addr
-    return pi_reply(ask_pi("POST", "/rotten", cmd, timeout=8))
 
 
 SEQUENCER_KEYS = ("kind", "word", "me", "v", "sum")

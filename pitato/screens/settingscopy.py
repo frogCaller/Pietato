@@ -173,8 +173,6 @@ class CopyScreen:
             return {"ok": False, "error": "it's playing a game"}
         if self.proc is not None and self.proc_owns_screen():
             return {"ok": False, "error": "it's playing a video"}
-        if self.rotten_on():
-            return {"ok": False, "error": "it's playing Rotten"}
         if self.invite is not None:
             return {"ok": False, "error": "it's being asked something else"}
         if not self.web_ready():

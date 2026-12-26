@@ -453,8 +453,8 @@ check(f"Seconds Off once more: its next frame a while away ({m.sim_next - fake[0
 m.press("b")
 check("B: back to the list, the Clock picked", m.tab == SIMI and m.sels[SIMI] == 0)
 m.press("down")
-check("the next one down is Group chat",
-      m.tab_items()[m.sels[SIMI]]["title"] == "Group chat")
+check("the next one down is the Sequencer",
+      m.tab_items()[m.sels[SIMI]]["title"] == "Sequencer")
 m.web_tab("Snake")
 m.press("a")
 check("...and Snake opened after it, in a box of its own", m.sim_game().key == "snake" and not m.sim_bare()

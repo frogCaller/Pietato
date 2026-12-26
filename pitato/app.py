@@ -248,6 +248,16 @@ def run(ui, media, control=None, stop=None):
             if moved:
                 media.chromium_stick(*moved)
                 return
+        extra = pad.extra(ev)
+        if extra:                                      # (a handheld's button that's nothing of Pietato's: what you
+            if extra[1]:                               # picked for it, here, whatever's on: Settings > Buttons)
+                if time.monotonic() < media.halting:
+                    return
+                media.pad_used = pad
+                media.you_noticed()
+            media.extra_button(*extra)
+            return
+        pad.menus = bool(pad.right) and media.right_stick_menus()
         for name, down in pad.translate(ev):
             if down and time.monotonic() < media.halting:
                 continue                               # shutting down: let go of things, no more
@@ -357,6 +367,7 @@ def run(ui, media, control=None, stop=None):
         media.pilot_let_go()                           # (controlling another: what it held, let go of there too)
         pads.drop(pad)
         print(f"controller gone: {pad.dev.name}", flush=True)
+        media.extra_let_go()                           # (one of a handheld's own buttons, held: let go of too)
         mine = {k for k in list(pending) + list(chorded) if k[0] == pad.path}
         star.pop(pad.path, None)
         for name in list(pad.down):

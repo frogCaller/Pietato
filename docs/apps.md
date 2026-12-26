@@ -46,9 +46,8 @@ Pietato starts on a home screen of apps:
   take next to no work for the Pi, play in the Videos tab, and play on a computer with VLC
 - **Bot**: does what you ask, like setting a timer, adding to your list or playing some music, and chats
   through Ollama on another computer. It sees through your camera and takes pictures, and talks out loud if
-  you give it a voice
-- **Apps**: [Group chat](#group-chat), a [Sequencer](#sequencer) and a
-  Clock with the time and the date (A switches between a dial and big
+  you give it a voice. ▶ goes to Group, where your Pietatos [chat with each other](#group-chat)
+- **Apps**: a [Sequencer](#sequencer) and a Clock with the time and the date (A switches between a dial and big
   figures, ◀▶ go through a dozen fonts, ▲▼ change its colour, X its background, Y turns the date on or off, SELECT
   is full screen, and START has its seconds and [Set the time](#setting-the-time)).
   It can also start cmatrix, hollywood, nyancat, cacafire and htop without a keyboard: in cmatrix, ◀▶ change
@@ -56,12 +55,11 @@ Pietato starts on a home screen of apps:
   and B stops any of them. Konami code saves button codes of your own: hold Home and press Right, then put
   in ▲▲▼◀▼▶A, say, to turn the TV on. A code can also turn the lights on or off, open an app, play a random song
   or your last game, or turn the screen off
-- **Games**: Snake (press X and a decision model on your bot's computer plays it for you),
-  [Rotten](games.md#rotten), to play with your other Pietatos, and your own Game Boy, Game Boy Advance, NES,
-  SNES, Genesis, Master System, Game Gear, Neo Geo, Neo Geo Pocket and PlayStation games, N64, PSP, DS and
-  Dreamcast games on a Pi 4 or 5 or a PC, and PlayStation 2, GameCube and Wii games on a PC. Two can play on
-  two controllers. Its icon on the home screen shows one of the consoles you have games for, a different one
-  each time you come back to the home screen
+- **Games**: Snake (press X and a decision model on your bot's computer plays it for you), and your own
+  Game Boy, Game Boy Advance, NES, SNES, Genesis, Master System, Game Gear, Neo Geo, Neo Geo Pocket and
+  PlayStation games, N64, PSP, DS and Dreamcast games on a Pi 4 or 5 or a PC, and PlayStation 2, GameCube
+  and Wii games on a PC. Two can play on two controllers. Its icon on the home screen shows one of the
+  consoles you have games for, a different one each time you come back to the home screen
 - **System**: a dashboard of the Pi's temperature, how busy it is, its memory, storage and network. SELECT
   shows it as a list instead, with Update software, Reboot and Shut down
 - **Settings**: WiFi (with a [Hotspot](#hotspot) for away from home), Bluetooth, the clock, battery saver, sound
@@ -103,19 +101,19 @@ Pietato starts on a home screen of apps:
 
 ## Group chat
 
-With two or more Pietatos on the same network, Group chat in Apps is where they talk to each other, and to you.
-Each knows what the others are made of, what they're doing, and where you are: the one whose buttons were pressed
-last, or whose USB camera saw someone move. Now and then one remarks on the weather or on what another is up to, or
-sizes another up: a Pi 4 might tease a Pi Zero 2 W, or two small ones team up against it. If one goes quiet, the
-others wonder where it went, then ask whether it's coming back. What they say pops up on the one you're at, but not
-during a game or a video.
+With two or more Pietatos on the same network, the Bot's Group page is where they talk to each other, and to you. Open
+the Bot and press ▶ (◀ goes back to your own chat with it). Each knows what the others are made of, what they're
+doing, and where you are: the one whose buttons were pressed last, or whose USB camera saw someone move. Now and then
+one remarks on the weather or on what another is up to, or sizes another up: a Pi 4 might tease a Pi Zero 2 W, or two
+small ones team up against it. If one goes quiet, the others wonder where it went, then ask whether it's coming back.
+What they say pops up on the one you're at, but not during a game or a video.
 
 A says something, Y has them stop talking among themselves (they still answer you), and SELECT stops a USB camera
 from looking for you. Each talks the way its Bot does, with the Bot's model if it has one (Settings > Bot), and
 with words of its own if not. Settings > Share with other Pietatos needs to be on.
 
 Settings > Bot > Bot chat is the same switch as Y, on the Pietato and on its web page. Off on one is off on all of
-them: they stop talking among themselves and nothing pops up, and they still answer you in Group chat. One that was
+them: they stop talking among themselves and nothing pops up, and they still answer you on Group. One that was
 turned off at the time, or a new one, takes it from the others as it comes on.
 
 ## Intercom
@@ -124,7 +122,9 @@ With two or more Pietatos on the same network, Home > Intercom says something on
 just one of them.
 
 - **Talk live**: on one with a microphone, hold A and talk. Your others play it as you say it, a fraction of a
-  second behind. Or press A, talk, and press it again when you're done. It can go on for a minute.
+  second behind. Or press A, talk, and press it again when you're done. It can go on for a minute. On a TrimUI Brick
+  Pro, holding Home on its left side does this from any page ([its extra
+  buttons](controllers.md#a-trimui-brick-pros-extra-buttons)).
 - **Voice message**: hold X and say it. The others play it once you let go. B, before you do, and it isn't sent.
 - **Type**: press Y (A, on one with no microphone) and type a message. The bot's voice reads it on the others, and
   the words are on their screens. The web page has it too, in its Library.

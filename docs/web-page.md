@@ -12,14 +12,13 @@ or scroll to move along a list. Back and Home are under it, and the whole remote
 the controller's HOME (a game's menu, say), while Home under the screen goes to the home screen. In a game, a
 button you hold on the remote (or your keyboard's arrows) stays held till you let go, as on a controller. It's the
 same on a camera's picture: hold the d-pad to turn a camera that turns, click it to turn a little, and hold X or Y
-to zoom. In Games > Rotten, hold the d-pad to walk. In Home > Intercom, hold A and talk into the Pi's microphone,
-or X for a voice message. While the Pi is controlling a computer or a TV
-([A computer or a TV](controllers.md#a-computer-or-a-tv)), the remote's buttons are that computer's or TV's, and
-Home under the screen lets go of it. For a computer, a Pointer speed slider under the remote sets how fast its
-pointer goes. When the Pi has a box to type in, one comes up under the screen too, so you can type on your phone
-or computer. With the keyboard open for a computer or a TV it's controlling, what you type in the box is typed
-there. Further down, you can set up controllers and pair Bluetooth devices. A Pi with no screen works the same
-from here: Screen shows the menus it would have.
+to zoom. In Home > Intercom, hold A and talk into the Pi's microphone, or X for a voice message. While the Pi is
+controlling a computer or a TV ([A computer or a TV](controllers.md#a-computer-or-a-tv)), the remote's buttons are
+that computer's or TV's, and Home under the screen lets go of it. For a computer, a Pointer speed slider under the
+remote sets how fast its pointer goes. When the Pi has a box to type in, one comes up under the screen too, so you
+can type on your phone or computer. With the keyboard open for a computer or a TV it's controlling, what you type
+in the box is typed there. Further down, you can set up controllers and pair Bluetooth devices. A Pi with no screen
+works the same from here: Screen shows the menus it would have.
 
 When the Pi is at its terminal instead of media mode, Screen on the secure page (below) shows the
 terminal. Type the password you sign in to the Pi with, and you can use it from there: click it and

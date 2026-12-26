@@ -13,7 +13,7 @@ import time
 from evdev import ecodes as e, InputDevice, list_devices
 
 from .gpicase import case_kind
-from .handheld import gamepad_codes
+from .handheld import BOTH_STICKS, extra_codes, gamepad_codes
 
 
 # ---- gamepad code -> button name ------------------------------------------
@@ -29,6 +29,10 @@ AXES = {  # d-pad reported as axes
     e.ABS_HAT0Y: {-1: "up", 1: "down"},
     e.ABS_X:     {-1: "left", 1: "right"},
     e.ABS_Y:     {-1: "up", 1: "down"},
+}
+RIGHT_STICK = {  # the right stick in the menus, on a handheld whose both go through them (handheld.py's BOTH_STICKS)
+    e.ABS_RX:    {-1: "left", 1: "right"},
+    e.ABS_RY:    {-1: "up", 1: "down"},
 }
 TRIGGERS = {e.ABS_Z: "l2", e.ABS_RZ: "r2"}   # L2 and R2 as triggers (on a pad that has a right stick besides)
 THUMBS = {e.BTN_THUMBL: "l3", e.BTN_THUMBR: "r3"}   # a stick pressed in: only while it's a computer's or a TV's (Home >
@@ -592,6 +596,8 @@ def pad_ident(dev):
 
 class Pad:
     """One controller: its raw events in, button names out."""
+    menus = False       # the menus are up, for its right stick to go through them (one that does: BOTH_STICKS). The
+                        # main loop says, before each of its events
 
     def __init__(self, dev, kind, learned=None):
         self.dev, self.kind, self.path = dev, kind, dev.path
@@ -631,7 +637,10 @@ class Pad:
             keys = {c: AB.get(n, n) for c, n in keys.items()}
             axes = {c: {d: AB.get(n, n) for d, n in dirs.items()} for c, dirs in axes.items()}
         self.keys, self.axes = keys, axes
+        self.extras = {c: word for c, word in extra_codes(self.dev.name).items() if c not in keys}
         sticks = set(self.axis_codes())
+        self.right = ({c: dirs for c, dirs in RIGHT_STICK.items() if c in sticks and c not in axes}
+                      if self.dev.name in BOTH_STICKS else {})   # (translate)
         self.own_dpad = e.ABS_HAT0X in sticks or e.BTN_DPAD_UP in self.has   # (a hat, or d-pad buttons: dpad_apart)
         self.triggers = ({c: n for c, n in TRIGGERS.items() if c not in axes and n not in names}
                          if {e.ABS_Z, e.ABS_RZ, e.ABS_RX, e.ABS_RY} <= sticks else {})
@@ -687,6 +696,14 @@ class Pad:
             return None
         return THUMBS[ev.code], ev.value == 1
 
+    def extra(self, ev):
+        """(its word, down) for one of a handheld's own buttons that are nothing of Pietato's, pressed or let go of
+        (Settings > Buttons: screens/buttons.py), or None: it wasn't one (or it's been set up as another button in
+        Settings > Controller)."""
+        if ev.type != e.EV_KEY or ev.value not in (0, 1) or ev.code not in self.extras:
+            return None
+        return self.extras[ev.code], ev.value == 1
+
     def has_thumbs(self):
         """Its sticks can be pressed in."""
         return any(c in self.has and c not in self.keys for c in THUMBS)
@@ -721,7 +738,8 @@ class Pad:
         return -1 if n < -0.5 else 1 if n > 0.5 else 0
 
     def translate(self, ev):
-        """[(button, pressed)] for one raw event."""
+        """[(button, pressed)] for one raw event. (Its right stick, pushed as the menus go away: let go of the next time
+        it moves.)"""
         out = []
         if ev.type == e.EV_KEY and ev.value in (0, 1):
             name = self.keys.get(ev.code)
@@ -738,12 +756,13 @@ class Pad:
             if on != self.now.get(ev.code, 0):
                 self.now[ev.code] = on
                 out.append((self.triggers[ev.code], bool(on)))
-        elif ev.type == e.EV_ABS and ev.code in self.axes:
-            d = self.direction(ev.code, ev.value)
+        elif ev.type == e.EV_ABS and (ev.code in self.axes or ev.code in self.right):
+            own = ev.code in self.axes
+            dirs = self.axes[ev.code] if own else self.right[ev.code]
+            d = self.direction(ev.code, ev.value) if own or self.menus else 0
             old = self.now.get(ev.code, 0)
             if d != old:
                 self.now[ev.code] = d
-                dirs = self.axes[ev.code]
                 if old and dirs.get(old):
                     out.append((dirs[old], False))
                 if d and dirs.get(d):

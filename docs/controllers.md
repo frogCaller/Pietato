@@ -25,6 +25,24 @@ GPi Case's own buttons. Plug them in any time.
 - A trackpad (like the BB9900's) or a mouse works too: swipe to move, one step for a short swipe and a
   few for a long one, and press it to pick. The right button goes back.
 
+## A TrimUI Brick Pro's extra buttons
+
+A Brick Pro has five buttons more than Pietato needs: Home on its left side (under the volume buttons), the two Fn
+buttons, and a click in each stick. Settings > Buttons, there and on its web page, picks what each one does. ◀▶ go
+through the choices, and A shows them all.
+
+- Home starts as the [Intercom](apps.md#intercom)'s: hold it and talk, and all your other Pietatos hear you till you
+  let go. It works on any page, in a game (the game's sound is off while you talk), over a video (it waits for you)
+  and with the screen off. The others do nothing until you pick something.
+- Each can hold to talk or to send a voice message, play or pause, skip a song, mute, turn the screen off, turn the
+  LED lights on or off or change their colour or effect, turn the house's lights or the TV on or off, play a random
+  song, start the last game you played, go to the home screen, or open any app.
+- In a game, the ones that would leave it do nothing. While you control a computer, the sticks' clicks open the
+  keyboard and the shortcuts, as they do with any controller.
+- The MENU button on the front is still Home everywhere else in these pages.
+
+Both sticks move through the menus, as the d-pad does. In a game, the right one does only what the game uses it for.
+
 ## Another Pietato
 
 One Pietato's buttons can work another of yours, as if they were a controller plugged into it: a Pietato on

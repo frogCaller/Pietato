@@ -766,8 +766,6 @@ class DrawScreen:
             return self.render_settings() if self.bot_settings else self.render_friend()
         if ttype == "sim":
             return self.render_sim()
-        if ttype == "chat":                            # (Apps > Group chat: screens/group.py)
-            return self.render_group()
         if ttype == "games":
             return self.render_games()
         if ttype == "finance":

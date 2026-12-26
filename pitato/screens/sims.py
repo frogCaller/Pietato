@@ -9,10 +9,9 @@ from ..backlight import Backlight
 from ..clock import Clock
 from ..snake import Snake, SNAKE_STOPPED
 from ..soundboard import Soundboard
-from ..rottenpage import Rotten
 
 
-SIMS = {s.key: s for s in (Clock, Backlight, Soundboard, Snake, Rotten)}
+SIMS = {s.key: s for s in (Clock, Backlight, Soundboard, Snake)}
 CLOCK_KEYS = {"a": "look", "up": "colour", "down": "colour", "left": "font", "right": "font",
               "x": "background", "y": "date"}    # the Clock's buttons: the option each changes (its seconds: START's)
 
@@ -26,9 +25,9 @@ class SimScreen:
 
     @staticmethod
     def sim_rows(kind):
-        """START's card: the sim's options, then Full screen (but for one that's always the whole screen), then what
-        A does something on (the Clock's Set the time): rows with no choices (None)."""
-        return (tuple(kind.options) + (() if getattr(kind, "whole", False) else (SIM_FULL,))
+        """START's card: the sim's options, then Full screen, then what A does something on (the Clock's Set the
+        time): rows with no choices (None)."""
+        return (tuple(kind.options) + (SIM_FULL,)
                 + tuple((k, label, None, None) for k, label in getattr(kind, "actions", ())))
 
     def sim_value(self, kind, key):
@@ -43,17 +42,10 @@ class SimScreen:
         return None
 
     def sim_full(self):
-        """Full screen: just the sim, on the whole screen (for every sim; Rotten always is). Not the LED
-        backlight's page on a Pietato with no LEDs of its own: what it says is beside its box and at its foot, and
-        full screen has neither. Nor the Soundboard: its page is the whole of it already, and SELECT there stops the
-        sounds."""
-        return ((self.setting("sim_full") == "On" or self.sim_whole()) and not self.sim_plain()
-                and not self.board_tab())
-
-    def sim_whole(self):
-        """The sim on this page is always the whole screen (Rotten): Full screen isn't a choice there."""
-        kind = SIMS.get(LIBRARY[self.tab].get("sim")) if self.tab_type() == "sim" else None
-        return bool(getattr(kind, "whole", False))
+        """Full screen: just the sim, on the whole screen (for every sim). Not the LED backlight's page on a
+        Pietato with no LEDs of its own: what it says is beside its box and at its foot, and full screen has
+        neither. Nor the Soundboard: its page is the whole of it already, and SELECT there stops the sounds."""
+        return self.setting("sim_full") == "On" and not self.sim_plain() and not self.board_tab()
 
     def sim_plain(self):
         """This page is the LED backlight's on a Pietato with no LEDs of its own: your ESP32 boards' page."""
@@ -119,8 +111,6 @@ class SimScreen:
             self.glow_page(s)                                  # (the LEDs, as they're lit and set: screens/glow.py)
         if kind is Soundboard:
             self.board_page(s)                                 # (its bank and buttons, as they are: screens/soundboard.py)
-        if kind is Rotten:
-            self.rotten_page(s)                                # (who's playing, or its part in it: screens/rotten.py)
         return s
 
     def sim_set_full(self, on):
@@ -128,21 +118,17 @@ class SimScreen:
         self.set_setting("sim_full", "On" if on else "Off")
         if self.tab_type() == "sim":
             self.sim_game()                            # (the box grows or shrinks)
-        if on and not self.sim_whole():                # (Rotten: full screen whatever this is)
+        if on:
             self.toast("Full screen. SELECT again to leave it", 3)
 
     def sim_home(self):
         """HOME on the Sequencer's pages, where B is a button of theirs: back to Apps, as START's card and B go
         elsewhere. From any of them (the Sequencer, Bounce, the Soundboard's buttons): the one it's left on is the one
-        it opens on the next time. In a game of Rotten: its card first (START's). False: not on any of them."""
-        if not (self.on_sim_page() and (self.board_tab() or self.rotten_tab())):
+        it opens on the next time. False: not on any of them."""
+        if not (self.on_sim_page() and self.board_tab()):
             return False
-        if self.rotten_tab():
-            if self.rotten_home():
-                return True
-        else:
-            self.board_open().card = None
-            self.seq_long_leave()                      # (others in the Sequencer: out of theirs, or its own's over)
+        self.board_open().card = None
+        self.seq_long_leave()                          # (others in the Sequencer: out of theirs, or its own's over)
         self.sim_close()
         if not self.back_out("sim"):
             self.go_home()
@@ -168,8 +154,6 @@ class SimScreen:
             return self.press_sim_opts(s, name, repeat)
         if s.key == "sound":                           # (the Soundboard: every button's its own, screens/soundboard.py)
             return self.press_board(s, name, repeat)
-        if s.key == "rotten":                          # (Rotten: the same, screens/rotten.py)
-            return self.press_rotten(s, name, repeat)
         if s.key == "glow":                            # (the LED backlight: its own buttons, screens/glow.py)
             got = self.press_glow(s, name, repeat)
             if got is not False:
@@ -197,7 +181,7 @@ class SimScreen:
         elif name == "y":
             s.restart()
             s.paused = False
-        elif name == "select" and not self.sim_whole():   # (one that's always the whole screen: nothing to change)
+        elif name == "select":
             self.sim_set_full(not full)
         elif name == "start":
             self.sim_opts = 0
@@ -621,9 +605,8 @@ class SimScreen:
             self.bored_bubble(ImageDraw.Draw(img), low=low)
             return None
         if not self.msg:
-            if self.group_shown() and (not self.rotten_on() or self.walkie_pop()):   # (a line said in the group chat,
-                self.group_bubble(ImageDraw.Draw(img), low=low)   # popped up: not over a game of Rotten; or on the
-                                                       # intercom)
+            if self.group_shown():                     # (a line said in the group chat, or on the intercom, popped up)
+                self.group_bubble(ImageDraw.Draw(img), low=low)
             return None
         W, H = self.fb.w, self.fb.h
         tile = self.sim_tile(self.msg, "small", PILL_TEXT, PILL)

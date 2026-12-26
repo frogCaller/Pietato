@@ -79,6 +79,8 @@ SETTINGS = [   # Settings' first page: key, label, choices (None: opens a page o
                                              # Shairport Sync is
     ("pad", "Controller", None),
     ("pad_swap", "Swap A and B", ["Off", "On"]),   # on the controller in hand (kept with its buttons, not here)
+    ("buttons", "Buttons", None),         # what a handheld's extra buttons do: there on one that has some (a page of
+                                          # settings, its rows screens/buttons.py's)
     ("friend", "Bot", None),
     ("homeassistant", "Home Assistant", None),   # its address and token, for the TV Remote and Lights
     ("start", "At start-up", ["Home screen", "Terminal", "Game"]),   # (Game: the one you played last, where you
@@ -126,6 +128,7 @@ SETTINGS_PAGES = {   # Settings' pages of settings, each opened from its row on 
         ("hat_flip", "OLED or e-ink upside down", ["Off", "On"]),   # ...whichever of the two is on, for a Pi that
                                                                     # sits the other way up (while one of them is)
     ],
+    "buttons": [],                            # (a row for each of the machine's own: screens/buttons.py's extra_rows)
 }
 ACCENT_PARTS = (("accent_r", "Red"), ("accent_g", "Green"), ("accent_b", "Blue"))   # your own accent's sliders
 ACCENT_STEP = 5                  # ...how far ◀▶ move one, 0 to 255 (held: on and on)
@@ -140,7 +143,7 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "hotspot": "Off",                 # (Settings > WiFi > Hotspot: on again at start-up, if it was)
                     "pointer_speed": "100",           # (a computer's pointer, through an ESP32 board: the web page's
                                                       # slider, a percentage of the board's own speed: mouse.py)
-                    "group_talk": "On", "group_eyes": "On",   # (Apps > Group chat: they talk among themselves; a USB
+                    "group_talk": "On", "group_eyes": "On",   # (the Bot's Group: they talk among themselves; a USB
                                                               # camera notices you: screens/group.py)
                     "group_talk_at": 0,               # (...when that was last turned on or off, on any of yours)
                     "glow_on": "Off", "glow_colour": "Off", "glow_follow": "Any of yours", "glow_bright": "25%",

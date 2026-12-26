@@ -766,6 +766,15 @@ handheld._found["it"] = {"chip": "a133p", "model": NAME, "name": NAME}
 handheld.GAMEPADS[PAD] = {
     "BTN_EAST": "a", "BTN_SOUTH": "b", "BTN_WEST": "x", "BTN_NORTH": "y", "BTN_TL": "l", "BTN_TR": "r",
     "BTN_SELECT": "select", "BTN_START": "start", "BTN_MODE": "home"}
+# ...and the five it has besides, that are nothing of Pietato's (TrimUI's program hands them on by these names): what
+# each of them does is yours to pick, in Settings > Buttons (Pietato's screens/buttons.py). The Home button on its left
+# side, under the volume's, starts as the intercom's: held, everyone hears you.
+if hasattr(handheld, "EXTRAS"):                    # (not in a Pietato from before it)
+    handheld.EXTRAS[PAD] = [("KEY_HOMEPAGE", "side", "Home (left side)", "talk"), ("KEY_F1", "fn1", "Left Fn", "none"),
+                            ("KEY_F2", "fn2", "Right Fn", "none"), ("BTN_THUMBL", "l3", "Left stick click", "none"),
+                            ("BTN_THUMBR", "r3", "Right stick click", "none")]
+if hasattr(handheld, "BOTH_STICKS"):               # (...its right stick goes through the menus, as its left one does)
+    handheld.BOTH_STICKS.add(PAD)
 asyou.AS_YOU = False                               # (root's all there is here)
 
 
@@ -1948,6 +1957,19 @@ def lights_flip(self):
     self.toast("Lights on", 1.5)
 
 
+def lights_step(self, key, choices):
+    """A button's press (Settings > Buttons): the lights' next colour, or their next effect. Off, they come on."""
+    if not lights_lit(self):
+        lights_flip(self)
+        return
+    now = self.setting(key)
+    value = choices[(choices.index(now) + 1) % len(choices)] if now in choices else choices[0]
+    self.set_setting(key, value)
+    self.set_setting("brick_light", LIGHT_ON)          # (as they are, before: this one's to be seen)
+    if not self.resting:
+        self.toast(f"Lights: {value}", 1.5)
+
+
 def switch_tick(self):
     tick_before(self)
     while switch.flips:
@@ -2088,6 +2110,15 @@ def led_on_here(self):
 
 
 if lights.zones:
+    try:                                               # (what one of its spare buttons can do to them)
+        from pitato.screens.buttons import EXTRA_OWN
+        EXTRA_OWN += [
+            ("leds", "LED lights on or off", lights_flip),
+            ("led_colour", "Next LED colour",
+             lambda m: lights_step(m, "brick_light_colour", [LIGHT_ACCENT] + list(LIGHT_COLOURS))),
+            ("led_effect", "Next LED effect", lambda m: lights_step(m, "brick_light_effect", list(LIGHT_EFFECTS)))]
+    except ImportError:
+        pass                                           # (a Pietato from before them)
     at = next((i for i, row in enumerate(config.SETTINGS) if row[0] == "display"), len(config.SETTINGS) - 1) + 1
     config.SETTINGS.insert(at, (LIGHT_PAGE, "LED lights", None))
     config.SETTINGS_PAGES[LIGHT_PAGE] = list(LIGHT_ROWS)
@@ -2278,6 +2309,8 @@ if __name__ == "__main__":
     found()
     print(f"lights: {' '.join(lights.zones) or 'none'} in {LIGHTS}" + (": Settings > LED lights" if lights.zones
                                                                        else ""), flush=True)
+    print("buttons: " + ("its Home, Fn buttons and stick clicks do what Settings > Buttons says"
+                         if getattr(handheld, "EXTRAS", None) else "the usual ones"), flush=True)
     print("switch: " + (f"turns the lights on and off ({switch.path}, now {switch.look()})" if switch is not None else
                         "not read here"), flush=True)
     print(f"sound players started through brick_sound.py: {' '.join(SOUND_PLAYERS) or 'none'}", flush=True)

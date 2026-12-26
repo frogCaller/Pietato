@@ -10,7 +10,7 @@ import time
 
 from ..games import find_games
 from ..homeassistant import HA_WATCH
-from ..library import LIBRARY, RENAMED
+from ..library import app_names, LIBRARY, RENAMED
 from ..theme import BODY, LINE, MUTED, ROW, TEXT, WARN
 from ..util import item
 
@@ -44,8 +44,8 @@ def code_trouble(keys):
 
 
 def open_names():
-    """The apps a code can open: each of them, Apps' too (not this page)."""
-    return [t["name"] for t in LIBRARY if t["type"] != "konami"]
+    """The apps a code can open: each of them, Apps' too, and the group chat (not this page)."""
+    return [n for n in app_names() if n != "Konami code"]
 
 
 class KonamiScreen:
@@ -172,13 +172,14 @@ class KonamiScreen:
         elif do == "game":
             self.konami_game()
         elif do == "rest":
-            self.rest_start()
+            self.rest_ask()
         elif do == "home":
             self.go_home()
             self.dirty = True
 
-    def konami_tv(self, want):
-        """The TV on or off, through Home Assistant (asked till it's seen to happen, as the TV Remote does)."""
+    def konami_tv(self, want=None):
+        """The TV on or off (None: whichever it isn't), through Home Assistant (asked till it's seen to happen, as the
+        TV Remote does)."""
         ri = self.tab_index("remote")
         ha = self.hass
         ha.load(LIBRARY[ri]["files"], pick=self.setting("ha_tv") or "")
@@ -188,12 +189,13 @@ class KonamiScreen:
         ha.on_change = self.remote_changed
         ha.on_note = lambda text, secs=3: self.toast(text, secs)
         ha.on_pick = lambda entity: self.set_setting("ha_tv", entity)
-        ha.send("power", want)
+        ha.send("power", *([want] if want else []))
         ha.start()
         self.konami_ha = (time.monotonic(), time.monotonic() + HA_WATCH + 5)
 
-    def konami_lights(self, on):
-        """All your lights on or off, through Home Assistant (on a thread: it asks how they are first)."""
+    def konami_lights(self, on=None):
+        """All your lights on or off (None: off if any of them's on, else on), through Home Assistant (on a thread: it
+        asks how they are first)."""
         li = self.tab_index("lights")
         lt = self.lights
         lt.load(LIBRARY[li]["files"])
@@ -204,13 +206,15 @@ class KonamiScreen:
         lt.on_note = lambda text: self.toast(text, 3)
 
         def job():
-            if not lt.found:
+            if not lt.found or on is None and not lt.running:   # (how they are now: which way to turn them)
                 lt.refresh()
             if lt.error:
                 self.toast(lt.error, 4)
                 return
-            if on:
-                off = [r for r in lt.lights() if r["kind"] == "light" and not r["on"]]
+            lights = [r for r in lt.lights() if r["kind"] == "light"]
+            to = on if on is not None else not any(r["on"] for r in lights)
+            if to:
+                off = [r for r in lights if not r["on"]]
                 for r in off:
                     lt.toggle(r)
                 n = len(off)
@@ -219,8 +223,8 @@ class KonamiScreen:
             lt.start()                                 # (what's waiting, sent: then it stops by itself, unless the
             if not (self.view == "list" and self.tab_type() == "lights"):   # Lights page is up)
                 lt.stop()
-            self.toast(f"{n} light{'s' if n != 1 else ''} {'on' if on else 'off'}" if n
-                       else f"Your lights are {'on' if on else 'off'} already", 3)
+            self.toast(f"{n} light{'s' if n != 1 else ''} {'on' if to else 'off'}" if n
+                       else f"Your lights are {'on' if to else 'off'} already", 3)
             self.wake()
         threading.Thread(target=job, daemon=True, name="konami-lights").start()
 

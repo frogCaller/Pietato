@@ -1,9 +1,12 @@
 """The bot as an assistant, in media mode: what you ask it to do done at once, typed, said or sent from the web page,
 with its bot set up or not (asked of one that is, its model still answers the questions it knows the answers to); its
-pages, Today and Chat, left to right, in the middle of its card; the Today page (your list ticked off and taken off,
-timers, reminders, notes); timers and reminders said as they come due (a chime with no voice, its face looking up); the
-status bar's timer; how it talks (Settings > Bot, the web page; a persona of yours still wins); its face, drawn as it
-changes and only it; and the web page's Bot tab: your day, and things done from there."""
+pages, Chat and Group, left to right, in the middle of its card (test_group has Group); your day on Chat, under its
+face (the timers going, today's reminders, what's still to do: as much as there's room for, by the minute), and the
+whole of it with X > Your list (your list ticked off and taken off, timers, reminders, notes), B back to the
+conversation, "open my list" and a tap on it there too; timers and reminders said as they come due (a chime with no
+voice, its face looking up); the status bar's timer; how it talks (Settings > Bot, the web page; a persona of yours
+still wins); its face, drawn as it changes and only it; and the web page's Bot tab: your day, and things done from
+there."""
 import json, os, shutil, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -119,26 +122,39 @@ check("the Bot: chatting, at first", m.bot_mode() == "chat" and m.on_friend_page
 unset = frame()
 check(f"...not set up: its face asleep ({m.face_look()})", m.face_look() == "sleepy")
 m.press("left")
-check("left: Today", m.bot_mode() == "today" and m.on_today_page() and m.on_face_page() and not m.on_friend_page())
-m.press("left")
-check("...left again: still Today (the first)", m.bot_mode() == "today")
+check("left: still Chat (the first)", m.bot_mode() == "chat" and m.on_friend_page())
 m.press("right")
-check("right: Chat", m.bot_mode() == "chat" and m.on_friend_page())
+check("right: Group", m.bot_mode() == "group" and m.on_group_page() and not m.on_friend_page() and not m.on_face_page())
+group = frame()
 m.press("right")
-check("...right again: still Chat (the last)", m.bot_mode() == "chat")
-m.set_setting("bot_mode", "work")                      # (as an older Pietato left it: it had a page at work then)
-check("...kept from an older Pietato as At work: Chat", m.bot_mode() == "chat" and m.on_friend_page()
-      and m.on_face_page())
+check("...right again: still Group (the last)", m.bot_mode() == "group")
+for old in ("work", "today"):                          # (as an older Pietato left it: it had those pages then)
+    m.set_setting("bot_mode", old)
+    check(f"...kept from an older Pietato as {old}: Chat, the conversation", m.bot_mode() == "chat"
+          and m.on_friend_page() and m.on_face_page())
+m.press("x")
+check("X, with no bot set up: your list, there and then", m.on_today_page() and m.on_face_page()
+      and not m.on_friend_page() and m.friend_more is None)
 m.press("left")
-check("back to Today", m.bot_mode() == "today")
-empty_today = frame()
+check("...left: nothing (Chat's the first)", m.on_today_page())
+m.press("right")
+check("...right: Group; and back, it's the conversation", m.on_group_page()
+      and (m.press("left"), m.on_friend_page())[1])
+m.press("x")
+m.press("b")
+check("...B: the conversation again, not home", m.view == "list" and m.on_friend_page())
+m.press("x")
+m.press("r")
+m.press("l")
+check("...another tab, and back: the conversation", m.on_friend_page())
+m.press("x")
 
 
 def labels(pic):
-    """Along the top of the Bot's card (16 to 196 across): where the lit page's name is (the page's colour behind
+    """Along the top of the Bot's card (16 to 206 across): where the lit page's name is (the page's colour behind
     it), and where the other's is, as (first, last) columns."""
     import numpy as np
-    band = np.asarray(pic.convert("RGB")).astype(int)[m.LIST_TOP + 18:m.LIST_TOP + 40, 16:197]
+    band = np.asarray(pic.convert("RGB")).astype(int)[m.LIST_TOP + 18:m.LIST_TOP + 40, 16:207]
     lit = np.nonzero((np.abs(band - np.array(g.BG)).max(axis=2) < 3).any(axis=0))[0]
     ink = (np.abs(band - np.array(g.ROW)).max(axis=2) > 30).any(axis=0)
     ink[lit.min():lit.max() + 1] = False
@@ -146,19 +162,19 @@ def labels(pic):
     return (16 + int(lit.min()), 16 + int(lit.max())), (16 + int(other.min()), 16 + int(other.max()))
 
 
-today_lit, chat_dim = labels(empty_today)
-chat_lit, today_dim = labels(unset)
-check(f"its two pages' names, in the middle of its card (it's from 16 to 196: they're from {today_lit[0]} to "
-      f"{chat_lit[1]}), Today then Chat", abs((today_lit[0] - 16) - (196 - chat_lit[1])) <= 1
-      and today_lit[1] < chat_lit[0] and today_lit[0] > 30)
-check(f"...each keeps its place, lit or not (Today: {today_lit} lit, {today_dim} not; Chat: {chat_lit} lit, "
-      f"{chat_dim} not)", today_lit[0] < today_dim[0] and today_dim[1] < today_lit[1]
-      and chat_lit[0] < chat_dim[0] and chat_dim[1] < chat_lit[1])
+chat_lit, group_dim = labels(unset)
+group_lit, chat_dim = labels(group)
+check(f"its two pages' names, in the middle of its card (it's from {m.bot_card()}: they're from {chat_lit[0]} to "
+      f"{group_lit[1]}), Chat then Group", m.bot_card() == (16, 206)
+      and abs((chat_lit[0] - 16) - (206 - group_lit[1])) <= 1 and chat_lit[1] < group_lit[0] and chat_lit[0] > 30)
+check(f"...each keeps its place, lit or not (Chat: {chat_lit} lit, {chat_dim} not; Group: {group_lit} lit, "
+      f"{group_dim} not)", chat_lit[0] < chat_dim[0] and chat_dim[1] < chat_lit[1]
+      and group_lit[0] < group_dim[0] and group_dim[1] < group_lit[1])
 
-# ---- the Today page, with no bot set up ---------------------------------------------------------------------------
+# ---- your list, with no bot set up --------------------------------------------------------------------------------
 toasts.clear()
 typed("set a timer for 1 minute")
-check(f"typed on Today: a timer, set at once ({[(x['secs'], x['label']) for x in A.timers]})",
+check(f"typed on your list: a timer, set at once ({[(x['secs'], x['label']) for x in A.timers]})",
       [(x["secs"], x["label"]) for x in A.timers] == [(60, "")])
 check(f"...in the conversation, its answer in its own words ({said(2)})",
       said(2)[0][:2] == ("you", "chat") and said(2)[0][2] == "set a timer for 1 minute" and said(2)[1][1] == "done"
@@ -237,8 +253,8 @@ check(f"a timer, but how long? ({said()[0][2]!r})", said()[0][2] == 'For how lon
 # ---- set up: its model, for the rest ------------------------------------------------------------------------------
 m.friend_set(server="127.0.0.1:11573", model="llama3.2:3b")
 check("set up", m.friend.ready())
-m.press("right")
-check("chatting", m.on_friend_page())
+m.press("b")
+check("B on your list: chatting", m.on_friend_page())
 asked.clear()
 m.friend_send("what's on my list")
 check(f"asked what's on your list: answered at once, not by its model ({said()[0][2]!r})",
@@ -255,6 +271,126 @@ check(f"...told your list, your timers and notes, and what's done without it",
       "Their to-do list: Milk; Eggs" in p and "A timer for pasta is running" in p and "level 3" in p
       and "set a timer for 10 minutes" in p and said()[0][2] == "It's a lovely mild day out there.")
 chat = frame()
+
+# ---- your day, on its Chat page: under its face ---------------------------------------------------------------------
+m.assist_heard("remind me in 20 minutes to feed the cat")
+A.add_reminder(time.time() + 3 * 86400, "water the plants")
+A.reminders[0]["at"] = time.time() + 20 * 60
+clock = m.clock_text(time.localtime(A.reminders[0]["at"]))
+rows = m.day_rows()
+check(f"your day: the timer going, today's reminder (not one days away), what's still to do ({rows})",
+      rows == [("timer", "10 min", "pasta"), ("reminder", clock, "feed the cat"), ("task", "", "Milk"),
+               ("task", "", "Eggs")] and len(A.reminders) == 2)
+A.reminders[0]["at"] = time.mktime(time.localtime()[:3] + (23, 59, 59, 0, 0, -1)) + 3600
+late = [w for _, _, w in m.day_rows()]
+soon = A.reminders[0]["at"] - time.time() < 6 * 3600
+check(f"...tomorrow's, once it's a few hours away ({'soon' if soon else 'not yet'}: {late})",
+      ("feed the cat" in late) == soon)
+A.reminders[0]["at"] = time.time() + 20 * 60
+
+
+class Said:
+    """What draw_day writes, line by line."""
+    def __init__(self): self.lines = {}
+    def text(self, xy, text, **k): self.lines.setdefault(round(xy[1]), []).append(text)
+    def ellipse(self, box, **k): self.lines.setdefault(round((box[1] + box[3]) / 2), []).append("o")
+    def textlength(self, text, font=None): return m.fonts["label"].getlength(text)
+
+
+def day_said(tall, wide=164):
+    d = Said()
+    m.draw_day(d, 30, 30 + wide, 326, 326 + tall)
+    return [" ".join(d.lines[y]) for y in sorted(d.lines)]
+
+
+for n in range(6):
+    A.add_task(f"Thing {n}")
+got, big = day_said(88), day_said(400)
+check(f"as much of it as there's room for: 4 lines in a GPi Case ({got}); all of it on a bigger screen ({len(big)}); "
+      f"on a tiny one, what's next ({day_said(24)})", got == ["10 min pasta", f"{clock} feed the cat", "o Milk",
+                                                               "and 7 more"]
+      and big[2:] == ["o Milk", "o Eggs"] + [f"o Thing {n}" for n in range(6)]
+      and day_said(24) == ["10 min pasta"] and day_said(12) == [])
+long = day_said(400, wide=90)
+check(f"...what's too long for the card is cut short ({long[1]})", long[1].startswith(clock)
+      and long[1].endswith("…"))
+for x in [x for x in A.tasks if x["text"].startswith("Thing")]:
+    A.drop_task(x)
+m.face_now = lambda: 12.0                              # (its face still, between the two: no blink)
+with_day = frame()
+real_rows, m.day_rows = m.day_rows, lambda: []
+without = frame()
+m.day_rows = real_rows
+del m.face_now
+from PIL import ImageChops  # noqa: E402
+box = ImageChops.difference(with_day.convert("RGB"), without.convert("RGB")).getbbox()
+check(f"...drawn in its card, under its model, clear of the rest ({box}); nothing there when there's nothing",
+      box is not None and box[0] >= 28 and box[2] <= 196 and box[1] > 318 and box[3] <= 416)
+m.assist_next = 0
+m.tick(); m.flush()
+n_shots = len(shots)
+end = time.monotonic() + 4.2
+while time.monotonic() < end:
+    m.tick(); m.flush()
+    time.sleep(0.05)
+whole = len(shots) - n_shots
+A.timers[0]["until"] -= 60
+m.assist_next = 0
+m.tick(); m.flush()
+check(f"...by the minute: not the whole page drawn again each second ({whole} in 4.2 s), and again as a minute goes "
+      f"({len(shots) - n_shots - whole})", whole <= 2 and len(shots) - n_shots - whole == 1
+      and m.day_rows()[0][1] == "9 min")
+A.timers[0]["until"] += 60
+m.dirty = True; m.flush()
+names, r = m.web_touch({"cmd": "tap", "x": 100 / 640, "y": 340 / 480})
+check(f"tapped: the whole of it ({names}, {r})", names == [] and m.on_today_page())
+m.assist_next = 0
+m.tick(); m.flush()
+n_shots = len(shots)
+end = time.monotonic() + 4.2
+while time.monotonic() < end:
+    m.tick(); m.flush()
+    time.sleep(0.05)
+check(f"...there, its timers count down each second ({len(shots) - n_shots} in 4.2 s)", 4 <= len(shots) - n_shots <= 6)
+m.press("b")
+m.dirty = True; m.flush()
+x = sum(group_lit) / 2 / 640
+m.web_touch({"cmd": "tap", "x": x, "y": 105 / 480})
+there = m.on_group_page()
+m.dirty = True; m.flush()
+m.web_touch({"cmd": "tap", "x": sum(chat_lit) / 2 / 640, "y": 105 / 480})
+there = there and m.on_friend_page()
+m.day_open()
+m.dirty = True; m.flush()
+m.web_touch({"cmd": "tap", "x": sum(chat_lit) / 2 / 640, "y": 105 / 480})
+check("its pages' names tapped: Group, then Chat (your list up: the conversation again)", there and m.on_friend_page())
+m.press("x")
+opts = m.friend_options()
+m.friend_more["sel"] = [what for _, what in opts].index("day")
+m.press("a")
+check(f"X > Your list ({[label for label, _ in opts]})", m.on_today_page() and ("Your list", "day") in opts)
+m.go_home()
+m.bot_open("group")
+m.go_home()
+m.assist_heard("open my list")
+check("\"open my list\", from anywhere: it, on the Bot", m.on_today_page() and m.bot_mode() == "chat")
+asked.clear()
+m.press("y")
+for _ in range(60):
+    m.tick(); m.flush()
+    if not m.friend.busy:
+        break
+    time.sleep(0.05)
+check("Y: Plan my day, asked of its model, and the conversation's there for its answer", m.on_friend_page()
+      and asked and "Plan my day" in asked[-1]["prompt"])
+m.assist_heard("open my list")
+out = m.web_friend_do({"do": "open"})
+check(f"the web page's Show on the Pi: the conversation ({out})", out == {"ok": True} and m.on_friend_page())
+out = m.web_friend_do({"do": "today"})
+check(f"...its Show your day on the Pi: your list ({out})", out == {"ok": True} and m.on_today_page()
+      and m.web_today()["showing"] and not m.web_friend()["showing"])
+m.press("b")
+A.drop_reminders()
 
 # ---- how it talks ---------------------------------------------------------------------------------------------------
 m.friend_setup()

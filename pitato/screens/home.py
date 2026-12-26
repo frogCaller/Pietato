@@ -103,7 +103,7 @@ class HomeScreen:
         self.confirm = (None, 0.0)
         self.picking = None
         self.friend_more = None
-        self.bot_settings = False
+        self.bot_settings = self.bot_day = False
         self.sim_close()
         if self.set_page in SETTINGS_PAGES:            # (one of Settings' pages of settings: its row, next time)
             self.set_sel = self.settings_top(self.set_page)

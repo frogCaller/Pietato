@@ -25,6 +25,7 @@ from ..net import cam_address
 from ..weather import geocode, place_text
 from ..games import system
 from ..cheevos import LoginError, ra_account, ra_forget, ra_login, ra_save
+from .buttons import EXTRA_KEY
 from .weather import WX_UNITS
 from .games import DS_SCREENS, DS_TOUCH, GAME_PICTURES
 from .glow import GLOW_KEYS, STRIP_LEAST, STRIP_MOST
@@ -147,17 +148,18 @@ class WebSettingsScreen:
             sound["note"] = self.sound_value()     # (Auto: HDMI, say)
         air = choice("airplay", note=self.airplay_note()) if "airplay" in root else None   # (a phone's sound here)
         sec("general", "General", [choice("clock"), battery, sound, air])
+        sec("buttons", "Buttons", self.web_extra_rows(), "What its extra buttons do, whatever's on its screen.")
         sec("start", "Starting up", [choice("start"), choice("start_song")])
         sec("share", "Other Pietatos", [
             {"key": "name", "label": "This Pietato's name", "kind": "text", "value": self.setting("name") or "",
              "placeholder": clean_name(socket.gethostname(), 40), "max": 40,
              "note": "What your other Pietatos call it, when you send them something. Living room, say."},
-            choice("share")] + ([   # (Apps > Group chat's, while they share)
+            choice("share")] + ([   # (the group chat's, while they share)
             choice("group_eyes", "Its camera notices you", ["On", "Off"],
                    note="A camera plugged into this Pi looks for someone moving, so your others know you're here.")]
             if self.setting("share") != "Off" else [])
             + self.web_peer_rows() + self.web_copy_rows(), "Prices and the weather fetched once for them all, a game "
-            "carried on on another of them (each keeps its own saves), and Group chat.")
+            "carried on on another of them (each keeps its own saves), and their group chat.")
 
         # WiFi
         w, went = self.wifi, self.wifi.get("said")
@@ -292,11 +294,11 @@ class WebSettingsScreen:
                   "note": "Its chat page shows only its face, big, on the whole screen, looking around the room. It "
                           "still talks and listens. SELECT on the Bot switches it on or off, and on its face up and "
                           "down change its colour, left and right its background."}]
-        if self.setting("share") != "Off":             # (Apps > Group chat's, while they share)
+        if self.setting("share") != "Off":             # (the group chat's, while they share)
             rows.append(choice("group_talk", "Bot chat", ["On", "Off"],
-                               note="Your Pietatos talking among themselves, in Apps > Group chat and popping up on "
-                                    "the one you're at. Off, on all of them: nothing pops up, and they still answer "
-                                    "you there."))
+                               note="Your Pietatos talking among themselves, in Bot > Group and popping up on the one "
+                                    "you're at. Off, on all of them: nothing pops up, and they still answer you "
+                                    "there."))
         sec("bot", "Bot", rows, "It talks through Ollama on another computer on your network.")
 
         # the Bot's character: who it is, its look and its voice (on the Pi: X > Edit Character on the Bot)
@@ -425,7 +427,7 @@ class WebSettingsScreen:
                    "sound", "screen", "units", "sim_full", "ds_screens", "ds_touch", "battery",
                    "share", "airplay", "oled", "eink", "hat_flip", "hat", "dualeye", "lcd", "lcd_turn", "lcd_led",
                    "lcd_led_colour") \
-                or key.startswith("game_picture_") or key in GLOW_KEYS or key in DUAL_KEYS:
+                or key.startswith(("game_picture_", EXTRA_KEY)) or key in GLOW_KEYS or key in DUAL_KEYS:
             return self.web_pick(key, value)
         if key.startswith("copy_take_"):               # (one of the things to copy from another of yours, or not)
             return self.web_copy_take(key[len("copy_take_"):], value)

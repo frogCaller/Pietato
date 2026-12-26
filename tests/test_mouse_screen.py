@@ -315,8 +315,8 @@ def loop():
 threading.Thread(target=loop, daemon=True).start()
 
 
-def on_loop(fn):
-    """fn, on this one's main loop (as a button would be): what it gives."""
+def on_loop(fn, secs=5):
+    """fn, on this one's main loop (as a button would be): what it gives (None: not in that many seconds)."""
     did, out = threading.Event(), []
 
     def job():
@@ -326,7 +326,7 @@ def on_loop(fn):
             did.set()
     m.soon_jobs.append(job)
     m.wake()
-    did.wait(5)
+    did.wait(secs)
     return out[0] if out else None
 
 
@@ -1213,7 +1213,7 @@ def all_sizes():
     return bad, shots
 
 
-bad, shots = on_loop(all_sizes)
+bad, shots = on_loop(all_sizes, 90)                    # (a hundred and more: a slow machine takes a while)
 check(f"every page at eight sizes of screen, for both kinds of controller, a computer's and a TV's ({shots} of them): "
       f"nothing off the edge, nothing over anything else ({bad[:4]})", not bad and shots == 128)
 check(f"nothing went wrong on the main loop ({errors})", not errors)

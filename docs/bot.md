@@ -17,13 +17,17 @@ something cool" puts on something from Apps, picked at random. "Check for update
 "shut down" ask first, and say yes to go ahead. With Ollama set up, ask any way you like: the bot knows
 your games, music and streams by name, and starts what you asked for.
 
-Press left on the Bot for Today: your list, timers, reminders and notes. A adds to your list, X ticks
-a thing off, and SELECT twice takes it off. START starts a 25-minute focus timer, with a 5-minute
-break after it. Its face blinks, looks around, and shows when it's listening, thinking or talking.
-SELECT switches its chat page to just its face, big, on the whole screen, with no words, and back. It
-still talks, and with a microphone it listens: press A and talk to it. Without one, A opens the
-keyboard. On its face, up and down change its colour and left and right its background. There it looks
-around the room, going from one place on the screen to another now and then.
+It has two pages, Chat and Group, and ◀▶ go between them. On Chat, your day is under its face: the timers that
+are going, today's reminders and what's still on your list. Press X and pick Your list (or say "open my list")
+for all of it, with your notes: A adds to it, X ticks a thing off, SELECT twice takes it off, Y has the bot plan
+your day, START starts a 25-minute focus timer with a 5-minute break after it, and B goes back to the chat. Group
+is where your Pietatos [talk to each other](apps.md#group-chat), and to you.
+
+Its face blinks, looks around, and shows when it's listening, thinking or talking. SELECT switches its chat
+page to just its face, big, on the whole screen, with no words, and back. It still talks, and with a
+microphone it listens: press A and talk to it. Without one, A opens the keyboard. On its face, up and down
+change its colour and left and right its background. There it looks around the room, going from one place on
+the screen to another now and then.
 
 Make it your own in its Character, like a game's character creator: X > Edit Character on the Bot, or
 first in its settings (START). Its name, its eyes (size, height, corners, spacing, eyelashes), its mouth,
