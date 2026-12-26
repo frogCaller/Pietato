@@ -51,7 +51,7 @@ ROTTEN_ROWS = {                  # the rows ◀▶ change: the setting each is, 
     "sounds": ("rotten_sounds", "Sounds", ("On", "Off"), "On")}
 ROTTEN_SOUNDS = {                # what each is: a sound of the Soundboard's, how many semitones higher, how loud
     "start": ("Chime", 0, 0.45), "job": ("Marimba", 0, 0.45), "bell": ("Bell", 0, 0.8), "dark": ("Bowl", -12, 0.7),
-    "light": ("Ding", 0, 0.3), "won": ("Ta-da", 0, 0.5), "lost": ("Sad horn", 0, 0.45)}
+    "light": ("Glass", 5, 0.6), "won": ("Kalimba", 12, 0.6), "lost": ("Pad", -5, 0.5)}
 
 
 def rotten_post(url, body, timeout=ROTTEN_WAIT):

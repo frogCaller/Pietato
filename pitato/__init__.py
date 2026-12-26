@@ -55,6 +55,9 @@
   soundplay.py      ...its player, a process of its own, as you: the sounds mixed for aplay, and recording
   bounce.py         ...its Bounce: balls in a shape, a note off each wall (screens/bounce.py: its buttons)
   sequencer.py      ...its Sequencer: a tune of sixteen steps, drawn as a grid (screens/sequencer.py: its buttons)
+  seqlink.py        ...one that goes on across several of your Pietatos: what they share (screens/seqlong.py: adding
+                    one, taking one out)
+  beatlink.py       ...the beat your Pietatos with it open share, and how that's told between them
   snake.py          Snake, and its AI's thread
   rotten.py         Rotten, a game for your Pietatos together: the farmhouse, the rules, and how its bots think
   rottenplay.py     ...one Pietato's part in it: walking, what its buttons do, the jobs, what it says and votes

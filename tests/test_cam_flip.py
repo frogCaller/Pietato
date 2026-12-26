@@ -3,7 +3,7 @@ your list of cameras) swap left and right, and up and down, as it's steered (kep
 turns, and turn its picture; ◀▶ on it in the list still swaps left and right; the web page's swap buttons too; a
 rotated picture steered right as well; a picture link can't be (its settings: just its picture turned); taken out
 and added again, it's steered as it is. Two pretend cameras (one that turns, a JPEG link), media mode, and the web
-page in a browser."""
+page in a browser; there too, beside them, the bot's button: what a camera sees, said by it."""
 import asyncio, io, json, os, shutil, socket, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
@@ -359,6 +359,44 @@ async def web():
         check("...again: as normal", not cam.flipped(TURNER, "y"))
         await pg.eval_on_selector("#content .grid.cams", "e => e.scrollIntoView({block: 'center'})")
         await pg.screenshot(path=S + "/web_flip.png")
+        # a bot set up: its button on each camera, just its icon
+        none = await pg.evaluate("document.querySelectorAll('#content .cam-look').length")
+        said, asked = [], []
+        m.friend.ready = lambda: True
+        was_camera, was_friend = m.web_camera, m.web_friend
+        m.web_camera = lambda cmd: ((asked.append(cmd["addr"]), {"ok": True, "since": 1000.0})[1]
+                                    if cmd.get("do") == "describe" else was_camera(cmd))
+        m.web_friend = lambda *a, **k: dict(was_friend(*a, **k), log=list(said))
+        await pg.reload()
+        await pg.click('#ltabs .ltab:text-is("Cameras")')
+        await pg.wait_for_selector("#content .cam .cam-look")
+        look = await pg.eval_on_selector_all("#content .cam:not(.add-cam)", """els => els.map(c => {
+            const b = c.querySelector('.cam-look'), t = c.querySelector('.cam-turn');
+            const r = b.getBoundingClientRect(), q = t.getBoundingClientRect();
+            return [b.textContent.trim(), b.querySelectorAll('svg').length, b.title,
+                    b.getAttribute('aria-label') === b.title,
+                    Math.round(r.width) === Math.round(q.width) && Math.round(r.height) === Math.round(q.height)
+                    && Math.abs(r.top - q.top) < 1, r.right <= q.left + 12]; })""")
+        await pg.click("#content .cam .cam-look")
+        await pg.wait_for_function("document.querySelector('#content .cam .cam-look').disabled", timeout=5000)
+        busy = await pg.evaluate("""(() => { const b = document.querySelector('#content .cam .cam-look');
+            const s = getComputedStyle(b), a = document.createElement('i'); a.style.color = 'var(--accent)';
+            document.body.append(a); const c = getComputedStyle(a).color; a.remove();
+            return [s.color === c, s.opacity, b.querySelectorAll('svg').length, b.textContent.trim(),
+                    !!document.querySelector('#content .cam .cam-said .typing')]; })()""")
+        await pg.screenshot(path=S + "/web_look.png")
+        said.append({"who": "friend", "t": 1001.0, "kind": "remark", "text": "A blue wall, and nobody about."})
+        await pg.wait_for_function("(document.querySelector('#content .cam .cam-said .bub:not(.typing)') || {})"
+                                   ".textContent === 'A blue wall, and nobody about.'", timeout=8000)
+        done_ = await pg.evaluate("[document.querySelector('#content .cam .cam-look').disabled, "
+                                  "document.querySelector('#content .cam .cam-look').textContent.trim()]")
+        check(f"no bot: no button for it ({none}); one set up: an icon by each camera, no word on it, as big as the "
+              f"one beside it, and what it does when it's pointed at ({look[0]}); pressed: lit while it looks "
+              f"({busy}), then what it said under the picture ({asked}, {done_})", none == 0 and len(look) == 3
+              and all(x[0] == "" and x[1] == 1 and x[3] and x[4] and x[5] for x in look)
+              and look[0][2] == "Your bot says what Turner sees, out loud on the Pi" and asked == [TURNER]
+              and busy == [True, "1", 1, "", True] and done_ == [False, ""])
+        m.web_camera, m.web_friend = was_camera, was_friend
         ph = await b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True,
                               has_touch=True)
         await ph.goto("http://localhost:5459/#library")

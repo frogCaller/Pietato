@@ -20,9 +20,11 @@ expire (another's asking to play together, not answered in time),
 peer URL NAME [too] (the other one; too: another, as well), deaf SECONDS (its web page says nothing of a party that
 long: a message that never gets there), set KEY VALUE (a setting), pilots (the controllers another Pietato's working
 it with, as JSON), group say TEXT / log / quiet on|off / answer Yes|No (the group chat: what's said in it, as JSON,
-for log), walkie say TEXT / open / close / talk / done / message / look (the intercom: typed; its page up, or not
-any more; A pressed, and pressed again; X, for a voice message, as well; what it's at, as JSON), release BUTTON (let go
-of, on its main loop: press leaves it down), rotten (the game of Rotten it's in, or has the table of, as JSON; with
+for log), seq (its Sequencer, as JSON; seq open: opened first), shot PATH (its screen as it's drawn now, kept as a
+picture: with PITATO_SCREEN), walkie say TEXT / open / close / talk / done / message / look (the intercom: typed; its
+page up, or not any more; A pressed, and pressed again; X, for a voice message, as well; what it's at, as JSON),
+release BUTTON (let go of, on its main loop: press leaves it down), rotten (the game of Rotten it's in, or has the
+table of, as JSON; with
 PITATO_SAYS, what it's told to say out loud goes in the log instead), hear BEACON (another's
 beacon, as JSON, heard as if it came from this machine's own address; hearfrom ADDRESS BEACON: from that address;
 heard BEACON: all media mode does with one, Bot chat's word in it too),
@@ -36,7 +38,12 @@ clock (time.monotonic) is ahead of this machine's, as another Pi's is that's bee
 longer its look at a party leader's clock takes (its WiFi dozing). PITATO_PARTY_QUICK: leading a party, its looks at
 who's in it and who else is on come this many times sooner. PITATO_ADDR: its own address on this machine (127.0.0.3,
 say): its web page answers there, and what it asks of the others comes from there, so several of them here are told
-apart as they are on a network. PITATO_WEB_PORT: its web page's port (the same again, started again)."""
+apart as they are on a network. PITATO_WEB_PORT: its web page's port (the same again, started again).
+PITATO_BEAT_PORT: the beat its Sequencer shares with the others' (at PITATO_ADDR). PITATO_BEAT_WIFI: "0.3,0.025", that
+much of what it says there's lost, and the rest up to so many seconds late. PITATO_BOARD_PLAYER: the program its
+Soundboard's sounds are played with (soundplay.py, its clock ahead as well, say). PITATO_SEQ_LOST: seconds without a
+word from the one whose Sequencer it was added to before it's over here. PITATO_SCREEN: how big its screen is
+(1280x720; 640x480, as it is without it; none: it hasn't one, and rests once nothing's happened for 2 seconds)."""
 import json
 import os
 import sys
@@ -69,6 +76,29 @@ if ADDR != "127.0.0.1":                          # (what it asks of the others o
     socket.create_connection = connect
     import pitato.party as party_core  # noqa: E402
     party_core.PARTY_HOST = ADDR                 # (a party it leads: its clock and its station, there too)
+if os.environ.get("PITATO_BEAT_PORT"):           # (the beat its Sequencer shares with the others', at its own address)
+    import pitato.beatlink as beatlink  # noqa: E402
+    beatlink.BEAT_HOST, beatlink.BEAT_PORT = ADDR, int(os.environ["PITATO_BEAT_PORT"])
+    if os.environ.get("PITATO_BEAT_WIFI"):       # (on bad WiFi: so much of what it says there's lost, the rest late)
+        import random  # noqa: E402
+        LOSS, LATE = (float(v) for v in os.environ["PITATO_BEAT_WIFI"].split(","))
+
+        def badly(real, one):
+            def go(self, to, m):
+                for addr in [to] if one else list(to):
+                    if random.random() >= LOSS:
+                        t = threading.Timer(random.random() * LATE, real, (self, addr if one else [addr], dict(m)))
+                        t.daemon = True
+                        t.start()
+            return go
+        beatlink.Link.send = badly(beatlink.Link.send, True)
+        beatlink.Link.tell = badly(beatlink.Link.tell, False)
+if os.environ.get("PITATO_BOARD_PLAYER"):        # (...and its player: one whose clock's as far ahead as this one's)
+    import pitato.screens.soundboard as board_screen  # noqa: E402
+    board_screen.PLAYER = os.environ["PITATO_BOARD_PLAYER"]
+if os.environ.get("PITATO_SEQ_LOST"):            # (...and how long it waits for one that's gone quiet)
+    import pitato.screens.seqlong as seqlong  # noqa: E402
+    seqlong.LONG_LOST = float(os.environ["PITATO_SEQ_LOST"])
 
 lock = threading.Lock()
 SAY = sys.stdout                                 # (the test's word with it; what Pietato prints goes with its errors)
@@ -193,18 +223,28 @@ def spawn(self, args, target):
 g.PlayerScreen.spawn = spawn
 
 
-class FB:
-    w, h = 640, 480
-    real_w, real_h = 640, 480
+NONE = os.environ.get("PITATO_SCREEN") == "none"
 
-    def show(self, img): pass
-    def show_part(self, img, box): pass
+
+class FB:
+    w, h = (int(v) for v in ("640x480" if NONE else os.environ.get("PITATO_SCREEN", "640x480")).split("x"))
+    real_w, real_h = w, h
+    last = None
+
+    def show(self, img): FB.last = img.copy() if os.environ.get("PITATO_SCREEN") else None
+    def show_part(self, img, box): self.show(img)
     def blank_outside(self, box): pass
     def invalidate(self): pass
     def close(self): pass
 
 
 g.Framebuffer = FB
+if NONE:
+    import pitato.screens.rest  # noqa: E402
+    from pitato.screen import NoScreen  # noqa: E402
+    g.Framebuffer = type("NoFB", (NoScreen,), {"count": 0})
+    g.Media.screen_tick = lambda self, now: None
+    pitato.screens.rest.REST_UNSEEN = 2.0
 m = g.Media()
 m.enter()
 was_toast = m.toast
@@ -350,6 +390,57 @@ try:
             m.wake()
             done_it.wait(10)
             print(got[0] if got else "ok", file=SAY, flush=True)
+        elif words[0] == "shot":                        # its screen, as it's drawn now, kept as a picture
+            done_it = threading.Event()
+
+            def kept(path=words[1].strip()):
+                if FB.last is not None:
+                    FB.last.convert("RGB").save(path)
+                done_it.set()
+
+            def job():                                 # (drawn at the end of this look at things: kept at the next)
+                m.dirty = True
+                m.soon_jobs.append(kept)
+                m.wake()
+            m.soon_jobs.append(job)
+            m.wake()
+            done_it.wait(20)
+            print("ok", file=SAY, flush=True)
+        elif words[0] == "seq":                         # its Sequencer, as it is (JSON): on its main loop
+            got, done_it = [], threading.Event()
+
+            def job(what=(words[1] if len(words) > 1 else "").strip()):
+                try:
+                    if what == "open":                 # (from its Home screen: Apps > Sequencer)
+                        m.open_app(next(k for k, tab in enumerate(g.LIBRARY) if tab.get("sim") == "sound"))
+                    b = getattr(m, "board", None)
+                    j = m.seq_long()
+                    s = m.sims.get("sound")
+                    got.append(json.dumps({
+                        "shown": m.board_shown(), "mode": m.board_mode() if b else None, "here": j is not None,
+                        "word": b.long.tune.word if b and b.long else None, "me": m.board_me(),
+                        "resting": m.resting,
+                        "place": list(m.seq_place()) if b else None, "ready": bool(j and j.ready),
+                        "members": [list(x) for x in j.tune.members()] if j else [],
+                        "tune": m.seq_tune() if b else None, "at": list(b.seq_at) if b else None,
+                        "own": m.setting("seq_tune"), "sounds": m.seq_sounds() if b else None,
+                        "key": m.seq_key() if b else None, "on": b.seq_on if b else None,
+                        "feet": m.seq_feet() if b else None, "card": b.card if b else None,
+                        "rows": m.board_rows() if b and m.sim_opts is not None else None, "sel": m.sim_opts,
+                        "loop": json.loads(b.loop_told or "{}") if b else None, "bads": b.bad if b else None,
+                        "ready_sounds": sorted(b.ready) if b else None,
+                        "beat": m.board_beat(time.monotonic()) if b else 0,
+                        "parts": s.seq.get("parts") if s is not None and s.seq else None, "view": m.view,
+                        "hints": m.sim_hints(s) if s is not None and m.board_shown() else None,
+                        "device": b.device if b else None}))
+                except Exception as ex:
+                    got.append(json.dumps({"error": repr(ex)}))
+                finally:
+                    done_it.set()
+            m.soon_jobs.append(job)
+            m.wake()
+            done_it.wait(10)
+            print(got[0] if got else "{}", file=SAY, flush=True)
         elif words[0] == "walkie":                      # the intercom: say TEXT, open, close, talk, message, look
             rest = (words[1] if len(words) > 1 else "").split(None, 1)
             got, done_it = [], threading.Event()

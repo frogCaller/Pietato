@@ -1,18 +1,20 @@
-"""The Soundboard's sounds and banks (Apps > Soundboard): the starter pack that comes with Pietato (the sounds folder
-beside this file), your own (the Soundboard folder of your home folder: wav, mp3, ogg), and which sound is on which
-button of which bank, kept in static/soundboard.txt:
+"""The Soundboard's sounds and banks (Apps > Soundboard): the pack that comes with Pietato (the sounds folder beside
+this file: drums, and soft, calm ones), your own (the Soundboard folder of your home folder: wav, mp3, ogg), and which
+sound is on which button of which bank, kept in static/soundboard.txt:
 
     # sounds taken off their buttons (a new file goes on the first free button of My sounds by itself)
     off = Old one.wav
-    [Starter]
-    up = Starter/Air horn.wav
-    a = Starter/Ding.wav
+    [Drums]
+    a = Starter/Snare.wav
+    b = Starter/Kick.wav
     [My sounds]
     up = Laugh.mp3
 
-A bank has eight buttons (PADS). A sound is on one button at most. The starter pack has grown since the first one: a
-bank of it that the file's never been offered (its "packs" line says which it has; none: the first three) is added to
-it once, by itself, so an update's new sounds are there without anything being done; taken off again, they stay off.
+A bank has eight buttons (PADS). A sound is on one button at most. The pack's changed since the first one: a bank of it
+that the file's never been offered (its "packs" line says which it has; none: the first three) is added to it once, by
+itself, so an update's new sounds are there without anything being done; taken off again, they stay off. Two of its
+banks have been taken out since (PACK_GONE: horns, lasers, sirens, too loud for most): one that's still in a file goes
+from it, with its sounds, unless a sound of yours is on it.
 Media mode reads all this
 (screens/soundboard.py), its player plays the files (soundplay.py), and the web page changes it (webui.py). Each of
 those loads this file on its own, so there's nothing in it but Python's own (and numpy, where sound itself is looked
@@ -33,16 +35,13 @@ SOUND_BYTES = 40 << 20           # the biggest file taken as a sound
 RATE = 48000                     # what the player plays at, and recordings are kept at
 REC_MOST = 20.0                  # seconds a recording may be
 STARTER_BANKS = (
-    ("Starter", {"up": "Air horn", "left": "Rimshot", "right": "Ta-da", "down": "Sad horn",
-                 "x": "Applause", "y": "Crickets", "a": "Ding", "b": "Buzzer"}),
     ("Drums", {"up": "Hi-hat", "left": "Tom", "right": "Crash", "down": "Open hat",
                "x": "Clap", "y": "Cowbell", "a": "Snare", "b": "Kick"}),
-    ("Arcade", {"up": "Jump", "left": "Laser", "right": "Pickup", "down": "Boing",
-                "x": "Power up", "y": "Explosion", "a": "Siren", "b": "Game over"}),
     ("Calm", {"up": "Chime", "left": "Glass", "right": "Pad", "down": "Bowl",       # (soft ones, all in one key; the
               "x": "Bell", "y": "Pluck", "a": "Kalimba", "b": "Marimba"}),          #  letters' play well as notes)
 )
 PACK_FIRST = ("Starter", "Drums", "Arcade")   # the pack's banks before a banks file said which it had been offered
+PACK_GONE = ("Starter", "Arcade")   # ...and those it had once
 HEAD = ("# The Soundboard's banks (Apps > Soundboard): a bank's name in [brackets], then the sound on each of its\n"
         "# buttons (up, left, right, down, x, y, a, b). A sound is a file in your Soundboard folder, or one that came\n"
         "# with Pietato (Starter/...). \"off\" is one taken off its button: a new file goes on a button by itself.\n"
@@ -56,12 +55,13 @@ def starter_dir():
 
 
 def starter_sounds(folder=None):
-    """The starter pack's sounds, as the banks name them: ["Starter/Air horn.wav"...]."""
+    """The pack's sounds, as the banks name them: ["Starter/Kick.wav"...]: those on its banks (one it had once, still
+    in its folder, isn't one)."""
     try:
-        names = sorted(n for n in os.listdir(folder or starter_dir()) if n.lower().endswith(".wav"))
+        names = set(os.listdir(folder or starter_dir()))
     except OSError:
         return []
-    return [STARTER + n for n in names]
+    return [STARTER + n for n in sorted(f"{s}.wav" for _, pads in STARTER_BANKS for s in pads.values()) if n in names]
 
 
 def is_starter(sid):
@@ -208,12 +208,13 @@ def named_apart(banks):
 
 def arrange(text, yours, starters):
     """The banks as they are now: (banks, off, placed). banks: [{"name", "pads": {button: sound or None}}]. text:
-    what static/soundboard.txt says (None: there's none yet, and the starter pack is on its three banks). A sound
+    what static/soundboard.txt says (None: there's none yet, and the starter pack is on its two banks). A sound
     that isn't there any more is on no button; a sound on two buttons keeps the first. Each of yours that's on no
     button, and wasn't taken off one, goes on the first free button of My sounds (My sounds 2... as each fills):
     placed, the ones this put there just now (something to write the file for). A bank of the starter pack that the
     file's never been offered (packs_seen: one that came with an update) is added, after the pack's others: its
-    sounds are among placed too. No banks at all: an empty My sounds."""
+    sounds are among placed too. One the pack hasn't got any more, in a file from when it had: gone, if there's nothing
+    of yours on it. No banks at all: an empty My sounds."""
     yours = [n for n in yours if sound_name(n)]
     have = set(starters) | set(yours)
     if text is None:
@@ -230,6 +231,8 @@ def arrange(text, yours, starters):
             seen.add(row[pad])
         banks.append({"name": name, "pads": row})
     seen.discard(None)
+    if text is not None and packs_seen(text) & set(PACK_GONE):   # (since written again: a bank of yours by that name)
+        banks = [b for b in banks if any(b["pads"].values()) or b["name"].rstrip(" 0123456789") not in PACK_GONE]
     named_apart(banks)
     mine = set(yours)
     off = [n for n in dict.fromkeys(off) if n in mine and n not in seen]
@@ -389,7 +392,7 @@ def starters_off(banks, starters):
 
 def starter_back(banks, starters):
     """The starter pack's sounds that are on no button, put back on buttons: each on its own in its own bank
-    (Starter, Drums, Arcade) if that's free, else on that bank's first free one; those there's no room for (or whose
+    (Drums, Calm) if that's free, else on that bank's first free one; those there's no room for (or whose
     bank's gone) in a new bank of that name. (How many went back, the first bank that got one.)"""
     left, count, first = set(starters_off(banks, starters)), 0, None
     for name, pads in STARTER_BANKS:

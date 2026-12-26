@@ -567,8 +567,8 @@
   .cam-meta > div { flex: 1; min-width: 0; }
   .cam-meta .t { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cam-meta .s { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cam-look { flex: none; padding: 5px 12px; font-size: 13.5px; }
-  .cam-look:disabled { color: var(--accent); border-color: rgba(var(--accent-rgb), .45); cursor: default; }
+  .ib.cam-look { flex: none; }
+  .ib.cam-look:disabled, .ib.cam-look:disabled:hover { color: var(--accent); opacity: 1; }
   .cam-said { display: flex; flex-direction: column; gap: 6px; }
   .cam-said .bub { max-width: 100%; font-size: 14.5px; }
   .cam-note { padding-left: 4px; font-size: 12.5px; color: var(--muted); }
@@ -1569,6 +1569,8 @@ const ICONS = {
   swapLR: I('<path d="M4 8.5h15m-3.5-3.5 3.5 3.5-3.5 3.5"/><path d="M20 15.5H5m3.5-3.5L5 15.5 8.5 19"/>'),
   swapUD: I('<path d="M8.5 4v15M5 15.5 8.5 19l3.5-3.5"/><path d="M15.5 20V5M12 8.5 15.5 5 19 8.5"/>'),
   x: I('<path d="M6 6l12 12M18 6 6 18"/>', 14),
+  bot: I('<rect x="4.5" y="8" width="15" height="11.5" rx="3.5"/>'
+    + '<path d="M12 8V4.5M9.3 12.6v2M14.7 12.6v2M2.5 12.5v3M21.5 12.5v3"/><circle cx="12" cy="3.6" r="1.1"/>'),
   cast: I('<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10.2 8.3 4 2.2-4 2.2z" fill="currentColor"/>'),
   play: I('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>', 16),
   playBig: I('<path d="M8.5 5.2v13.6l11-6.8z" fill="currentColor" stroke="none"/>', 22),
@@ -3642,8 +3644,9 @@ function camCard(c, showing, found) {
     meta.append(add);
   } else {
     if (CAMS.bot) {
-      const look = button("chip cam-look", "Describe");
-      look.title = "Your bot says what " + c.name + " sees, out loud on the Pi";
+      const look = button("ib cam-look");                     // (Describe)
+      look.innerHTML = ICONS.bot; look.title = "Your bot says what " + c.name + " sees, out loud on the Pi";
+      look.setAttribute("aria-label", look.title);
       look.onclick = () => camDescribe(c);
       meta.append(look);
     }
@@ -3705,7 +3708,7 @@ function showSaid(addr) {
 function saidInto(card, addr) {
   const s = CAMS.said[addr];
   const look = card.querySelector(".cam-look");
-  if (look) { look.disabled = !!(s && s.busy); look.textContent = s && s.busy ? "Looking…" : "Describe"; }
+  if (look) look.disabled = !!(s && s.busy);                  // (lit while it looks)
   const was = card.querySelector(".cam-said");
   if (was) was.remove();
   if (!s) return;
@@ -5863,7 +5866,7 @@ function sbDrawList() {
   SB.pack.textContent = "";
   if (pack.length) {
     const ph = el("div", "sb-pack-h");
-    ph.append(el("h4", "", "Starter pack"));
+    ph.append(el("h4", "", "Pietato's sounds"));
     if (d.starters_off) {
       const back = button("linkbtn", d.starters_off === 1 ? "Put the one on no button back" : "Put the " + d.starters_off + " on no button back");
       back.onclick = async () => { const r = await sbDo({ do: "starter" }); if (r) sbBank(r.bank); };

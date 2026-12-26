@@ -156,6 +156,8 @@ SETTINGS_DEFAULT = {"wallpaper": "Midnight", "picture": "", "accent": "Blue", "l
                     "bounce_speed": "0.80", "bounce_space": "4", "bounce_tone": "5",
                     "bounce_drone": "0",              # (...its Bounce: screens/bounce.py)
                     "seq_tune": "", "seq_sounds": "",  # (...its Sequencer: screens/sequencer.py)
+                    "seq_parts": "", "board_late": "",   # (...the steps your other Pietatos had in it, and how late
+                                                         #  what the sound's played through is: screens/seqlong.py)
                     "oled": "Off", "eink": "Off", "hat_flip": "Off", "dualeye": "Off",
                     "lcd": "Off", "lcd_board": "1.69 LCD", "lcd_turn": "Off",   # (a 1.69 inch LCD: screens/lcd.py)
                     "lcd_led": "Off", "lcd_led_colour": "Accent", "lcd_led_rgb": ""}

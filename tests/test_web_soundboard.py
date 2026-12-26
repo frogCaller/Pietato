@@ -18,7 +18,7 @@ import numpy as np
 import pietato_all as g
 import pitato.soundbank as SBK
 MY = len(SBK.STARTER_BANKS)                            # (which bank My sounds is, after the pack's own)
-PACK = [n for n, _ in SBK.STARTER_BANKS]               # (Starter, Drums, Arcade, Calm)
+PACK = [n for n, _ in SBK.STARTER_BANKS]               # (Drums, Calm)
 from werkzeug.serving import make_server
 
 S = SP + "/t_web_soundboard"
@@ -85,9 +85,9 @@ d = r.get_json()
 check(f"the page asks for the Soundboard: its banks ({[b['name'] for b in d['banks']]}), eight buttons each "
       f"({d['pads']}), every sound there is ({len(d['sounds'])}, the starter pack's marked so) with the button it's on; "
       f"nothing written for that", r.status_code == 200 and [b["name"] for b in d["banks"]] == PACK
-      and PACK == ["Starter", "Drums", "Arcade", "Calm"]
-      and d["pads"] == list(SBK.PADS) and len(d["sounds"]) == 32 and all(s.get("starter") for s in d["sounds"])
-      and at(d, "Starter/Ding.wav") == [0, "a"] and d["starters_off"] == 0 and d["folder"] == "~/Soundboard"
+      and PACK == ["Drums", "Calm"]
+      and d["pads"] == list(SBK.PADS) and len(d["sounds"]) == 16 and all(s.get("starter") for s in d["sounds"])
+      and at(d, "Starter/Snare.wav") == [0, "a"] and d["starters_off"] == 0 and d["folder"] == "~/Soundboard"
       and not os.path.exists(FILED) and os.path.isdir(FOLDER))
 check("...only the page asks (its own word with each request, which another site can't add); not another site at all",
       c.get("/api/soundboard").status_code == 403
@@ -134,8 +134,9 @@ check(f"...one too big, or one more than it takes: said, nothing kept ({r.status
       and sorted(os.listdir(FOLDER)) == ["Laugh.wav", "laugh 2.WAV"] and c.put("/api/soundboard/sound?name=e.wav", data=b"", headers=H).status_code == 400)
 r = c.put("/api/soundboard/sound?name=Drop.ogg&bank=0&pad=a", data=b"OggS" + bytes(60), headers=H)
 d = r.get_json()
-check(f"one dropped on a button: on it ({d['banks'][0]['pads']['a']}); what was there, on no button ({at(d, 'Starter/Ding.wav')})",
-      d["banks"][0]["pads"]["a"] == "Drop.ogg" and at(d, "Starter/Ding.wav") is None and d["starters_off"] == 1
+check(f"one dropped on a button: on it ({d['banks'][0]['pads']['a']}); what was there, on no button "
+      f"({at(d, 'Starter/Snare.wav')})",
+      d["banks"][0]["pads"]["a"] == "Drop.ogg" and at(d, "Starter/Snare.wav") is None and d["starters_off"] == 1
       and not any(v == "Drop.ogg" for v in d["banks"][MY]["pads"].values()))
 r = c.get("/api/soundboard/sound?id=Laugh.wav")
 r2 = c.get("/api/soundboard/sound?id=Starter/Kick.wav")
@@ -160,17 +161,18 @@ d = c.get("/api/soundboard", headers=H).get_json()
 r = ask(do="put", id="Laugh.wav", bank=1, pad="x")
 d = r.get_json()
 check(f"a sound put on a button with one on it: there ({d['banks'][1]['pads']['x']}); the one that was comes off "
-      f"({at(d, 'Starter/Clap.wav')}), and the button it left is free", d["banks"][1]["pads"]["x"] == "Laugh.wav"
-      and at(d, "Starter/Clap.wav") is None and d["banks"][MY]["pads"]["up"] is None)
+      f"({at(d, 'Starter/Bell.wav')}), and the button it left is free", d["banks"][1]["pads"]["x"] == "Laugh.wav"
+      and at(d, "Starter/Bell.wav") is None and d["banks"][MY]["pads"]["up"] is None)
 d = ask(do="put", id="Laugh.wav", bank=1, pad="y", swap=True).get_json()
 check(f"...from one button to another (the page says which): the two change places ({d['banks'][1]['pads']['x']}, "
-      f"{d['banks'][1]['pads']['y']})", d["banks"][1]["pads"]["y"] == "Laugh.wav" and d["banks"][1]["pads"]["x"] == "Starter/Cowbell.wav")
+      f"{d['banks'][1]['pads']['y']})", d["banks"][1]["pads"]["y"] == "Laugh.wav" and d["banks"][1]["pads"]["x"]
+      == "Starter/Pluck.wav")
 d = ask(do="put", id="laugh 2.WAV", bank=1, pad="y").get_json()
 d2 = c.get("/api/soundboard", headers=H).get_json()
 check(f"...one of yours that comes off a button stays off (on no button: {at(d, 'Laugh.wav')}), at the next look too",
       at(d, "Laugh.wav") is None and at(d2, "Laugh.wav") is None and "off = Laugh.wav" in open(FILED).read())
 d = ask(do="bank_put", id="Laugh.wav", bank=MY).get_json()
-r = ask(do="bank_put", id="Starter/Ding.wav", bank=2)
+r = ask(do="bank_put", id="Starter/Snare.wav", bank=1)
 check(f"onto a bank: its first free button ({at(d, 'Laugh.wav')}), and no longer among those taken off; a full bank "
       f"says so ({r.status_code}: {r.get_json().get('error')})", at(d, "Laugh.wav") == [MY, "up"]
       and "off = Laugh.wav" not in open(FILED).read() and r.status_code == 409 and "full" in r.get_json()["error"])
@@ -187,7 +189,8 @@ d = ask(do="rename", id="Big laugh.WAV", name="Ha ha.wav").get_json()
 check(f"...one on a button: on it still, by its new name ({d['banks'][MY]['pads']['b']})",
       d["id"] == "Ha ha.WAV" and d["banks"][MY]["pads"]["b"] == "Ha ha.WAV")
 codes = {k: ask(do="rename", id=i, name=n).status_code for k, (i, n) in {
-    "to one there is": ("Ha ha.WAV", "LAUGH"), "a starter": ("Starter/Ding.wav", "Dong"), "no name": ("Ha ha.WAV", "  "),
+    "to one there is": ("Ha ha.WAV", "LAUGH"), "a starter": ("Starter/Snare.wav", "Dong"), "no name": ("Ha ha.WAV",
+            "  "),
     "a path": ("Ha ha.WAV", "../../x"), "one that isn't": ("Nope.wav", "x")}.items()}
 check(f"...not to a name there is, not to none; the starter pack's keep theirs ({codes}); a path in a name is just "
       f"letters ({sorted(os.listdir(FOLDER))})", codes["to one there is"] == 409 and codes["a starter"] == 404
@@ -199,9 +202,10 @@ for n in gone:
     r = ask(do="delete", id=n)
 d = r.get_json()
 check(f"deleted: the file gone, and off its button ({sorted(os.listdir(FOLDER))}); the starter pack's can't be "
-      f"({ask(do='delete', id='Starter/Ding.wav').status_code})", sorted(os.listdir(FOLDER)) == ["Drop.ogg", "Laugh.wav"]
-      and all(at(d, n) == "gone" for n in gone) and ask(do="delete", id="Starter/Ding.wav").status_code == 404
-      and os.path.exists(ROOT + "/pitato/sounds/Ding.wav"))
+      f"({ask(do='delete', id='Starter/Snare.wav').status_code})", sorted(os.listdir(FOLDER)) == ["Drop.ogg",
+              "Laugh.wav"]
+      and all(at(d, n) == "gone" for n in gone) and ask(do="delete", id="Starter/Snare.wav").status_code == 404
+      and os.path.exists(ROOT + "/pitato/sounds/Snare.wav"))
 r = ask(do="bank_add", name="Party [1]\n")
 d = r.get_json()
 n = d["bank"]
@@ -217,8 +221,8 @@ r = ask(do="starter")
 d = r.get_json()
 check(f"the starter pack's put back on buttons: all of them ({[b['name'] for b in d['banks']]}, {d['starters_off']} on "
       f"none); again: nothing to do ({ask(do='starter').status_code})", d["starters_off"] == 0
-      and [b["name"] for b in d["banks"]][-1] == "Starter" and at(d, "Starter/Clap.wav") == [1, "y"]
-      and at(d, "Starter/Ding.wav") == [MY + 1, "a"]
+      and [b["name"] for b in d["banks"]][-1] == "Drums" and at(d, "Starter/Bell.wav") == [1, "y"]
+      and at(d, "Starter/Snare.wav") == [MY + 1, "a"]
       and ask(do="starter").status_code == 409)
 r = c.put("/api/soundboard/sound?rec=1", data=wav(1.0, 44100, lead=0.7, amp=3000), headers=H)
 d = r.get_json()
@@ -277,16 +281,16 @@ if safe:
     os.makedirs(w2.HOME); os.makedirs(w2.STATIC)
     c2 = w2.app.test_client()
     d2 = c2.get("/api/soundboard", headers=H).get_json() or {}
-    heard = c2.get("/api/soundboard/sound?id=Starter/Ding.wav")
+    heard = c2.get("/api/soundboard/sound?id=Starter/Snare.wav")
     kept = c2.put("/api/soundboard/sound?name=Mine.wav", data=wav(), headers=H)
     where = os.path.relpath(w2.soundbank().__file__, T)
     files = sorted(os.listdir(T + "/pitato/sounds"))
 check(f"installed as setup.sh does (the page's server on its own, pitato's folder beside it: {where}): the Soundboard "
       f"there too, the starter pack with its credits ({len(d2.get('sounds', []))} sounds of {len(files)} files), one "
       f"heard, one of yours kept", safe and where == "pitato/soundbank.py" and not os.path.exists(T + "/soundbank.py")
-      and len(d2.get("sounds", [])) == 32 and [b["name"] for b in d2.get("banks", [])] == PACK
-      and "CREDITS.txt" in files and len([n for n in files if n.endswith(".wav")]) == 32
-      and heard.status_code == 200 and heard.data == open(ROOT + "/pitato/sounds/Ding.wav", "rb").read()
+      and len(d2.get("sounds", [])) == 16 and [b["name"] for b in d2.get("banks", [])] == PACK
+      and "CREDITS.txt" in files and len([n for n in files if n.endswith(".wav")]) == 16
+      and heard.status_code == 200 and heard.data == open(ROOT + "/pitato/sounds/Snare.wav", "rb").read()
       and kept.status_code == 200 and os.listdir(S + "/home/installed/Soundboard") == ["Mine.wav"]
       and "up = Mine.wav" in open(S + "/static_installed/soundboard.txt").read())
 
@@ -348,14 +352,14 @@ URL = f"http://127.0.0.1:{web.server_port}"
 opened = c.post("/api/pi/open", json={"app": "Soundboard"}, headers=H)
 check(f"media mode's Sequencer app, opened by what it was called before, the Soundboard ({opened.get_json()}): its "
       f"player running, its sounds ready",
-      until(lambda: m.board is not None and m.board.proc is not None and len(m.board.ready) == 32, 15))
+      until(lambda: m.board is not None and m.board.proc is not None and len(m.board.ready) == 16, 15))
 b = m.board
 d = c.get("/api/soundboard", headers=H).get_json()
 lp = d.get("loop")
 check(f"its loop, as media mode has it, with the banks and sounds ({lp}): none yet, its tempo, length, snapping and "
       f"click as they're set, the Soundboard open on the Pi, no others in time with it",
       lp == {"bpm": 100, "bars": 2, "snap": "On", "click": "On", "layers": 0, "rec": False, "open": True, "with": [],
-             "bpms": [40, 240], "lengths": [1, 2, 4]} and len(d["banks"]) >= 3)
+             "bpms": [40, 240], "lengths": [1, 2, 4]} and [b_["name"] for b_ in d["banks"]] == PACK)
 r = ask(do="loop", bpm=126, bars=4, snap="Off")
 lp = (r.get_json() or {}).get("loop") or {}
 check(f"...a new tempo, length and snapping from the page: media mode's at once ({lp.get('bpm')}, {lp.get('bars')}, "
@@ -478,7 +482,8 @@ from playwright.async_api import async_playwright
 async def browse():
     async with async_playwright() as pw:
         br = await pw.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
-        ctx = await br.new_context(viewport={"width": 1180, "height": 900}, permissions=["microphone"])
+        # (as tall as its buttons, your sounds and Pietato's are: what's dragged and where it goes, both on it at once)
+        ctx = await br.new_context(viewport={"width": 1180, "height": 1300}, permissions=["microphone"])
         pg = await ctx.new_page()
         oops = []
         pg.on("pageerror", lambda e: oops.append(str(e)))
@@ -488,11 +493,15 @@ async def browse():
         await pg.click(".ltab:has-text('Soundboard')")
         await pg.wait_for_selector(".sb-pad", timeout=10000)
         got = await pg.evaluate(LOOK)
+        words = await pg.inner_text(".sb")
+        check(f"...no Starter or Arcade there any more, nor any of their sounds",
+              not [w for w in ("Starter", "Arcade", "Air horn", "Buzzer", "Applause", "Laser", "Siren", "Explosion")
+                   if w in words] and "Pietato's sounds" in words)
         check(f"the page: Soundboard in its Library ({'Soundboard' in tabs}); its banks ({got['banks']}), the first one's "
               f"eight buttons with their sounds ({got['pads']}), none of your own yet ({got['sub']!r}), the starter "
               f"pack's listed under ({got['pack']})", "Soundboard" in tabs and got["banks"] == PACK
-              and got["bank"] == "Starter" == got["title"]
-              and got["pads"] == dict(SBK.STARTER_BANKS)["Starter"] and got["mine"] == [] and got["pack"] == 32
+              and got["bank"] == "Drums" == got["title"]
+              and got["pads"] == dict(SBK.STARTER_BANKS)["Drums"] and got["mine"] == [] and got["pack"] == 16
               and got["sub"] == "Yours go in ~/Soundboard")
         bx = got["boxes"]
         check("...the buttons laid out as on a controller: the d-pad's on the left (up, left and right, down), X, Y, A "
@@ -519,25 +528,27 @@ async def browse():
               here and on_pi("Laugh.wav") == ("My sounds", "up")
               and until(lambda: {"Laugh.wav", "Wilhelm scream.wav"} <= set(b.ready), 5))
         # dragging
-        await pg.click(".sb-bank:has-text('Starter')")
+        await pg.click(".sb-bank:has-text('Drums')")
         await pg.drag_and_drop(".sb-row[data-id='Laugh.wav']", ".sb-pad[data-pad='a']")
         await pg.wait_for_function("document.querySelector('.sb-pad[data-pad=a] .sb-name').textContent === 'Laugh'", timeout=6000)
         got = await pg.evaluate(LOOK)
-        ding = await pg.evaluate("document.querySelector(\".sb-row[data-id='Starter/Ding.wav'] .sb-where\").textContent")
+        ding = await pg.evaluate("document.querySelector(\".sb-row[data-id='Starter/Snare.wav'] "
+                                 ".sb-where\").textContent")
         check(f"a sound dragged from the list onto a button: on it ({got['pads']['a']}); what was there, on no button "
               f"({ding!r}); on the Pi too ({on_pi('Laugh.wav')})", got["pads"]["a"] == "Laugh" and ding == "On no button"
-              and until(lambda: on_pi("Laugh.wav") == ("Starter", "a") and on_pi("Starter/Ding.wav") is None, 1.5))
+              and until(lambda: on_pi("Laugh.wav") == ("Drums", "a") and on_pi("Starter/Snare.wav") is None, 1.5))
         await pg.drag_and_drop(".sb-pad[data-pad='a']", ".sb-pad[data-pad='b']")
         await pg.wait_for_function("document.querySelector('.sb-pad[data-pad=b] .sb-name').textContent === 'Laugh'", timeout=6000)
         got = await pg.evaluate(LOOK)
         check(f"...from one button onto another: the two change places ({got['pads']['a']}, {got['pads']['b']})",
-              got["pads"]["a"] == "Buzzer" and got["pads"]["b"] == "Laugh"
-              and until(lambda: on_pi("Starter/Buzzer.wav") == ("Starter", "a"), 1.5))
-        await pg.drag_and_drop(".sb-row[data-id='Starter/Ding.wav']", ".sb-bank:has-text('My sounds')")
+              got["pads"]["a"] == "Kick" and got["pads"]["b"] == "Laugh"
+              and until(lambda: on_pi("Starter/Kick.wav") == ("Drums", "a"), 1.5))
+        await pg.drag_and_drop(".sb-row[data-id='Starter/Snare.wav']", ".sb-bank:has-text('My sounds')")
         await pg.wait_for_function("document.querySelector('.sb-bank[aria-selected=true]').textContent === 'My sounds'", timeout=6000)
         got = await pg.evaluate(LOOK)
         check(f"...onto a bank: its first free button, and that bank shown ({got['pads']})",
-              got["bank"] == "My sounds" and got["pads"]["up"] == "Ding" and until(lambda: on_pi("Starter/Ding.wav") == ("My sounds", "up"), 1.5))
+              got["bank"] == "My sounds" and got["pads"]["up"] == "Snare" and until(lambda: on_pi("Starter/Snare.wav")
+                      == ("My sounds", "up"), 1.5))
         await pg.drag_and_drop(".sb-row[data-id='Wilhelm scream.wav']", ".sb-bank:has-text('Drums')")
         await pg.wait_for_timeout(500)
         got = await pg.evaluate(LOOK)
@@ -545,7 +556,7 @@ async def browse():
               and on_pi("Wilhelm scream.wav") == ("My sounds", "left"))
         await pg.click(".sb-pad[data-pad='up'] .sb-off", force=True)
         await pg.wait_for_function("document.querySelector('.sb-pad[data-pad=up]').classList.contains('free')", timeout=6000)
-        check("a button's ×: its sound taken off it", until(lambda: on_pi("Starter/Ding.wav") is None, 1.5))
+        check("a button's ×: its sound taken off it", until(lambda: on_pi("Starter/Snare.wav") is None, 1.5))
         # files dropped: on the page, and on a button
         await pg.evaluate(DROP, [None, "Drop.wav", list(open(S + "/up/Drop.wav", "rb").read())])
         await pg.wait_for_selector(".sb-row[data-id='Drop.wav']", timeout=8000)
@@ -553,13 +564,13 @@ async def browse():
         check(f"a file dropped anywhere on the page: a sound, on My sounds' next free button ({got['pads']}); the page "
               f"stays here (not off to Files: {got['hash']})", got["pads"]["up"] == "Drop" and got["hash"] == "#library"
               and "Drop.wav" in os.listdir(FOLDER) and until(lambda: on_pi("Drop.wav") == ("My sounds", "up"), 1.5))
-        await pg.click(".sb-bank:has-text('Arcade')")
+        await pg.click(".sb-bank:has-text('Calm')")
         await pg.evaluate(DROP, [".sb-pad[data-pad='x']", "Onto.wav", list(open(S + "/up/Onto.wav", "rb").read())])
         await pg.wait_for_selector(".sb-row[data-id='Onto.wav']", timeout=8000)
         got = await pg.evaluate(LOOK)
-        check(f"...dropped on a button: on that one ({got['pads']['x']}, in {got['bank']})", got["bank"] == "Arcade"
-              and got["pads"]["x"] == "Onto" and until(lambda: on_pi("Onto.wav") == ("Arcade", "x"), 1.5)
-              and on_pi("Starter/Power up.wav") is None)
+        check(f"...dropped on a button: on that one ({got['pads']['x']}, in {got['bank']})", got["bank"] == "Calm"
+              and got["pads"]["x"] == "Onto" and until(lambda: on_pi("Onto.wav") == ("Calm", "x"), 1.5)
+              and on_pi("Starter/Bell.wav") is None)
         # heard here
         await pg.click(".sb-pad[data-pad='x']")
         await pg.wait_for_function("document.querySelectorAll('.sb-pad.playing').length === 1", timeout=5000)
@@ -572,12 +583,13 @@ async def browse():
             gone = False
         check(f"a button clicked: its sound plays here, in the browser, the button lit while it does ({got['playing']}; "
               f"its row in the list too: {row}), and not after", got["playing"] == ["x"] and row and gone)
-        await pg.click(".sb-row[data-id='Starter/Applause.wav'] .sb-play")
-        await pg.wait_for_function("document.querySelector(\".sb-row[data-id='Starter/Applause.wav']\").classList.contains('playing')", timeout=5000)
-        await pg.click(".sb-row[data-id='Starter/Applause.wav'] .sb-play")
+        await pg.click(".sb-row[data-id='Starter/Bowl.wav'] .sb-play")
+        await pg.wait_for_function("document.querySelector(\".sb-row[data-id='Starter/Bowl.wav']\")"
+                                   ".classList.contains('playing')", timeout=5000)
+        await pg.click(".sb-row[data-id='Starter/Bowl.wav'] .sb-play")
         await pg.wait_for_timeout(200)
         check("...a sound's own button in the list plays it, and stops it", not await pg.evaluate(
-            "document.querySelector(\".sb-row[data-id='Starter/Applause.wav']\").classList.contains('playing')"))
+            "document.querySelector(\".sb-row[data-id='Starter/Bowl.wav']\").classList.contains('playing')"))
         # renamed, deleted
         await pg.click(".sb-row[data-id='Wilhelm scream.wav'] .linkbtn:has-text('Rename')")
         await pg.fill(".sb-row .sb-in", "Scream")
@@ -636,8 +648,8 @@ async def browse():
         await pg.click(".sb-pack-h .linkbtn")
         await pg.wait_for_function("!document.querySelector('.sb-pack-h .linkbtn')", timeout=6000)
         check(f"the starter pack's that are on no button ({back!r}): put back on their own buttons",
-              back == "Put the 2 on no button back" and until(lambda: on_pi("Starter/Ding.wav") is not None
-                                                             and on_pi("Starter/Power up.wav") is not None, 1.5))
+              back == "Put the 2 on no button back" and until(lambda: on_pi("Starter/Snare.wav") is not None
+                                                             and on_pi("Starter/Bell.wav") is not None, 1.5))
         # a recording, with the browser's microphone (Chromium's pretend one: a beep now and then)
         n_before = len(os.listdir(FOLDER))
         await pg.click(".sb-do .btn2:has-text('Record')")

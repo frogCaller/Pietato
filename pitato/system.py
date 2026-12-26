@@ -1,6 +1,8 @@
 """This Pi (or PC): its temperature, throttling and the rest of System's numbers, and WiFi (NetworkManager)."""
 import collections
+import functools
 import glob
+import hashlib
 import os
 import re
 import shutil
@@ -136,6 +138,27 @@ def is_pc():
     """A computer of your own (Intel or AMD, with Ubuntu or Debian) rather than a Pi: no Pi model, and its firmware's
     own description of itself. (Never an RK3326 handheld: pitato/handheld.py's.)"""
     return "Raspberry Pi" not in read_file(PI_MODEL) and os.path.isdir(DMI) and not is_handheld()
+
+
+SERIAL_FILES = ("/proc/device-tree/serial-number", "/sys/class/dmi/id/product_uuid")   # a Pi's own number, a PC's
+CARD_FILES = "/sys/class/net/*/address"        # ...and its network cards' addresses
+
+
+@functools.lru_cache(maxsize=1)
+def machine_mark():
+    """A few letters for this very machine, the same every time: from its own number, or its built-in network card's
+    address (as a sum: neither can be told from it). An SD card copied to another Pi has another there. "": neither's
+    to be had."""
+    own = next((v for v in (read_file(p).strip("\0 \n") for p in SERIAL_FILES) if len(v.strip("0")) > 3), "")
+    if not own:
+        for path in sorted(glob.glob(CARD_FILES)):
+            card = os.path.dirname(path)
+            plugged = "/usb" in os.path.realpath(os.path.join(card, "device"))   # (in and out: not the machine's own)
+            if (os.path.exists(os.path.join(card, "device")) and not plugged
+                    and read_file(os.path.join(card, "addr_assign_type")) == "0"):
+                own = read_file(path)
+                break
+    return hashlib.sha256(f"pietato:{own}".encode()).hexdigest()[:12] if own else ""
 
 
 def on_pc(text):

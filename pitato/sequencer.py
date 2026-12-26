@@ -9,8 +9,10 @@ with its own; Y changes a little of it (mutated: a few cells, a few notes), as o
 is as likely to be on as it is in a tune made afresh, so however often, it's still a tune.
 This is the tune itself, and how its page is drawn: on its line, four buttons (its tempo, its key, its scale and the
 lead's sound: A on one, its next), the grid under it in one colour (the accent: a cell that's on, lit; the column the
-bar's on, outlined; the cell ◀▶▲▼ have moved to, ringed), under that two more buttons (Add a row, and Record a sound
-where there's a microphone), and then the sound as bars, low notes at the left.
+bar's on, outlined; the cell ◀▶▲▼ have moved to, ringed), under that its other buttons (Add a row, Record a sound
+where there's a microphone, Add a Pietato where there's another of yours), and then the sound as bars, low notes at the
+left. With other Pietatos in it (seqlink.py) it goes on past the sixteenth step: each page has one's sixteen, numbered
+as they come, and at the right of its buttons a block for each of them, the one playing lit.
 screens/sequencer.py has its buttons, and what it tells the Soundboard's player (its cells as part of the loop, so
 they're heard at their very moments)."""
 import math
@@ -22,6 +24,7 @@ from . import bounce as BN
 ROWS, STEPS = 4, 16              # the rows a tune starts with: three sounds and the lead (always the last row: the one
 ROWS_MOST = 8                    # whose cells are notes); and as many as it can have
 KNOB_ROW, FOOT_ROW = -1, -2      # where ◀▶▲▼ can be besides the grid's rows: on its buttons over it, or those under it
+PART_ROW = -3                    # ...and where a tap can: on one of the blocks, a Pietato each
 STEP = 0.25                      # beats to a step (a sixteenth)
 BAR = STEPS * STEP               # ...and to the whole of it (a bar)
 DRUMS = ("Starter/Kick.wav", "Starter/Snare.wav", "Starter/Hi-hat.wav")   # the three rows above the lead, to begin
@@ -30,7 +33,9 @@ LEAD = "Tones/Pluck"             # ...and the lead's sound (one of the player's 
 HEAD_BAND = 0.07                 # the column the bar's on: this much lighter than the page, from its number down
 HEAD_LIT = 0.5                   # ...its cells that are on: this much whiter than the accent (the others: just it)
 KNOBS = ("Tempo", "Key", "Scale", "Lead")   # its buttons, on its line at the top: A on one, its next
-FEET = {"add": "Add a row", "rec": "Record a sound"}   # its buttons under the grid
+FEET = {"add": "Add a row", "rec": "Record a sound", "pie": "Add a Pietato"}   # its buttons under the grid
+PART_W, PART_H = (26, 34), (9, 11)   # px: a Pietato's block at their right, at most, and how tall it is
+PART_GAP = (4, 6)                # ...and between one and the next
 FOOT_H = (26, 30)                # px: how tall they are (on a small screen, on a big one),
 FOOT_GAP = (9, 14)               # ...how far under the grid,
 BARS_GAP = (12, 20)              # ...and between them and the bars under them
@@ -38,6 +43,7 @@ BARS_LEAST = (34, 44)            # the bars' box, at least: with a lot of rows, 
 CELL_LEAST = 18                  # ...but no less than this
 TEMPOS = (60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160)   # ...the Tempo one's, round and round (START's card:
                                  # any tempo)
+LATE_STEP, LATE_MOST = 5, 400    # milliseconds: Play earlier's steps (what it's played through is late), and the most
 GAINS = (0.6, 0.5, 0.4)          # how loud each row's played, of its sound as it is: a mix (the starter kick and
 #                                  snare are as loud as a sound can be: three sounds at once that loud are too much)
 MORE_GAIN, LEAD_GAIN = 0.6, 0.85   # ...a row that's been added, and the lead
@@ -179,6 +185,14 @@ def step_at(clock, now):
     return int(math.floor((b0 + (now - t0) * bpm / 60.0) / STEP)) % STEPS
 
 
+def where(view, now):
+    """Whose steps the bar's on at a moment (0: the first's), and which of the sixteen, as the page has them (view: the
+    beat, how many of them there are, and the beat the first one's begin at)."""
+    bpm, b0, t0 = view["clock"]
+    step = math.floor((b0 + (now - t0) * bpm / 60.0 - view.get("on", 0.0)) / STEP + 1e-9)
+    return divmod(int(step) % (STEPS * view.get("parts", (0, 1))[1]), STEPS)
+
+
 def next_step_in(clock, now):
     """Seconds till the bar's on its next step."""
     bpm, b0, t0 = clock
@@ -261,13 +275,20 @@ def draw_note(d, x, y, cw, ch, name, high, font, ink=(16, 19, 23)):
         d.ellipse((cx - r, top - r, cx + r, top + r), fill=ink)
 
 
-def draw_steps(d, lay, fonts, lit=None):
-    """The steps' numbers over the grid, 1 to 16: each beat's first brighter, and the one the bar's on (lit)."""
+def draw_steps(d, lay, fonts, lit=None, first=0):
+    """The steps' numbers over the grid, 1 to 16 (first: how many come before them, on other Pietatos): each beat's
+    first brighter, and the one the bar's on (lit)."""
     from .theme import BODY, MUTED, TEXT
     for c, x in enumerate(lay["xs"]):
         beat = c % 4 == 0
-        d.text((x + lay["cw"] / 2, lay["nums"]), str(c + 1), font=fonts["step_b" if beat or c == lit else "step"],
-               fill=TEXT if c == lit else BODY if beat else MUTED, anchor="mm")
+        d.text((x + lay["cw"] / 2, lay["nums"]), str(first + c + 1),
+               font=fonts["step_b" if beat or c == lit else "step"], fill=TEXT if c == lit else BODY if beat else MUTED,
+               anchor="mm")
+
+
+def first_of(view):
+    """How many steps come before the page's own, on other Pietatos."""
+    return STEPS * view.get("parts", (0, 1))[0]
 
 
 def draw_grid(img, d, lay, view, fonts, tiles):
@@ -278,7 +299,7 @@ def draw_grid(img, d, lay, view, fonts, tiles):
     cw, ch = lay["cw"], lay["ch"]
     dark, dark2 = co_mix(BG, ROW, 0.9), co_mix(BG, ROW, 0.6)
     radius, lead = corner(cw, ch), len(view["grid"]) - 1
-    draw_steps(d, lay, fonts)
+    draw_steps(d, lay, fonts, first=first_of(view))
     m = 4 if cw < 40 else 5                             # (half its mark's side)
     for r, y in enumerate(lay["ys"]):
         mine = view["cursor"][0] == r
@@ -344,8 +365,58 @@ def foot_boxes(lay, view, fonts, big):
 
 
 def foot_at(view_feet, c):
-    """Which of them ◀▶ are on, at step c (each has half the steps): its number."""
-    return min(max(0, len(view_feet) - 1), c * 2 // STEPS)
+    """Which of them ◀▶ are on, at step c (each has its share of the steps, two of them half each): its number."""
+    n = max(2, len(view_feet))
+    return min(max(0, len(view_feet) - 1), c * n // STEPS)
+
+
+def foot_step(view_feet, k):
+    """...and the step that's on the k-th of them."""
+    n = max(2, len(view_feet))
+    return (k * STEPS + n - 1) // n
+
+
+def foot_next(view_feet, c, way):
+    """...and the step ◀▶ go to from c: on the next of them, or the one before, as far into its share as c is."""
+    k = foot_at(view_feet, c)
+    to = (k + way) % len(view_feet)
+    return min(foot_step(view_feet, to + 1) - 1, foot_step(view_feet, to) + c - foot_step(view_feet, k))
+
+
+def part_boxes(lay, view, boxes, big):
+    """The blocks at the right of its buttons, one for each Pietato in it (none, on its own; boxes: its buttons'):
+    [their boxes], as wide as there's room for."""
+    n = view.get("parts", (0, 1))[1]
+    if n < 2 or lay["feet"] is None:
+        return []
+    right, gap = lay["xs"][-1] + lay["cw"], PART_GAP[big]
+    left = boxes[-1][2] + 14 if boxes else lay["feet"][0]
+    w = min(PART_W[big], (right - left - (n - 1) * gap) / n)
+    if w < 5:
+        return []
+    top = lay["feet"][1] + (FOOT_H[big] - PART_H[big]) / 2
+    return [(round(right - (n - k) * (w + gap) + gap), round(top), round(right - (n - 1 - k) * (w + gap)),
+             round(top) + PART_H[big]) for k in range(n)]
+
+
+def draw_parts(d, boxes, view, fonts, room, playing=None):
+    """Those blocks: the one whose steps are on the page ringed, the one the bar's on (playing) lit. Before them, where
+    there's room (from room on), whose steps those are, when they're another's."""
+    from .theme import BODY, co_mix, MUTED, ROW, TEXT
+    if not boxes:
+        return
+    here = view["parts"][0]
+    for k, (x0, y0, x1, y1) in enumerate(boxes):
+        d.rounded_rectangle((x0, y0, x1 - 1, y1 - 1), radius=3,
+                            fill=view["colour"] if k == playing else co_mix(ROW, MUTED, 0.35))
+        if k == here:
+            d.rounded_rectangle((x0 - 3, y0 - 3, x1 + 2, y1 + 2), radius=5, outline=TEXT)
+    name, x = view.get("whose") or "", boxes[0][0] - 12
+    if name and playing is None:                       # (once: on the picture that's kept)
+        while len(name) > 3 and fonts["knob"].getlength(name) > x - room:
+            name = name[:-2].rstrip() + "…"
+        if fonts["knob"].getlength(name) <= x - room:
+            d.text((x, (boxes[0][1] + boxes[0][3]) / 2), name, font=fonts["knob"], fill=BODY, anchor="rm")
 
 
 def draw_feet(d, boxes, view, fonts, big):
@@ -378,7 +449,7 @@ def draw_head(img, d, lay, view, fonts, tiles, step):
     band = co_mix(BG, TEXT, HEAD_BAND)
     top = lay["nums"] - 9
     d.rounded_rectangle((x - 3, top, x + cw + 2, lay["ys"][-1] + ch + 3), radius=radius + 2, fill=band)
-    d.text((x + cw / 2, lay["nums"]), str(step + 1), font=fonts["step_b"], fill=TEXT, anchor="mm")
+    d.text((x + cw / 2, lay["nums"]), str(first_of(view) + step + 1), font=fonts["step_b"], fill=TEXT, anchor="mm")
     for r, y in enumerate(lay["ys"]):
         if view["grid"][r][step]:
             tile, mask = tiles[r][True]

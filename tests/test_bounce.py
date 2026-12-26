@@ -534,7 +534,7 @@ if not ONLY or "app" in ONLY:
     m.open_app(ai)
     m.sels[ai] = next(k for k, it in enumerate(m.tab_items()) if it["title"] == "Sequencer")
     m.press("a")
-    spin(4, lambda: m.board is not None and len(m.board.ready) == 32 and m.board.sound_ok)
+    spin(4, lambda: m.board is not None and len(m.board.ready) == 16 and m.board.sound_ok)
     b = m.board
     tap("l")                                           # (it opens on its Sequencer: L, its buttons)
     tap("start")

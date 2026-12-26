@@ -45,6 +45,8 @@ Told what to do a line of JSON at a time (stdin), it says what happens the same 
     {"do": "stop"}                                 all of them stopped
     {"do": "volume", "v": 0 to 100}
     {"do": "device", "device": aplay's -D}         where the sound goes ("": where ALSA would send it)
+    {"do": "late", "ms": 120}                      what the sound goes through plays it this much later than the sound
+                                                   card does (a TV): the loop and the notes for a moment start sooner
     {"do": "warm"}, {"do": "rest"}                 the sound card opened ready; let go of
     {"do": "rec", "mic": arecord's -D, "folder": where a recording's kept}   ("ways": 2: it has two channels, the
                                                    one that hears more kept; "rate": 44100: asked for at that)
@@ -66,6 +68,7 @@ import bisect
 import collections
 import fcntl
 import gc
+import glob
 import hashlib
 import heapq
 import itertools
@@ -73,6 +76,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import select
 import signal
 import struct
@@ -92,6 +96,8 @@ CHUNK_BYTES = CHUNK * 4
 SILENCE = bytes(CHUNK_BYTES)
 BUFFERS = ((32000, 8000), (64000, 16000), (120000, 30000))   # aplay's buffer and period (microseconds): each in turn
 BREAKS = (3, 10.0)               # ...this many breaks in the sound within this many seconds: the next, longer one
+CARDS = os.environ.get("PITATO_ASOUND") or "/proc/asound"   # the kernel's word on what's playing through each card
+CARD_ASKS = (4, 0.5)             # ...asked this many times, this many seconds apart, till it says how ours is run
 TICK = 0.004                     # seconds between looks at how full aplay's pipe is, where it can't say itself
 WATCH = 0.25                     # seconds between looks at whether aplay's still there
 F_SETPIPE_SZ, F_GETPIPE_SZ = getattr(fcntl, "F_SETPIPE_SZ", 1031), getattr(fcntl, "F_GETPIPE_SZ", 1032)
@@ -111,6 +117,7 @@ LIMIT_BACK = 0.04                # how much of the way back to full the limiter 
 DOWN = 24                        # frames it takes to turn everything down, when it's too loud together
 LEAD_SECS = 2.0                  # seconds of writes the quickest is taken from: when a frame written is heard (one
                                  # that went straight after the one before, aplay filling its buffer, says nothing)
+LATE_MOST = 1.0                  # seconds what it's played through can have it heard late, at most
 SEMIS_MOST = 24                  # semitones a sound's played higher or lower, at most
 GAIN_MOST = 1.5                  # how loud a loop's sound or a Bounce note is played, at most (of the sound as it is)
 LOOP_HITS_MOST = 2000            # sounds in a loop, at most
@@ -165,6 +172,29 @@ def gentler():
         os.nice(15)
     except OSError:
         pass
+
+
+def card_buffer(pid):
+    """How much sound the sound card's buffer holds, in seconds, as the kernel says it's run by that aplay: a card can
+    give a longer one than it's asked for, or a shorter. None: it doesn't say (Bluetooth has no card), or the card isn't
+    aplay's own (a mixer's between them, with a long buffer of its own that aplay isn't kept waiting for: it has the
+    card go on playing whatever's in it, so it never stops it)."""
+    def said(folder, name):
+        with open(os.path.join(folder, name)) as f:
+            return {k: int(v) for k, v in re.findall(r"^(\w+)\s*: (\d+)", f.read(), re.M)}
+    for path in glob.glob(CARDS + "/card*/pcm*p/sub*/status"):
+        folder = os.path.dirname(path)
+        try:
+            if said(folder, "status").get("owner_pid") != pid:
+                continue
+            run = said(folder, "hw_params")
+            if said(folder, "sw_params")["stop_threshold"] > 2 * run["buffer_size"]:
+                return None
+            secs = run["buffer_size"] / run["rate"]
+            return secs if 0.002 <= secs <= 5 else None
+        except (OSError, KeyError, ValueError, ZeroDivisionError):
+            continue                                   # (closed, or it's just opening)
+    return None
 
 
 def stop_proc(p, wait=0.4):
@@ -335,6 +365,8 @@ class Out:
         os.set_blocking(self.fd, False)
         os.set_blocking(self.err, False)
         self.started = self.looked = time.monotonic()
+        self.room = None                               # how much sound the card keeps waiting, once the kernel's said
+        self.asks, self.ask_at = CARD_ASKS[0], 0.0
 
     def fill(self):
         """Bytes waiting in the pipe (None: it can't say)."""
@@ -342,6 +374,13 @@ class Out:
             return struct.unpack("i", fcntl.ioctl(self.fd, termios.FIONREAD, b"\0\0\0\0"))[0]
         except (OSError, TypeError, ValueError):
             return None
+
+    def waits(self, now):
+        """Seconds of sound waiting at the sound card when it's full: as it's really run, or else as it was asked."""
+        if self.room is None and self.asks and now >= self.ask_at:
+            self.asks, self.ask_at = self.asks - 1, now + CARD_ASKS[1]
+            self.room = card_buffer(self.p.pid)
+        return self.room if self.room is not None else BUFFERS[self.level][0] / 1e6
 
     def write(self, data):
         """True: taken. False: not now (the pipe's full), or never again (gone)."""
@@ -538,6 +577,8 @@ class Player:
         self.wrote_at = None                           # ...and when the last chunk was
         self.lead = collections.deque()                # (when, when its first frame was written) the quickest lately
         self.base = None                               # ...and so when aplay's first frame is heard (monotonic)
+        self.late = 0.0                                # ...and how much later what it's played through has it heard
+        self.loop_to = None                            # the beat the chunk before this one went up to
         self.loop = None                               # the loop (loop_from), played round and round
         self.bounce_wait = []                          # Bounce's notes waiting for their time: (when, n, samples...)
         self.bounce_n = itertools.count()
@@ -717,7 +758,7 @@ class Player:
             return
         if now - out.started > 0.35:
             self.fails = 0
-            self.sound(True, (BUFFERS[out.level][0] // 1000, out.paced))
+            self.sound(True, (round(out.waits(now) * 1000), out.paced))
 
     def feed(self, room=False):
         """The next chunk mixed and written, if aplay's pipe is ready for it: empty, when it's paced (room: select
@@ -785,8 +826,8 @@ class Player:
     def heard_from(self, now, out):
         """A chunk's been written: when aplay's first frame is heard, from the quickest of the writes lately that
         waited for aplay to take the one before (one written late, the Pi busy, says nothing of when it's heard; nor
-        does one aplay took at once, filling its buffer). aplay takes a chunk, waits a period for room for it, and
-        it's heard its buffer after that."""
+        does one aplay took at once, filling its buffer). aplay has just filled the card's buffer, and taken that
+        chunk: this one's heard after both."""
         if self.wrote_at is not None and now - self.wrote_at >= CHUNK / RATE / 2:
             v = now - self.fed / RATE
             lead = self.lead
@@ -795,24 +836,26 @@ class Player:
             lead.append((now, v))
             while lead[0][0] < now - LEAD_SECS:
                 lead.popleft()
-            buffer, period = BUFFERS[out.level]
-            self.base = lead[0][1] + (buffer + period) / 1e6
+            self.base = lead[0][1] + out.waits(now) + CHUNK / RATE
         self.wrote_at = now
         self.fed += CHUNK
 
     def loop_due(self):
         """The loop's sounds (and its clicks) heard in the chunk about to be mixed: started at their very frames."""
-        lp = self.loop
+        lp, was, self.loop_to = self.loop, self.loop_to, None
         if lp is None or self.base is None or self.rec is not None:
             return
         per = lp["bpm"] / 60.0
-        ta = self.base + self.fed / RATE
+        ta = self.heard_at()
         ba = lp["b0"] + (ta - lp["t0"]) * per
-        bb = ba + CHUNK / RATE * per
+        bb = self.loop_to = ba + CHUNK / RATE * per
+        # (from where the last chunk went up to: the clock moves a little, set by another's or by the sound card, and a
+        #  sound just there would be missed, or heard twice)
+        bs = was if was is not None and abs(was - ba) < bb - ba else ba
         for n, hits, at in lp["groups"]:
-            k = math.floor(ba / n)
+            k = math.floor(bs / n)
             for kk in (k, k + 1):                      # (a chunk can go over the loop's end)
-                lo, hi = ba - kk * n, bb - kk * n
+                lo, hi = bs - kk * n, bb - kk * n
                 if hi <= 0 or lo >= n:
                     continue
                 i = bisect.bisect_left(at, max(lo, 0.0))
@@ -825,7 +868,7 @@ class Player:
                             self.start(sid, data, semis, wait=int((beat - ba) / per * RATE), shown=False, gain=gain)
                     i += 1
         if lp["click"]:
-            beat = math.ceil(ba)
+            beat = math.ceil(bs)
             if beat < bb:
                 self.start(None, self.clicks[0 if beat % 4 == 0 else 1], 0, wait=int((beat - ba) / per * RATE))
 
@@ -847,6 +890,10 @@ class Player:
             self.make(key)
         return data, semis - (root - TONE_ROOT)
 
+    def heard_at(self):
+        """When the next chunk mixed is heard (time.monotonic()): out of the TV, or the speaker, where that's later."""
+        return self.base + self.fed / RATE + self.late
+
     def bounce_play(self, sid, semis, gain, at, now, pan=None):
         """A Bounce note: heard at at (time.monotonic()) if that's to come, else as soon as it can be; from the left
         or the right (pan: -1 to 1), or from both as it is."""
@@ -860,7 +907,7 @@ class Player:
             return
         wait = 0
         if at is not None and self.base is not None:
-            ta = self.base + self.fed / RATE           # (when the next chunk mixed is heard)
+            ta = self.heard_at()
             if at >= ta + CHUNK / RATE:                # (later than that: it waits its turn)
                 if len(self.bounce_wait) < BOUNCE_LATE:
                     heapq.heappush(self.bounce_wait, (at, next(self.bounce_n), data, semis, gain, pan))
@@ -873,7 +920,7 @@ class Player:
         """Bounce's notes heard in the chunk about to be mixed: started at their very frames."""
         if not self.bounce_wait or self.base is None or self.rec is not None:
             return
-        ta = self.base + self.fed / RATE
+        ta = self.heard_at()
         while self.bounce_wait and self.bounce_wait[0][0] < ta + CHUNK / RATE:
             at, _, data, semis, gain, pan = heapq.heappop(self.bounce_wait)
             self.bounce_start(data, semis, gain, max(0, int((at - ta) * RATE)), pan)
@@ -1298,6 +1345,11 @@ class Player:
                 self.device, self.level, self.tried, self.ok, self.fails = device, 0, -1e9, None, 0
                 if was_open:
                     self.open(now, force=True)
+        elif do == "late":
+            try:
+                self.late = max(0.0, min(LATE_MOST, float(c.get("ms") or 0) / 1000.0))
+            except (TypeError, ValueError):
+                pass
         elif do == "warm":
             self.resting = False
             self.open(now)

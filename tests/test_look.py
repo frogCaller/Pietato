@@ -231,7 +231,7 @@ m2.go_home()
 m2.set_setting("look", "Light")
 from pitato.soundboard import Soundboard
 board = Soundboard(616, 356)
-board.pads = {"a": ("Ding", "ready")}
+board.pads = {"a": ("Snare", "ready")}
 tile = board.tile("a", 120, 60).convert("RGB")
 m2.sims["sound"] = board
 m2.set_setting("look", "Dark")

@@ -93,12 +93,23 @@ class BounceScreen:
 
     # -- its settings --------------------------------------------------------------------------------------------------
     def bounce_get(self, key):
+        j = self.seq_long() if key in ("key", "scale") else None
+        if j is not None:                              # (others in the Sequencer: the key they have, all of them)
+            return j.tune.get(key)
         v = self.setting("bounce_" + key)
         choices = {"key": BN.KEYS, "scale": tuple(BN.SCALES), "shape": tuple(dict(BN.SHAPES)),
                    "snap": ("On", "Off")}.get(key)
         if choices is not None and v not in choices:
             v = {"key": "C", "scale": "Pentatonic", "shape": "Hexagon", "snap": "Off"}[key]
         return v
+
+    def bounce_put(self, key, v):
+        """...the key, the scale or its snapping set (with others in the Sequencer: the key and the scale on all of
+        them)."""
+        if key in ("key", "scale") and self.seq_long() is not None:
+            self.seq_long_put({key: v})
+        else:
+            self.set_setting("bounce_" + key, v)
 
     def bounce_number(self, key, low, high, default):
         try:
@@ -152,6 +163,8 @@ class BounceScreen:
         sid = self.setting("bounce_sound")
         if isinstance(sid, str) and sid.startswith("Tones/") and sid[6:] not in BN.TONES:
             return "Tones/Bell"                        # (one of its own it once had: gone)
+        if B.is_starter(sid) and sid not in self.board_pack():
+            return "Tones/Bell"                        # (...or one of the Soundboard's)
         return sid if isinstance(sid, str) and sid else "Tones/Bell"
 
     def bounce_sounds(self):
@@ -281,7 +294,7 @@ class BounceScreen:
         SELECT: the scale)."""
         choices = {"key": BN.KEYS, "scale": tuple(BN.SCALES), "snap": ("On", "Off")}[key]
         was = self.bounce_get(key)
-        self.set_setting("bounce_" + key, choices[(choices.index(was) + way) % len(choices)])
+        self.bounce_put(key, choices[(choices.index(was) + way) % len(choices)])
         if key == "key":
             self.bounce_told()                         # (its drone: the new key's)
 
@@ -697,7 +710,7 @@ class BounceScreen:
             self.bounce_leave()
         for k in ("key", "scale", "snap"):
             if k in want and want[k] != self.bounce_get(k):
-                self.set_setting("bounce_" + k, want[k])
+                self.bounce_put(k, want[k])
                 if k == "key":
                     self.bounce_told()
         if "shape" in want and want["shape"] != self.bounce_get("shape"):

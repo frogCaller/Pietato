@@ -2,12 +2,13 @@
 pretend sound card that logs when each period of sound is heard: a loop's sounds heard at their beats, evenly, at the
 tempo it's told, and from the moment a new tempo's told; a sound in it that isn't to be heard before a beat isn't; the
 click, quiet, on each beat and higher on a bar's first; a sound played as a note (higher: shorter, lower: longer); a
-loop of nothing, or of nonsense, and none at all. Then the app in media mode: START's card's first row (START, then
-A) records a layer and stops it, the buttons pressed meanwhile played back round and round where they were pressed
-(snapped to the beat, or not); more layers; its last row drops the last (the one recording, if one is); SELECT never
-records now (it's the banks'); START held clears it all; START tapped, its card; A, B, X or Y held and the d-pad, its
-sound as notes of a scale, the note on its tile, and into the loop; the tempo, the loop's length and the space on
-START's card; the page as it goes."""
+loop of nothing, or of nonsense, and none at all; a sound card with a longer buffer than it's asked for; a clock that's
+moved a little again and again. Then the app in media mode: START's card's first row (START, then A) records a layer
+and stops it, the buttons pressed meanwhile played back round and round where they were pressed (snapped to the beat,
+or not); more layers; its last row drops the last (the one recording, if one is); SELECT never records now (it's the
+banks'); START held clears it all; START tapped, its card; A, B, X or Y held and the d-pad, its sound as notes of a
+scale, the note on its tile, and into the loop; the tempo, the loop's length and the space on START's card; the page as
+it goes."""
 import json, math, os, shutil, subprocess, sys, threading, time, wave
 from paths import SP, ROOT, TESTS  # noqa: E402  (this test's folder of work; the Pietato folder; tests)
 sys.path.insert(0, TESTS)
@@ -41,7 +42,9 @@ def until(cond, secs=5.0, step=0.01):
 # a pretend aplay: reads the sound a period at a time and puts it in a buffer as long as --buffer-time says once
 # there's room for it, as aplay and ALSA do (the period it's read waits with it), and plays it at the sound card's
 # rate; logs each period as it goes in (when, where in the stream, how loud, where its first sound is) and when it
-# starts playing (each frame's heard at that start, and a frame's time after for each frame)
+# starts playing (each frame's heard at that start, and a frame's time after for each frame). FAKE_APLAY_GIVES: a
+# buffer and a period other than it's asked for, as some sound cards have it; PITATO_ASOUND: how the card's run said
+# there, as the kernel does (FAKE_APLAY_MIXER: it's a mixer's, with a buffer that long, and aplay's sound goes to that)
 open(S + "/bin/aplay", "w").write('''#!/usr/bin/env python3
 import os, sys, time
 import numpy as np
@@ -53,6 +56,21 @@ log = open(os.environ["FAKE_APLAY_LOG"], "a", buffering=1)
 time.sleep(0.03)
 pf, bf = per * rate // 1000000, buf * rate // 1000000
 log.write(f"# open {time.monotonic():.6f} buffer {buf} period {per}\\n")
+if os.environ.get("FAKE_APLAY_GIVES"):
+    buf, per = (int(v) for v in os.environ["FAKE_APLAY_GIVES"].split(","))
+if os.environ.get("PITATO_ASOUND"):
+    d = os.environ["PITATO_ASOUND"] + "/card1/pcm0p/sub0"
+    os.makedirs(d, exist_ok=True)
+    mixer = os.environ.get("FAKE_APLAY_MIXER")
+    size = int(mixer or buf) * 441 // 10000
+    for name, text in (("hw_params", f"access: RW_INTERLEAVED\\nformat: S16_LE\\nchannels: 2\\nrate: 44100 (44100/1)\\n"
+                                     f"period_size: {per * 441 // 10000}\\nbuffer_size: {size}\\n"),
+                       ("sw_params", f"tstamp_mode: NONE\\navail_min: 1\\nstart_threshold: {size}\\n"
+                                     f"stop_threshold: {1 << 62 if mixer else size}\\nboundary: {1 << 62}\\n"),
+                       ("status", f"state: RUNNING\\nowner_pid   : {os.getpid()}\\ntrigger_time: 12.345\\n"
+                                  f"delay       : 9\\navail       : 9\\n")):
+        open(d + "/" + name, "w").write(text)
+pf, bf = per * rate // 1000000, buf * rate // 1000000
 start, offset, written = None, 0, 0
 def whole(n):
     out = b""
@@ -271,6 +289,58 @@ if not ONLY or "player" in ONLY:
     check("no loop at all: silence", not heard(mark)[0])
     p.quit()
 
+    # a sound card with another buffer than it's asked for: the kernel says how long it is, and each sound's sent so
+    # much sooner; a mixer's between them: its long buffer isn't what aplay's sound waits in; no word of it: as asked
+    def off_beat(**env):
+        """How far from its beat each of a loop's sounds is heard (ms), with such a card; and the buffer it says."""
+        shutil.rmtree(S + "/asound", ignore_errors=True)
+        os.remove(ALOG)
+        p = Player(PITATO_ASOUND=S + "/asound", **env)
+        p.tell(do="load", sounds=[["kick", KICK]])
+        p.tell(do="volume", v=100)
+        p.tell(do="warm")
+        until(lambda: p.got("ready", id="kick") and p.got("sound", ok=True), 5)
+        time.sleep(1.2)
+        t0 = time.monotonic() + 0.7
+        p.tell(do="loop", hits=[[b, "kick", 0, -1e9] for b in range(4)], beats=4, bpm=60, b0=0.0, t0=t0)
+        time.sleep(3.3)
+        off = [((h[0] - t0 + 0.5) % 1.0 - 0.5) * 1000 for h in heard()[0]]
+        p.quit()
+        return [round(o, 1) for o in off], (p.got("sound", ok=True) or [{}])[-1].get("buffer")
+    as_asked, longer = off_beat(FAKE_APLAY_MIXER="341000"), off_beat(FAKE_APLAY_GIVES="96000,24000")
+    longest = off_beat(FAKE_APLAY_GIVES="400000,100000")
+    check(f"a sound card with a longer buffer than it's asked for (three times, twelve times): heard on the beat all "
+          f"the same ({longer}, {longest}: ms off it, and the buffer it has); a mixer's own buffer isn't taken for "
+          f"it ({as_asked})", all(len(o) >= 2 and all(abs(v) <= 4.0 for v in o) for o, _ in (as_asked, longer, longest))
+          and (as_asked[1], longer[1], longest[1]) == (32, 96, 400))
+
+    # its clock moved a little, again and again (it's set by another Pietato's, or by the sound card): each sound of
+    # the loop is played once all the same
+    import importlib.util
+    import random
+    spec = importlib.util.spec_from_file_location("soundplay_here", PLAYER)
+    SPL = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(SPL)
+    q, played, rnd = SPL.Player(S + "/cache"), [], random.Random(7)
+    q.loop_sound = lambda sid, semis: (np.zeros(9, dtype=np.int16), semis)
+    q.start = lambda sid, data, semis=0, wait=0, shown=True, gain=1.0: played.append(q.fed + wait)
+    q.base = 100.0
+    q.loop = SPL.loop_from({"hits": [[b / 4, "kick", 0, -1e9] for b in range(64)], "beats": 16, "bpm": 100, "b0": 0.0,
+                            "t0": 99.9})
+    for _ in range(int(120 * RATE / SPL.CHUNK)):       # (two minutes of it, moved up to 2 ms either way at each look)
+        q.loop["t0"] = 99.9 + rnd.uniform(-0.002, 0.002)
+        q.loop_due()
+        q.fed += SPL.CHUNK
+    steps = [round((100.0 + f / RATE - 99.9) * 100 / 60 * 4) for f in played]
+    want = list(range(1, 1 + len(steps)))
+    check(f"its clock moved a little at every look, for two minutes: {len(steps)} sounds of the loop played, each once "
+          f"({len(set(want) - set(steps))} missed, {len(steps) - len(set(steps))} twice)",
+          len(steps) >= 799 and steps == want)
+    q.loop["t0"] = 40.0                                # (another beat altogether: from there on, not all in between)
+    played.clear()
+    q.loop_due()
+    check(f"...and to another beat altogether: on from there, nothing between played ({len(played)})", len(played) <= 1)
+
 
 # ---- the app, in media mode -----------------------------------------------------------------------------------------
 if not ONLY or "app" in ONLY:
@@ -373,7 +443,7 @@ if not ONLY or "app" in ONLY:
     m.open_app(ai)
     m.sels[ai] = next(k for k, it in enumerate(m.tab_items()) if it["title"] == "Sequencer")
     m.press("a")
-    spin(4, lambda: m.board is not None and len(m.board.ready) == 32 and m.board.sound_ok)
+    spin(4, lambda: m.board is not None and len(m.board.ready) == 16 and m.board.sound_ok)
     b = m.board
     tap("l")                                           # (it opens on its Sequencer: L, its buttons)
     s = m.sim_game()
@@ -420,9 +490,12 @@ if not ONLY or "app" in ONLY:
     m.board_tempo(120)
     m.set_setting("board_click", "Off")                 # (the click's its player's: heard here, it'd be counted)
     tap("select")
+    other = b.bank()["name"]
+    tap("select")
     hat = b.bank()["pads"]["up"]
-    check(f"(SELECT: the Drums bank: {b.bank()['name']}, {hat.split('/')[-1]} on ▲; and nothing's recording)",
-          b.at == 1 and b.ready.get(hat, 9) < 0.45 and b.take is None and not b.layers)
+    check(f"(SELECT: the next bank, {other}, and round to the first again, {b.bank()['name']}: {hat.split('/')[-1]} on "
+          f"▲; and nothing's recording)", (other, b.bank()["name"]) == ("Calm", "Drums") and b.at == 0
+          and b.ready.get(hat, 9) < 0.45 and b.take is None and not b.layers)
     rec()
     tap("start")
     stop_row = (m.board_rows()[0], m.sim_hints(m.sim_game())[1], m.board_rows()[-1])
@@ -480,14 +553,12 @@ if not ONLY or "app" in ONLY:
     m.release("select")
     spin(0.1)
     check(f"SELECT held: the next bank, once, and nothing dropped ({b.bank()['name']}, {len(b.layers)} layers)",
-          b.at == 2 and len(b.layers) == 2 and b.take is None and toasts[-1:] != ["The last layer's gone"])
-    tap("select")
-    tap("select")
-    tap("select")                                       # (Calm, Starter, and Drums again)
+          b.at == 1 and len(b.layers) == 2 and b.take is None and toasts[-1:] != ["The last layer's gone"])
+    tap("select")                                       # (Drums again)
     label = drop()
     spin(0.1)
     check(f"its card's last row, {label!r} (START, ▲, A): the last layer's gone, the card too ({len(b.layers)} layer, "
-          f"{toasts[-1:]})", label == "Drop the last layer" and b.at == 1 and len(b.layers) == 1 and b.take is None
+          f"{toasts[-1:]})", label == "Drop the last layer" and b.at == 0 and len(b.layers) == 1 and b.take is None
           and toasts[-1:] == ["The last layer's gone"] and m.sim_opts is None)
     rec()
     clicked = loops()[-1].get("click")
@@ -634,7 +705,7 @@ if not ONLY or "app" in ONLY:
     spin(0.5)
     left = not m.board_shown() and b.proc is None
     m.press("a")
-    spin(3, lambda: b.proc is not None and len(b.ready) == 32)
+    spin(3, lambda: b.proc is not None and len(b.ready) == 16)
     spin(0.3)
     check("back in Apps and in again: the loop's as it was, and its player's told it again",
           left and [list(x) for x in b.layers] == had and loops() and loops()[-1].get("hits"))

@@ -311,7 +311,7 @@ PAGE_ONLY = {"state", "catalog", "channels", "radio", "cameras", "friend", "comp
              "bluetooth", "settings", "places", "glow", "dualeye", "walkie"}   # (pictures and sounds load without it)
 PEER_PATHS = ("/api/shared", "/api/saves", "/api/saves/file", "/api/saves/news", "/api/saves/home",   # your other
               "/api/handoff", "/api/handoff/file", "/api/together", "/api/group", "/api/party",     # Pietatos ask these
-              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten",
+              "/api/covers", "/api/covers/file", "/api/hotspot", "/api/walkie", "/api/rotten", "/api/sequencer",
               "/api/settings_copy")
 PEER_LOCKED = ("/api/pilot", "/api/name", "/api/playing")   # ...and these from your network only, and with the page's
                                             # password if it has one (another of yours controlling this one can do what
@@ -1273,6 +1273,22 @@ def rotten():
     return pi_reply(ask_pi("POST", "/rotten", cmd, timeout=8))
 
 
+SEQUENCER_KEYS = ("kind", "word", "me", "v", "sum")
+
+
+@app.post("/api/sequencer")
+def sequencer():
+    """The Sequencer (Apps > Sequencer: pitato/seqlink.py, screens/seqlong.py): another of your Pietatos adds this one
+    to its own (add), or takes it out (out); to the one whose it is, that one's left (left); or asks for the recording
+    on one of its rows (sound). What they play goes between them with the beat (beatlink.py)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("kind") not in ("add", "out", "left", "sound"):
+        return jsonify(ok=False, error="What's that?"), 400
+    cmd = {k: body[k] for k in SEQUENCER_KEYS if k in body}
+    cmd["from"] = request.remote_addr
+    return pi_reply(ask_pi("POST", "/sequencer", cmd, timeout=8))
+
+
 # ---- your Pietatos' group chat (pitato/circle.py, screens/group.py) -------------------------------------------------
 @app.route("/api/group", methods=["GET", "POST"])
 def group_chat():
@@ -1948,7 +1964,7 @@ def soundboard_do():
             elif do == "starter":
                 count, first = B.starter_back(banks, B.starter_sounds())
                 if not count:
-                    return jsonify(error="The starter pack's sounds are all on buttons already"), 409
+                    return jsonify(error="Pietato's own sounds are all on buttons already"), 409
                 more["bank"] = first
             else:
                 return jsonify(error="Unknown request"), 400

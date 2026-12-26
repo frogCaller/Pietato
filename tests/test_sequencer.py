@@ -633,7 +633,7 @@ if not ONLY or "app" in ONLY:
     m.open_app(ai)
     m.sels[ai] = next(k for k, it in enumerate(m.tab_items()) if it["title"] == "Sequencer")
     m.press("a")
-    spin(4, lambda: m.board is not None and len(m.board.ready) == 32 and m.board.sound_ok)
+    spin(4, lambda: m.board is not None and len(m.board.ready) == 16 and m.board.sound_ok)
     b = m.board
     KICK, SNARE, HAT = SQ.DRUMS
     first = (m.board_mode(), b.seq is not None and SQ.dumps(*b.seq) == DEN)
@@ -1042,7 +1042,7 @@ if not ONLY or "app" in ONLY:
     horns = [f"Starter/{n}.wav" for n in ("Air horn", "Rimshot", "Ta-da", "Sad horn", "Applause", "Crickets", "Ding",
                                           "Buzzer")]
     check(f"X on a drum's row ({x_hint}): the sounds there are, a card of them ({len(choices)}: the Soundboard's "
-          f"buttons', bank by bank, {sorted(set(banks_of))}, without the Starter bank's), on the one it has ({up}); "
+          f"buttons', bank by bank, {sorted(set(banks_of))}; no horns or sirens), on the one it has ({up}); "
           f"its "
           f"buttons {hints}; ▼ the next ({one_on}), held: on past them ({held}), ▶ and ◀ from bank to bank, and "
           f"nothing "
@@ -1050,9 +1050,9 @@ if not ONLY or "app" in ONLY:
           f"bank's "
           f"first ({bank_on}: {banks_of[bank_on]}), ◀ the one before ({bank_back}); the row as it was till A",
           x_hint == ("X", "Sound") and up == ("sounds", 2, hat_at, (HAT, "Hi-hat"), HAT)
-          and len(choices) == 24 and set(SQ.DRUMS) <= set(ids) and len(set(ids)) == len(ids)
-          and not set(horns) & set(ids) and set(horns) <= set(b.banks[0]["pads"].values())
-          and set(banks_of) == {"Drums", "Arcade", "Calm"}
+          and len(choices) == 16 and set(SQ.DRUMS) <= set(ids) and len(set(ids)) == len(ids)
+          and not set(horns) & (set(ids) | {sid for bank in b.banks for sid in bank["pads"].values()})
+          and set(banks_of) == {"Drums", "Calm"}
           and hints == [("▲▼", "Choose"), ("◀▶", "Bank"), ("A", "Use it"), ("X", "Hear it"), ("B", "Back")]
           and still <= 2 and one_on == hat_at + 1 and held == hat_at + 4 and going[1] == []
           and again == [{"do": "play", "id": ids[hat_at + 4], "gain": SQ.GAINS[2]}]
@@ -1069,22 +1069,17 @@ if not ONLY or "app" in ONLY:
           f"the settings", left_it == left_too == (None, None, HAT) and b.card is None and m.sim_opts is None
           and new == ids[hat_at + 1] and name == SSQ.B.title(new) and said("play", t1) == []
           and m.setting("seq_sounds").split("|")[2] == new and b.seq_at == (2, 12))
-    m.seq_set_sound(2, horns[0])                       # (put there before the Starter bank was left out)
-    b.seq[0][2][4] = True
-    tap("b")
-    spin(0.2)
-    tap("x")
-    has = (m.sim_game().seq["rows"][2], horns[0] in [h[1] for h in loops()[-1]["hits"]], m.board_rows()[m.sim_opts][0])
-    tap("b")
-    tap("b")
-    check(f"...a row that has one of the Starter bank's from before: it keeps it, and plays it; X there, on the first "
-          f"that no row has ({has}); B leaves it be", has == ("Air horn", True, next(
-              sid for sid in ids if sid not in (KICK, SNARE))) and m.seq_sounds()[2] == horns[0] and not b.seq_on)
+    m.set_setting("seq_sounds", "|".join((KICK, SNARE, horns[0], "Tones/Pluck")))   # (from when there was one)
+    m.set_setting("bounce_sound", "Starter/Boing.wav")
+    has = (m.seq_sounds()[2], m.sim_game().seq["rows"][2], m.bounce_sound_id())
+    check(f"...a row that has a sound that's been taken out of Pietato since: the one it starts with ({has[:2]}); "
+          f"Bounce, one of its own ({has[2]})", has == (HAT, "Hi-hat", "Tones/Bell"))
+    m.set_setting("bounce_sound", "Tones/Bell")
     m.seq_set_sound(2, HAT)
     pads_was = [dict(bank["pads"]) for bank in b.banks]
     for bank in b.banks:
         for pad, sid in list(bank["pads"].items()):
-            if sid == HAT:
+            if sid == SNARE:
                 del bank["pads"][pad]
     t1 = time.monotonic()
     m.board_load()
@@ -1093,7 +1088,7 @@ if not ONLY or "app" in ONLY:
         bank["pads"] = was
     m.board_load()
     check(f"a row's sound that's on no button: its player's told to have it all the same, first "
-          f"({[x[0] for x in load[:2]]})", bool(load) and load[0][0] == HAT and os.path.isfile(load[0][1])
+          f"({[x[0] for x in load[:2]]})", bool(load) and load[0][0] == SNARE and os.path.isfile(load[0][1])
           and m.seq_extra() == list(SQ.DRUMS))
     mine = os.path.join(HOME, SSQ.B.FOLDER, "Clap.wav")
     burst(mine, secs=0.05, amp=15000, f=2500.0)
@@ -1229,8 +1224,8 @@ if not ONLY or "app" in ONLY:
     spin(0.3)
     s = m.sim_game()
     lp = dict(s.loop or {})
-    for _ in range(len(b.banks)):                      # (the Starter bank: a sound on every button)
-        if b.bank()["name"] != "Starter":
+    for _ in range(len(b.banks)):                      # (the Calm bank: a sound on every button, and none that's short)
+        if b.bank()["name"] != "Calm":
             tap("select")
     tap("up")
     over = spin(1.0, lambda: b.bank()["pads"].get("up") in b.playing)

@@ -15,7 +15,7 @@ from ..asyou import read_theirs, shm_path
 from ..theme import ACCENT, BG, BODY, LINE, MUTED, ROW, TEXT
 from ..util import item
 from ..screen import aplay_device, screen_turn, sound_place
-from ..system import on_pc
+from ..system import machine_mark, on_pc
 from ..library import LIBRARY
 from ..rottenlook import rotten_card
 from ..snake import snake_card
@@ -980,12 +980,15 @@ class GameScreen:
         return os.path.join(games_dir(), SAVES_FOLDER)
 
     def saves_id(self):
-        """This Pietato's word for itself, for whose a game's saves are: made once, and kept."""
+        """This Pietato's word for itself, for whose a game's saves are: made once, and kept (for the machine it was
+        made on: one started from a copy of another's SD card has a word of its own)."""
+        mark = machine_mark()
         with self.lock:
             sid = savesync.whose_id(self.state.get("saves_id"))
-            if sid is not None:
+            if sid is not None and self.state.get("saves_on") == mark:
                 return sid
             sid = self.state["saves_id"] = uuid.uuid4().hex[:16]
+            self.state["saves_on"] = mark
         self.save_state()
         return sid
 

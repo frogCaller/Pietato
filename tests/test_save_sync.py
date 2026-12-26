@@ -454,6 +454,53 @@ m.pie.heard[OTHER] = {"host": "tv", "seen": time.time(), "peer": True}
 mid = m.saves_id()
 check(f"this Pietato's word for itself: made once, and kept ({mid})", SS.whose_id(mid) == mid
       and m.saves_id() == mid and json.load(open(g.STATE_FILE)).get("saves_id") == mid)
+m.state["camera"], m.state["cam_grid"], m.state["game_whose"] = "10.0.0.8", True, {GAME: "f" * 16}
+m.save_state()
+again = g.Media()                                      # (Pietato, started again)
+check(f"...and it has it still once it's been started again ({again.saves_id()}); so has it the camera it was left on, "
+      f"and whose each game was last ({again.state.get('camera')}, {again.state.get('cam_grid')}, "
+      f"{again.state.get('game_whose')})", again.saves_id() == mid and again.state.get("camera") == "10.0.0.8"
+      and again.state.get("cam_grid") is True and again.whose_last(GAME) == "f" * 16)
+beats = (m.board_setter(), m.board_setter(), again.board_setter())
+check(f"...but another word for the Soundboard's beat it sets, each time it's started: one it set before, still going "
+      f"on your others, isn't taken for its new one ({beats[1:]})", beats[0] == beats[1] != beats[2]
+      and all(w.startswith(mid) and len(w) <= 64 for w in beats))
+real_mark, g.machine_mark = g.machine_mark, lambda: "another one"
+copied = g.Media()                                     # (its SD card, copied to another Pi)
+words = (copied.saves_id(), copied.saves_id())
+g.machine_mark = real_mark
+m.save_state()
+MARKS = S + "/marks"
+os.makedirs(MARKS + "/net/eth0/device"); os.makedirs(MARKS + "/net/usb0"); os.makedirs(MARKS + "/usb1/x")
+os.symlink(MARKS + "/usb1/x", MARKS + "/net/usb0/device")
+for card, addr in (("eth0", "02:00:00:00:00:01"), ("usb0", "02:00:00:00:00:02")):
+    open(f"{MARKS}/net/{card}/address", "w").write(addr + "\n")
+    open(f"{MARKS}/net/{card}/addr_assign_type", "w").write("0\n")
+was_files = g.SERIAL_FILES, g.CARD_FILES
+marks = []
+for serial in ("100000001234abcd\0", "100000001234abce\0", "0000000000000000\0", None):
+    if serial is None:                                 # (no number of its own, and just a card that's plugged in)
+        shutil.rmtree(MARKS + "/net/eth0")
+    else:
+        open(MARKS + "/serial", "w").write(serial)
+    g.SERIAL_FILES, g.CARD_FILES = (MARKS + "/none", MARKS + "/serial"), MARKS + "/net/*/address"
+    real_mark.cache_clear()
+    marks.append((real_mark(), real_mark()))
+g.SERIAL_FILES, g.CARD_FILES = was_files
+real_mark.cache_clear()
+check(f"...a copy of its SD card in another Pi: a word of its own there, kept ({words}); a Pi's told by its number, or "
+      f"by its network card, not one plugged in ({[m_[0] for m_ in marks]})", words[0] == words[1] != mid
+      and all(a_ == b_ for a_, b_ in marks) and len({a_ for a_, _ in marks}) == 4 and marks[3][0] == ""
+      and all(len(a_) == 12 for a_, _ in marks[:3]) and m.saves_id() == mid)
+for k in ("camera", "cam_grid", "game_whose"):
+    m.state.pop(k)
+m.save_state()
+kept = json.load(open(g.STATE_FILE))
+json.dump(dict(kept, saves_id=7, saves_on=5, camera=["x"], cam_grid="yes", game_whose="odd"), open(g.STATE_FILE, "w"))
+odd = g.Media()
+check(f"...nonsense there instead: none of it's taken ({ {k: odd.state.get(k) for k in g.STATE_ONES} })",
+      not any(k in odd.state for k in g.STATE_ONES) and odd.setting("name") == m.setting("name"))
+json.dump(kept, open(g.STATE_FILE, "w"))
 IT = {"src": ROM, "title": "Pokemon Emerald", "system": "gba"}
 m.game_open(dict(IT))
 mine = SAVES + "/" + GAME

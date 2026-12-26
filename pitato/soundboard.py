@@ -197,7 +197,7 @@ class Soundboard(Sim):
         colour = tint = ACCENT
         size = max(16, min(28, round(h * 0.17)))       # (a bigger screen than the GPi Case's: bigger words to match)
         size = max(13, min(size, round(w * 0.165)))    # (...a narrow tile, a square one on a small screen: smaller,
-        f, small = self.font(size, bold=True), self.font(max(11, size - 3))   # so a word like Explosion's all there)
+        f, small = self.font(size, bold=True), self.font(max(11, size - 3))   # so a word like Kalimba's all there)
         r, step = max(13, min(24, round(h * 0.15))), round(size * 1.22)
         edge = max(12, min(22, round(min(w, h) * 0.17)))   # (its corners: round)
         room = w - 2 * max(7, round(w * 0.09))         # (px its name has, across)
@@ -566,7 +566,8 @@ class Soundboard(Sim):
     def seq_layout(self):
         """Where its page's parts go (sequencer.py's layout), as many rows as it has."""
         v = self.seq
-        return SQ.layout((0, TOP, self.w, self.h), self.w >= 960, len(v["grid"]), bool(v["feet"]))
+        return SQ.layout((0, TOP, self.w, self.h), self.w >= 960, len(v["grid"]),
+                         bool(v["feet"]) or v["parts"][1] > 1)
 
     def seq_cells(self, cw, ch):
         """A cell that's on, as it's drawn (and as it is while the bar's on it), in the accent, every row's: pictures
@@ -586,7 +587,7 @@ class Soundboard(Sim):
         from .fine import Image, ImageDraw, scale
         v = self.seq
         key = ("seq", v["grid"], v["names"], v["high"], tuple(v["rows"]), v["cursor"], v["key"], v["scale"],
-               v["bpm"], v["playing"], v["colour"], v["feet"], self.w, self.h, scale(), BG)
+               v["bpm"], v["playing"], v["colour"], v["feet"], v["parts"], v["whose"], self.w, self.h, scale(), BG)
         tile = self.tiles.get(key)
         if tile is None:
             tile = Image.new("RGB", (self.w, self.h), BG)
@@ -596,11 +597,18 @@ class Soundboard(Sim):
             boxes, named, gap = self.seq_knobs(v)
             SQ.draw_knobs(d, boxes, v, fonts, named, gap)
             big = self.w >= 960
-            SQ.draw_feet(d, SQ.foot_boxes(lay, v, fonts, big), v, fonts, big)
+            feet = SQ.foot_boxes(lay, v, fonts, big)
+            SQ.draw_feet(d, feet, v, fonts, big)
+            SQ.draw_parts(d, SQ.part_boxes(lay, v, feet, big), v, fonts, self.seq_room(lay, feet))
             for k in [k for k in self.tiles if k[0] == "seq"]:
                 del self.tiles[k]                      # (the one before: not wanted again soon)
             self.tiles[key] = tile
         return tile
+
+    @staticmethod
+    def seq_room(lay, feet):
+        """Where there's room from, on the line of its buttons under the grid: after the last of them."""
+        return feet[-1][2] + 14 if feet else lay["feet"][0] if lay["feet"] else 0
 
     def seq_levels(self, now):
         """Its bars as they're drawn now: up at once to what its player last said, falling back slowly."""
@@ -623,8 +631,13 @@ class Soundboard(Sim):
         frame = self.seq_still(lay, fonts, tiles).copy()
         d = ImageDraw.Draw(frame)
         now = time.monotonic()
+        feet = SQ.foot_boxes(lay, v, fonts, big)
+        parts = SQ.part_boxes(lay, v, feet, big)
         if v["playing"] and not v["paused"]:
-            SQ.draw_head(frame, d, lay, v, fonts, tiles, SQ.step_at(v["clock"], now))
+            part, step = SQ.where(v, now)
+            if part == v["parts"][0]:                  # (on another Pietato's steps: nowhere on these)
+                SQ.draw_head(frame, d, lay, v, fonts, tiles, step)
+            SQ.draw_parts(d, parts, v, fonts, 0, part)
         SQ.draw_bars(d, lay["bars"], self.seq_levels(now), v["colour"])
         img.paste(frame, (x0, y0))
         if self.rec is not None:                       # (its buttons are A and B then, along the bottom)
@@ -637,10 +650,11 @@ class Soundboard(Sim):
             for c, x in enumerate(lay["xs"]):          #  its sound, as X there)
                 self.taps.append(((x0 + x, y0 + y, x0 + x + cw, y0 + y + ch), ("seq", r, c)))
             self.taps.append(((x0 + lay["left"], y0 + y, x0 + lay["label"], y0 + y + ch), ("seq", r, -1)))
-        feet = SQ.foot_boxes(lay, v, fonts, big)
-        for row, boxes, step in ((SQ.KNOB_ROW, self.seq_knobs(v)[0], 4), (SQ.FOOT_ROW, feet, SQ.STEPS // 2)):
-            for k, (kx0, ky0, kx1, ky1) in enumerate(boxes):   # (on one of its buttons: its next, or it's done, as
-                self.taps.append(((x0 + kx0, y0 + ky0, x0 + kx1, y0 + ky1), ("seq", row, step * k)))   # A there)
+        for row, boxes in ((SQ.KNOB_ROW, self.seq_knobs(v)[0]), (SQ.FOOT_ROW, feet), (SQ.PART_ROW, parts)):
+            for k, (kx0, ky0, kx1, ky1) in enumerate(boxes):   # (on one of its buttons: its next, or it's done, as A
+                at = 4 * k if row == SQ.KNOB_ROW else SQ.foot_step(v["feet"], k) if row == SQ.FOOT_ROW else k   # there;
+                pad = 6 if row == SQ.PART_ROW else 0   #  on a Pietato's block: its steps)
+                self.taps.append(((x0 + kx0, y0 + ky0 - pad, x0 + kx1, y0 + ky1 + pad), ("seq", row, at)))
 
     @staticmethod
     def cross_marks(d, x0, y0, boxes):

@@ -7,7 +7,12 @@ On its own, it's a beat of its own, as ever; one that joins or leaves changes no
 
 Which beat wins: the one changed (a new tempo) more times; of two changed as often, the one set first (a Soundboard
 just opened takes the beat of the ones playing already); of two set at once, the one whose Pietato's word for itself
-comes first. The Pietato that set a beat goes on saying it: the others keep theirs in step with what it says."""
+comes first. The Pietato that set a beat goes on saying it: the others keep theirs in step with what it says. When
+that one's gone, one of those left (the one whose word comes first) has set it, from then on: the same beat, but there's
+one again that the others keep in step with, or their clocks would take them apart, a little more each minute.
+
+A Sequencer that goes on across several of them (seqlink.py) is told between them here too: messages with "long" in
+them, kept for media mode as they come, which is woken for each (mail)."""
 import collections
 import json
 import select
@@ -29,6 +34,7 @@ GONE = 5.0                       # seconds without a word from another: it's gon
 SAME_SET = 0.05                  # seconds apart two beats can be set and be said to be set at once
 IN_STEP = 0.002                  # beats out of step with the one that set it before this one's put right
 KIND = "pietato-beat"
+MAIL_MOST = 256                  # messages of a longer Sequencer's kept till media mode's had a look, at most
 
 
 class Clock:
@@ -91,7 +97,7 @@ class Clock:
 
 
 class Peer:
-    __slots__ = ("pongs", "sent", "round_at", "left", "seen", "who")
+    __slots__ = ("pongs", "sent", "round_at", "left", "seen", "who", "beat")
 
     def __init__(self):
         self.pongs = collections.deque(maxlen=PINGS_KEPT)   # (round trip, its clock less this one's)
@@ -100,6 +106,7 @@ class Peer:
         self.left = 0                  # ...pings left in this round
         self.seen = None               # when it last said anything
         self.who = ""
+        self.beat = None               # which beat it last said it has: (times changed, who set it)
 
     def off(self):
         """Its clock less this one's (from the quickest answer), or None: not known yet."""
@@ -111,11 +118,14 @@ class Link:
     own that answers pings the moment they come (and notes when answers come), so each clock's set against the
     others' to a millisecond or so, however busy media mode is. What else comes waits for media mode's next look."""
 
-    def __init__(self, who, host="", port=BEAT_PORT, clock=time.monotonic):
+    def __init__(self, who, host="", port=BEAT_PORT, clock=time.monotonic, on_mail=None):
         self.who, self.port, self.clock = who, port, clock
+        self.mail = collections.deque(maxlen=MAIL_MOST)   # a longer Sequencer's: (address, what it said)
+        self.on_mail = on_mail         # ...called as each comes (on the thread that listens)
         self.peers = {}                # address -> Peer
         self.say_at = 0.0
         self.said = []                 # others' beats as they came: (address, what it said, when)
+        self.beat, self.since = None, 0.0   # the beat it has: (times changed, who set it); and since when
         self.lock = threading.Lock()
         self.alive = True
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -141,6 +151,15 @@ class Link:
         except OSError:
             pass                       # (its Soundboard isn't open, or it's gone: it'll say so by saying nothing)
 
+    def tell(self, addrs, m):
+        """The same thing said to each of them."""
+        data = json.dumps(dict(m, k=KIND), separators=(",", ":")).encode()
+        for addr in addrs:
+            try:
+                self.sock.sendto(data, (addr, self.port))
+            except OSError:
+                pass
+
     def listen(self):
         """(A thread of its own.) What comes: a ping answered at once, with when it came; an answer to one, the time
         it took and the other's clock against this one's noted; a beat, kept for media mode's next look."""
@@ -149,7 +168,7 @@ class Link:
                 ready, _, _ = select.select([self.sock], [], [], 0.5)
                 if not ready:
                     continue
-                data, (addr, _) = self.sock.recvfrom(2048)
+                data, (addr, _) = self.sock.recvfrom(8192)
             except (BlockingIOError, InterruptedError):
                 continue
             except (OSError, ValueError):
@@ -177,14 +196,38 @@ class Link:
                 with self.lock:
                     self.said.append((addr, m, got))
                     del self.said[:-64]
+            elif "long" in m:
+                self.mail.append((addr, m))
+                if self.on_mail is not None:
+                    self.on_mail()
 
     def say_now(self):
         self.say_at = 0.0
+
+    def in_step(self, addr, clock):
+        """Whether this beat's the one that one has too, and its clock's been set against this one's."""
+        with self.lock:
+            p = self.peers.get(addr)
+            return p is not None and bool(p.pongs) and p.beat == (clock.rev, clock.who)
 
     def with_whom(self, now):
         """The others whose beat is this one's (their Soundboards open, heard lately): [their addresses]."""
         with self.lock:
             return sorted(a for a, p in self.peers.items() if p.seen is not None and now - p.seen < GONE)
+
+    def kept(self, clock, now):
+        """The beat, set by this one from now on if it falls to it: the one that set it hasn't been heard from for a
+        while, others are here, and this one's word comes before theirs."""
+        if self.beat != (clock.rev, clock.who):
+            self.beat, self.since = (clock.rev, clock.who), now
+        if clock.who == self.who or now - self.since < GONE:
+            return clock
+        with self.lock:
+            here = [p.who for p in self.peers.values() if p.seen is not None and now - p.seen < GONE]
+        if not here or clock.who in here or min(here) < self.who:
+            return clock
+        self.say_at = 0.0
+        return Clock(clock.bpm, clock.beat(now), now, clock.rev + 1, now, self.who)
 
     def tick(self, clock, addrs):
         """Each look (a few a second): what the others have said, pings sent, this one's beat said. addrs: your
@@ -204,7 +247,7 @@ class Link:
             p = self.peers.get(addr)
             if p is None:
                 continue
-            p.seen, p.who = got, str(m.get("me") or "")[:64]
+            p.seen, p.who, p.beat = got, str(m.get("me") or "")[:64], (m.get("rev"), m.get("who"))
             theirs = Clock.heard(m, offs[addr]) if offs.get(addr) is not None else None
             if theirs is None:
                 continue
@@ -213,6 +256,7 @@ class Link:
             elif (theirs.same(clock) and m.get("me") == clock.who and m.get("me") != self.who
                     and abs(theirs.beat(now) - clock.beat(now)) > IN_STEP):
                 clock = theirs                         # (the one that set it says where it is: in step with it)
+        clock = self.kept(clock, now)
         for addr, p in self.peers.items():             # its clock against each of theirs, now and then
             with self.lock:
                 for t in [t for t, at in p.sent.items() if now - at > PING_LOST]:

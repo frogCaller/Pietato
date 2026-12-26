@@ -102,6 +102,7 @@ from .screens.party import PartyScreen
 from .screens.soundboard import SoundboardScreen
 from .screens.bounce import BounceScreen
 from .screens.sequencer import SequencerScreen
+from .screens.seqlong import SeqLongScreen
 from .screens.rotten import RottenScreen
 from .screens.glow import GlowScreen
 from .screens.oled import OledScreen
@@ -119,6 +120,12 @@ SETUP_SEED = "setup-settings.json"   # setup.sh's settings for it, beside STATE_
 BOOT_ID = "/proc/sys/kernel/random/boot_id"   # (this start of the Pi's: the one setup.sh turned SPI on in, or not)
 
 
+# kept with the state beside its lists, one thing each: this Pietato's word for itself (whose a game's saves are:
+# screens/games.py) and the machine that's for, the camera last on the screen, or all of them (screens/camera.py), and
+# whose each game was last
+STATE_ONES = {"saves_id": str, "saves_on": str, "camera": str, "cam_grid": bool, "game_whose": dict}
+
+
 class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, FreeFilmScreen, JellyfinScreen,
             PhotoScreen, ReadingScreen, ChannelScreen, RadioScreen, FinanceScreen, CharacterScreen,
             RemoteScreen, LightsScreen, CameraScreen, BotScreen, AssistScreen, SimScreen,
@@ -128,7 +135,7 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
             WebSettingsScreen, ChromiumScreen, RestScreen, HandoffScreen, AttractScreen, TogetherScreen,
             KonamiScreen, PilotScreen, MouseScreen, GroupScreen, TimeSetScreen,
             LobbyScreen, PartyScreen, GlowScreen, OledScreen, EinkScreen, DualEyeScreen, LcdScreen, HatScreen,
-            SoundboardScreen, BounceScreen, SequencerScreen, RottenScreen, MusicScreen,
+            SoundboardScreen, BounceScreen, SequencerScreen, SeqLongScreen, RottenScreen, MusicScreen,
             WalkieScreen, AirplayScreen, CopyScreen):
     """Media mode: what the screen shows and what the buttons do there. Its state is all here; each
     app's buttons and drawing come from its part (pitato/screens/)."""
@@ -555,6 +562,9 @@ class Media(DrawScreen, HomeScreen, KeyboardScreen, PlayerScreen, PlexScreen, Fr
                 s = json.load(f)
             for k in self.state:
                 self.state[k].update(s.get(k, {}))
+            for k, kind in STATE_ONES.items():         # (not there till there's one: taken as it was)
+                if isinstance(s.get(k), kind):
+                    self.state[k] = s[k]
             self.volume = int(s.get("volume", self.volume))
         except (OSError, ValueError):
             pass

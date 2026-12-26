@@ -888,6 +888,8 @@ class WebScreen:
             return self.board_web(cmd)
         if c == "rotten":                              # (Rotten: another of yours asks this one to play, or says)
             return self.web_rotten(cmd)
+        if c == "sequencer":                           # (the Sequencer: another of yours adds this one to its own...)
+            return self.web_seqlong(cmd)
         if c == "open":
             app = str(cmd.get("app") or "")
             app = RENAMED.get(app, app)                # (by what it was called before)

@@ -36,6 +36,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import uuid
 
 from .. import soundbank as B
 from ..asyou import as_you, nice_now
@@ -50,7 +51,8 @@ from ..soundboard import PAGE_NAME
 from ..theme import ACCENT, BODY, co_mix, LINE, MUTED, ROW, TEXT
 from ..util import home_folder
 from .bounce import BOUNCE_HOW
-from .sequencer import SEQ_HOW, SEQ_PICK
+from .seqlong import LONG_PICK
+from .sequencer import SEQ_HOW, SEQ_LONG_HOW, SEQ_PICK
 
 PLAYER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "soundplay.py")
 BOARD_NICE = -8                  # its player's priority: ahead of the menus (a late sound is heard)
@@ -112,8 +114,8 @@ class Board:
         self.ears = False              # the Bot was listening before it (and will again after)
         self.placing = None            # a sound just recorded, waiting for the button it goes on
         self.card = None               # START's card: "more", "kept" (a recording's), "mine" (yours, to delete one);
-                                       # Bounce's ("bounce"), the Sequencer's ("seq"), its sounds to pick ("sounds"),
-        self.seq_for = None            # ...for that row of it (None: a new one)
+                                       # Bounce's ("bounce"), the Sequencer's ("seq"), your others for it ("pies"),
+        self.seq_for = None            # its sounds to pick ("sounds"), for that row of it (None: a new one)
         self.rested = False            # the sound card's let go of (the Bot's talking)
         self.rest_till = 0.0
         self.start_at, self.stops = 0.0, 0
@@ -149,6 +151,10 @@ class Board:
         self.seq_at = (0, 0)           # ...the cell ◀▶▲▼ have moved to (row, step)
         self.seq_rows = None           # ...its rows' sounds, as last worked out (the setting, your sounds then, them)
         self.bars = None               # ...the sound's bars as its player last said them: (when, each 0 to 1)
+        self.long = None               # ...with others of yours in it: how (screens/seqlong.py's Joined),
+        self.long_next = None          # ...the same, the first of them asked and not in yet
+        self.asks = {}                 # ...the ones asked in: a web page's address -> "Asking…", or why not
+        self.sums = {}                 # ...your recordings' sums, as they were last worked out
 
     def bank(self):
         return self.banks[self.at] if 0 <= self.at < len(self.banks) else None
@@ -167,6 +173,13 @@ class SoundboardScreen:
 
     def board_shown(self):
         return bool(self.active and self.view == "list" and self.board_tab())
+
+    def board_pack(self):
+        """The sounds that come with Pietato, as the banks name them."""
+        pack = getattr(self, "sound_pack", None)
+        if pack is None:
+            pack = self.sound_pack = frozenset(B.starter_sounds())
+        return pack
 
     def board_folder(self):
         """Your Soundboard folder (made the first time, yours)."""
@@ -229,10 +242,12 @@ class SoundboardScreen:
         self.board_look(now, force=True)               # (its sounds as they are now, and its player told)
         b.loop_told = None
         if b.clock is not None:                        # (opened again: the beat of your others' wins, if they're
-            b.clock = b.clock.fresh(now, self.board_me())   # playing already)
+            b.clock = b.clock.fresh(now, self.board_setter())   # playing already)
         self.board_loop_tell()                         # (the loop, if there is one: it goes on)
         if self.board_space():
             self.board_tell(do="space", v=self.board_space() / 10)
+        if self.board_late():
+            self.board_tell(do="late", ms=self.board_late())
         self.bounce_told()                             # (Bounce, if it's up: its effects, its sound's own note)
         self.seq_told()                                # (the Sequencer: its lead's sound, its bars)
         if not self.voice.speaking:
@@ -463,6 +478,7 @@ class SoundboardScreen:
                 self.toast(f"{B.title(new[-1])} is on {PAD_SAY[at[1]]} in {banks[at[0]]['name']}", 3)
         if b.card == "mine" and not files:             # (none of yours left to delete)
             self.board_card_shut()
+        self.seq_long_files()                          # (a recording of yours that others in the Sequencer play)
         self.board_load()
         self.board_loop_tell()                         # (the Sequencer's rows: one whose sound's gone has the one it
         self.dirty = True                              #  starts with again)
@@ -512,7 +528,7 @@ class SoundboardScreen:
             extra += self.board_mine()
         for sid in extra + self.seq_extra():           # (Bounce's sound, and the Sequencer's drums: one that's on no
             if not sid.startswith("Tones/") and sid not in {s for s, _ in sounds}:   # button is wanted first)
-                path = B.path_of(sid, folder)
+                path = B.path_of(sid, folder) or self.seq_theirs(sid)
                 if path:
                     sounds.insert(0, [sid, path])
         names = {sid for sid, _ in sounds}
@@ -530,6 +546,7 @@ class SoundboardScreen:
         device = aplay_device(None, sound_place(self.setting("sound"))[0])
         if device != b.device and self.board_tell(do="device", device=device):
             b.device = device
+            self.board_tell(do="late", ms=self.board_late())   # (each way out: as late as it was set for)
         got = self.walkie_mic()                        # (as the intercom has it: the machine's own too, where it's
         mic, b.mic_ways = (got["device"], got["channels"]) if got is not None else (None, 1)   # known to have one)
         if mic != b.mic:
@@ -558,6 +575,8 @@ class SoundboardScreen:
         if not shown:
             if b is not None and (b.proc is not None or b.rec is not None or b.placing is not None):
                 self.board_stop()
+            if b is not None and (b.long is not None or b.long_next is not None):
+                self.seq_long_away(now)                # (others in the Sequencer: it's out of it, or over)
             return
         b = self.board_open()
         if b.proc is None:
@@ -579,6 +598,7 @@ class SoundboardScreen:
             b.note_pad = self.board_note_pad(now)      # (A, B, X or Y held a moment: its note on its tile, the d-pad's
             self.dirty = True                          #  notes its)
         self.board_link(now)
+        self.seq_long_tick(now)                        # (others in the Sequencer: what's changed on any of them)
         if now >= b.look_at:
             self.board_look(now)
         if now >= b.route_at:
@@ -872,7 +892,7 @@ class SoundboardScreen:
         """The beat: shared with your other Pietatos that have the Soundboard open, as it's heard here."""
         b = self.board
         if b.clock is None:
-            b.clock = Clock.new(self.board_bpm(), time.monotonic(), self.board_me())
+            b.clock = Clock.new(self.board_bpm(), time.monotonic(), self.board_setter())
         return b.clock
 
     def board_bpm(self):
@@ -890,11 +910,20 @@ class SoundboardScreen:
         except Exception:
             return ""
 
+    def board_setter(self):
+        """...and for the beats it sets: another each time Pietato's started. (A beat it set before that, still going on
+        your others, is theirs now: they'd take its new one for it, by the same word.)"""
+        run = getattr(self, "beat_run", None)
+        if run is None:
+            run = self.beat_run = uuid.uuid4().hex[:6]
+        return f"{self.board_me()}-{run}"
+
     def board_link(self, now):
         """The beat shared with your other Pietatos that have the Soundboard open (Settings > Share with other
         Pietatos): theirs taken if it wins, this one's said to them."""
         b = self.board
         if self.setting("share") == "Off":
+            b.peers = []
             if b.link is not None:
                 b.link.close()
                 b.link = None
@@ -903,7 +932,8 @@ class SoundboardScreen:
             if now < b.link_at:
                 return
             try:
-                b.link = beatlink.Link(self.board_me(), beatlink.BEAT_HOST, beatlink.BEAT_PORT)
+                b.link = beatlink.Link(self.board_setter(), beatlink.BEAT_HOST, beatlink.BEAT_PORT,
+                                       on_mail=self.wake)
             except OSError as ex:                      # (something else has its port: on its own, for now)
                 print(f"soundboard: no shared beat ({ex})", flush=True)
                 b.link_at = now + 30.0
@@ -916,7 +946,7 @@ class SoundboardScreen:
                 print(f"soundboard: couldn't list your others ({ex!r})", flush=True)
                 b.peers = []
         was = self.board_clock()
-        got = b.link.tick(was, b.peers)
+        got = b.link.tick(was, b.peers + sorted(b.long.tell_at()) if b.long is not None else b.peers)
         if got is not was:
             b.clock = got
             self.board_loop_tell()
@@ -967,7 +997,9 @@ class SoundboardScreen:
         """START held: the loop cleared, and every sound stopped (the Sequencer too: its tune's kept)."""
         b = self.board
         had = bool(b.layers or b.take)
-        b.layers, b.take, b.seq_on = [], None, False
+        if b.seq_on:
+            self.seq_play(False)
+        b.layers, b.take = [], None
         self.board_loop_tell()
         self.board_tell(do="stop")
         self.toast("Loop cleared" if had else "Stopped", 2)
@@ -1015,7 +1047,7 @@ class SoundboardScreen:
         b = self.board_open()
         bpm = min(BPM_RANGE[1], max(BPM_RANGE[0], int(round(bpm))))
         self.set_setting("board_bpm", str(bpm))
-        b.clock = self.board_clock().retimed(bpm, time.monotonic(), self.board_me())
+        b.clock = self.board_clock().retimed(bpm, time.monotonic(), self.board_setter())
         if b.link is not None:
             b.link.say_now()                           # (your others: at once)
         self.board_loop_tell()
@@ -1076,6 +1108,8 @@ class SoundboardScreen:
             return self.seq_rows()
         if b.card == "sounds":
             return self.seq_sound_rows()
+        if b.card == "pies":
+            return self.seq_pie_rows() or [("", "None of them is on now", "")]
         if b.card == "mine":
             at = {sid: bank["name"] for bank in b.banks for sid in bank["pads"].values() if sid}
             return [(sid, B.title(sid), at.get(sid, "On no button")) for sid in self.board_mine()]
@@ -1118,6 +1152,8 @@ class SoundboardScreen:
             return self.press_seq_card(name, repeat)
         if b.card == "sounds":
             return self.press_seq_sounds(name, repeat)
+        if b.card == "pies":
+            return self.press_seq_pies(name, repeat)
         if b.card == "mine":
             return self.press_board_mine(name, repeat)
         rows = self.board_rows()
@@ -1201,6 +1237,8 @@ class SoundboardScreen:
             return self.seq_card_hints()
         if b.card == "sounds":
             return self.seq_sounds_hints()
+        if b.card == "pies":
+            return self.seq_pie_hints()
         if b.card == "mine":
             return [("▲▼", "Choose"), ("A", "Delete"), ("X", "Hear it"), ("B", "Back")]
         if value is None:
@@ -1229,7 +1267,10 @@ class SoundboardScreen:
         if b.card == "bounce":
             return self.rows_card("Bounce", BOUNCE_HOW, rows)
         if b.card == "seq":
-            return self.rows_card("Sequencer", SEQ_HOW, rows)
+            n = self.seq_place()[1]
+            return self.rows_card("Sequencer", SEQ_HOW if n < 2 else SEQ_LONG_HOW.format(n=n, steps=16 * n), rows)
+        if b.card == "pies":
+            return self.rows_card("Add a Pietato", LONG_PICK, rows, plain=True)
         if b.card == "sounds":
             name = "A new row" if b.seq_for is None else f"The {self.seq_sound_name(self.seq_sounds()[b.seq_for])} row"
             return self.rows_card(name, SEQ_PICK, rows, plain=True)
@@ -1403,6 +1444,7 @@ class SoundboardScreen:
         """A sound of yours has another name now, or (None) it's gone: the Sequencer's rows and Bounce that had it
         have it by that; or what they start with, from now on (a recording made later may have its name, and isn't
         theirs)."""
+        self.seq_long_renamed(was, now)
         text = str(self.setting("seq_sounds") or "")
         new = "|".join((now or "") if sid == was else sid for sid in text.split("|"))
         if new != text:

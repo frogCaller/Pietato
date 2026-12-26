@@ -42,9 +42,9 @@ what's playing. Ask it to take a picture and your camera takes one, into Photos 
 
 It also looks through your camera now and then and says what it sees, and looks at pictures you
 send it: press X on the Bot page to pick one from Photos, or use the picture button on the web page
-to send one from your phone. Press X on the Camera tab (hold START on a camera that turns), or Describe
-on the web page's Cameras, and it says what that camera sees. It looks with the model you picked; if that model can't see
-pictures, it tells you.
+to send one from your phone. Press X on the Camera tab (hold START on a camera that turns), or the robot
+beside a camera on the web page's Cameras, and it says what that camera sees. It looks with the model you picked; if
+that model can't see pictures, it tells you.
 
 Left on the home screen for two minutes with nothing going on, its face comes up on the whole
 screen, looking around the room as Just its face does. On the battery that's all, till the screen

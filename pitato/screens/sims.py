@@ -142,6 +142,7 @@ class SimScreen:
                 return True
         else:
             self.board_open().card = None
+            self.seq_long_leave()                      # (others in the Sequencer: out of theirs, or its own's over)
         self.sim_close()
         if not self.back_out("sim"):
             self.go_home()

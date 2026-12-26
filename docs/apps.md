@@ -506,13 +506,12 @@ The Sequencer is a grid of sounds across the sixteen steps of a bar. It starts w
 and a lead. A cell that's on plays its row's sound as the bar comes round to it, at its tempo. The d-pad moves from
 cell to cell, A turns one on or off, and B starts the tune and stops it. Each of the lead's cells has a note, shown
 on it, and X changes it. On any other row, X lists the sounds it can have, your own first. There, ▲▼ go through
-them, ◀▶ go from bank to bank, X plays one, A puts it on the row, and Y, pressed twice, deletes one of your own. The
-Soundboard's Starter bank isn't in the list. On the grid, Y changes the tune a little, a few cells and a few notes,
-as often as you like, and SELECT changes the scale. The cells that are on are lit in your accent colour, the steps
-are numbered over the grid, and the column that's playing is lit. Along the top are four buttons: Tempo, Key, Scale
-and Lead (the lead's sound). A narrow screen shows just what each is set to. Press ▲ from the top row to reach them,
-◀▶ to go from one to the next, and A to change it; tapping one does the same. Under the grid, bars show the sound as
-it plays, low notes at the left.
+them, ◀▶ go from bank to bank, X plays one, A puts it on the row, and Y, pressed twice, deletes one of your own. On
+the grid, Y changes the tune a little, a few cells and a few notes, as often as you like, and SELECT changes the
+scale. The cells that are on are lit in your accent colour, the steps are numbered over the grid, and the column
+that's playing is lit. Along the top are four buttons: Tempo, Key, Scale and Lead (the lead's sound). A narrow screen
+shows just what each is set to. Press ▲ from the top row to reach them, ◀▶ to go from one to the next, and A to change
+it; tapping one does the same. Under the grid, bars show the sound as it plays, low notes at the left.
 
 Press ▼ from the last row for Add a row, up to eight of them, and, with a microphone, Record a sound: make your
 sound, press A, and it has a row of its own. X on a row can record for that row, too: a new sound, or over the
@@ -522,6 +521,21 @@ The first tune a Pietato has is made from its name, so each of yours starts with
 tempo, the volume, the key and scale (Bounce's too, so the two sound right together), the lead's sound, A new tune
 and Clear all. The tune plays on under the Soundboard's buttons and under Bounce, in time with a loop you record
 there, and holding START on the buttons' page stops it with the rest. It's kept for next time.
+
+Your other Pietatos can make the Sequencer longer. When another one is on, Add a Pietato is under the grid too, and on
+START's card. Press A on it and pick one: its Sequencer opens by itself with the next sixteen steps. The first one has
+steps 1 to 16, the second 17 to 32, the third 33 to 48, and so on, up to eight Pietatos. A new one starts with a copy
+of the steps before it. The rows, their sounds, the key, the scale, the lead, the tempo and Play are shared, so a
+change on one is a change on all of them. ▶ past the last step goes on to the next one's steps, so every step can be
+changed from any of them, even those of a Pietato with no screen. The blocks at the right, under the grid, show whose
+steps you're looking at and whose are playing.
+
+They all play the whole tune, at the same moments. They play, on START's card, can have them take turns instead, each
+playing only its own steps. If one is heard late, as a TV's sound often is, Play earlier on its own card moves it up a
+few thousandths of a second at a time, till it's with the others. A sound you recorded on one of them plays on all.
+HOME on one that was added takes it out and gives it its own tune back, and so does Y, pressed twice, in Add a
+Pietato's list. HOME on the first one ends it for all of them. The steps are kept: add the same ones again, and each
+has the steps it had. Every Pietato in it has to be up to date, with Settings > Share with other Pietatos on.
 
 Bounce is a shape turning slowly, with balls bouncing inside it, both in your accent colour. They're drawn up to
 60 times a second, as often as the machine can manage in about half its time.
@@ -567,10 +581,10 @@ a colour of its button's own (each button has one for the LEDs) as the sound sta
 plays. Pulse to music, on the web page's LED
 backlight, turns that off too.
 
-It comes with four banks of starter sounds: Starter, Drums, Arcade and Calm. Calm is the soft one: a kalimba, a
-marimba, a bell, a glass, a plucked string, a pad, a singing bowl and wind chimes, all in one key, so any of them
-sound right together. A bank that comes with an update is added to yours by itself, once, and the Soundboard says
-so; delete it and it stays away. Your own are wav, mp3 or ogg files in the `Soundboard` folder of your home folder.
+It comes with two banks of sounds, Drums and Calm. Calm is the soft one: a kalimba, a marimba, a bell, a glass, a
+plucked string, a pad, a singing bowl and wind chimes, all in one key, so any of them sound right together. A bank
+that comes with an update is added to yours by itself, once, and the Soundboard says so; delete it and it stays away.
+Your own are wav, mp3 or ogg files in the `Soundboard` folder of your home folder.
 Put one there and a moment later it's on the first free button of a bank called My sounds.
 
 With a microphone (any the [Intercom](#intercom) can use), START's card starts with Record a sound. Press A when
@@ -585,7 +599,7 @@ Recording there uses the phone's or computer's microphone, on the secure page. T
 tempo, length, snapping and click to change. What you change is on the Pietato's Soundboard at once. Which sound is
 on which button is kept in `static/soundboard.txt`.
 
-The starter sounds are made by a script, `pitato/sounds/make.py`, and are in the public domain (CC0): see
+Those that come with it are made by a script, `pitato/sounds/make.py`, and are in the public domain (CC0): see
 `pitato/sounds/CREDITS.txt`.
 
 ## Setting the time

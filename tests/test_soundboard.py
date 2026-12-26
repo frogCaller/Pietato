@@ -1,5 +1,5 @@
 """The Soundboard, in Apps (pitato/soundbank.py, soundplay.py, soundboard.py, screens/soundboard.py). Its starter pack:
-thirty-two sounds, each just what pitato/sounds/make.py makes (nobody's recording), with their credits (public domain,
+sixteen sounds, each just what pitato/sounds/make.py makes (nobody's recording), with their credits (public domain,
 CC0); the Calm bank's soft, and all in one key. Its banks' file: read, written and kept in order (a sound on one
 button at most, a new one of yours on My sounds' first free one, one that's gone off its button; a bank of the pack's
 that came with an update added to it, the once). Its player, on its own, against a pretend sound card (aplay
@@ -237,7 +237,7 @@ pack = sorted(n for n in os.listdir(SOUNDS) if n.endswith(".wav"))
 shapes = {n: wav_of(f"{SOUNDS}/{n}") for n in pack}
 check(f"the starter pack: {len(pack)} sounds, each 48 kHz, 16-bit, one channel, a few seconds at most "
       f"({sum(os.path.getsize(f'{SOUNDS}/{n}') for n in pack) >> 10} KB in all)",
-      len(pack) == 32 and all(s[1:4] == (48000, 1, 2) and 0.05 < s[0] <= 4.0 for s in shapes.values())
+      len(pack) == 16 and all(s[1:4] == (48000, 1, 2) and 0.05 < s[0] <= 4.0 for s in shapes.values())
       and sum(os.path.getsize(f"{SOUNDS}/{n}") for n in pack) < 5 << 20)
 check("...none silent, none clipped, each starting and ending quietly (no click)",
       all(3000 < int(np.abs(s[4]).max()) < 32000 and abs(int(s[4][0, 0])) < 1500 and abs(int(s[4][-1, 0])) < 400
@@ -272,8 +272,8 @@ check("...in THIRD-PARTY-LICENSES.md (where the README sends you for the sounds'
       and 'install -m 644 "$f" "$share/pitato.new/sounds/"' in open(ROOT + "/setup.sh").read()
       and "pitato/sounds/CREDITS.txt" in open(ROOT + "/image/licenses.py").read())
 starters = B.starter_sounds()
-check(f"...the banks it comes on: Starter, Drums, Arcade and Calm, eight sounds each, every sound of the pack on one "
-      f"button ({len(starters)})", [n for n, _ in B.STARTER_BANKS] == ["Starter", "Drums", "Arcade", "Calm"]
+check(f"...the banks it comes on: Drums and Calm, eight sounds each, every sound of the pack on one button "
+      f"({len(starters)}); no horns, lasers or sirens", [n for n, _ in B.STARTER_BANKS] == ["Drums", "Calm"]
       and all(sorted(p) == sorted(B.PADS) for _, p in B.STARTER_BANKS)
       and sorted(f"{B.STARTER}{s}.wav" for _, p in B.STARTER_BANKS for s in p.values()) == starters
       and starters == [B.STARTER + n for n in pack])
@@ -293,9 +293,9 @@ MY = len(B.STARTER_BANKS)                              # (which bank My sounds i
 
 # ---- the banks' file ----------------------------------------------------------------------------------------------
 banks, off, placed = B.arrange(None, [], starters)
-check("no file yet, no sounds of yours: the starter pack's four banks, nothing to write",
-      [b["name"] for b in banks] == ["Starter", "Drums", "Arcade", "Calm"] and not off and not placed
-      and banks[0]["pads"]["up"] == "Starter/Air horn.wav" and banks[1]["pads"]["b"] == "Starter/Kick.wav")
+check("no file yet, no sounds of yours: the starter pack's two banks, nothing to write",
+      [b["name"] for b in banks] == ["Drums", "Calm"] and not off and not placed
+      and banks[0]["pads"]["b"] == "Starter/Kick.wav" and banks[1]["pads"]["up"] == "Starter/Chime.wav")
 banks, off, placed = B.arrange(None, ["Laugh.mp3", "boo.OGG", "notes.txt", ".hidden.wav", "a/b.wav"], starters)
 check(f"...with sounds of yours: each on My sounds' first free button, in the order they came ({placed}); what isn't "
       f"a sound's name left out", placed == ["Laugh.mp3", "boo.OGG"] and banks[MY]["name"] == "My sounds"
@@ -304,7 +304,7 @@ text = B.dumps(banks, off)
 again = B.arrange(text, ["Laugh.mp3", "boo.OGG"], starters)
 check("...written and read back: the same, with nothing new to write; a file you can read (its banks in brackets, a "
       "button and its sound a line)", again == (banks, off, []) and "[My sounds]\nup = Laugh.mp3\nleft = boo.OGG\n" in text
-      and "[Starter]\nup = Starter/Air horn.wav\n" in text and text.startswith("#"))
+      and "[Drums]\nup = Starter/Hi-hat.wav\n" in text and text.startswith("#"))
 many = [f"s{k:02d}.wav" for k in range(11)]
 b2, o2, p2 = B.arrange(text, ["Laugh.mp3", "boo.OGG"] + many, starters)
 check(f"...more of yours than My sounds has buttons: on into My sounds 2 ({[b['name'] for b in b2][MY:]})",
@@ -313,8 +313,9 @@ check(f"...more of yours than My sounds has buttons: on into My sounds 2 ({[b['n
 b3, o3, p3 = B.arrange(text, ["boo.OGG"], starters)
 check("...one of yours gone from the folder: off its button (the others stay where they were), not written for that "
       "alone", b3[MY]["pads"]["up"] is None and b3[MY]["pads"]["left"] == "boo.OGG" and not p3 and not o3)
-odd = ("# mine\n[A]\nup = Laugh.mp3\nleft = Laugh.mp3\nsideways = boo.OGG\nx = Nowhere.wav\n\n[A]\ndown=Starter/Ding.wav\n"
-       "[]\n[ ]\nup = Starter/Kick.wav\noff = Starter/Ding.wav\noff = boo.OGG\njunk\n")
+odd = ("# mine\n[A]\nup = Laugh.mp3\nleft = Laugh.mp3\nsideways = boo.OGG\nx = "
+       "Nowhere.wav\n\n[A]\ndown=Starter/Tom.wav\n"
+       "[]\n[ ]\nup = Starter/Kick.wav\noff = Starter/Tom.wav\noff = boo.OGG\njunk\n")
 b4, o4, p4 = B.arrange(odd, ["Laugh.mp3", "boo.OGG", "new.wav"], starters)
 check(f"...a file written by hand, with mistakes in it: a sound on two buttons keeps the first, a button that isn't one "
       f"and a sound that isn't there are left out, two banks of a name told apart ({[b['name'] for b in b4]}), a bank "
@@ -322,16 +323,16 @@ check(f"...a file written by hand, with mistakes in it: a sound on two buttons k
       f"sounds (the pack's newest bank, which it hasn't had, before that)",
       [b["name"] for b in b4] == ["A", "A 2", "Calm", "My sounds"]
       and b4[0]["pads"] == dict(dict.fromkeys(B.PADS), up="Laugh.mp3")
-      and b4[1]["pads"] == dict(dict.fromkeys(B.PADS), down="Starter/Ding.wav")
+      and b4[1]["pads"] == dict(dict.fromkeys(B.PADS), down="Starter/Tom.wav")
       and o4 == ["boo.OGG"] and p4[-1:] == ["new.wav"] and len(p4) == 9 and all(B.is_starter(s) for s in p4[:8])
       and b4[3]["pads"]["up"] == "new.wav")
 bb, oo, _ = B.arrange(text, ["Laugh.mp3", "boo.OGG"], starters)
 B.put(bb, oo, "Laugh.mp3", 0, "a")
 check("a sound put on a button that has one, from a button of its own: the two change places",
-      bb[0]["pads"]["a"] == "Laugh.mp3" and bb[MY]["pads"]["up"] == "Starter/Ding.wav")
+      bb[0]["pads"]["a"] == "Laugh.mp3" and bb[MY]["pads"]["up"] == "Starter/Snare.wav")
 B.put(bb, oo, "boo.OGG", 0, "b", swap=False)
 check("...or it just moves there: what was on that button comes off it, and the one it left is free",
-      bb[0]["pads"]["b"] == "boo.OGG" and bb[MY]["pads"]["left"] is None and B.where(bb, "Starter/Buzzer.wav") is None)
+      bb[0]["pads"]["b"] == "boo.OGG" and bb[MY]["pads"]["left"] is None and B.where(bb, "Starter/Kick.wav") is None)
 B.put(bb, oo, "Laugh.mp3", 1, "x", swap=False)
 B.put(bb, oo, "boo.OGG", 1, "x", swap=False)
 check(f"...one of yours that comes off a button is kept as taken off ({oo}): not put back on one by itself",
@@ -350,58 +351,78 @@ n = B.bank_add(bb, "  Party [time]\n ")
 B.bank_rename(bb, n, "Drums")
 B.bank_move(bb, n, 0)
 check(f"a bank added (its name tidied: on one line, no brackets), renamed to a name there is (told apart), moved "
-      f"first ({[b['name'] for b in bb]})",
-      [b["name"] for b in bb] == ["Drums 2", "Starter", "Drums", "Arcade", "Calm", "My sounds"])
+      f"first ({[b['name'] for b in bb]})", [b["name"] for b in bb] == ["Drums 2", "Drums", "Calm", "My sounds"])
 left = B.starters_off(bb, starters)
 back = B.starter_back(bb, starters)
 check(f"the starter pack's sounds that are on no button ({[x.split('/')[1][:-4] for x in left]}), put back: each on its "
-      f"own button in its own bank where that's free ({back})", sorted(left) == ["Starter/Buzzer.wav", "Starter/Clap.wav"]
-      and back == (2, 1) and bb[1]["pads"]["b"] == "Starter/Buzzer.wav"
-      and bb[2]["pads"]["x"] == "Starter/Clap.wav" and not B.starters_off(bb, starters) and len(bb) == 6)
+      f"own button in its own bank where that's free ({back})", sorted(left) == ["Starter/Bell.wav", "Starter/Kick.wav"]
+      and back == (2, 1) and bb[1]["pads"]["b"] == "Starter/Kick.wav"
+      and bb[2]["pads"]["x"] == "Starter/Bell.wav" and not B.starters_off(bb, starters) and len(bb) == 4)
 B.put(bb, oo, "Starter/Kick.wav", 0, "a")
 B.bank_drop(bb, oo, 1)
 left = B.starters_off(bb, starters)
 back = B.starter_back(bb, starters)
 check(f"...a bank deleted: its sounds on no button ({len(left)} of the starter pack's); put back: in a bank of that "
-      f"name again ({[b['name'] for b in bb]}, {back})", len(left) == 7 and back == (7, 5)
-      and bb[-1]["name"] == "Starter"
-      and not B.starters_off(bb, starters) and bb[-1]["pads"]["up"] == "Starter/Air horn.wav"
+      f"name again ({[b['name'] for b in bb]}, {back})", len(left) == 6 and back == (6, 3)
+      and bb[-1]["name"] == "Drums"
+      and not B.starters_off(bb, starters) and bb[-1]["pads"]["up"] == "Starter/Hi-hat.wav"
       and bb[-1]["pads"]["a"] is None and B.starter_back(bb, starters) == (0, None))
-taken = [{"name": "Starter", "pads": {pad: "Mine.wav" if pad != "y" else None for pad in B.PADS}}]
-back = B.starter_back(taken, ["Starter/Air horn.wav", "Starter/Applause.wav", "Starter/Boing.wav",
-                              "Starter/Crickets.wav"])
+taken = [{"name": "Drums", "pads": {pad: "Mine.wav" if pad != "y" else None for pad in B.PADS}}]
+back = B.starter_back(taken, ["Starter/Clap.wav", "Starter/Cowbell.wav", "Starter/Hi-hat.wav", "Starter/Pad.wav"])
 check(f"...their own buttons taken: its own if it's free, the bank's first free one, and the rest in a new bank "
-      f"({[b['name'] for b in taken]}, {back})", back[0] == 4 and taken[0]["pads"]["y"] == "Starter/Crickets.wav"
-      and [b["name"] for b in taken] == ["Starter", "Starter 2", "Arcade"] and taken[1]["pads"]["up"] == "Starter/Air horn.wav")
+      f"({[b['name'] for b in taken]}, {back})", back[0] == 4 and taken[0]["pads"]["y"] == "Starter/Cowbell.wav"
+      and [b["name"] for b in taken] == ["Drums", "Drums 2", "Calm"] and taken[1]["pads"]["up"] == "Starter/Hi-hat.wav")
 full = [{"name": f"B{k}", "pads": dict.fromkeys(B.PADS)} for k in range(B.BANKS_MOST)]
 check(f"...no more than {B.BANKS_MOST} banks", B.bank_add(full) is None and len(full) == B.BANKS_MOST)
 
+# the two banks the pack had once (horns, sirens, lasers: too loud), in a banks file from then: gone from it
+had = ("# The Soundboard's banks\npacks = Starter, Drums, Arcade, Calm\noff = Old.wav\n"
+       "[Starter]\nup = Starter/Air horn.wav\na = Starter/Ding.wav\nb = Starter/Buzzer.wav\n"
+       "[Drums]\na = Starter/Laser.wav\nb = Starter/Kick.wav\n"
+       "[Arcade]\nup = Starter/Jump.wav\nleft = Laugh.mp3\n[Starter 2]\nup = Starter/Siren.wav\n"
+       "[Calm]\na = Starter/Kalimba.wav\n[Starter kit]\n[My sounds]\nup = boo.OGG\n")
+hb, ho, placed = B.arrange(had, ["Laugh.mp3", "boo.OGG", "Old.wav"], starters)
+on = {b["name"]: {k: v for k, v in b["pads"].items() if v} for b in hb}
+check(f"a banks file from when the pack had Starter and Arcade: they're gone from it, and their sounds from every "
+      f"other bank; one with a sound of yours on it stays, with just that; what else there is as it was ({on}, {ho})",
+      on == {"Drums": {"b": "Starter/Kick.wav"}, "Arcade": {"left": "Laugh.mp3"}, "Calm": {"a": "Starter/Kalimba.wav"},
+             "Starter kit": {}, "My sounds": {"up": "boo.OGG"}} and ho == ["Old.wav"] and placed == [])
+os.makedirs(S + "/leftover")
+for name in ("Air horn.wav", "Kick.wav", "Chime.wav"):
+    open(f"{S}/leftover/{name}", "w").close()
+n = B.bank_add(hb, "Starter")
+since = B.arrange(B.dumps(hb, ho), ["Laugh.mp3", "boo.OGG", "Old.wav"], starters)
+check(f"...a file of one still in the pack's folder isn't a sound of the pack's any more "
+      f"({B.starter_sounds(S + '/leftover')}); a bank of your own by such a name, made since: it's there "
+      f"({since[0][-1]['name']})", B.starter_sounds(S + "/leftover") == ["Starter/Chime.wav", "Starter/Kick.wav"]
+      and n == 5 and since[0][-1]["name"] == "Starter" and len(since[0]) == 6)
+
 # a bank of the pack's that came with an update: added to a banks file that's there, the once
-was = ("# The Soundboard's banks\noff = Old.wav\n[Starter]\nup = Starter/Air horn.wav\na = Starter/Ding.wav\n[Drums]\n"
-       "b = Starter/Kick.wav\n[My sounds]\nup = Laugh.mp3\n[Arcade]\nup = Starter/Jump.wav\n[More of mine]\n")
+was = ("# The Soundboard's banks\noff = Old.wav\n[My sounds]\nup = Laugh.mp3\n[Drums]\nb = Starter/Kick.wav\n"
+       "[More of mine]\n")
 nb, no, placed = B.arrange(was, ["Laugh.mp3", "Old.wav"], starters)
 calm_row = {pad: f"{B.STARTER}{s}.wav" for pad, s in dict(B.STARTER_BANKS)["Calm"].items()}
 check(f"a banks file from before there was a Calm bank (no line in it says which of the pack's it's been offered): "
       f"Calm added to it, after the last of the pack's that's there ({[b['name'] for b in nb]}), its eight sounds on "
-      f"their own buttons, something to write the file for ({len(placed)}); the pack's others as you left them (only "
-      f"the sounds you kept on them), your own banks and what you took off too ({no})",
-      [b["name"] for b in nb] == ["Starter", "Drums", "My sounds", "Arcade", "Calm", "More of mine"]
-      and nb[4]["pads"] == calm_row and sorted(placed) == sorted(calm_row.values())
-      and sum(1 for v in nb[0]["pads"].values() if v) == 2 and sum(1 for v in nb[3]["pads"].values() if v) == 1
-      and nb[2]["pads"]["up"] == "Laugh.mp3" and no == ["Old.wav"] and len(B.starters_off(nb, starters)) == 20)
+      f"their own buttons, something to write the file for ({len(placed)}); the pack's other as you left it (only "
+      f"the sound you kept on it), your own banks and what you took off too ({no})",
+      [b["name"] for b in nb] == ["My sounds", "Drums", "Calm", "More of mine"]
+      and nb[2]["pads"] == calm_row and sorted(placed) == sorted(calm_row.values())
+      and sum(1 for v in nb[1]["pads"].values() if v) == 1
+      and nb[0]["pads"]["up"] == "Laugh.mp3" and no == ["Old.wav"] and len(B.starters_off(nb, starters)) == 7)
 kept = B.dumps(nb, no)
 again = B.arrange(kept, ["Laugh.mp3", "Old.wav"], starters)
 said_packs = [x for x in kept.splitlines() if x.startswith("packs")]
 check(f"...written, the file says which of the pack's banks it's had ({said_packs}), "
-      f"before its banks; read again: the same, nothing new", "\npacks = Starter, Drums, Arcade, Calm\n" in kept
-      and kept.index("packs = ") < kept.index("[Starter]") and again == (nb, no, [])
-      and B.packs_seen(kept) == {"Starter", "Drums", "Arcade", "Calm"} and B.packs_seen(was) == set(B.PACK_FIRST))
-B.bank_drop(nb, no, 4)
+      f"before its banks; read again: the same, nothing new", "\npacks = Drums, Calm\n" in kept
+      and kept.index("packs = ") < kept.index("[My sounds]") and again == (nb, no, [])
+      and B.packs_seen(kept) == {"Drums", "Calm"} and B.packs_seen(was) == set(B.PACK_FIRST))
+B.bank_drop(nb, no, 2)
 gone = B.arrange(B.dumps(nb, no), ["Laugh.mp3", "Old.wav"], starters)
 check(f"...the Calm bank deleted: it stays away (its sounds on no button, {len(B.starters_off(gone[0], starters))} "
       f"with the rest; put back by hand, a bank of that name again)", "Calm" not in [b["name"] for b in gone[0]]
-      and gone[2] == [] and len(B.starters_off(gone[0], starters)) == 28
-      and B.starter_back(gone[0], starters)[0] == 28 and "Calm" in [b["name"] for b in gone[0]])
+      and gone[2] == [] and len(B.starters_off(gone[0], starters)) == 15
+      and B.starter_back(gone[0], starters)[0] == 15 and "Calm" in [b["name"] for b in gone[0]])
 own = B.arrange("[Calm]\nup = Laugh.mp3\n", ["Laugh.mp3"], starters)
 full = B.arrange("".join(f"[Bank {k}]\n" for k in range(B.BANKS_MOST)), [], starters)
 less = B.arrange(was, ["Laugh.mp3"], [s for s in starters if "Kalimba" not in s and "Bowl" not in s])
@@ -409,7 +430,7 @@ check(f"...a bank of your own called Calm already: the pack's beside it ({[b['na
       f"banks as there can be: not added ({len(full[0])}, {full[2]}); two of its sounds not there (a Pietato put "
       f"together by hand): the six that are ({len(less[2])})", [b["name"] for b in own[0]] == ["Calm", "Calm 2"]
       and own[0][0]["pads"]["up"] == "Laugh.mp3" and len(own[2]) == 8 and len(full[0]) == B.BANKS_MOST and full[2] == []
-      and len(less[2]) == 6 and less[0][4]["pads"]["a"] is None and less[0][4]["pads"]["x"] == "Starter/Bell.wav")
+      and len(less[2]) == 6 and less[0][2]["pads"]["a"] is None and less[0][2]["pads"]["x"] == "Starter/Bell.wav")
 full = [{"name": f"B{k}", "pads": dict.fromkeys(B.PADS)} for k in range(B.BANKS_MOST)]
 check("names that won't do as a sound's: a path, a hidden file, another kind of file, a name with a line break",
       all(B.sound_name(x) is None for x in ("../x.wav", "a/b.wav", ".x.wav", "x.txt", "x.wav\n", "x\ny.wav", ".wav", "", None, 5))
@@ -485,10 +506,10 @@ every = [[s, B.path_of(s, HOME + "/Soundboard")] for s in starters]
 p = Player()
 t0 = time.monotonic()
 p.tell(do="load", sounds=every)
-until(lambda: len(p.got("ready")) == 32, 15)
+until(lambda: len(p.got("ready")) == 16, 15)
 secs = {m["id"]: m["secs"] for m in p.got("ready")}
 check(f"the player: the starter pack read and ready in {time.monotonic() - t0:.2f} s, each as long as its file "
-      f"(a silent start aside), none it can't play", len(secs) == 32 and not p.got("bad")
+      f"(a silent start aside), none it can't play", len(secs) == 16 and not p.got("bad")
       and all(shapes[s[len(B.STARTER):]][0] - 0.06 <= secs[s] <= shapes[s[len(B.STARTER):]][0] + 0.01 for s in secs))
 check("...the sound card's left alone till it's wanted", log_lines() == 0 and p.sound() is None)
 p.tell(do="volume", v=80)
@@ -520,34 +541,35 @@ for k in range(8):
 check(f"a sound asked for: heard {sorted(lates)[len(lates) // 2]:.0f} ms later (the most of eight times: "
       f"{max(lates):.0f} ms), the buffer and a little", sorted(lates)[len(lates) // 2] < 70 and max(lates) < 150)
 n_said = len(p.said)
-p.tell(do="play", id=sid("Air horn"))
-until(lambda: p.playing() == [sid("Air horn")], 2)
+p.tell(do="play", id=sid("Crash"))
+until(lambda: p.playing() == [sid("Crash")], 2)
 t_on = next(t for t, m in p.said[n_said:] if m["is"] == "playing" and m["ids"])
 until(lambda: p.playing() == [], 4)
 t_off = p.said[-1][0]
 check(f"...it says which is playing as it starts, and when it's over ({t_off - t_on:.2f} s after, for a sound of "
-      f"{secs[sid('Air horn')]:.2f} s)", abs((t_off - t_on) - secs[sid("Air horn")]) < 0.2)
-p.tell(do="play", id=sid("Applause"))
+      f"{secs[sid('Crash')]:.2f} s)", abs((t_off - t_on) - secs[sid("Crash")]) < 0.2)
+p.tell(do="play", id=sid("Bell"))
 time.sleep(0.15)
-p.tell(do="play", id=sid("Ding"))
-until(lambda: p.playing() == sorted([sid("Applause"), sid("Ding")]), 2)
+p.tell(do="play", id=sid("Kalimba"))
+until(lambda: p.playing() == sorted([sid("Bell"), sid("Kalimba")]), 2)
 check(f"two at once: both playing ({[x.split('/')[1] for x in p.playing()]})",
-      p.playing() == sorted([sid("Applause"), sid("Ding")]))
+      p.playing() == sorted([sid("Bell"), sid("Kalimba")]))
 until(lambda: p.playing() == [], 6)
-p.tell(do="play", id=sid("Sad horn"))
+p.tell(do="play", id=sid("Pluck"))
 t1 = time.monotonic()
 time.sleep(0.5)
 n_said = len(p.said)
-p.tell(do="play", id=sid("Sad horn"))
+p.tell(do="play", id=sid("Pluck"))
 t2 = time.monotonic()
 until(lambda: p.playing() == [], 6)
 t_end = p.said[-1][0]
 changes = [m for _, m in p.said[n_said:] if m["is"] == "playing"]
 check(f"one asked for again while it plays: from its start again (over {t_end - t2:.2f} s after the second time, the "
-      f"sound's {secs[sid('Sad horn')]:.2f} s), one sound all along, not two",
-      abs((t_end - t2) - secs[sid("Sad horn")]) < 0.2 and t_end - t1 > secs[sid("Sad horn")] + 0.3 and changes == [{"is": "playing", "ids": []}])
-p.tell(do="play", id=sid("Applause"))
-p.tell(do="play", id=sid("Siren"))
+      f"sound's {secs[sid('Pluck')]:.2f} s), one sound all along, not two",
+      abs((t_end - t2) - secs[sid("Pluck")]) < 0.2 and t_end - t1 > secs[sid("Pluck")] + 0.3 and changes
+      == [{"is": "playing", "ids": []}])
+p.tell(do="play", id=sid("Bell"))
+p.tell(do="play", id=sid("Glass"))
 until(lambda: len(p.playing()) == 2, 2)
 time.sleep(0.3)
 t = time.monotonic()
@@ -579,7 +601,8 @@ check(f"the volume: at 80, the kick's loudest is {full_peak}; at 20, {quarter} (
       abs(quarter / full_peak - 0.25) < 0.03 and none == 0 and 15000 < full_peak < 32767)
 p.tell(do="volume", v=100)
 mark = len(alog()[0])
-for name in ("Air horn", "Applause", "Explosion", "Crash", "Ta-da", "Siren", "Buzzer", "Sad horn"):
+LOUD = ("Crash", "Kick", "Snare", "Tom", "Clap", "Marimba", "Cowbell", "Pluck")
+for name in LOUD:
     p.tell(do="play", id=sid(name))
 time.sleep(1.0)
 p.tell(do="stop")
@@ -587,7 +610,7 @@ until(lambda: p.playing() == [], 2)
 time.sleep(0.2)
 loud = [x[2] for x in alog()[0][mark:] if x[2] > 0]
 flat = sum(1 for v in loud if v >= 32767)
-raw = sum(np.abs(shapes[n + ".wav"][4][:RATE, 0].astype(np.int64)).max() for n in ("Air horn", "Applause", "Explosion", "Crash"))
+raw = sum(np.abs(shapes[n + ".wav"][4][:RATE, 0].astype(np.int64)).max() for n in LOUD[:4])
 check(f"eight loud ones at once, the volume full (together they'd be several times too loud: four of them alone "
       f"{raw}): turned down to fit, not left to crackle ({flat} of {len(loud)} periods touch the top, the loudest "
       f"{max(loud)})", raw > 60000 and max(loud) <= 32767 and flat <= len(loud) * 0.1 and max(loud) > 20000)
@@ -606,7 +629,7 @@ mark = log_lines()
 time.sleep(0.4)
 check("let go of (something else is to play): aplay stopped, nothing more sent", log_lines() == mark)
 t = time.monotonic()
-p.tell(do="play", id=sid("Ding"))
+p.tell(do="play", id=sid("Snare"))
 until(lambda: heard_at(mark) is not None, 3)
 check(f"...and a sound asked for takes it up again ({(heard_at(mark) - t) * 1000:.0f} ms till it's heard, the sound "
       f"card opened first)", heard_at(mark) is not None and heard_at(mark) - t < 0.5)
@@ -617,7 +640,7 @@ until(lambda: p.sound() and p.sound()["ok"] is False, 3)
 check(f"something else has the sound card: it says so ({p.sound()})", p.sound()["ok"] is False
       and "busy" in p.sound()["why"].lower())
 n_said, mark = len(p.said), log_lines()
-p.tell(do="play", id=sid("Air horn"))
+p.tell(do="play", id=sid("Crash"))
 time.sleep(0.6)
 os.remove(BUSY)
 until(lambda: p.sound() and p.sound()["ok"], 5)
@@ -647,7 +670,7 @@ os.remove(ALOG)
 p = Player(PITATO_SOUNDBOARD_PACED="0")
 p.tell(do="load", sounds=every)
 p.tell(do="warm")
-until(lambda: p.sound() is not None and len(p.got("ready")) == 32, 10)
+until(lambda: p.sound() is not None and len(p.got("ready")) == 16, 10)
 time.sleep(0.5)
 lates = []
 for k in range(5):
@@ -934,7 +957,7 @@ m.open_app(ai)
 m.sels[ai] = next(k for k, it in enumerate(m.tab_items()) if it["title"] == "Sequencer")
 m.press("a")
 check("A on it in Apps opens it", m.tab == si and m.view == "list" and m.board_shown())
-spin(3, lambda: m.board is not None and len(m.board.ready) == 32 and m.board.sound_ok)
+spin(3, lambda: m.board is not None and len(m.board.ready) == 16 and m.board.sound_ok)
 b = m.board
 first = m.board_mode()
 m.press("l")
@@ -945,10 +968,10 @@ pids = players()
 check(f"...its player's started with it (one process, of its own), has read the starter pack ({len(b.ready)} ready) "
       f"and has the sound card open, where Settings > Sound says ({alog()[1][0].split('args')[1].strip()})",
       len(pids) == 1 and b.proc is not None and b.proc.pid in pids + [os.getppid()] + [b.proc.pid]
-      and len(b.ready) == 32
+      and len(b.ready) == 16
       and not b.bad and b.sound_ok is True and len(alog()[1]) >= 1)
 check(f"...its banks: {[x['name'] for x in b.banks]}, the first on the page; your Soundboard folder made, nothing "
-      f"written yet", [x["name"] for x in b.banks] == ["Starter", "Drums", "Arcade", "Calm"] and b.at == 0
+      f"written yet", [x["name"] for x in b.banks] == ["Drums", "Calm"] and b.at == 0
       and os.path.isdir(HOME + "/Soundboard") and not os.path.exists(S + "/static/soundboard.txt"))
 page = flush()
 s = m.sim_game()
@@ -956,13 +979,14 @@ boxes = {pad: (x, 78 + y, x + w, 78 + y + h) for pad, (x, y, w, h) in s.boxes().
 check(f"its page, on the GPi Case's screen: the bank's name and which it is ({s.bank}), a tile for each of the eight "
       f"buttons, laid out as on a controller (the d-pad's on the left, up above left and right above down; X, Y, A and "
       f"B on the right), all on the screen, none over another",
-      s.bank == (0, 4, "Starter") and sorted(boxes) == sorted(B.PADS)
+      s.bank == (0, 2, "Drums") and sorted(boxes) == sorted(B.PADS)
       and all(0 <= x0 < x1 <= 640 and 78 + SBD.TOP <= y0 < y1 <= 432 for x0, y0, x1, y1 in boxes.values())
       and boxes["up"][3] < boxes["left"][1] < boxes["left"][3] < boxes["down"][1] and boxes["left"][2] < boxes["right"][0]
       and boxes["right"][2] < boxes["y"][0] and boxes["x"][3] < boxes["y"][1] and boxes["y"][2] < boxes["a"][0]
       and boxes["a"][3] < boxes["b"][1] and boxes["up"][0] == boxes["down"][0] and boxes["x"][0] == boxes["b"][0])
 check(f"...each with its sound's name ({ {k: v[0] for k, v in s.pads.items()} })",
-      {k: v for k, v in s.pads.items()} == {pad: (name, "ready") for pad, name in dict(B.STARTER_BANKS)["Starter"].items()})
+      {k: v for k, v in s.pads.items()} == {pad: (name, "ready") for pad,
+                                            name in dict(B.STARTER_BANKS)["Drums"].items()})
 
 
 import pitato.theme as THEME  # noqa: E402
@@ -1066,8 +1090,8 @@ pill = page[78 + 6:78 + 30, 470:626]                     # (where the bank's pil
 dots = int((np.abs(pill - np.array(SSB.ACCENT)).max(axis=2) <= 24).sum())
 check(f"...its line: its own name at the left, after its picture (‹ › after it: L and R), and at the right, in a "
       f"pill, the bank that's up, a dot for each bank after it, this one's a bar "
-      f"({ {t: round(x) for t, x in line.items() if t in ('Soundboard', 'Starter')} }, {dots} px of the accent there)",
-      40 <= line.get("Soundboard", 0) <= 60 and 480 < line.get("Starter", 0) < 600 and dots > 60)
+      f"({ {t: round(x) for t, x in line.items() if t in ('Soundboard', 'Drums')} }, {dots} px of the accent there)",
+      40 <= line.get("Soundboard", 0) <= 60 and 480 < line.get("Drums", 0) < 620 and dots > 60)
 rims = {}
 for pad in B.PADS:
     x0_, y0_, x1_, y1_ = boxes[pad]
@@ -1098,7 +1122,7 @@ taps = {w[1]: box for box, w in m.taps_now() if w[0] == "keys"}
 check("...each tile tapped (the web page's copy of the screen, a touch screen) is its button pressed; the bank's "
       "name, L or R", all(tuple(taps.get(pad, ())) == boxes[pad] for pad in B.PADS) and "l" in taps and "r" in taps
       and taps["l"][2] <= taps["r"][0])
-want = dict(B.STARTER_BANKS)["Starter"]
+want = dict(B.STARTER_BANKS)["Drums"]
 ok_each = []
 for pad in B.PADS:
     m.press(pad)
@@ -1114,8 +1138,10 @@ check(f"each of the eight buttons plays the sound that's on it, and its tile lig
       f"whiter (most of its {area} pixels: {[(p_, n_) for p_, _, n_, _ in ok_each]}; none of the others')",
       all(ok and lit > area * 0.6 and others < area * 0.15 for _, ok, lit, others in ok_each))
 check("...each stopped, one after another", not b.playing)
+m.press("select"); m.release("select")                   # (the Calm bank from here: its sounds go on a while)
+want = dict(B.STARTER_BANKS)["Calm"]
 m.press("x")
-spin(1.0, lambda: sid("Applause") in b.playing)
+spin(1.0, lambda: sid("Bell") in b.playing)
 m.press("start")
 spin(0.6)
 slow = (m.sim_opts, bool(b.playing))                  # (a slow press of it: its card, and nothing stopped yet)
@@ -1163,7 +1189,7 @@ m.lamps_start()
 board_on()
 lights = m.glow_out = Lights()
 mark = log_lines()
-m.press("down")                                        # (Sad horn: a couple of seconds of it)
+m.press("down")                                        # (a singing bowl: four seconds of it)
 spin(1.5, lambda: sid(want["down"]) in b.playing and heard_at(mark) is not None)
 heard = heard_at(mark)
 hues = [x for x in lights.said if x[0] == "colour"]
@@ -1219,27 +1245,28 @@ m.glow_out, m.glow_to, m.glow_seen = None, (), 0.0
 m.press("x"); m.press("up"); m.press("a")
 spin(1.0, lambda: len(b.playing) == 3)
 check(f"three pressed one after another: all three at once ({sorted(x.split('/')[1] for x in b.playing)})",
-      b.playing == {sid("Applause"), sid("Air horn"), sid("Ding")})
+      b.playing == {sid("Bell"), sid("Chime"), sid("Kalimba")})
 quiet()
 spin(1.0, lambda: not b.playing)
+m.press("select"); m.release("select")                   # (...and Drums again)
 mark = len(alog()[0])
-m.press("down")
-spin(4, lambda: sid("Sad horn") in b.playing)
+m.press("right")
+spin(4, lambda: sid("Crash") in b.playing)
 spin(4, lambda: not b.playing)
 once = len([x for x in alog()[0][mark:] if x[2] > 2000])
 mark = len(alog()[0])
-m.press("down")
+m.press("right")
 spin(0.25)
 for k in range(12):
-    m.press("down", repeat=True)                       # (held down: the menus' way of moving on and on)
+    m.press("right", repeat=True)                      # (held down: the menus' way of moving on and on)
     spin(0.03)
 spin(4, lambda: not b.playing)
 held = len([x for x in alog()[0][mark:] if x[2] > 2000])
-check(f"a button held down plays its sound once, not again and again (the sad horn: {held * 8} ms of sound, as when "
-      f"it's pressed and let go, {once * 8} ms)", once > 100 and abs(held - once) <= 3)
+check(f"a button held down plays its sound once, not again and again (the crash: {held * 8} ms of sound, as when "
+      f"it's pressed and let go, {once * 8} ms)", once > 40 and abs(held - once) <= 3)
 m.press("b")
-spin(1.0, lambda: sid("Buzzer") in b.playing)
-check("B is a button like the others here: its sound, and the page stays", sid("Buzzer") in b.playing and m.tab == si
+spin(1.0, lambda: sid("Kick") in b.playing)
+check("B is a button like the others here: its sound, and the page stays", sid("Kick") in b.playing and m.tab == si
       and m.board_shown())
 quiet()
 m.press("select")
@@ -1247,10 +1274,10 @@ m.release("select")
 spin(0.3)
 s = m.sim_game()
 check(f"SELECT: the next bank ({s.bank}), its sounds on the buttons ({s.pads['b'][0]}, {s.pads['a'][0]}...), and "
-      f"nothing recording", s.bank == (1, 4, "Drums") and s.pads["b"] == ("Kick", "ready") and b.at == 1
+      f"nothing recording", s.bank == (1, 2, "Calm") and s.pads["b"] == ("Marimba", "ready") and b.at == 1
       and b.take is None and not b.layers and s.loop is None)
 m.press("b")
-check("...and its buttons play them", spin(1.0, lambda: sid("Kick") in b.playing))
+check("...and its buttons play them", spin(1.0, lambda: sid("Marimba") in b.playing))
 n_toasts = len(toasts)
 m.press("select")
 held = (m.press("select", repeat=True), spin(SSB.HOLD + 0.2), m.sim_game().bank[0])[2]
@@ -1259,7 +1286,7 @@ m.press("select"); m.release("select")
 last = m.sim_game().bank
 m.press("select"); m.release("select")
 check(f"...round and round: SELECT past the last ({last}) is the first; held, once is once, and nothing's said or "
-      f"dropped ({toasts[n_toasts:]})", held == 2 and last == (3, 4, "Calm") and m.sim_game().bank[0] == 0
+      f"dropped ({toasts[n_toasts:]})", held == 0 and last == (1, 2, "Calm") and m.sim_game().bank[0] == 0
       and toasts[n_toasts:] == [])
 quiet()
 went = []
@@ -1303,7 +1330,7 @@ check("...L and R there: nothing (it's from its page that they go on to the othe
 m.press("down"); m.press("down")
 m.press("right")
 check(f"...◀▶ on Bank: the next bank, behind it ({m.sim_hints(m.sim_game())})", b.at == 1
-      and m.board_rows()[1][2] == "Drums" and m.sim_hints(m.sim_game())[1:3] == [("◀▶", "Change"), ("A", "Done")])
+      and m.board_rows()[1][2] == "Calm" and m.sim_hints(m.sim_game())[1:3] == [("◀▶", "Change"), ("A", "Done")])
 m.press("down")
 vol = m.volume
 m.press("left"); m.press("left")
@@ -1318,7 +1345,7 @@ m.press("start")
 m.press("start")
 check("...START again too", m.sim_opts is None and m.board_shown())
 m.press("b")
-spin(0.5, lambda: sid("Kick") in b.playing)
+spin(0.5, lambda: sid("Marimba") in b.playing)
 m.press("start")
 m.press("select")
 check("...SELECT stops the sounds from there as well", spin(1.0, lambda: not b.playing) and m.sim_opts is not None)
@@ -1337,26 +1364,26 @@ mark = log_lines()
 time.sleep(0.3)
 check("...and its player's gone with its page (and aplay with it: nothing holds the sound card)", gone and b.proc is None
       and log_lines() == mark)
-check("...the bank you were on is kept for next time", m.setting("board_bank") == "Drums")
+check("...the bank you were on is kept for next time", m.setting("board_bank") == "Calm")
 m.press("a")
-spin(3, lambda: len(b.ready) == 32 and b.sound_ok)
+spin(3, lambda: len(b.ready) == 16 and b.sound_ok)
 check(f"opened again: on the page it was left on, its buttons ({m.board_mode()}), its player again, the bank you "
       f"were on", m.board_shown() and m.board_mode() == "pads" and len(players()) == 1
-      and players() != [pid] and m.sim_game().bank == (1, 4, "Drums"))
+      and players() != [pid] and m.sim_game().bank == (1, 2, "Calm"))
 home = m.sim_home()
 spin(0.3)
 check("HOME: back to Apps at once (B's a button of its own here), the Sequencer picked, its player gone", home is True
       and m.tab == ai and m.view == "list" and m.tab_items()[m.sels[ai]]["title"] == "Sequencer"
       and until(lambda: players() == [], 4) and m.sim_home() is False)
 m.press("a")
-spin(3, lambda: len(b.ready) == 32 and b.sound_ok)
+spin(3, lambda: len(b.ready) == 16 and b.sound_ok)
 m.press("start")
 home = m.sim_home()
 spin(0.3)
 check("...from START's card too, the card gone with it", home is True and m.tab == ai and m.sim_opts is None
       and b.card is None)
 m.press("a")
-spin(3, lambda: len(b.ready) == 32 and b.sound_ok and len(players()) == 1)
+spin(3, lambda: len(b.ready) == 16 and b.sound_ok and len(players()) == 1)
 
 # your own sounds: a file put in the folder
 tone(S + "/laugh.wav", 0.6)
@@ -1367,7 +1394,7 @@ took = time.monotonic() - t0
 s = m.sim_game()
 check(f"a file put in your Soundboard folder: on a button {took:.1f} s later, nothing started again (the same player): "
       f"My sounds' first ({s.bank}, {s.pads}), shown and said ({toasts[-1:]})",
-      took < 2.5 and players() != [] and s.bank == (4, 5, "My sounds") and s.pads == {"up": ("Laugh", "ready")}
+      took < 2.5 and players() != [] and s.bank == (2, 3, "My sounds") and s.pads == {"up": ("Laugh", "ready")}
       and toasts[-1:] == ["Laugh is on Up in My sounds"])
 filed = open(S + "/static/soundboard.txt").read()
 check("...and written to the banks' file, yours, with the starter pack's banks as they are",
@@ -1412,7 +1439,7 @@ spin(0.2, lambda: m.sim_game().pads == {"b": ("Laugh", "ready")})
 check(f"the web page's Soundboard moves a sound, adds a bank, and says so: here at once "
       f"({(time.monotonic() - t0) * 1000:.0f} ms; {m.sim_game().pads}, {[x['name'] for x in b.banks]}), the bank on "
       f"the page still the one you're on ({said})", m.sim_game().pads == {"b": ("Laugh", "ready")}
-      and [x["name"] for x in b.banks][-2:] == ["My sounds", "Party"] and m.sim_game().bank == (4, 6, "My sounds")
+      and [x["name"] for x in b.banks][-2:] == ["My sounds", "Party"] and m.sim_game().bank == (2, 4, "My sounds")
       and said == {"ok": True, "open": True} and time.monotonic() - t0 < 0.25)
 text = open(S + "/static/soundboard.txt").read().replace("[Party]\nx = One.wav", "[Party]\ny = One.wav")
 open(tmp, "w").write(text)
@@ -1580,18 +1607,18 @@ check(f"...on My sounds' next free button meanwhile, like any new sound ({s.pads
 m.press("select")
 check("...SELECT: heard first", spin(1.5, lambda: "Recording 1.wav" in b.playing))
 spin(2, lambda: not b.playing)
-m.press("l"); m.press("l"); m.press("l"); m.press("l")   # (My sounds, Calm, Arcade, Drums, Starter)
-check("...L and R: another bank", m.sim_game().bank[2] == "Starter" and b.placing == "Recording 1.wav")
+m.press("l"); m.press("l")                             # (My sounds, Calm, Drums)
+check("...L and R: another bank", m.sim_game().bank[2] == "Drums" and b.placing == "Recording 1.wav")
 n_toasts = len(toasts)
 m.press("a")
 spin(0.5)
 s = m.sim_game()
 filed = open(S + "/static/soundboard.txt").read()
 check(f"...the button pressed is the one it goes on ({s.pads['a']}; {toasts[n_toasts:]}); what was there is where it "
-      f"was (nothing's lost: {B.where(b.banks, sid('Ding'))}); written to the banks' file",
-      s.pads["a"] == ("Recording 1", "ready") and toasts[n_toasts:] == ["Recording 1 is on A in Starter"]
-      and b.placing is None and B.where(b.banks, sid("Ding")) == (4, "up") and "a = Recording 1.wav" in filed
-      and "[My sounds]\nup = Starter/Ding.wav\nb = Laugh.wav" in filed)
+      f"was (nothing's lost: {B.where(b.banks, sid('Snare'))}); written to the banks' file",
+      s.pads["a"] == ("Recording 1", "ready") and toasts[n_toasts:] == ["Recording 1 is on A in Drums"]
+      and b.placing is None and B.where(b.banks, sid("Snare")) == (2, "up") and "a = Recording 1.wav" in filed
+      and "[My sounds]\nup = Starter/Snare.wav\nb = Laugh.wav" in filed)
 m.press("a")
 check("...and plays there, now", spin(1.5, lambda: "Recording 1.wav" in b.playing) and not b.placing)
 quiet()
@@ -1644,7 +1671,7 @@ m.press("a")
 spin(4, lambda: b.placing is not None)
 m.press("start"); m.press("a")
 check(f"...Leave it where it is: there it stays ({B.where(b.banks, 'Recording 2.wav')})", b.placing is None
-      and m.sim_opts is None and B.where(b.banks, "Recording 2.wav") == (4, "left"))
+      and m.sim_opts is None and B.where(b.banks, "Recording 2.wav") == (2, "left"))
 
 # ---- one of yours there: the new one's in its place ------------------------------------------------------------------
 def record(how, secs=1.8):
@@ -1668,7 +1695,7 @@ mine = HOME + "/Soundboard/"
 was = (wav_of(mine + "Recording 1.wav")[0], note_in(mine + "Recording 1.wav"), b.ready.get("Recording 1.wav"))
 at_1, at_2 = B.where(b.banks, "Recording 1.wav"), B.where(b.banks, "Recording 2.wav")
 new_3 = record("other") and b.placing
-bank_for_it("Starter")
+bank_for_it("Drums")
 s = m.sim_game()
 flush()
 over = s.over
@@ -1714,7 +1741,7 @@ check("...pressed again: heard", spin(1.5, lambda: "Recording 1.wav" in b.playin
 quiet()
 spin(1, lambda: not b.playing)
 record("other")
-bank_for_it("Drums")
+bank_for_it("Calm")
 s = m.sim_game()
 over, had = s.over, b.bank()["pads"]["up"]
 free = B.where(b.banks, "Recording 3.wav")
@@ -1733,7 +1760,7 @@ def no_replace(a, z):
 
 
 record("", 2.0)
-bank_for_it("Starter")
+bank_for_it("Drums")
 n_toasts = len(toasts)
 os.replace = no_replace
 m.press("a")
@@ -1741,7 +1768,7 @@ os.replace = real_replace
 spin(0.3)
 check(f"...one that can't be (its file can't be written): both kept, the new one on that button ({toasts[n_toasts:]})",
       B.where(b.banks, "Recording 4.wav") == (0, "a") and note_in(mine + "Recording 1.wav") == now[1]
-      and os.path.exists(mine + "Recording 4.wav") and toasts[n_toasts:] == ["Recording 4 is on A in Starter"]
+      and os.path.exists(mine + "Recording 4.wav") and toasts[n_toasts:] == ["Recording 4 is on A in Drums"]
       and B.where(b.banks, "Recording 1.wav") not in (None, (0, "a")))
 check("...an mp3 or an ogg of yours isn't one to replace, nor one of the pack's, nor an empty button",
       [B.replaceable(x) for x in ("Dog.mp3", "Dog.ogg", "Starter/Kick.wav", None, "", "Tones/Pluck", "../a.wav",
@@ -1861,7 +1888,7 @@ check("leaving in the middle of a recording (HOME): dropped, its player gone, th
 # the bank's there, after the pack's others, and it's said, the once
 open(S + "/static/soundboard.txt", "w").write(
     "# The Soundboard's banks\n[Starter]\nup = Starter/Air horn.wav\n[Drums]\nb = Starter/Kick.wav\n[Arcade]\n"
-    "up = Starter/Jump.wav\n[My sounds]\nup = Laugh.wav\n")
+    "up = Starter/Jump.wav\n[My sounds]\nup = Laugh.wav\n")   # (and with the two it had then that are gone since)
 m.set_setting("board_bank", "Drums")
 m.board = None                                         # (as it is after the Pi's restarted with the update)
 m.open_app(ai)
@@ -1875,13 +1902,14 @@ filed = open(S + "/static/soundboard.txt").read()
 check(f"a banks' file from before the Calm bank, the Soundboard opened after the update: the bank's there, after the "
       f"pack's others ({[x['name'] for x in b.banks]}), and it's said ({toasts[n_toasts:]}); the bank you were on is "
       f"still the one that's up ({s.bank}); the file says it's had it now",
-      [x["name"] for x in b.banks] == ["Starter", "Drums", "Arcade", "Calm", "My sounds", "My sounds 2"][:len(b.banks)]
-      and b.banks[3]["pads"]["a"] == "Starter/Kalimba.wav" and s.bank[0] == 1 and s.bank[2] == "Drums"
+      [x["name"] for x in b.banks] == ["Drums", "Calm", "My sounds", "My sounds 2"][:len(b.banks)]
+      and b.banks[1]["pads"]["a"] == "Starter/Kalimba.wav" and s.bank[0] == 0 and s.bank[2] == "Drums"
       and toasts[n_toasts:n_toasts + 1] == ["New sounds: the Calm bank. SELECT goes through the banks"]
-      and "packs = Starter, Drums, Arcade, Calm\n" in filed and "[Calm]\nup = Starter/Chime.wav\n" in filed)
+      and "packs = Drums, Calm\n" in filed and "[Calm]\nup = Starter/Chime.wav\n" in filed
+      and "Air horn" not in filed and "[Arcade]" not in filed)
 m.press("l")                                           # (on its Sequencer, the first time since: L, its buttons)
 spin(0.3)
-m.press("select"); m.release("select"); m.press("select"); m.release("select")
+m.press("select"); m.release("select")
 spin(0.3)
 m.press("a")
 check(f"...SELECT to it: its sounds on the buttons ({m.sim_game().pads.get('a')}), and they play",
